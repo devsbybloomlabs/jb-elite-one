@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 
 const DOT = { "In progress": "bg-jb", Completed: "bg-white", Pending: "bg-rose-400" };
 
-export default function TeamActivity({ rows }) {
+export default function TeamActivity({ rows, onRowClick }) {
   return (
     <section className="card rise p-5" style={{ animationDelay: "240ms" }} aria-label="Team activity">
       <div className="flex items-center justify-between">
@@ -11,7 +11,13 @@ export default function TeamActivity({ rows }) {
       </div>
       <ul className="mt-4 space-y-4">
         {rows.map((r) => (
-          <li key={r.name} className="flex items-center gap-3">
+          <li
+            key={r.name}
+            tabIndex={0}
+            onClick={() => onRowClick?.("/contacts")}
+            onKeyDown={(e) => e.key === "Enter" && onRowClick?.("/contacts")}
+            className="flex cursor-pointer items-center gap-3 rounded-lg hover:bg-white/5 focus-visible:bg-white/5"
+          >
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb/20 text-sm font-bold text-jb-soft">{r.name[0]}</div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold">{r.name}</p>

@@ -1,14 +1,15 @@
-import { Bell, FileText, LayoutGrid, Mail, Search, Settings, TrendingUp, Users } from "lucide-react";
+import { Bell, FileText, LayoutGrid, Mail, MessageSquare, Search, Settings, TrendingUp, Users } from "lucide-react";
 
 const NAV = [
   { label: "Dashboard", icon: LayoutGrid, active: true },
+  { label: "Bloom Connect", icon: MessageSquare, connect: true },
   { label: "Revenue", icon: TrendingUp },
   { label: "Members", icon: Users },
   { label: "Reports", icon: FileText, badge: 2 },
   { label: "Settings", icon: Settings },
 ];
 
-export function Sidebar() {
+export function Sidebar({ onOpenConnect }) {
   return (
     <aside className="hidden w-[232px] shrink-0 flex-col bg-black px-5 py-6 lg:flex">
       <div className="mb-10 flex items-center gap-3">
@@ -16,10 +17,11 @@ export function Sidebar() {
         <span className="text-[15px] font-extrabold tracking-wide">JB ELITE</span>
       </div>
       <nav className="flex flex-col gap-1.5" aria-label="Main">
-        {NAV.map(({ label, icon: Icon, active, badge }) => (
+        {NAV.map(({ label, icon: Icon, active, badge, connect }) => (
           <a
             key={label}
-            href="#top"
+            href={connect ? "#connect=/chats" : "#top"}
+            onClick={connect ? (e) => { e.preventDefault(); onOpenConnect("/chats"); } : undefined}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
               active ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white"
@@ -43,7 +45,7 @@ export function Sidebar() {
   );
 }
 
-export function Topbar({ ceo }) {
+export function Topbar({ ceo, onOpenConnect }) {
   return (
     <header className="flex items-center gap-4 px-1 pb-5">
       <img src="/jb-logo.png" alt="JB Elite" className="h-8 w-8 rounded-full lg:hidden" />
@@ -57,7 +59,7 @@ export function Topbar({ ceo }) {
       <button aria-label="Notifications" className="rounded-full p-2 text-white/70 transition hover:bg-white/10 active:scale-95">
         <Bell size={18} />
       </button>
-      <button aria-label="Messages" className="rounded-full p-2 text-white/70 transition hover:bg-white/10 active:scale-95">
+      <button aria-label="Messages" onClick={() => onOpenConnect("/chats")} className="rounded-full p-2 text-white/70 transition hover:bg-white/10 active:scale-95">
         <Mail size={18} />
       </button>
       <div className="flex items-center gap-3">

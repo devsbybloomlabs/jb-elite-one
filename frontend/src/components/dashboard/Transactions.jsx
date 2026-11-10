@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { money } from "@/lib/format";
 
-export default function Transactions({ rows }) {
+export default function Transactions({ rows, onRowClick }) {
   return (
     <section className="card card-glow rise p-5" style={{ animationDelay: "180ms" }} aria-label="Operational metrics and transactions">
       <div className="relative flex items-start justify-between">
@@ -24,7 +24,13 @@ export default function Transactions({ rows }) {
         </thead>
         <tbody>
           {rows.map((t) => (
-            <tr key={t.company} className="border-t border-dashed border-white/15">
+            <tr
+              key={t.company}
+              tabIndex={0}
+              onClick={() => onRowClick?.("/deals")}
+              onKeyDown={(e) => e.key === "Enter" && onRowClick?.("/deals")}
+              className="cursor-pointer border-t border-dashed border-white/15 hover:bg-white/5 focus-visible:bg-white/5"
+            >
               <td className="py-3.5 font-medium">{t.company}</td>
               <td className="py-3.5 font-semibold">{money(t.amount)}</td>
               <td className="py-3.5 text-right text-white/55">
