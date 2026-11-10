@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --jb: #1f99dd;
+  --jb-soft: #5bb8ec;
+  --surface: #131416;
+  --surface-2: #1b1d20;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #0a0a0b;
+  color: #f4f6f8;
+  font-family: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .card {
+    @apply relative overflow-hidden rounded-card border border-white/[0.06] bg-ink-800/90;
+  }
+  .card-title {
+    @apply text-[22px] font-semibold leading-tight tracking-tight text-white;
+  }
+  .card-sub {
+    @apply text-xs text-white/45;
+  }
+}
+
+/* soft brand glow behind the board, echoing the inspo's blurred light */
+.board-glow {
+  background:
+    radial-gradient(60% 50% at 18% 0%, rgba(31, 153, 221, 0.28), transparent 70%),
+    radial-gradient(45% 40% at 85% 100%, rgba(31, 153, 221, 0.14), transparent 70%),
+    #0a0a0b;
+}
+
+.card-glow::before {
+  content: "";
+  position: absolute;
+  inset: auto -10% -45% 20%;
+  height: 120%;
+  background: radial-gradient(closest-side, rgba(31, 153, 221, 0.3), transparent);
+  filter: blur(30px);
+  pointer-events: none;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+}
