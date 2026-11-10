@@ -5,7 +5,8 @@ export const CONNECT_ORIGIN = "https://app.connect.bybloomlabs.com";
 // Where the iframe loads from. Defaults to the real app. Set REACT_APP_CONNECT_EMBED_URL
 // to a framing-friendly origin if the real app refuses to be embedded.
 const EMBED_URL = (process.env.REACT_APP_CONNECT_EMBED_URL || CONNECT_ORIGIN).replace(/\/$/, "");
-const LOAD_TIMEOUT_MS = 12000;
+const LOAD_TIMEOUT_MS = 30000;
+const READY_DELAY_MS = 9000;
 
 export const SECTIONS = [
   { path: "/chats", label: "Chats" },
@@ -101,7 +102,7 @@ export default function ConnectModal({ path, onNavigate, onClose }) {
           <span className="w-12 text-center text-xs text-white/40">{idx + 1} / {SECTIONS.length}</span>
           <button className={iconBtn} aria-label="Previous section" disabled={idx === 0} onClick={() => step(-1)}><ChevronLeft size={16} /></button>
           <button className={iconBtn} aria-label="Next section" disabled={idx === SECTIONS.length - 1} onClick={() => step(1)}><ChevronRight size={16} /></button>
-          <a className={iconBtn} href={`${CONNECT_ORIGIN}${section.path}`} target="_blank" rel="noopener noreferrer" aria-label="Open in new tab"><ExternalLink size={15} /></a>
+          <a className={iconBtn} href={`${CONNECT_ORIGIN}/v2${section.path}`} target="_blank" rel="noopener noreferrer" aria-label="Open in new tab"><ExternalLink size={15} /></a>
           <button className={iconBtn} aria-label="Close" onClick={onClose}><X size={16} /></button>
         </div>
 
@@ -124,7 +125,7 @@ export default function ConnectModal({ path, onNavigate, onClose }) {
                 </p>
                 <div className="mt-4 flex justify-center gap-2">
                   <button onClick={() => setNonce((n) => n + 1)} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm hover:bg-white/10"><RefreshCw size={14} />Retry</button>
-                  <a href={`${CONNECT_ORIGIN}${section.path}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-jb px-4 py-2 text-sm font-semibold text-black">Open in new tab</a>
+                  <a href={`${CONNECT_ORIGIN}/v2${section.path}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-jb px-4 py-2 text-sm font-semibold text-black">Open in new tab</a>
                 </div>
               </div>
             </div>
@@ -132,8 +133,9 @@ export default function ConnectModal({ path, onNavigate, onClose }) {
           <iframe
             key={`${path}-${nonce}`}
             title={`Bloom Connect ${section.label}`}
-            src={`${EMBED_URL}${section.path}`}
-            onLoad={() => setState("ready")}
+            src={`${EMBED_URL}/v2${section.path}`}
+            // Connect's SPA takes several seconds after load to render or redirect to its login page.
+            onLoad={() => setTimeout(() => setState((s) => (s === "loading" ? "ready" : s)), READY_DELAY_MS)}
             referrerPolicy="strict-origin"
             allow="clipboard-write"
             className={`h-full w-full border-0 ${state === "ready" ? "" : "invisible"}`}
