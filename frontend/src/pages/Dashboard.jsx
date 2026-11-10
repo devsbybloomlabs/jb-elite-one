@@ -77,7 +77,7 @@ export default function Dashboard() {
           </div>
         )}
       </main>
-      {connectPath && <ConnectModal path={connectPath} onNavigate={openConnect} onClose={closeConnect} />}
+      {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
     </div>
   );
 }

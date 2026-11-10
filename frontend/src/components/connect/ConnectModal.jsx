@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, RefreshCw, X } from "lucide-react";
 
 export const CONNECT_ORIGIN = "https://app.connect.bybloomlabs.com";
 // Where the iframe loads from. Defaults to the real app. Set REACT_APP_CONNECT_EMBED_URL
@@ -15,21 +15,13 @@ export const SECTIONS = [
   { path: "/tasks", label: "Tasks" },
 ];
 
-export default function ConnectModal({ path, onNavigate, onClose }) {
+export default function ConnectModal({ path, onClose }) {
   const idx = Math.max(0, SECTIONS.findIndex((s) => path.startsWith(s.path)));
   const section = SECTIONS[idx];
   const [state, setState] = useState("loading"); // loading | ready | error
   const [nonce, setNonce] = useState(0);
   const dialogRef = useRef(null);
   const returnFocus = useRef(typeof document !== "undefined" ? document.activeElement : null);
-
-  const step = useCallback(
-    (d) => {
-      const n = SECTIONS[idx + d];
-      if (n) onNavigate(n.path);
-    },
-    [idx, onNavigate]
-  );
 
   // Reset + timeout on every path/retry change.
   useEffect(() => {
@@ -46,8 +38,6 @@ export default function ConnectModal({ path, onNavigate, onClose }) {
     const opener = returnFocus.current;
     const onKey = (e) => {
       if (e.key === "Escape") return onClose();
-      if (e.key === "ArrowLeft") return step(-1);
-      if (e.key === "ArrowRight") return step(1);
       if (e.key === "Tab" && dialogRef.current) {
         const f = [...dialogRef.current.querySelectorAll("button:not(:disabled),a[href],iframe")];
         if (!f.length) return;
@@ -63,7 +53,7 @@ export default function ConnectModal({ path, onNavigate, onClose }) {
       document.body.style.overflow = prev;
       opener?.focus?.();
     };
-  }, [onClose, step]);
+  }, [onClose]);
 
   const iconBtn =
     "grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-white/5";
@@ -83,25 +73,8 @@ export default function ConnectModal({ path, onNavigate, onClose }) {
       >
         <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2.5 sm:px-4">
           <p id="connect-title" className="min-w-0 flex-1 truncate text-sm text-white/50">
-            JB Elite / Bloom Connect / <b className="font-semibold text-white">{section.label}</b>
+            JB Elite / <b className="font-semibold text-white">Bloom Connect</b>
           </p>
-          <nav className="hidden items-center gap-1 sm:flex" aria-label="Connect sections">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.path}
-                onClick={() => onNavigate(s.path)}
-                aria-current={s.path === section.path ? "page" : undefined}
-                className={`rounded-lg px-3 py-1.5 text-sm transition ${
-                  s.path === section.path ? "bg-jb/20 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </nav>
-          <span className="w-12 text-center text-xs text-white/40">{idx + 1} / {SECTIONS.length}</span>
-          <button className={iconBtn} aria-label="Previous section" disabled={idx === 0} onClick={() => step(-1)}><ChevronLeft size={16} /></button>
-          <button className={iconBtn} aria-label="Next section" disabled={idx === SECTIONS.length - 1} onClick={() => step(1)}><ChevronRight size={16} /></button>
           <a className={iconBtn} href={`${CONNECT_ORIGIN}/v2${section.path}`} target="_blank" rel="noopener noreferrer" aria-label="Open in new tab"><ExternalLink size={15} /></a>
           <button className={iconBtn} aria-label="Close" onClick={onClose}><X size={16} /></button>
         </div>
