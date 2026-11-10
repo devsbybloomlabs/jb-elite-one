@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+node_modules/
+build/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.local.json
+.claude/
+.taste-skill/
