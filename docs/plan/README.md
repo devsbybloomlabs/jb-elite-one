@@ -14,9 +14,23 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 | [P5 Expenses, HR/Payroll, KPI & Commissions](phase-05-expenses-hr-kpi.md) | Dec 7–11 | Expense → approval → payroll → GL, and commissions computed from the rules engine | 24 |
 | [P6 Service & Field Engineering](phase-06-service.md) | Dec 9–12 | Ticket → dispatch → work order → after-work report → digest | 13 |
 | [P7 Intelligence + full CEO view](phase-07-intelligence-ceo.md) | Dec 11–16 | Forecasts, machine AI framework, competitor intel, full CEO dashboard, daily digest and Ask the AI with citations | 37 |
-| [P8 Customer Portal, Marketing, Website](phase-08-portal-marketing-website.md) | Dec 12–16 | Portal with domain access + role visibility; Connect/Engage embedded with CRM sync; website on staging | 15 |
+| [P8a Customer Portal + Marketing](phase-08a-portal-marketing.md) | Dec 5–8 | Portal with email-domain access + role visibility; Connect/Engage embedded with CRM sync (contract Phase 1 scope) | 10 |
+| [P8b Website](phase-08b-website.md) | Dec 12–16 | Public website on staging with placeholder content, RFQ form to CRM, portal link | 5 |
 | [P9 Mobile (Expo)](phase-09-mobile.md) | Dec 5–18 | iOS/Android builds on TestFlight / Play internal with field features, push, offline and background GPS | 6 |
 | [P10 Hardening & handover prep](phase-10-hardening.md) | Dec 16–20 | Load, security, backup/restore verified; docs, training and store submission done; go-live runbook | 5 |
+
+## Tracking
+
+Nifty card **BLO1-12 "JB Elite One"** (Bloom Labs Production Line, lane *In Development – Gelo*) is the tracker. Each slice above is a "feature IDs" checklist on the contract-phase subtask it delivers; tick items in both places as features land.
+
+| Contract phase (Nifty subtask) | Dev slices |
+|---|---|
+| BLO1-16 Discovery and design | P0 |
+| BLO1-17 Phase 1: Priority automation (due Dec 6) | P1, P2, P3, P8a |
+| BLO1-18 Finance, Service and People (due Dec 13) | P4, P5, P6 |
+| BLO1-19 Intelligence (due Dec 20) | P7, P8b, P9 |
+| BLO1-20 Testing, hardening and handover | P10 |
+| BLO1-15 Client inputs | see [CLIENT-BLOCKERS](../CLIENT-BLOCKERS.md) |
 
 ## After go-live (not build phases)
 

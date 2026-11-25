@@ -1,7 +1,7 @@
-# P8 Customer Portal, Marketing, Website
+# P8a Customer Portal + Marketing
 
-**Dates:** Dec 12–16  
-**Exit:** Portal with domain access + role visibility; Connect/Engage embedded with CRM sync; website on staging
+**Dates:** Dec 5–8  
+**Exit:** Portal with email-domain access + role visibility; Connect/Engage embedded with CRM sync (contract Phase 1 scope)
 
 ## Features
 
@@ -15,11 +15,6 @@
 - [ ] **MKT-04** CRM sync
 - [ ] **MKT-05** Starting credits
 - [ ] **MKT-06** Lifetime license
-- [ ] **WEB-01** New public website
-- [ ] **WEB-02** Pages
-- [ ] **WEB-03** Content ⛔ _website content (input 5)_
-- [ ] **WEB-04** Domain ⛔ _domain/DNS (input 5)_
-- [ ] **WEB-05** Inquiry form and portal link
 
 ## Demo / acceptance log
 
