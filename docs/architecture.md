@@ -1,0 +1,59 @@
+# Architecture
+
+JB Elite One Connected System: one web platform on one shared database, with a tab per module, a customer portal, a Teams AI agent, native mobile apps and a public website.
+
+## Deployment shape (Emergent-compatible)
+
+Emergent runs exactly two processes from its `/app` workspace, against managed MongoDB:
+
+| Process | Folder | Command | Port | Notes |
+|---|---|---|---|---|
+| API | `backend/` | `uvicorn server:app` | 8001 | Every route under `/api`; `/api/health` returns the release label from `backend/version.py` |
+| Web | `frontend/` | `yarn start` (CRA + craco) | 3000 | Internal platform + `/portal` customer portal in one app; talks to `REACT_APP_BACKEND_URL` |
+
+Anything else in the repo is ignored by Emergent:
+
+| Folder | What | Ships via |
+|---|---|---|
+| `mobile/` | Expo / React Native app | EAS → TestFlight / Play internal → stores (Bloom developer accounts) |
+| `website/` | Public JB Elite site | Client domain (host decided at WEB-04) |
+| `docs/`, `templates/`, `e2e/` | Plans, import templates, Playwright | n/a |
+
+## Backend layout
+
+```
+backend/
+  server.py            # thin entry: create_app() from app/, mounts /api
+  version.py           # RELEASE label
+  app/
+    core/              # config, db, auth + MFA, rbac, audit, money, fx, files, jobs, events, notifications
+    rules/             # rules engine: authority matrix, approval workflows, commission plans, lead times, SLA, cutoffs
+    ai/                # gateway, automation matrix, confidence routing, injection guards, citations
+    integrations/<x>/  # base.py interface, mock.py, real adapter; selected by env
+    modules/<name>/    # router.py, models.py, service.py, tests/
+    seed/              # deterministic synthetic dataset
+    importers/         # Excel/CSV import + validation report
+```
+
+## Cross-cutting rules
+
+- **Scoping.** Every business document carries `company_id`, `country` and `currency`. Routes declare `require(module, action)`. A shared scope filter restricts queries to the user's companies and countries.
+- **Money.** Stored as integer minor units plus a currency code. Conversion goes through `core/fx`, which uses BSP daily reference rates (fetched by a job and stored with history). Every converted figure records its rate date.
+- **Ledger guardrails (Mongo).** Journal entries are immutable and must balance on write. Corrections are reversals, never edits. Every posting has an idempotency key. Multi-document transactions are used where the cluster supports them. A nightly trial-balance check alerts on drift.
+- **Audit.** Every write and every AI action is logged with who, what, when, why, and before/after values.
+- **Jobs.** APScheduler runs in-process, and a Mongo leader lock stops duplicate runs if Emergent scales out. Jobs: BSP rates, follow-ups, 5-day customer updates, reminders, daily digest, SLA checks, liquidation cutoff, trial balance.
+- **AI.** Every model call goes through `ai/gateway`, which:
+  - enforces Sched. B Sec. 4.1 (pricing exceptions, discounts above limits, new commitments, payments and journal adjustments always need a human) and the Automation Matrix, which is stored as data and editable in super admin;
+  - routes results below the confidence threshold to a named person, with context attached;
+  - cites source records in answers;
+  - writes everything to the audit trail.
+
+  The provider key comes from env (Bloom dev key now; the JB Elite account later, per AI-10).
+- **Integrations.** Each external system sits behind an interface with a mock and a real adapter. Real adapters are tested against Bloom-owned sandboxes (M365 developer tenant, Meta WhatsApp test number, Maps key) before client credentials exist.
+- **Rules.** Every Rulebook-driven value lives in the rules engine. Until the client confirms them, values are seeded as flagged placeholders.
+- **Feature flags.** Each module tab can be hidden per environment, so client demos show only finished work.
+
+## Data
+
+- Synthetic dataset: semiconductor test equipment distributor with PH/TH/SG/US entities, test handlers + spare parts, suppliers, and about 2 years of quotes, POs, tickets and visits.
+- Client data arrives through `templates/import/` + `app/importers` (see [CLIENT-BLOCKERS](CLIENT-BLOCKERS.md)).

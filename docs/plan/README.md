@@ -1,0 +1,33 @@
+# Development phases
+
+Source: `JB_Elite_Final_Scope_of_Work - For Angelo.pdf` (Schedule B, Schedule E, Annex B-1). Phases are vertical business-flow slices; each ends demoable on Emergent staging. Every Annex B-1 feature ID appears in exactly one phase.
+
+Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it needs a client input (see [CLIENT-BLOCKERS](../CLIENT-BLOCKERS.md)).
+
+| Phase | Dates | Exit criterion | IDs |
+|---|---|---|---|
+| [P0 Foundation](phase-00-foundation.md) | Nov 25–27 | Platform shell with auth+MFA, RBAC, super admin, audit, notifications, rules engine, FX, export, seed + importer running on Emergent staging | 16 |
+| [P1 RFQ-to-Delivery](phase-01-rfq-to-delivery.md) | Nov 27–Dec 3 | RFQ → quotation → PO → delivery runs end to end on synthetic data | 26 |
+| [P2 AI Comms + Teams agent (sandbox)](phase-02-ai-comms-teams.md) | Dec 1–5 | Email→categorize→draft quote and Teams agent loop working on the Bloom M365 dev tenant; Feasibility Report drafted | 25 |
+| [P3 Field Sales](phase-03-field-sales.md) | Dec 3–6 | Visit check-in → recording → minutes → action items → PO matching visible on heat map | 7 |
+| [P4 Invoice-to-Ledger](phase-04-invoice-to-ledger.md) | Dec 4–9 | Invoice → GL → statements automated with balanced ledger and consolidation | 12 |
+| [P5 Expenses, HR/Payroll, KPI & Commissions](phase-05-expenses-hr-kpi.md) | Dec 7–11 | Expense → approval → payroll → GL, and commissions computed from the rules engine | 24 |
+| [P6 Service & Field Engineering](phase-06-service.md) | Dec 9–12 | Ticket → dispatch → work order → after-work report → digest | 13 |
+| [P7 Intelligence + full CEO view](phase-07-intelligence-ceo.md) | Dec 11–16 | Forecasts, machine AI framework, competitor intel, full CEO dashboard, daily digest and Ask the AI with citations | 37 |
+| [P8 Customer Portal, Marketing, Website](phase-08-portal-marketing-website.md) | Dec 12–16 | Portal with domain access + role visibility; Connect/Engage embedded with CRM sync; website on staging | 15 |
+| [P9 Mobile (Expo)](phase-09-mobile.md) | Dec 5–18 | iOS/Android builds on TestFlight / Play internal with field features, push, offline and background GPS | 6 |
+| [P10 Hardening & handover prep](phase-10-hardening.md) | Dec 16–20 | Load, security, backup/restore verified; docs, training and store submission done; go-live runbook | 5 |
+
+## After go-live (not build phases)
+
+- **SUP-01** Support hours
+- **SUP-02** Response and resolution
+- **SUP-03** Warranty
+- **SUP-05** Parallel testing
+- **SUP-06** Minor adjustments
+- **SUP-07** Maintenance
+
+## Out of scope (change order)
+
+- Voice-command CRM interaction
+- Patent consultation and filings
