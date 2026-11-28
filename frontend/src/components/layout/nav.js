@@ -1,5 +1,6 @@
 import {
-  BarChart3, Bot, Boxes, CheckSquare, Coins, LayoutGrid, Megaphone, Receipt, Shield, ShoppingCart, Target, Truck, Users, Wrench,
+  BarChart3, Bot, Boxes, CheckSquare, Coins, Headset, Inbox, LayoutGrid, Megaphone, Receipt, Shield, ShoppingCart, Target, Truck,
+  Users, Wrench,
 } from "lucide-react";
 
 export const MODULE_META = {
@@ -14,6 +15,8 @@ export const MODULE_META = {
   kpi: { icon: Target, phase: "P5" },
   service: { icon: Wrench, phase: "P6" },
   marketing: { icon: Megaphone, phase: "P8a" },
+  comms: { icon: Inbox, path: "/comms" },
+  support: { icon: Headset, path: "/support" },
   ai: { icon: Bot, path: "/ai/reviews" },
   approvals: { icon: CheckSquare, path: "/approvals" },
   admin: { icon: Shield, path: "/admin" },

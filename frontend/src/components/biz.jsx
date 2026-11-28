@@ -40,6 +40,11 @@ const TONES = {
   awaiting_stock: "amber", rejected: "red", lost: "red", expired: "red", cancelled: "red", discrepancy: "red",
   exception: "red", accepted_with_variance: "amber", awarded: "green", declined: "red", requested: "neutral",
   urgent: "red", standard: "amber",
+  // P2 comms + support
+  new: "neutral", assigned: "blue", in_review: "amber", replied: "green", closed: "neutral", spam: "neutral",
+  error: "red", needs_review: "amber", failed: "red", sending: "blue", high: "red", normal: "neutral", done: "green",
+  waiting_staff: "amber", waiting_client: "blue", resolved: "green", order_status: "blue",
+  supplier_update: "neutral", complaint: "red", invoice: "neutral", general: "neutral",
 };
 
 export const label = (s) => (s || "").replace(/_/g, " ");
@@ -87,9 +92,9 @@ export function useAction() {
   return [run, busy];
 }
 
-export function KeyVals({ items }) {
+export function KeyVals({ items, narrow }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
+    <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-3 text-sm", !narrow && "sm:grid-cols-3 lg:grid-cols-4")}>
       {items.filter(Boolean).map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-xs text-white/40">{k}</dt>
@@ -188,3 +193,15 @@ export function FileInput({ label: fieldLabel, onChange, required }) {
 
 export const toMinor = (v) => Math.round(parseFloat(String(v).replace(/,/g, "")) * 100);
 export const fromMinor = (m) => (m == null ? "" : (m / 100).toFixed(2));
+
+/** Multi-line text field matching Input's look. */
+export function TextArea({ label: fieldLabel, id, rows = 5, className, ...props }) {
+  const fid = id || `ta-${fieldLabel || "text"}`.replace(/\W+/g, "-");
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      {fieldLabel && <label htmlFor={fid} className="text-xs font-semibold text-white/60">{fieldLabel}</label>}
+      <textarea id={fid} rows={rows} {...props}
+        className="w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-jb focus:outline-none" />
+    </div>
+  );
+}

@@ -1,0 +1,291 @@
+import { useEffect, useState } from "react";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
+
+const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
+const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", complaint: "Complaint",
+  invoice: "Invoice", general: "General", spam: "Spam" };
+const CHANNELS = [{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "viber", label: "Viber" },
+  { value: "wechat", label: "WeChat" }];
+
+const pct = (c) => (c == null ? "" : `${Math.round(c * 100)}%`);
+
+function SimulateDialog({ onOpenChange, onDone }) {
+  const [f, setF] = useState({ channel: "email", from_email: "", from_name: "", subject: "", body: "" });
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const r = await run("s", () => api.post("/comms/mock/inbound", f), (res) => `Sorted as ${CAT_LABEL[res.data.category] || res.data.category}`);
+    if (r) { onOpenChange(false); onDone(r.data); }
+  };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title="Simulate an inbound message" wide busy={busy === "s"} onSubmit={submit} submitLabel="Send to inbox"
+      description="Demo only: drops a message into the mock mailbox and runs the AI on it, as if it arrived in Outlook or a messaging app.">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Select label="Channel" value={f.channel} onChange={set("channel")} options={CHANNELS} />
+        <Input label="From (email or handle)" required type="email" value={f.from_email} onChange={set("from_email")} />
+        <Input label="Sender name" value={f.from_name} onChange={set("from_name")} />
+      </div>
+      <Input label="Subject" value={f.subject} onChange={set("subject")} />
+      <TextArea label="Message" required rows={6} value={f.body} onChange={set("body")}
+        placeholder="e.g. Please quote 10 pcs SKT-QFN-55 and 4 pcs CON-KLV-0457" />
+    </FormDialog>
+  );
+}
+
+function Inbox() {
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const [q, setQ] = useState("");
+  const [category, setCategory] = useState("");
+  const [status, setStatus] = useState("");
+  const [mine, setMine] = useState(false);
+  const [sim, setSim] = useState(false);
+  const { data, loading, error, reload } = useApi("/comms/messages", { q: q || undefined, category: category || undefined,
+    status: status || undefined, mine: mine || undefined });
+  const stats = useApi("/comms/stats");
+  const counts = stats.data?.by_category || {};
+  return (
+    <>
+      <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person (COM-02, COM-05)."
+        actions={stats.data?.mode === "mock" && can("comms", "create") && <Button onClick={() => setSim(true)}><InboxIcon className="h-4 w-4" /> Simulate inbound</Button>} />
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Category">
+        <Button variant={!category ? "primary" : "ghost"} onClick={() => setCategory("")}>All</Button>
+        {CATEGORIES.map((c) => (
+          <Button key={c} variant={category === c ? "primary" : "ghost"} onClick={() => setCategory(c)}>
+            {CAT_LABEL[c]}{counts[c] ? <span className="ml-1 text-xs opacity-70">{counts[c]}</span> : null}
+          </Button>
+        ))}
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input aria-label="Search messages" placeholder="Search subject, sender" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
+        <Select aria-label="Status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
+          options={[{ value: "", label: "Open and recent" }, ...["in_review", "assigned", "replied", "closed", "spam", "error"].map((s) => ({ value: s, label: label(s) }))]} />
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Assigned to me
+        </label>
+        {stats.data && <span className="ml-auto text-xs text-white/40">{stats.data.my_open_tasks} open task(s) for you</span>}
+      </div>
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="messages" onRowClick={(m) => nav(`/comms/${m.id}`)}
+        empty="No messages match."
+        columns={[
+          { key: "received_at", label: "Received", render: (m) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(m.received_at)}</span> },
+          { key: "from", label: "From", render: (m) => (
+            <div className="min-w-0"><p className="truncate">{m.from_name || m.from_email}</p>
+              <p className="truncate text-xs text-white/40">{m.sender?.customer_name || m.sender?.supplier_name || label(m.sender?.type)}{m.channel !== "email" ? ` · ${m.channel}` : ""}</p></div>) },
+          { key: "subject", label: "Subject", render: (m) => (
+            <div className="min-w-0 max-w-md"><p className="truncate font-medium">{m.subject || "(no subject)"}</p>
+              <p className="truncate text-xs text-white/40">{m.summary}</p></div>) },
+          { key: "category", label: "Category", render: (m) => (m.category ? <span className="flex items-center gap-1"><Status value={m.category} /><span className="text-[11px] text-white/40">{pct(m.confidence)}</span></span> : "") },
+          { key: "priority", label: "", render: (m) => (m.priority === "high" ? <Badge tone="red">high</Badge> : "") },
+          { key: "status", label: "Status", render: (m) => <Status value={m.status} /> },
+          { key: "assigned", label: "Owner", render: (m) => <span className="text-xs">{m.assigned_to?.name || "-"}</span> },
+        ]} />
+      {sim && <SimulateDialog onOpenChange={setSim} onDone={(m) => { reload(); stats.reload(); nav(`/comms/${m.id}`); }} />}
+    </>
+  );
+}
+
+function ReplyCard({ msg, reload }) {
+  const { can } = useAuth();
+  const dr = msg.draft_reply;
+  const [text, setText] = useState(dr?.text || "");
+  const [run, busy] = useAction();
+  useEffect(() => { setText(dr?.text || ""); }, [dr?.text]);
+  if (["spam", "supplier_update"].includes(msg.category)) return null;
+  const sent = dr?.status === "sent";
+  const locked = dr?.status === "needs_review" && !can("comms", "approve");
+  const dirty = text !== (dr?.text || "");
+  const save = () => run("e", () => api.put(`/comms/messages/${msg.id}/reply`, { text }), "Reply saved").then((r) => r && reload());
+  const send = async () => {
+    if (dirty && !(await run("e", () => api.put(`/comms/messages/${msg.id}/reply`, { text })))) return;
+    if (await run("s", () => api.post(`/comms/messages/${msg.id}/reply/send`), "Reply sent")) reload();
+  };
+  const redraft = () => run("d", () => api.post(`/comms/messages/${msg.id}/draft-reply`), "New draft ready").then((r) => r && reload());
+  return (
+    <Card title={<span className="flex items-center gap-2"><Bot className="h-4 w-4 text-jb" /> Reply drafted by the AI</span>}
+      actions={dr && <Status value={dr.status} />}>
+      {dr?.status === "needs_review" && (
+        <p className="mb-3 flex items-start gap-2 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{dr.reason}. A manager approves it in the <Link to="/ai/reviews" className="underline">AI review queue</Link> (or edits it here) before it can be sent.</span>
+        </p>
+      )}
+      {sent && <p className="mb-3 text-sm text-emerald-300">Sent {fmtDateTime(dr.sent_at)} by {dr.sent_by?.name}.</p>}
+      <TextArea label="Reply" rows={8} value={text} onChange={(e) => setText(e.target.value)} disabled={sent || locked || !can("comms", "edit")} />
+      {!sent && can("comms", "edit") && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button onClick={send} busy={busy === "s"} disabled={locked || !text.trim() || (dr?.status === "needs_review" && !dirty && !can("comms", "approve"))}>
+            <Send className="h-4 w-4" /> Send reply
+          </Button>
+          {dirty && <Button variant="ghost" onClick={save} busy={busy === "e"} disabled={locked}>Save edit</Button>}
+          <Button variant="ghost" onClick={redraft} busy={busy === "d"}>Draft again</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ActionLog({ actions }) {
+  if (!actions?.length) return <p className="text-sm text-white/40">No AI actions yet.</p>;
+  return (
+    <ol className="space-y-2 text-sm">
+      {actions.map((a, i) => (
+        <li key={i} className="flex flex-wrap items-center gap-2">
+          <span className="w-28 shrink-0 text-xs text-white/40">{fmtDateTime(a.at)}</span>
+          <span className="font-medium">{label(a.kind)}</span>
+          <Status value={a.outcome} />
+          {a.quotation_number && <span className="font-mono text-xs">{a.quotation_number}</span>}
+          {a.po_number && <span className="font-mono text-xs">{a.po_number}{a.committed_date ? ` → ${a.committed_date}` : ""}</span>}
+          {a.reason && <span className="text-xs text-white/50">{a.reason}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MessageDetail() {
+  const { id } = useParams();
+  const { can } = useAuth();
+  const { data: m, error, reload } = useApi(`/comms/messages/${id}`);
+  const [cat, setCat] = useState("");
+  const [run, busy] = useAction();
+  if (error) return <Alert>{error}</Alert>;
+  if (!m) return null;
+  const recat = () => run("c", () => api.post(`/comms/messages/${id}/recategorize`, { category: cat }), "Re-sorted and routed").then((r) => r && (setCat(""), reload()));
+  const close = () => run("x", () => api.post(`/comms/messages/${id}/close`), "Closed").then((r) => r && reload());
+  const quote = () => run("q", () => api.post(`/comms/messages/${id}/draft-quote`), (r) => (r.data.outcome === "done" ? `Drafted ${r.data.quotation_number}` : `Sent for review: ${r.data.reason}`)).then((r) => r && reload());
+  const s = m.sender || {};
+  return (
+    <>
+      <PageHeader title={m.subject || "(no subject)"}
+        sub={<>From {m.from_name ? `${m.from_name} <${m.from_email}>` : m.from_email} · {fmtDateTime(m.received_at)}{m.channel !== "email" ? ` · via ${m.channel}` : ""}</>}
+        actions={<>
+          <Link to="/comms"><Button variant="ghost">Back to inbox</Button></Link>
+          {can("comms", "edit") && m.status !== "closed" && <Button variant="ghost" onClick={close} busy={busy === "x"}>Close</Button>}
+        </>} />
+      {m.injection_flags?.length > 0 && (
+        <Alert>Possible instructions hidden in this message ({m.injection_flags.join("; ")}). The AI did not act on it; a person decides.</Alert>
+      )}
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-5">
+          <Card title="Message">
+            {m.summary && <p className="mb-3 flex items-start gap-2 text-sm text-white/70"><Bot className="mt-0.5 h-4 w-4 shrink-0 text-jb" />{m.summary}</p>}
+            <div className="whitespace-pre-wrap rounded-xl bg-ink-900 p-4 text-sm leading-relaxed text-white/85">{m.body}</div>
+          </Card>
+          <ReplyCard msg={m} reload={reload} />
+          <Card title="What the AI did"><ActionLog actions={m.actions} /></Card>
+        </div>
+        <div className="space-y-5">
+          <Card title="Sorting">
+            <KeyVals narrow items={[
+              ["Category", m.category ? <span className="flex items-center gap-1"><Status value={m.category} /> {pct(m.confidence)}</span> : "-"],
+              ["Status", <Status value={m.status} />],
+              ["Priority", m.priority],
+              ["Department", m.department],
+              ["Owner", m.assigned_to?.name],
+              ["Task due", m.task ? fmtDateTime(m.task.due_at) : null],
+            ]} />
+            {m.review_reason && <p className="mt-3 text-xs text-amber-300">Escalated: {m.review_reason}</p>}
+            {can("comms", "edit") && (
+              <div className="mt-4 flex items-end gap-2">
+                <Select label="Correct the category" className="flex-1" value={cat} onChange={(e) => setCat(e.target.value)} placeholder="Choose"
+                  options={CATEGORIES.map((c) => ({ value: c, label: CAT_LABEL[c] }))} />
+                <Button variant="ghost" onClick={recat} disabled={!cat} busy={busy === "c"}>Apply</Button>
+              </div>
+            )}
+          </Card>
+          <Card title="Sender">
+            <KeyVals narrow items={[
+              ["Matched as", label(s.type)],
+              s.customer_name && ["Customer", <Link className="text-jb-soft underline" to={`/sales/customers/${s.customer_code}`}>{s.customer_name}</Link>],
+              s.supplier_name && ["Supplier", s.supplier_name],
+              s.name && ["Contact", s.name],
+            ]} />
+          </Card>
+          {(m.category === "rfq" || m.quotation) && (
+            <Card title="Quotation (COM-03)">
+              {m.quotation ? (
+                <div className="space-y-2 text-sm">
+                  <p><Link className="font-mono text-jb-soft underline" to={`/sales/quotations/${m.quotation.id}`}>{m.quotation.number}</Link> <Status value={m.quotation.status} /></p>
+                  <p className="tabular-nums">{fmtMoney(m.quotation.total_minor, m.quotation.currency)}</p>
+                  <ul className="text-xs text-white/60">{m.quotation.lines.map((l) => <li key={l.sku}>{l.qty} x {l.sku}{l.shortfall ? ` (${l.shortfall} short)` : ""}</li>)}</ul>
+                </div>
+              ) : (
+                <div className="space-y-3 text-sm text-white/60">
+                  <p>No draft quotation yet.</p>
+                  {can("comms", "edit") && can("sales", "create") && <Button variant="ghost" onClick={quote} busy={busy === "q"}>Draft quotation with AI</Button>}
+                </div>
+              )}
+            </Card>
+          )}
+          {m.links?.po_number && (
+            <Card title="Purchase order (COM-08)">
+              <Link className="font-mono text-sm text-jb-soft underline" to={`/purchasing/orders/${m.links.po_id}`}>{m.links.po_number}</Link>
+            </Card>
+          )}
+          {m.reviews?.length > 0 && (
+            <Card title="Sent to a person">
+              <ul className="space-y-2 text-sm">
+                {m.reviews.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><span>{r.label}</span><Status value={r.status} /><span className="text-xs text-white/40">{r.reason}</span></li>)}
+              </ul>
+              <Link to="/ai/reviews" className="mt-3 inline-block text-xs text-jb-soft underline">Open the AI review queue</Link>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Tasks() {
+  const nav = useNavigate();
+  const [mine, setMine] = useState(true);
+  const [status, setStatus] = useState("open");
+  const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined });
+  const [run] = useAction();
+  return (
+    <>
+      <PageHeader title="Tasks" sub="Work the AI assigned from email and messages (COM-05)." />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Select aria-label="Task status" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}
+          options={[{ value: "open", label: "Open" }, { value: "done", label: "Done" }, { value: "", label: "All" }]} />
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Mine only
+        </label>
+      </div>
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
+        onRowClick={(t) => t.message_id && nav(`/comms/${t.message_id}`)}
+        columns={[
+          { key: "title", label: "Task" },
+          { key: "department", label: "Department", render: (t) => label(t.department) },
+          { key: "assigned", label: "Owner", render: (t) => t.assigned_to?.name || "-" },
+          { key: "priority", label: "Priority", render: (t) => <Status value={t.priority} /> },
+          { key: "due_at", label: "Due", render: (t) => <span className={t.status === "open" && new Date(t.due_at) < new Date() ? "text-red-300" : ""}>{fmtDateTime(t.due_at)}</span> },
+          { key: "status", label: "Status", render: (t) => <Status value={t.status} /> },
+          { key: "act", label: "", render: (t) => t.status === "open" && (
+            <Button variant="ghost" onClick={(e) => { e.stopPropagation(); run("d", () => api.post(`/comms/tasks/${t.id}/done`), "Marked done").then((r) => r && reload()); }}>Done</Button>) },
+        ]} />
+    </>
+  );
+}
+
+export default function Comms() {
+  return (
+    <>
+      <SectionTabs tabs={[{ to: "/comms", label: "Inbox", end: true }, { to: "/comms/tasks", label: "Tasks" }]} />
+      <Routes>
+        <Route index element={<Inbox />} />
+        <Route path="tasks" element={<Tasks />} />
+        <Route path=":id" element={<MessageDetail />} />
+      </Routes>
+    </>
+  );
+}
