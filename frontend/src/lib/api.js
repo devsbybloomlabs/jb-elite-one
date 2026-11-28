@@ -38,7 +38,14 @@ api.interceptors.response.use(
 export const errorText = (err, fallback = "Something went wrong. Try again.") => {
   const d = err?.response?.data?.detail;
   if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((x) => x.msg).join(", ");
+  if (Array.isArray(d)) {
+    return d.map((x) => {
+      const field = String(x.loc?.at(-1) ?? "").replace(/_/g, " ");
+      const msg = (x.msg || "").replace(/^String should have at least (\d+) characters?$/, "needs at least $1 characters")
+        .replace(/^Value error, /, "");
+      return field && field !== "body" ? `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${msg}` : msg;
+    }).join("; ");
+  }
   if (!err?.response) return "Can't reach the server. Check your connection.";
   return fallback;
 };

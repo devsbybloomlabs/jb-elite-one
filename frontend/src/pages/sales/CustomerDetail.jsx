@@ -75,7 +75,7 @@ export default function CustomerDetail() {
           ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner_email], ["Address", c.address]]} />
       </Card>
       <Tabs defaultValue="contacts">
-        <TabsList className="mb-3 bg-white/5">
+        <TabsList className="mb-3 flex h-auto w-full justify-start overflow-x-auto bg-white/5">
           <TabsTrigger value="contacts">Contacts ({c.contacts.length})</TabsTrigger>
           <TabsTrigger value="equipment">Installed equipment ({c.equipment.length})</TabsTrigger>
           <TabsTrigger value="deals">Deals ({c.opportunities.length})</TabsTrigger>

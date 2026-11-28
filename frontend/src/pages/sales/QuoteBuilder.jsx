@@ -29,7 +29,7 @@ export default function QuoteBuilder() {
       setCustomer(q.customer_code); setNotes(q.notes || ""); setContactId(q.contact?.id || "");
       setLines(q.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, list: l.list_price_minor, available: null,
         discount_pct: l.pricing_exception || !l.discount_pct ? "" : String(l.discount_pct),
-        price: l.pricing_exception ? fromMinor(l.unit_price_minor) : "" })));
+        price: l.pricing_exception || l.unit_price_minor > l.list_price_minor ? fromMinor(l.unit_price_minor) : "" })));
     });
   }, [id]);
   useEffect(() => {
@@ -116,7 +116,7 @@ export default function QuoteBuilder() {
           <Card title="Summary" className="lg:sticky lg:top-4">
             <p className="text-xs text-white/45">Estimated total</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{fmtMoney(total, currency)}</p>
-            {needsApproval && <p className="mt-3"><Badge tone="amber">Needs approval before sending</Badge></p>}
+            {needsApproval && <div className="mt-3"><Badge tone="amber">Needs approval before sending</Badge></div>}
             <p className="mt-3 text-xs text-white/45">Lead times and reservations are confirmed when you save.</p>
             <Alert>{err}</Alert>
             <Button className="mt-4 w-full" busy={busy === "save"} disabled={!customer} onClick={save}>{id ? "Save changes" : "Save and reserve stock"}</Button>

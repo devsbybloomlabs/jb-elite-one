@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
+import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
@@ -48,6 +49,7 @@ export function OrderDetail() {
   const [inv, setInv] = useState({ invoice_no: "", invoice_date: "", rows: {} });
   const [upd, setUpd] = useState({ committed_date: "", note: "" });
   const [reason, setReason] = useState("");
+  const [variance, setVariance] = useState(null);
   if (error) return <Alert>{error}</Alert>;
   if (!po) return null;
   const edit = can("purchasing", "edit");
@@ -59,7 +61,9 @@ export function OrderDetail() {
   const invoice = () => post("inv", `orders/${id}/invoices`, {
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date || null, currency: po.currency,
     lines: Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, unit_price_minor: toMinor(v.price) })),
-  }, (r) => (r.data.status === "matched" ? "Invoice matched PO and receipts" : "Invoice flagged: doesn't match"));
+  }).then((r) => {
+    if (r) (r.data.status === "matched" ? toast.success("Invoice matched PO and receipts") : toast.warning("Invoice flagged: doesn't match the PO or receipts"));
+  });
   const open = ["approved", "sent", "partially_received"].includes(po.status);
   return (
     <>
@@ -86,7 +90,7 @@ export function OrderDetail() {
         { key: "sku", label: "SKU", className: "font-mono text-xs" }, { key: "description", label: "Description" },
         { key: "qty", label: "Ordered", className: "text-right" }, { key: "received_qty", label: "Received", className: "text-right" },
         { key: "price", label: "Unit price", className: "text-right", render: (l) => fmtMoney(l.unit_price_minor, po.currency) },
-        { key: "committed_date", label: "Committed" }, { key: "actual_date", label: "Actual" },
+        { key: "committed_date", label: "Committed" }, { key: "revised_date", label: "Supplier's new date" }, { key: "actual_date", label: "Actual" },
         { key: "late", label: "", render: (l) => lateBadge(l.days_late) },
       ]} />
       {po.invoices.length > 0 && (
@@ -96,6 +100,9 @@ export function OrderDetail() {
               <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{i.invoice_no}</span><Status value={i.status} /><span className="ml-auto">{fmtMoney(i.total_minor, i.currency)}</span></div>
               {i.match.issues.length > 0 && <ul className="mt-2 list-disc pl-5 text-red-300">{i.match.issues.map((x) => <li key={x}>{x}</li>)}</ul>}
               {i.resolution && <p className="mt-1 text-white/50">Accepted: {i.resolution.reason} ({i.resolution.by.name})</p>}
+              {i.status === "discrepancy" && can("purchasing", "approve") && (
+                <Button variant="ghost" className="mt-2" onClick={() => { setVariance(i); setReason(""); }}>Accept variance</Button>
+              )}
             </div>
           ))}
         </Card>
@@ -137,6 +144,10 @@ export function OrderDetail() {
         description="From the supplier's email. A new date moves the customer's ETA and the next customer update reflects it.">
         <Input label="New committed date (if changed)" type="date" value={upd.committed_date} onChange={(e) => setUpd({ ...upd, committed_date: e.target.value })} />
         <Input label="What the supplier said" required value={upd.note} onChange={(e) => setUpd({ ...upd, note: e.target.value })} />
+      </FormDialog>
+      <FormDialog open={!!variance} onOpenChange={(o) => !o && setVariance(null)} title="Accept invoice variance" busy={busy === "var"}
+        onSubmit={async () => { if (await post("var", `invoices/${variance.id}/accept-variance`, { reason }, "Variance accepted")) setVariance(null); }}>
+        <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Freight surcharge agreed by email" />
       </FormDialog>
       <FormDialog open={dlg === "cancel"} onOpenChange={(o) => setDlg(o ? "cancel" : null)} title="Cancel PO" submitLabel="Cancel PO" busy={busy === "cancel"}
         onSubmit={() => post("cancel", `orders/${id}/cancel`, { approve: false, comment: reason }, "PO cancelled")}>

@@ -34,7 +34,7 @@ export default function QuoteDetail() {
       <PageHeader title={`Quotation ${q.number}`} sub={<Link className="hover:underline" to={`/sales/customers/${q.customer_code}`}>{q.customer_name}</Link>}
         actions={edit && <>
           {editable && <Button variant="ghost" onClick={() => nav(`/sales/quotations/${id}/edit`)}>Edit</Button>}
-          {editable && q.needs_approval && <Button busy={busy === "apr"} onClick={() => act("apr", "request-approval", "Sent for approval")}>Request approval</Button>}
+          {q.status === "draft" && q.needs_approval && <Button busy={busy === "apr"} onClick={() => act("apr", "request-approval", "Sent for approval")}>Request approval</Button>}
           {((q.status === "draft" && !q.needs_approval) || q.status === "approved") && <Button busy={busy === "send"} onClick={() => act("send", "send", "Quotation sent to the customer")}>Send to customer</Button>}
           {q.status === "sent" && <Button onClick={() => setDlg("accept")}>Record customer PO</Button>}
           {["draft", "pending_approval", "approved", "sent", "rejected"].includes(q.status) && <Button variant="danger" onClick={() => setDlg("lost")}>Mark lost</Button>}
@@ -46,7 +46,7 @@ export default function QuoteDetail() {
       </div>
       {q.status === "rejected" && <div className="mb-4"><Alert>Approver rejected this quotation{q.approval_note ? `: ${q.approval_note}` : ""}. Edit it and request approval again.</Alert></div>}
       <Card className="mb-4">
-        <KeyVals items={[["Total", fmtMoney(q.total_minor, q.currency)], ["Discount vs list", fmtMoney(q.discount_minor, q.currency)],
+        <KeyVals items={[["Total", fmtMoney(q.total_minor, q.currency)], q.discount_minor > 0 && ["Discount vs list", fmtMoney(q.discount_minor, q.currency)],
           ["Contact", q.contact ? `${q.contact.name} (${q.contact.email})` : null], ["Prepared by", q.created_by?.name],
           ["Lead time", q.lead_time_days ? `${q.lead_time_days} days` : "ex-stock"], ["Valid until", q.valid_until],
           ["Sent", q.sent_at ? fmtDateTime(q.sent_at) : null], ["Customer PO", q.customer_po]]} />

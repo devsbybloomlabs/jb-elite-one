@@ -17,7 +17,7 @@ test.describe("Inventory", () => {
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Movements" }).click();
     await page.getByLabel("SKU").fill(sku);
-    await expect(page.getByRole("cell", { name: "+6" })).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: sku }).filter({ hasText: "+6" })).toBeVisible();
   });
 
   test("INV-03 two quotations cannot promise the same units", async ({ request }) => {

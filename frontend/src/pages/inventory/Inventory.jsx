@@ -104,7 +104,8 @@ function Stock() {
   const [f, setF] = useState({ q: "", location: "", country: "", low: params.get("low") === "1" });
   const { data, loading, error, reload } = useApi("/inventory/items", { q: f.q || undefined, location: f.location || undefined, country: f.country || undefined, low: f.low || undefined });
   const { data: locs } = useApi("/inventory/locations");
-  const { data: sum } = useApi("/inventory/summary");
+  const { data: sum, reload: reloadSum } = useApi("/inventory/summary");
+  const refresh = () => { reload(); reloadSum(); };
   const [dlg, setDlg] = useState(null);
   const [sku, setSku] = useState(null);
   const locations = locs?.items || [];
@@ -121,7 +122,7 @@ function Stock() {
             className={`card p-4 text-left transition ${f.location === l.location ? "ring-1 ring-jb" : ""}`}>
             <p className="text-sm font-semibold">{l.location} <span className="text-white/40">{l.country}</span></p>
             <p className="mt-1 text-xs text-white/50">{l.skus} SKUs · {l.units} units · {l.reserved} reserved</p>
-            {l.low > 0 && <p className="mt-2"><Badge tone="amber">{l.low} low</Badge></p>}
+            {l.low > 0 && <div className="mt-2"><Badge tone="amber">{l.low} low</Badge></div>}
           </button>
         ))}
       </div>
@@ -143,8 +144,8 @@ function Stock() {
           { key: "alert", label: "", render: (r) => (r.alert ? <Status value={r.alert} /> : "") },
           { key: "cost", label: "Unit cost", className: "text-right", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
         ]} />
-      {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={reload} locations={locations} />}
-      {dlg === "transfer" && <TransferDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={reload} locations={locations} />}
+      {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} />}
+      {dlg === "transfer" && <TransferDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} />}
       <ItemSheet sku={sku} onClose={() => setSku(null)} />
     </>
   );

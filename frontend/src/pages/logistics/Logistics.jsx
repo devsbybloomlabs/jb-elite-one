@@ -48,11 +48,22 @@ function Orders() {
 
 function ShipDialog({ order, onOpenChange, onDone }) {
   const [f, setF] = useState({ carrier: "", mode: "courier", tracking_no: "" });
+  const ready = order.lines.filter((l) => l.reserved_qty > 0);
+  const [qty, setQty] = useState(Object.fromEntries(ready.map((l) => [l.sku, String(l.reserved_qty)])));
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const submit = async () => { if (await run("s", () => api.post(`/logistics/orders/${order.id}/shipments`, f), "Dispatched; customer notified")) { onOpenChange(false); onDone(); } };
+  const submit = async () => {
+    const lines = Object.entries(qty).filter(([, v]) => +v > 0).map(([sku, v]) => ({ sku, qty: +v }));
+    if (await run("s", () => api.post(`/logistics/orders/${order.id}/shipments`, { ...f, lines }), "Dispatched; customer notified")) { onOpenChange(false); onDone(); }
+  };
   return (
-    <FormDialog open onOpenChange={onOpenChange} title="Dispatch shipment" description="Ships every reserved item. Stock leaves the warehouse now." busy={busy === "s"} onSubmit={submit}>
+    <FormDialog open onOpenChange={onOpenChange} title="Dispatch shipment" description="Choose what goes on this shipment. Stock leaves the warehouse now." busy={busy === "s"} onSubmit={submit}>
+      {ready.map((l) => (
+        <div key={l.sku} className="grid grid-cols-[1fr_100px] items-end gap-2">
+          <p className="pb-2.5 text-sm"><span className="font-mono text-xs">{l.sku}</span> <span className="text-white/40">{l.reserved_qty} reserved</span></p>
+          <Input label="Ship qty" type="number" min="0" max={l.reserved_qty} value={qty[l.sku]} onChange={(e) => setQty({ ...qty, [l.sku]: e.target.value })} />
+        </div>
+      ))}
       <div className="grid grid-cols-2 gap-3">
         <Input label="Carrier / shipping line" required value={f.carrier} onChange={set("carrier")} />
         <Select label="Mode" value={f.mode} onChange={set("mode")} options={["courier", "truck", "air", "sea"]} />
@@ -151,6 +162,7 @@ function OrderDetail() {
                 <span className="font-medium">{s.number}</span><Status value={s.status} />
                 <span className="text-white/50">{s.carrier} · {s.mode}{s.tracking_no ? ` · ${s.tracking_no}` : ""}</span>
               </div>
+              <p className="mt-1 text-xs text-white/70">{s.lines.map((l) => `${l.qty} x ${l.sku}`).join(", ")}</p>
               <ul className="mt-2 space-y-0.5 text-xs text-white/55">
                 {[...s.status_history].reverse().map((h, i) => <li key={i}>{fmtDateTime(h.at)}: {label(h.status)}{h.location ? ` at ${h.location}` : ""}{h.note ? ` · ${h.note}` : ""}</li>)}
               </ul>
