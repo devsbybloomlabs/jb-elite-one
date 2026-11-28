@@ -20,6 +20,22 @@ AUDIO = {"audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/x-m4a", "a
          "audio/aac", "video/webm"}  # MediaRecorder in Chrome reports audio/webm (sometimes video/webm)
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
+# first bytes of each image type, so a renamed file can't pass as a photo
+MAGIC = {"image/png": (b"\x89PNG\r\n\x1a\n",), "image/jpeg": (b"\xff\xd8\xff",), "image/webp": (b"RIFF",),
+         "image/heic": (b"ftyp",)}
+
+
+def looks_like(ctype: str, data: bytes) -> bool:
+    sigs = MAGIC.get(ctype)
+    if not sigs:
+        return True
+    if ctype == "image/heic":
+        return data[4:8] == b"ftyp"
+    if ctype == "image/webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return any(data.startswith(s) for s in sigs)
+
+
 bucket = AsyncIOMotorGridFSBucket(db, bucket_name="files")
 
 
@@ -37,6 +53,8 @@ async def save(upload: UploadFile, *, user: dict, module: str, entity: str, enti
                "Upload a photo (JPEG, PNG, WebP or HEIC)" if allowed and not allowed & {"application/pdf"} else
                "Upload a PDF, image, Word or Excel file")
         raise HTTPException(415, msg)
+    if not looks_like(ctype, data):
+        raise HTTPException(415, f"That file is not a real {ctype.split('/')[1].upper()} image")
     meta = {"module": module, "entity": entity, "entity_id": entity_id, "kind": kind, "company_id": company_id,
             "content_type": ctype, "uploaded_by": {"id": user["_id"], "name": user.get("name")}, "uploaded_at": now()}
     fid = await bucket.upload_from_stream(upload.filename or "file", data, metadata=meta)

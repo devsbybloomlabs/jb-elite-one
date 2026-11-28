@@ -69,8 +69,9 @@ export default function FieldMap() {
   const { data: all } = useApi("/field/map");
   const countries = useMemo(() => [...new Set((all?.points || []).map((p) => p.country).filter(Boolean))].sort(), [all]);
   const [run, busy] = useAction();
-  const removeTerritory = (t) => run(`del-${t.id}`, () => api.delete(`/field/territories/${t.id}`), `Removed ${t.name}`)
-    .then((r) => r && (reloadTers(), reload()));
+  const [toRemove, setToRemove] = useState(null);
+  const removeTerritory = () => run("del", () => api.delete(`/field/territories/${toRemove.id}`), `Removed ${toRemove.name}`)
+    .then((r) => r && (setToRemove(null), reloadTers(), reload()));
   const { heat, markers } = useMemo(() => {
     const pinned = points.filter((p) => p.lat != null);
     const val = (p) => (metric === "revenue" ? p.revenue_12m_php_minor : metric === "visits" ? p.visits_90d : p.flags.length);
@@ -130,7 +131,7 @@ export default function FieldMap() {
                     <p className="font-semibold">{t.name}</p>
                     <span className="flex items-center gap-2 text-xs text-white/50">{t.customers} accounts
                       {t.id && can("field", "approve") && (
-                        <Button variant="ghost" aria-label={`Remove territory ${t.name}`} busy={busy === `del-${t.id}`} onClick={() => removeTerritory(t)}>
+                        <Button variant="ghost" aria-label={`Remove territory ${t.name}`} onClick={() => setToRemove(t)}>
                           <Trash2 size={13} />
                         </Button>
                       )}
@@ -156,6 +157,9 @@ export default function FieldMap() {
           </Card>
         </div>
       </div>
+      <FormDialog open={!!toRemove} onOpenChange={(o) => !o && setToRemove(null)} title={`Remove ${toRemove?.name}?`}
+        submitLabel="Remove territory" busy={busy === "del"} onSubmit={removeTerritory}
+        description="Its customers become unassigned. Visits, orders and history are not affected." />
       <NewTerritory open={open} onOpenChange={setOpen} onDone={() => { reloadTers(); reload(); }} />
     </>
   );

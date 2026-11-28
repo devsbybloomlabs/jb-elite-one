@@ -5,7 +5,7 @@ forecast signals (SAL-09). The AI only drafts minutes; nothing is created until 
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai import llm, safety, transcribe
 from app.core import audit, files, seq
@@ -121,6 +121,11 @@ class ConfirmIn(BaseModel):
 
 class CancelIn(BaseModel):
     reason: str = Field(..., min_length=3)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
 
 
 async def _visit(vid: str, user: dict) -> dict:

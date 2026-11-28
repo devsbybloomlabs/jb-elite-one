@@ -376,3 +376,13 @@ def test_qa_opportunity_rejects_negative_value_and_unknown_currency():
 
 def test_qa_health_pings_database():
     assert ok(requests.get(f"{BASE}/health"))["status"] == "ok"
+
+
+def test_qa2_fake_photo_bytes_rejected_and_blank_cancel_reason():
+    code = new_customer()
+    v = plan(code=code)
+    r = check_in(v["id"], 14.5, 121.0, photo=("x.png", b"notreallypng", "image/png"))
+    assert r.status_code == 415
+    assert ok(requests.get(f"{BASE}/customers/{code}", headers=h("rep.ph"))).get("lat") is None
+    r = requests.post(f"{BASE}/field/visits/{v['id']}/cancel", headers=h("rep.ph"), json={"reason": "   "})
+    assert r.status_code == 422
