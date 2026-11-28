@@ -82,7 +82,10 @@ def in_scope(user: dict, doc: dict, company_field: str = "company_id") -> bool:
 
 async def visible_modules(user: dict) -> list[dict]:
     perms = await load_permissions(user)
-    return [{"key": k, "label": label} for k, label in MODULES if _allows(perms, k, "view")]
+    flags_doc = await db.rules.find_one({"_id": "feature_flags"})
+    flags = (flags_doc or {}).get("value") or {}
+    return [{"key": k, "label": label} for k, label in MODULES
+            if _allows(perms, k, "view") and (k == "admin" or flags.get(k, True))]
 
 
 async def permissions_payload(user: dict) -> dict:

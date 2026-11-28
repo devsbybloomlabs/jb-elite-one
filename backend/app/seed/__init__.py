@@ -1,5 +1,6 @@
 """Deterministic synthetic seed data. Each seeder only runs when its collection is empty."""
 
+from app.seed.companies import seed_companies
 from app.seed.dashboard import seed_dashboard
 from app.seed.fx import seed_fx
 from app.seed.org import seed_users
@@ -9,6 +10,7 @@ from app.seed.rules import seed_rules
 
 async def seed_all(db):
     await seed_dashboard(db)
+    await seed_companies(db)
     await seed_roles(db)
     await seed_users(db)
     await seed_fx(db)

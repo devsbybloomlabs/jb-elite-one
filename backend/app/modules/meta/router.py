@@ -1,6 +1,9 @@
 from fastapi import APIRouter, Depends
 
+from app.core.db import db
+from app.core.org import DEPARTMENTS
 from app.core.rbac import ACTIONS, MODULES, permissions_payload, visible_modules
+from app.rules import get
 from app.modules.auth.deps import current_user
 
 router = APIRouter(prefix="/meta", tags=["meta"])
@@ -14,3 +17,19 @@ async def nav(user: dict = Depends(current_user)):
 @router.get("/modules")
 async def modules(user: dict = Depends(current_user)):
     return {"modules": [{"key": k, "label": label} for k, label in MODULES], "actions": ACTIONS}
+
+
+@router.get("/branding")
+async def branding():
+    """Public: the login page needs it before sign-in."""
+    return await get("branding", {})
+
+
+@router.get("/companies")
+async def companies(user: dict = Depends(current_user)):
+    return {"items": [{**c, "id": c.pop("_id")} async for c in db.companies.find().sort("_id")]}
+
+
+@router.get("/departments")
+async def departments(user: dict = Depends(current_user)):
+    return {"items": DEPARTMENTS}
