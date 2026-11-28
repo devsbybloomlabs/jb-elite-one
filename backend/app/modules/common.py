@@ -1,0 +1,57 @@
+"""Small helpers shared by the business modules (P1+)."""
+
+import re
+from datetime import date, datetime
+
+from fastapi import HTTPException
+
+from app.core.db import db
+from app.core.rbac import scope_filter
+
+
+def out(doc: dict | None) -> dict | None:
+    if doc is None:
+        return None
+    d = dict(doc)
+    d["id"] = d.pop("_id")
+    return d
+
+
+def search(q: str | None, *fields: str) -> dict:
+    if not q:
+        return {}
+    rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+    return {"$or": [{f: rx} for f in fields]}
+
+
+async def get_scoped(collection: str, doc_id: str, user: dict, label: str = "Record") -> dict:
+    doc = await db[collection].find_one({"_id": doc_id, **scope_filter(user)})
+    if not doc:
+        raise HTTPException(404, f"{label} not found")
+    return doc
+
+
+async def page(collection: str, q: dict, sort: list[tuple], limit: int = 200, skip: int = 0) -> dict:
+    total = await db[collection].count_documents(q)
+    items = [out(d) async for d in db[collection].find(q).sort(sort).skip(skip).limit(limit)]
+    return {"items": items, "total": total}
+
+
+def actor(user: dict) -> dict:
+    return {"id": user["_id"], "name": user.get("name")}
+
+
+def as_date(v: date | datetime | str | None) -> str | None:
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    return str(v)[:10]
+
+
+def ensure_company(user: dict, company_id: str):
+    companies = user.get("company_ids") or []
+    if "*" not in companies and company_id not in companies:
+        raise HTTPException(403, f"You don't have access to {company_id}")

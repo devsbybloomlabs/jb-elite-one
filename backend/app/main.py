@@ -18,6 +18,13 @@ from app.modules.export.router import router as export_router
 from app.modules.files.router import router as files_router
 from app.modules.fx.router import router as fx_router
 from app.modules.imports.router import router as imports_router
+from app.modules.inventory.router import router as inventory_router
+from app.modules.logistics.router import router as logistics_router
+from app.modules.purchasing.receiving import router as receiving_router
+from app.modules.purchasing.router import router as purchasing_router
+from app.modules.sales.customers import router as customers_router
+from app.modules.sales.pipeline import router as pipeline_router
+from app.modules.sales.quotations import router as quotations_router
 from app.seed import seed_all
 from version import RELEASE
 
@@ -52,6 +59,9 @@ def create_app() -> FastAPI:
     api.include_router(export_router)
     api.include_router(imports_router)
     api.include_router(files_router)
+    for r in (customers_router, pipeline_router, quotations_router, inventory_router, purchasing_router, receiving_router,
+              logistics_router):
+        api.include_router(r)
     app.include_router(api)
     app.middleware("http")(audit.request_middleware)
     app.middleware("http")(security_headers)

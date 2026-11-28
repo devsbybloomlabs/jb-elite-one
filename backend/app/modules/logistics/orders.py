@@ -1,0 +1,97 @@
+"""Sales orders: created when a customer's PO is recorded against a quotation (LOG-02)."""
+
+from datetime import date, timedelta
+
+from app.core import audit, seq
+from app.core.db import db
+from app.core.ids import new_id, now
+from app.core.notifications import notify
+from app.modules.inventory import stock
+from app.modules.purchasing.service import raise_request
+
+
+def event(kind: str, text: str, by: dict | None = None, **extra) -> dict:
+    return {"at": now(), "type": kind, "text": text, "by": by or {"id": "system", "name": "System"}, **extra}
+
+
+async def add_event(so_id: str, kind: str, text: str, by: dict | None = None, status: str | None = None, **extra):
+    upd = {"$push": {"events": event(kind, text, by, **extra)}, "$set": {"updated_at": now()}}
+    if status:
+        upd["$set"].update(status=status, last_status_change_at=now())
+    await db.sales_orders.update_one({"_id": so_id}, upd)
+
+
+async def refresh_allocation(so: dict) -> dict:
+    """Recompute reserved vs short per line; flips awaiting_stock -> ready when everything is reserved."""
+    reserved = await stock.reserved_for(so["reservation_ref"])
+    short = 0
+    for ln in so["lines"]:
+        ln["reserved_qty"] = reserved.get(ln["sku"], 0)
+        ln["shortfall"] = max(0, ln["qty"] - ln.get("shipped_qty", 0) - ln["reserved_qty"])
+        short += ln["shortfall"]
+    status = so["status"]
+    if status == "awaiting_stock" and short == 0:
+        status = "ready"
+    await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"lines": so["lines"]}})
+    if status != so["status"]:
+        await add_event(so["_id"], "status", "All items reserved, ready to ship", status=status)
+        so["status"] = status
+    return so
+
+
+async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | None, by: dict) -> dict:
+    reserved = await stock.reserved_for(quote["_id"])
+    lines, shortfall_lines, lead = [], [], 0
+    for ln in quote["lines"]:
+        r = reserved.get(ln["sku"], 0)
+        short = max(0, ln["qty"] - r)
+        lines.append({k: ln.get(k) for k in ("sku", "description", "category", "qty", "unit_price_minor", "line_total_minor")}
+                     | {"reserved_qty": r, "shortfall": short, "shipped_qty": 0, "lead_time_days": ln.get("lead_time_days", 0)})
+        if short:
+            shortfall_lines.append({"sku": ln["sku"], "qty": short, "description": ln.get("description")})
+        lead = max(lead, ln.get("lead_time_days", 0) if short else 0)
+    await stock.hold(quote["_id"])
+    committed = (date.today() + timedelta(days=lead + 3)).isoformat()  # +3 days to pack and dispatch
+    t = now()
+    contact = quote.get("contact") or {}
+    so = {"_id": new_id("so"), "number": await seq.next_number("SO", quote["company_id"]),
+          "company_id": quote["company_id"], "customer_code": quote["customer_code"],
+          "customer_name": quote["customer_name"], "contact": contact, "quotation_id": quote["_id"],
+          "quotation_number": quote["number"], "opportunity_id": quote.get("opportunity_id"),
+          "customer_po": customer_po, "po_date": po_date or date.today().isoformat(), "currency": quote["currency"],
+          "lines": lines, "total_minor": quote["total_minor"], "reservation_ref": quote["_id"],
+          "committed_date": committed, "original_committed_date": committed,
+          "status": "awaiting_stock" if shortfall_lines else "ready",
+          "events": [event("created", f"Customer PO {customer_po} received against {quote['number']}", by)],
+          "purchase_request_ids": [], "shipment_ids": [], "payment_ids": [], "delayed": False,
+          "last_customer_update_at": None, "last_status_change_at": t, "created_by": by, "created_at": t, "updated_at": t}
+    await db.sales_orders.insert_one(so)
+    await audit.log(by, "sales_order.created", "sales_order", so["_id"], after={"number": so["number"], "customer_po": customer_po},
+                    company_id=so["company_id"])
+    if shortfall_lines:
+        pr = await raise_request(company_id=so["company_id"], lines=shortfall_lines, source="sales_order",
+                                 source_id=so["_id"], needed_by=committed, by=by,
+                                 note=f"Short for {so['number']} ({so['customer_name']})")
+        await db.sales_orders.update_one({"_id": so["_id"]}, {"$push": {"purchase_request_ids": pr["_id"]}})
+        await add_event(so["_id"], "procurement", f"Purchase request {pr['number']} raised for items not in stock")
+    await notify(title=f"New sales order {so['number']}", body=f"{so['customer_name']} PO {customer_po}",
+                 roles=["logistics_manager", "logistics_officer"], link=f"/logistics/orders/{so['_id']}",
+                 entity="sales_order", entity_id=so["_id"])
+    return await db.sales_orders.find_one({"_id": so["_id"]})
+
+
+async def allocate_received(sku: str, company_id: str) -> int:
+    """After goods arrive, reserve them for sales orders waiting on that SKU, oldest first."""
+    n = 0
+    async for so in db.sales_orders.find({"company_id": company_id, "status": "awaiting_stock", "lines.sku": sku}).sort("created_at", 1):
+        so = await refresh_allocation(so)
+        for ln in so["lines"]:
+            if ln["sku"] == sku and ln["shortfall"] > 0:
+                got = await stock.reserve(sku, ln["shortfall"], company_id=company_id, ref_type="sales_order",
+                                          ref_id=so["reservation_ref"], by=None, hold_days=0)
+                qty = sum(g["qty"] for g in got)
+                if qty:
+                    n += qty
+                    await add_event(so["_id"], "stock", f"{qty} x {sku} received and reserved")
+        await refresh_allocation(await db.sales_orders.find_one({"_id": so["_id"]}))
+    return n

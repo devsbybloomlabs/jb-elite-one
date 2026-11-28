@@ -1,0 +1,320 @@
+"""Quotations (SAL-04..06, INV-02/03): priced automatically, stock reserved live, approval for exceptions."""
+
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from app.ai import gateway
+from app.core import approvals, audit, jobs, seq
+from app.core.db import db
+from app.core.export import Dataset, register
+from app.core.ids import new_id, now
+from app.core.money import CURRENCIES, from_minor
+from app.core.rbac import require, scope_filter
+from app.integrations.messaging import send_email
+from app.modules.common import actor, ensure_company, get_scoped, out, search
+from app.modules.inventory import stock
+from app.modules.logistics.orders import create_from_quote
+from app.modules.sales import pricing
+from app.modules.sales.pipeline import set_stage
+from app.rules import get
+
+register(Dataset("quotations", "Quotations", "quotations", "sales",
+                 [("number", "No."), ("customer_name", "Customer"), ("status", "Status"), ("currency", "Currency"),
+                  ("total_minor", "Total", "money"), ("max_discount_pct", "Max discount %"), ("valid_until", "Valid until"),
+                  ("sent_at", "Sent", "date"), ("created_by.name", "Prepared by"), ("created_at", "Created", "date")],
+                 scoped=True, sort=[("created_at", -1)]))
+
+router = APIRouter(tags=["sales"])
+EDITABLE = ("draft", "rejected")
+OPEN = ("draft", "pending_approval", "approved", "sent", "rejected")
+
+
+class LineIn(BaseModel):
+    sku: str
+    qty: int = Field(..., gt=0)
+    unit_price_minor: int | None = Field(None, ge=0)
+    discount_pct: float | None = Field(None, ge=0, le=100)
+    description: str | None = None
+
+
+class QuoteIn(BaseModel):
+    customer_code: str
+    currency: str | None = None
+    opportunity_id: str | None = None
+    contact_id: str | None = None
+    lines: list[LineIn] = Field(..., min_length=1)
+    notes: str | None = None
+
+
+class QuoteUpdate(BaseModel):
+    lines: list[LineIn] = Field(..., min_length=1)
+    contact_id: str | None = None
+    notes: str | None = None
+
+
+def _lead(days: int) -> str:
+    return "ex-stock" if not days else f"about {days} days"
+
+
+def _money(minor: int, cur: str) -> str:
+    return f"{cur} {from_minor(minor, cur):,.2f}"
+
+
+async def _build(quote: dict, lines_in: list[LineIn], by: dict) -> dict:
+    skus = [ln.sku.strip() for ln in lines_in]
+    if len(set(skus)) != len(skus):
+        raise HTTPException(400, "Each SKU can appear once; combine the quantities")
+    lines = await pricing.price_lines([ln.model_dump() for ln in lines_in], quote["currency"], quote["company_id"])
+    await stock.release(quote["_id"], by=by, reason="requoted")
+    for ln in lines:
+        got = await stock.reserve(ln["sku"], ln["qty"], company_id=quote["company_id"], ref_type="quotation",
+                                  ref_id=quote["_id"], by=by)
+        ln["reserved"] = got
+        ln["reserved_qty"] = sum(g["qty"] for g in got)
+        ln["shortfall"] = ln["qty"] - ln["reserved_qty"]
+        ln["lead_time_days"] = 0 if not ln["shortfall"] else await pricing.lead_time_days(
+            ln["sku"], ln["category"], ln.get("supplier_code"))
+        ln["eta"] = pricing.eta(ln["lead_time_days"])
+    flag, top, reasons = await pricing.needs_approval(lines)
+    subtotal_list = sum((ln["list_price_minor"] or ln["unit_price_minor"]) * ln["qty"] for ln in lines)
+    total = sum(ln["line_total_minor"] for ln in lines)
+    quote.update(lines=lines, total_minor=total, list_total_minor=subtotal_list, discount_minor=subtotal_list - total,
+                 max_discount_pct=top, needs_approval=flag, approval_reasons=reasons,
+                 lead_time_days=max(ln["lead_time_days"] for ln in lines),
+                 placeholder_pricing=any(ln["price_placeholder"] for ln in lines), updated_at=now())
+    return quote
+
+
+async def _contact(customer_code: str, contact_id: str | None) -> dict | None:
+    q = {"_id": contact_id} if contact_id else {"customer_code": customer_code, "is_primary": True}
+    c = await db.contacts.find_one(q) or await db.contacts.find_one({"customer_code": customer_code})
+    return {"id": c["_id"], "name": c["name"], "email": c.get("email")} if c else None
+
+
+@router.get("/catalog")
+async def catalog(user: dict = Depends(require("sales")), q: str | None = None, company_id: str | None = None,
+                  currency: str = "PHP", limit: int = Query(25, le=100)):
+    """SKU picker for the quotation builder, with live availability (INV-02) and list price."""
+    f = search(q, "sku", "description")
+    seen, items = set(), []
+    async for r in db.inventory_items.find(f).sort("sku", 1):
+        if r["sku"] in seen:
+            continue
+        seen.add(r["sku"])
+        items.append({"sku": r["sku"], "description": r.get("description"), "category": r.get("category", "part")})
+        if len(items) >= limit:
+            break
+    company = company_id or next((c for c in user.get("company_ids", []) if c != "*"), "JBE-PH")
+    for it in items:
+        av = await stock.availability(it["sku"], company)
+        it["available"], it["group_available"] = av["available"], av["group_available"]
+        lp = await pricing.list_price(it["sku"], currency, company)
+        it["list_price_minor"] = lp["minor"] if lp else None
+    return {"items": items}
+
+
+@router.get("/quotations")
+async def list_quotes(user: dict = Depends(require("sales")), q: str | None = None, status: str | None = None,
+                      customer_code: str | None = None, limit: int = Query(200, le=1000)):
+    f = {**scope_filter(user), **search(q, "number", "customer_name")}
+    if status:
+        f["status"] = {"$in": status.split(",")}
+    if customer_code:
+        f["customer_code"] = customer_code
+    items = [out(d) async for d in db.quotations.find(f, {"lines.reserved": 0}).sort("created_at", -1).limit(limit)]
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/quotations")
+async def create_quote(body: QuoteIn, user: dict = Depends(require("sales", "create"))):
+    cust = await db.customers.find_one({"code": body.customer_code, **scope_filter(user)})
+    if not cust:
+        raise HTTPException(404, "Customer not found")
+    ensure_company(user, cust["company_id"])
+    cur = body.currency or cust.get("currency") or "PHP"
+    if cur not in CURRENCIES:
+        raise HTTPException(400, "Unknown currency")
+    if body.opportunity_id:
+        opp = await db.opportunities.find_one({"_id": body.opportunity_id, "customer_code": cust["code"]})
+        if not opp:
+            raise HTTPException(400, "Opportunity doesn't belong to this customer")
+    t = now()
+    quote = {"_id": new_id("qt"), "number": await seq.next_number("QT", cust["company_id"]),
+             "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
+             "opportunity_id": body.opportunity_id, "contact": await _contact(cust["code"], body.contact_id),
+             "currency": cur, "notes": body.notes, "status": "draft", "approval_id": None, "valid_until": None,
+             "sent_at": None, "follow_ups": [], "sales_order_id": None, "created_by": actor(user), "created_at": t}
+    await _build(quote, body.lines, actor(user))
+    await db.quotations.insert_one(quote)
+    if body.opportunity_id:
+        await db.opportunities.update_one({"_id": body.opportunity_id},
+                                          {"$push": {"quotation_ids": quote["_id"]},
+                                           "$set": {"value_minor": quote["total_minor"], "currency": cur, "updated_at": t}})
+    await audit.log(user, "quotation.created", "quotation", quote["_id"],
+                    after={"number": quote["number"], "total_minor": quote["total_minor"], "lines": len(quote["lines"])},
+                    company_id=quote["company_id"])
+    return out(quote)
+
+
+@router.get("/quotations/{qid}")
+async def get_quote(qid: str, user: dict = Depends(require("sales"))):
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] in OPEN:  # show what is still held for this quotation (reservations can expire)
+        held = await stock.reserved_for(qid)
+        for ln in qt["lines"]:
+            ln["reserved_now"] = held.get(ln["sku"], 0)
+    approval = await db.approvals.find_one({"_id": qt["approval_id"]}) if qt.get("approval_id") else None
+    return {**out(qt), "approval": out(approval)}
+
+
+@router.put("/quotations/{qid}")
+async def update_quote(qid: str, body: QuoteUpdate, user: dict = Depends(require("sales", "edit"))):
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] not in EDITABLE:
+        raise HTTPException(409, f"A {qt['status'].replace('_', ' ')} quotation can't be edited")
+    before = {"total_minor": qt["total_minor"], "lines": [(ln["sku"], ln["qty"], ln["unit_price_minor"]) for ln in qt["lines"]]}
+    await _build(qt, body.lines, actor(user))
+    if body.contact_id:
+        qt["contact"] = await _contact(qt["customer_code"], body.contact_id)
+    if body.notes is not None:
+        qt["notes"] = body.notes
+    qt["status"], qt["approval_id"] = "draft", None
+    await db.quotations.replace_one({"_id": qid}, qt)
+    await audit.log(user, "quotation.updated", "quotation", qid, before=before,
+                    after={"total_minor": qt["total_minor"], "lines": [(ln["sku"], ln["qty"], ln["unit_price_minor"]) for ln in qt["lines"]]},
+                    company_id=qt["company_id"])
+    return out(qt)
+
+
+@router.post("/quotations/{qid}/request-approval")
+async def request_approval(qid: str, user: dict = Depends(require("sales", "edit"))):
+    """SAL-05: discounts above the limit and pricing exceptions go to an approver before sending."""
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] not in EDITABLE:
+        raise HTTPException(409, f"Quotation is {qt['status'].replace('_', ' ')}")
+    if not qt["needs_approval"]:
+        raise HTTPException(400, "This quotation is within the price list; send it directly")
+    apr = await approvals.request(doc_type="discount", doc_id=qid, pct=qt["max_discount_pct"], requester=user,
+                                  title=f"{qt['number']} {qt['customer_name']}: {qt['max_discount_pct']}% below list",
+                                  reason="; ".join(qt["approval_reasons"]), company_id=qt["company_id"],
+                                  link=f"/sales/quotations/{qid}")
+    status = "pending_approval" if apr["status"] == "pending" else apr["status"]
+    await db.quotations.update_one({"_id": qid}, {"$set": {"status": status, "approval_id": apr["_id"], "updated_at": now()}})
+    await audit.log(user, "quotation.approval_requested", "quotation", qid, after={"approval_id": apr["_id"]},
+                    company_id=qt["company_id"])
+    return out(await db.quotations.find_one({"_id": qid}))
+
+
+@approvals.on_decided("discount")
+async def _on_discount(apr: dict):
+    qt = await db.quotations.find_one({"_id": apr["doc_id"]})
+    if not qt or qt["status"] != "pending_approval":
+        return
+    status = "approved" if apr["status"] == "approved" else "rejected"
+    note = next((s.get("comment") for s in reversed(apr["steps"]) if s.get("comment")), None)
+    await db.quotations.update_one({"_id": qt["_id"]}, {"$set": {"status": status, "approval_note": note, "updated_at": now()}})
+
+
+@router.post("/quotations/{qid}/send")
+async def send_quote(qid: str, user: dict = Depends(require("sales", "edit"))):
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] == "pending_approval":
+        raise HTTPException(409, "Waiting for approval")
+    if qt["needs_approval"] and qt["status"] != "approved":
+        raise HTTPException(409, "Discount or pricing exception needs approval before sending")
+    if qt["status"] not in ("draft", "approved"):
+        raise HTTPException(409, f"Quotation is {qt['status'].replace('_', ' ')}")
+    days = await get("quotation_validity_days", 30)
+    valid = (date.today() + timedelta(days=days)).isoformat()
+    to = (qt.get("contact") or {}).get("email")
+    if to:
+        lines = "\n".join(f"- {ln['qty']} x {ln['sku']} {ln['description']}: {_money(ln['line_total_minor'], qt['currency'])}"
+                          f" ({_lead(ln['lead_time_days'])})"
+                          for ln in qt["lines"])
+        await send_email(to, f"JB Elite quotation {qt['number']}",
+                         f"Dear {qt['contact']['name']},\n\nPlease find our quotation {qt['number']}:\n{lines}\n\n"
+                         f"Total: {_money(qt['total_minor'], qt['currency'])}\nValid until {valid}.\n",
+                         {"quotation_id": qid})
+    await db.quotations.update_one({"_id": qid}, {"$set": {"status": "sent", "sent_at": now(), "valid_until": valid,
+                                                           "sent_to": to, "updated_at": now()}})
+    await set_stage(qt.get("opportunity_id"), "quoted", user)
+    await audit.log(user, "quotation.sent", "quotation", qid, after={"to": to, "valid_until": valid}, company_id=qt["company_id"])
+    return out(await db.quotations.find_one({"_id": qid}))
+
+
+class AcceptIn(BaseModel):
+    customer_po: str = Field(..., min_length=2)
+    po_date: date | None = None
+
+
+@router.post("/quotations/{qid}/accept")
+async def accept_quote(qid: str, body: AcceptIn, user: dict = Depends(require("sales", "edit"))):
+    """Customer PO received: creates the sales order; shortfalls raise a purchase request (INV-06)."""
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] != "sent":
+        raise HTTPException(409, "Only a sent quotation can be accepted")
+    so = await create_from_quote(qt, customer_po=body.customer_po,
+                                 po_date=body.po_date.isoformat() if body.po_date else None, by=actor(user))
+    await db.quotations.update_one({"_id": qid}, {"$set": {"status": "accepted", "customer_po": body.customer_po,
+                                                           "sales_order_id": so["_id"], "accepted_at": now()}})
+    await set_stage(qt.get("opportunity_id"), "won", user, sales_order_id=so["_id"])
+    await audit.log(user, "quotation.accepted", "quotation", qid, after={"customer_po": body.customer_po, "sales_order": so["number"]},
+                    company_id=qt["company_id"])
+    return {"quotation": out(await db.quotations.find_one({"_id": qid})), "sales_order": out(so)}
+
+
+class LostIn(BaseModel):
+    reason: str = Field(..., min_length=3)
+
+
+@router.post("/quotations/{qid}/lost")
+async def lose_quote(qid: str, body: LostIn, user: dict = Depends(require("sales", "edit"))):
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] not in OPEN:
+        raise HTTPException(409, f"Quotation is {qt['status']}")
+    await stock.release(qid, by=actor(user), reason="lost")
+    await db.quotations.update_one({"_id": qid}, {"$set": {"status": "lost", "lost_reason": body.reason, "updated_at": now()}})
+    await audit.log(user, "quotation.lost", "quotation", qid, reason=body.reason, company_id=qt["company_id"])
+    return out(await db.quotations.find_one({"_id": qid}))
+
+
+async def follow_ups() -> dict:
+    """SAL-06: remind customers about open quotations on the configured days; expire old ones."""
+    schedule = sorted(await get("quote_follow_up_days", [3, 7, 14]))
+    today = date.today()
+    sent = queued = expired = 0
+    async for qt in db.quotations.find({"status": "sent"}):
+        if qt.get("valid_until") and qt["valid_until"] < today.isoformat():
+            await stock.release(qt["_id"], by=None, reason="expired")
+            await db.quotations.update_one({"_id": qt["_id"]}, {"$set": {"status": "expired", "updated_at": now()}})
+            expired += 1
+            continue
+        age = (today - qt["sent_at"].date()).days
+        done = {f["day"] for f in qt.get("follow_ups", [])}
+        due = [d for d in schedule if d <= age and d not in done]
+        if not due:
+            continue
+        day = max(due)
+        to = (qt.get("contact") or {}).get("email")
+        body = (f"Dear {(qt.get('contact') or {}).get('name', 'customer')},\n\nFollowing up on quotation {qt['number']} "
+                f"({_money(qt['total_minor'], qt['currency'])}), valid until {qt.get('valid_until')}. "
+                "Stock is reserved for you until then. Is there anything we can clarify?\n")
+        decision = await gateway.decide("send_reminder", confidence=0.95, proposed={"to": to, "body": body},
+                                        summary=f"Follow-up on {qt['number']} for {qt['customer_name']}",
+                                        context={"quotation_id": qt["_id"]}, company_id=qt["company_id"])
+        entry = {"day": day, "at": now(), "outcome": decision["outcome"], "to": to}
+        if decision["outcome"] == "auto" and to:
+            await send_email(to, f"Following up: quotation {qt['number']}", body, {"quotation_id": qt["_id"]})
+            sent += 1
+        else:
+            entry["review_id"] = decision.get("review_id")
+            queued += 1
+        # mark every due day done so a late run doesn't send a burst of reminders
+        await db.quotations.update_one({"_id": qt["_id"]},
+                                       {"$push": {"follow_ups": {"$each": [entry] + [{"day": d, "at": now(), "outcome": "skipped"} for d in due if d != day]}}})
+    return {"sent": sent, "queued_for_review": queued, "expired": expired}
+
+
+jobs.register("quote_follow_ups", follow_ups, description="Customer follow-ups on open quotations (SAL-06)", hour=9, minute=0)
