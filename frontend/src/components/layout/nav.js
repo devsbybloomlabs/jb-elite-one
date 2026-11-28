@@ -1,11 +1,12 @@
 import {
-  BarChart3, Bot, Boxes, CheckSquare, Coins, Headset, Inbox, LayoutGrid, Megaphone, Receipt, Shield, ShoppingCart, Target, Truck,
+  BarChart3, Bot, Boxes, CheckSquare, Coins, Headset, Inbox, LayoutGrid, MapPin, Megaphone, Receipt, Shield, ShoppingCart, Target, Truck,
   Users, Wrench,
 } from "lucide-react";
 
 export const MODULE_META = {
   dashboard: { icon: LayoutGrid, path: "/dashboard" },
   sales: { icon: BarChart3, path: "/sales" },
+  field: { icon: MapPin, path: "/field" },
   inventory: { icon: Boxes, path: "/inventory" },
   purchasing: { icon: ShoppingCart, path: "/purchasing" },
   logistics: { icon: Truck, path: "/logistics" },

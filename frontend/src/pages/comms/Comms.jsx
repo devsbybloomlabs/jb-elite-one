@@ -264,7 +264,7 @@ function Tasks() {
         </label>
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
-        onRowClick={(t) => t.message_id && nav(`/comms/${t.message_id}`)}
+        onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && nav(`/field/visits/${t.visit_id}`))}
         columns={[
           { key: "title", label: "Task" },
           { key: "department", label: "Department", render: (t) => label(t.department) },

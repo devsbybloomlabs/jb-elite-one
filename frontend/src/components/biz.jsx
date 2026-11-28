@@ -45,6 +45,9 @@ const TONES = {
   error: "red", needs_review: "amber", failed: "red", sending: "blue", high: "red", normal: "neutral", done: "green",
   waiting_staff: "amber", waiting_client: "blue", resolved: "green", order_status: "blue",
   supplier_update: "neutral", complaint: "red", invoice: "neutral", general: "neutral",
+  // P3 field sales
+  planned: "neutral", checked_in: "blue", completed: "green", confirmed: "green", confirming: "amber",
+  worked: "green", windfall: "amber",
 };
 
 export const label = (s) => (s || "").replace(/_/g, " ");

@@ -20,6 +20,7 @@ const Purchasing = lazy(() => import("@/pages/purchasing/Purchasing"));
 const Logistics = lazy(() => import("@/pages/logistics/Logistics"));
 const Comms = lazy(() => import("@/pages/comms/Comms"));
 const Support = lazy(() => import("@/pages/support/Support"));
+const Field = lazy(() => import("@/pages/field/Field"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -61,6 +62,7 @@ export default function App() {
               <Route path="logistics/*" element={<Guard module="logistics"><Logistics /></Guard>} />
               <Route path="comms/*" element={<Guard module="comms"><Comms /></Guard>} />
               <Route path="support/*" element={<Guard module="support"><Support /></Guard>} />
+              <Route path="field/*" element={<Guard module="field"><Field /></Guard>} />
               <Route path="m/:key" element={<ModulePlaceholder />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
