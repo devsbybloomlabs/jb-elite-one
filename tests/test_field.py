@@ -255,7 +255,17 @@ def test_sal11_territory_crud_permissions_and_validation():
     assert t["rep"]["id"] == "usr_rep_ph"
     t = ok(requests.patch(f"{BASE}/field/territories/{t['id']}", headers=h("salesmgr"), json={"color": "#FF0000"}))
     assert t["color"] == "#FF0000"
+    # a customer sits in one territory: CUS-0004 moved out of the seeded one
+    others = ok(requests.get(f"{BASE}/field/territories", headers=h("salesmgr")))["items"]
+    assert [x["name"] for x in others if "CUS-0004" in x["customer_codes"]] == [t["name"]]
+    pts = {p["code"]: p for p in ok(requests.get(f"{BASE}/field/map", headers=h("salesmgr")))["points"]}
+    assert pts["CUS-0004"]["territory"]["name"] == t["name"]
     ok(requests.delete(f"{BASE}/field/territories/{t['id']}", headers=h("salesmgr")))
+    # give CUS-0004 back to the seeded territory so later runs start from the same state
+    home = next((x for x in others if x["name"] == "North Luzon and Visayas"), None)
+    if home:
+        ok(requests.patch(f"{BASE}/field/territories/{home['id']}", headers=h("salesmgr"),
+                          json={"customer_codes": sorted(set(home["customer_codes"]) | {"CUS-0004"})}))
 
 
 # --- SAL-12 ------------------------------------------------------------------------------------------------------

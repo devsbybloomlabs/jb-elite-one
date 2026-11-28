@@ -52,6 +52,13 @@ async def _rep(rep_id: str | None, company_id: str) -> dict | None:
     return actor(u)
 
 
+async def _move_codes(codes: list[str], company_id: str, keep_id: str):
+    """A customer sits in one territory: assigning it here takes it out of any other."""
+    if codes:
+        await db.territories.update_many({"company_id": company_id, "_id": {"$ne": keep_id}},
+                                         {"$pull": {"customer_codes": {"$in": codes}}})
+
+
 async def _check_codes(codes: list[str], company_id: str):
     if not codes:
         return
@@ -74,6 +81,7 @@ async def create_territory(body: TerritoryIn, user: dict = Depends(require("fiel
     doc = {"_id": new_id("ter"), **body.model_dump(exclude={"rep_id"}), "rep": await _rep(body.rep_id, body.company_id),
            "created_at": t, "updated_at": t}
     await db.territories.insert_one(doc)
+    await _move_codes(body.customer_codes, body.company_id, doc["_id"])
     await audit.log(user, "territory.created", "territory", doc["_id"], after=doc, company_id=body.company_id)
     return out(doc)
 
@@ -90,6 +98,7 @@ async def update_territory(tid: str, body: TerritoryPatch, user: dict = Depends(
         changes["rep"] = await _rep(body.rep_id or None, ter["company_id"])
     changes["updated_at"] = now()
     await db.territories.update_one({"_id": tid}, {"$set": changes})
+    await _move_codes(changes.get("customer_codes") or [], ter["company_id"], tid)
     after = await db.territories.find_one({"_id": tid})
     await audit.log(user, "territory.updated", "territory", tid, before=ter, after=after, company_id=ter["company_id"])
     return out(after)
@@ -168,7 +177,7 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
         rev = revenue.get(c["code"], {"php_minor": 0, "orders": 0, "last": None, "cats": set()})
         vis = visits.get(c["code"]) or {}
         last_visit = vis.get("last")
-        days_since_visit = (today - last_visit.date()).days if last_visit else None
+        days_since_visit = (now() - last_visit).days if last_visit else None  # timestamps, not UTC dates
         ter = _territory_of(c, territories)
         if territory_id and (not ter or ter["_id"] != territory_id):
             continue
@@ -204,6 +213,10 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
                            "revenue_12m_php_minor": p["revenue_12m_php_minor"]})
     missed.sort(key=lambda m: (-len(m["reasons"]), -m["revenue_12m_php_minor"]))
     by_territory: dict[str, dict] = {}
+    for t in territories:  # empty territories still show
+        if not territory_id or t["_id"] == territory_id:
+            by_territory[t["name"]] = {"name": t["name"], "customers": 0, "revenue_12m_php_minor": 0, "visits_90d": 0,
+                                       "pen_sum": 0, "flagged": 0}
     for p in points:
         key = p["territory"]["name"] if p["territory"] else "Unassigned"
         t = by_territory.setdefault(key, {"name": key, "customers": 0, "revenue_12m_php_minor": 0, "visits_90d": 0,
