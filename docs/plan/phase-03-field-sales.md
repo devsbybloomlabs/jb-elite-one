@@ -18,3 +18,4 @@
 
 | Date | Release label | Shown to | Notes |
 |---|---|---|---|
+| 2026-11-29 | local dev (no deploy yet) | internal | P3 built on mock transcription and OSM tiles: 139 API and 93 E2E tests green. qa-tester on P3 found 15 issues (7 major: minutes items shifting on delete, SKU parser, failed check-in still pinning, unbounded GPS accuracy, non-atomic confirm, map over dialog, no cancel in UI); regression pass on P0-P2 found no regressions plus 4 issues (logistics visit tasks, opportunity validation); performance review flagged unbounded matching/map scans and N+1 nightly matching. All fixed with regression tests |
