@@ -110,16 +110,25 @@ async def create(body: OppIn, user: dict = Depends(require("sales", "create"))):
     if not cust:
         raise HTTPException(404, "Customer not found")
     ensure_company(user, cust["company_id"])
+    return out(await new_opportunity(user, cust, title=body.title, value_minor=body.value_minor, currency=body.currency,
+                                     expected_close=body.expected_close.isoformat() if body.expected_close else None,
+                                     rfq=_rfq(body.rfq), source=body.source))
+
+
+async def new_opportunity(user: dict, cust: dict, *, title: str, value_minor: int = 0, currency: str = "PHP",
+                          expected_close: str | None = None, rfq: dict | None = None, source: str | None = None,
+                          owner: dict | None = None, extra: dict | None = None) -> dict:
+    """Insert an opportunity (shared by the pipeline form and visit minutes, SAL-09)."""
     t = now()
-    doc = {"_id": new_id("opp"), "number": await seq.next_number("OPP", cust["company_id"]), "title": body.title,
+    doc = {"_id": new_id("opp"), "number": await seq.next_number("OPP", cust["company_id"]), "title": title,
            "customer_code": cust["code"], "customer_name": cust["name"], "company_id": cust["company_id"],
-           "stage": "rfq" if body.rfq else "lead", "value_minor": body.value_minor, "currency": body.currency,
-           "expected_close": body.expected_close.isoformat() if body.expected_close else None, "rfq": _rfq(body.rfq),
-           "source": body.source, "owner": actor(user), "quotation_ids": [], "sales_order_id": None,
-           "created_at": t, "updated_at": t, "stage_changed_at": t}
+           "stage": "rfq" if rfq else "lead", "value_minor": value_minor, "currency": currency,
+           "expected_close": expected_close, "rfq": rfq, "source": source, "owner": owner or actor(user),
+           "quotation_ids": [], "sales_order_id": None, "created_at": t, "updated_at": t, "stage_changed_at": t,
+           **(extra or {})}
     await db.opportunities.insert_one(doc)
     await audit.log(user, "opportunity.created", "opportunity", doc["_id"], after=doc, company_id=doc["company_id"])
-    return out(doc)
+    return doc
 
 
 @router.get("/{oid}")

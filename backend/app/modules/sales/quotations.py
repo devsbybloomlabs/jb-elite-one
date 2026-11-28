@@ -277,6 +277,8 @@ async def accept_quote(qid: str, body: AcceptIn, user: dict = Depends(require("s
     await db.quotations.update_one({"_id": qid}, {"$set": {"status": "accepted", "customer_po": body.customer_po,
                                                            "sales_order_id": so["_id"], "accepted_at": now()}})
     await set_stage(qt.get("opportunity_id"), "won", user, sales_order_id=so["_id"])
+    from app.modules.field.matching import classify_quietly  # SAL-10 (late import: field imports sales)
+    await classify_quietly(so)
     await audit.log(user, "quotation.accepted", "quotation", qid, after={"customer_po": body.customer_po, "sales_order": so["number"]},
                     company_id=qt["company_id"])
     return {"quotation": out(await db.quotations.find_one({"_id": qid})), "sales_order": out(so)}

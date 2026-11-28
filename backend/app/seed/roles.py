@@ -15,9 +15,9 @@ ROLES = [
                                             "comms": WORK}, True),
     ("accountant", "Accountant", {"finance": WORK, "expenses": WORK, "approvals": VIEW, "ai": WORK, "comms": WORK}, False),
     ("sales_manager", "Sales Manager", {"dashboard": VIEW, "sales": LEAD, "inventory": VIEW, "logistics": VIEW,
-                                        "marketing": LEAD, "kpi": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK,
+                                        "marketing": LEAD, "kpi": VIEW, "field": LEAD, "expenses": WORK, "approvals": LEAD, "ai": WORK,
                                         "comms": LEAD, "support": LEAD}, False),
-    ("sales_rep", "Sales Representative", {"sales": WORK, "inventory": VIEW, "logistics": VIEW, "expenses": WORK, "ai": WORK,
+    ("sales_rep", "Sales Representative", {"sales": WORK, "field": WORK, "inventory": VIEW, "logistics": VIEW, "expenses": WORK, "ai": WORK,
                                            "comms": WORK, "support": WORK}, False),
     ("purchasing_manager", "Purchasing Manager", {"purchasing": LEAD, "inventory": LEAD, "logistics": VIEW,
                                                   "expenses": WORK, "approvals": LEAD, "ai": WORK, "comms": LEAD}, False),
@@ -37,7 +37,7 @@ ROLES = [
 ]
 
 
-NEW_MODULES = ("comms", "support")  # added in P2; granted to existing seeded roles that lack them
+NEW_MODULES = ("comms", "support", "field")  # added in P2/P3; granted to existing seeded roles that lack them
 
 
 async def seed_roles(db):

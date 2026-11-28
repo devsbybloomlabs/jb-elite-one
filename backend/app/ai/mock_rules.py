@@ -119,6 +119,58 @@ def supplier_update(prompt: str) -> dict:
     return {"po_number": pos[0] if pos else None, "committed_date": committed, "confidence": conf, "note": note}
 
 
+QTY_SKU_RX = re.compile(r"(\d+)\s*(?:units?|pcs|pieces|sets?|x)?\s*(?:of\s+)?([A-Z]{2,4}-[A-Z0-9]{2,6}(?:-[A-Z0-9]{2,6})?)\b")
+VISIT_WORDS = {
+    "opportunity": r"quot|price|pricing|proposal",
+    "logistics": r"deliver|shipment|shipping|dispatch|tracking",
+    "task": r"follow up|follow-up|call |send |demo|visit again|remind",
+    "forecast": r"budget|next quarter|next month|next year|plan(?:ned|s)? to buy|forecast",
+}
+
+
+def _transcript(prompt: str) -> str:
+    m = re.search(r"<untrusted_content[^>]*>(.*?)</untrusted_content>", prompt, re.S)
+    return (m.group(1) if m else prompt).strip()
+
+
+def _items(sentence: str) -> list[dict]:
+    found = [{"sku": sku, "qty": int(q)} for q, sku in QTY_SKU_RX.findall(sentence)]
+    seen = {i["sku"] for i in found}
+    found += [{"sku": s, "qty": 1} for s in SKU_RX.findall(_strip_doc_numbers(sentence))
+              if s not in seen and not s.startswith(DOC_PREFIXES)]
+    return found
+
+
+def visit_minutes(prompt: str) -> dict:
+    text = _transcript(prompt)
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    actions, opps, forecast = [], [], []
+    for s in sentences:
+        low = s.lower()
+        if re.search(VISIT_WORDS["opportunity"], low) and _items(s):
+            opps.append({"title": f"Quotation request: {', '.join(i['sku'] for i in _items(s))}"[:120], "items": _items(s),
+                         "note": s})
+        if re.search(VISIT_WORDS["forecast"], low) and _items(s):
+            period = "next_quarter" if "quarter" in low else "next_month" if "month" in low else "next_year" if "year" in low else "this_quarter"
+            forecast.append({"items": _items(s), "period": period, "note": s})
+        if re.search(VISIT_WORDS["logistics"], low):
+            actions.append({"text": s, "kind": "logistics", "due_days": 2})
+        elif re.search(VISIT_WORDS["task"], low):
+            actions.append({"text": s, "kind": "task", "due_days": 7 if "next week" in low else 3})
+    nba = [f"Send the quotation for {', '.join(i['sku'] for i in o['items'])} within 2 days" for o in opps]
+    nba += [f"Prepare a proposal for {', '.join(i['sku'] for i in f['items'])} "
+            f"before {f['period'].replace('_', ' ')}" for f in forecast]
+    due = _field(prompt, "Equipment due")
+    if due and due.lower() != "none":
+        nba.append(f"Offer replacement or upgrade for equipment due: {due}")
+    summary = sentences[0] if sentences else "No notes captured."
+    if opps or actions or forecast:
+        summary += f" {len(opps)} quotation request(s), {len(actions)} action item(s), {len(forecast)} forecast signal(s)."
+    return {"summary": summary[:600], "discussed": sentences[:8], "decisions": [s for s in sentences if "agreed" in s.lower()],
+            "action_items": actions, "opportunities": opps, "forecast": forecast, "next_best_actions": nba,
+            "confidence": 0.86 if (opps or actions or forecast) else 0.5}
+
+
 def structured(task: str, prompt: str) -> dict:
     if task == "categorize_message":
         return categorize(prompt)
@@ -126,6 +178,8 @@ def structured(task: str, prompt: str) -> dict:
         return rfq_extract(prompt)
     if task == "supplier_update_extract":
         return supplier_update(prompt)
+    if task == "visit_minutes":
+        return visit_minutes(prompt)
     raise ValueError(f"mock has no rule for task {task}")
 
 

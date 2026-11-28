@@ -45,6 +45,8 @@ class CustomerIn(BaseModel):
     credit_limit: int | None = Field(None, description="minor units")
     currency: str = "PHP"
     account_owner_email: str | None = None
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
 
 
 class CustomerPatch(BaseModel):
@@ -57,6 +59,8 @@ class CustomerPatch(BaseModel):
     currency: str | None = None
     account_owner_email: str | None = None
     active: bool | None = None
+    lat: float | None = Field(None, ge=-90, le=90)  # map pin (SAL-11, INT-04)
+    lng: float | None = Field(None, ge=-180, le=180)
 
 
 async def _customer(code: str, user: dict) -> dict:

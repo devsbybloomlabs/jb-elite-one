@@ -2,6 +2,8 @@ from app.ai.gateway import DEFAULT_MATRIX as AI_MATRIX, DEFAULT_THRESHOLD
 from app.core.notifications import DEFAULT_CHANNELS
 from app.modules.support.matrix import DEFAULT_SUPPORT_MATRIX
 from app.modules.comms.routing import DEFAULT_ROUTING
+from app.modules.field.common import (DEFAULT_COMMISSION, DEFAULT_MATCH_WINDOW_DAYS, DEFAULT_MISSED, DEFAULT_RADIUS_M,
+                                      DEFAULT_TARGETS)
 from app.rules import seed
 from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX
 
@@ -62,6 +64,22 @@ async def seed_rules(db):
                            "staff (staff_approval), or refuses (TMS-06).", placeholder=True)
     await seed(db, "support_sla_seconds", 180, category="ai", label="Teams first-reply target (seconds)",
                description="First-reply time target for Teams support conversations (TMS-11).", placeholder=False)
+    # P3 field sales (placeholders until the client rulebook, input 3)
+    await seed(db, "visit_checkin_radius_m", DEFAULT_RADIUS_M, category="sales", label="Visit check-in radius (m)",
+               description="A check-in farther than this from the customer's map pin is flagged (SAL-07).",
+               placeholder=True)
+    await seed(db, "visit_match_window_days", DEFAULT_MATCH_WINDOW_DAYS, category="sales",
+               label="Visit-to-PO match window (days)",
+               description="A PO with a visit or forecast for that customer this many days before it is a worked "
+                           "deal; otherwise windfall (SAL-10).", placeholder=True)
+    await seed(db, "missed_opportunity_rules", DEFAULT_MISSED, category="sales", label="Missed-opportunity flags",
+               description="When the heat map flags an account: top customer or open quote without a recent visit, "
+                           "equipment due without an opportunity, lapsed orders (SAL-11).", placeholder=True)
+    await seed(db, "sales_targets", DEFAULT_TARGETS, category="sales", label="Sales targets (PHP minor units)",
+               description="Monthly target per rep; by_user overrides by user id (SAL-12).", placeholder=True)
+    await seed(db, "commission_plan", DEFAULT_COMMISSION, category="sales", label="Commission plan",
+               description="Commission % on POs, windfall multiplier and pipeline stage weights for the forecast "
+                           "(SAL-12, KPI-04/05).", placeholder=True)
     # automation matrix stored before P2 lacks the new actions; add them without touching edited ones
     stored = await db.rules.find_one({"_id": "automation_matrix"}, {"value": 1})
     if stored:

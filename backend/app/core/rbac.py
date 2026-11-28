@@ -13,6 +13,7 @@ from app.modules.auth.deps import current_user
 MODULES = [
     ("dashboard", "CEO Dashboard"),
     ("sales", "Sales & CRM"),
+    ("field", "Field Sales"),
     ("inventory", "Inventory"),
     ("purchasing", "Purchasing"),
     ("logistics", "Logistics"),

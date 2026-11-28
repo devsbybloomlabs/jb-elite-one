@@ -16,20 +16,24 @@ MAX_BYTES = 15 * 1024 * 1024
 ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic",
            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+AUDIO = {"audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/wav", "audio/x-wav",
+         "audio/aac", "video/webm"}  # MediaRecorder in Chrome reports audio/webm (sometimes video/webm)
+MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
 bucket = AsyncIOMotorGridFSBucket(db, bucket_name="files")
 
 
 async def save(upload: UploadFile, *, user: dict, module: str, entity: str, entity_id: str, kind: str,
-               company_id: str | None) -> dict:
-    data = await upload.read()
+               company_id: str | None, allowed: set[str] | None = None, max_bytes: int = MAX_BYTES,
+               data: bytes | None = None) -> dict:
+    data = data if data is not None else await upload.read()
     if not data:
         raise HTTPException(400, "Empty file")
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, f"File is over {MAX_BYTES // (1024 * 1024)} MB")
-    ctype = upload.content_type or "application/octet-stream"
-    if ctype not in ALLOWED:
-        raise HTTPException(415, "Upload a PDF, image, Word or Excel file")
+    if len(data) > max_bytes:
+        raise HTTPException(413, f"File is over {max_bytes // (1024 * 1024)} MB")
+    ctype = (upload.content_type or "application/octet-stream").split(";")[0].strip()
+    if ctype not in (allowed or ALLOWED):
+        raise HTTPException(415, "Upload an audio file" if allowed is AUDIO else "Upload a PDF, image, Word or Excel file")
     meta = {"module": module, "entity": entity, "entity_id": entity_id, "kind": kind, "company_id": company_id,
             "content_type": ctype, "uploaded_by": {"id": user["_id"], "name": user.get("name")}, "uploaded_at": now()}
     fid = await bucket.upload_from_stream(upload.filename or "file", data, metadata=meta)
