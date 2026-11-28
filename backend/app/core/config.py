@@ -25,3 +25,6 @@ MFA_ISSUER = env("MFA_ISSUER", "JB Elite One")
 MFA_ENFORCE = env("MFA_ENFORCE", "false").lower() == "true"
 ACCESS_TOKEN_HOURS = int(env("ACCESS_TOKEN_HOURS", "12"))
 SEED_ADMIN_PASSWORD = env("SEED_ADMIN_PASSWORD", "JBElite!2026")
+FX_SOURCE = env("FX_SOURCE", "mock")  # mock | bsp
+JOBS_ENABLED = env("JOBS_ENABLED", "true").lower() == "true"
+TIMEZONE = env("TIMEZONE", "Asia/Manila")

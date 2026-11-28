@@ -3,12 +3,13 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from app.core import audit, config
+from app.core import audit, config, jobs
 from app.core.db import client, db, ensure_indexes
 from app.modules.admin.router import router as admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.meta.router import router as meta_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.fx.router import router as fx_router
 from app.seed import seed_all
 from version import RELEASE
 
@@ -17,7 +18,9 @@ from version import RELEASE
 async def lifespan(app: FastAPI):
     await ensure_indexes()
     await seed_all(db)
+    jobs.start()
     yield
+    jobs.stop()
     client.close()
 
 
@@ -33,6 +36,7 @@ def create_app() -> FastAPI:
     api.include_router(meta_router)
     api.include_router(admin_router)
     api.include_router(dashboard_router)
+    api.include_router(fx_router)
     app.include_router(api)
     app.middleware("http")(audit.request_middleware)
     app.add_middleware(

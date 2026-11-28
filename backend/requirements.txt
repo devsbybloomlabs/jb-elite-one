@@ -10,3 +10,5 @@ bcrypt==4.2.1
 pyotp==2.9.0
 segno==1.6.1
 cryptography==44.0.0
+apscheduler==3.10.4
+httpx==0.28.1

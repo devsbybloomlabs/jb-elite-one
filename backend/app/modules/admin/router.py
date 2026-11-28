@@ -2,8 +2,9 @@
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core import jobs
 from app.core.db import db
 from app.core.rbac import require
 
@@ -41,3 +42,19 @@ async def list_audit(
     total = await db.audit_log.count_documents(q)
     items = [{**e, "id": e.pop("_id")} async for e in db.audit_log.find(q).sort("at", -1).skip(skip).limit(limit)]
     return {"items": items, "total": total}
+
+
+@router.get("/jobs")
+async def list_jobs(user: dict = Depends(require("admin", "view"))):
+    out = []
+    for name, job in jobs.JOBS.items():
+        last = await db.job_runs.find_one({"job": name}, {"_id": 0}, sort=[("started_at", -1)])
+        out.append({"name": name, "description": job["description"], "trigger": job["trigger"], "last_run": last})
+    return {"items": out}
+
+
+@router.post("/jobs/{name}/run")
+async def run_job_now(name: str, user: dict = Depends(require("admin", "edit"))):
+    if name not in jobs.JOBS:
+        raise HTTPException(404, "Unknown job")
+    return await jobs.run_job(name, triggered_by=user["_id"])
