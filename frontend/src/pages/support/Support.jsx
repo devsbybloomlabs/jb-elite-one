@@ -116,9 +116,10 @@ function Bubble({ m }) {
 function LinkContact({ conv, onOpenChange, onDone }) {
   const [code, setCode] = useState("");
   const [contact, setContact] = useState("");
-  const customers = useApi("/customers", { limit: 200 });
-  const detail = useApi(code ? `/customers/${code}` : null);
+  const { data } = useApi("/support/contacts");
   const [run, busy] = useAction();
+  const rows = data?.items || [];
+  const customers = [...new Map(rows.map((c) => [c.customer_code, c.customer_name])).entries()];
   const submit = async () => {
     if (await run("l", () => api.post(`/support/conversations/${conv.id}/link-contact`, { contact_id: contact }), "Sender verified")) { onOpenChange(false); onDone(); }
   };
@@ -126,9 +127,9 @@ function LinkContact({ conv, onOpenChange, onDone }) {
     <FormDialog open onOpenChange={onOpenChange} title="Verify this Teams sender" busy={busy === "l"} onSubmit={submit} submitLabel="Verify and link"
       description={`Link "${conv.sender_name}" to a client contact. From now on the AI recognises them by their Teams account, never by what they type (TMS-03).`}>
       <Select label="Customer" value={code} onChange={(e) => { setCode(e.target.value); setContact(""); }} placeholder="Choose customer"
-        options={(customers.data?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
-      <Select label="Contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Choose contact" disabled={!detail.data}
-        options={(detail.data?.contacts || []).map((c) => ({ value: c.id, label: `${c.name} - ${c.title || ""}` }))} />
+        options={customers.map(([c, n]) => ({ value: c, label: `${n} (${c})` }))} />
+      <Select label="Contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Choose contact" disabled={!code}
+        options={rows.filter((c) => c.customer_code === code).map((c) => ({ value: c.id, label: `${c.name}${c.title ? ` - ${c.title}` : ""}${c.teams_linked ? " (linked)" : ""}` }))} />
     </FormDialog>
   );
 }

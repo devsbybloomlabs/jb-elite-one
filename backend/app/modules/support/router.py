@@ -187,6 +187,19 @@ async def close(cid: str, user: dict = Depends(require("support", "edit"))):
     return out(await db.support_conversations.find_one({"_id": cid}))
 
 
+@router.get("/contacts")
+async def contacts(user: dict = Depends(require("support", "approve")), q: str | None = None):
+    """Client contacts staff can link a Teams sender to (support staff may lack Sales access)."""
+    from app.modules.common import search
+    f = {**scope_filter(user), **search(q, "name", "email", "customer_code")}
+    names = {c["code"]: c["name"] async for c in db.customers.find(scope_filter(user), {"code": 1, "name": 1})}
+    rows = [{"id": c["_id"], "name": c["name"], "title": c.get("title"), "email": c.get("email"),
+             "customer_code": c["customer_code"], "customer_name": names.get(c["customer_code"]),
+             "teams_linked": bool(c.get("teams_user_id"))}
+            async for c in db.contacts.find(f).sort([("customer_code", 1), ("name", 1)]).limit(1000)]
+    return {"items": rows}
+
+
 class LinkIn(BaseModel):
     contact_id: str
 

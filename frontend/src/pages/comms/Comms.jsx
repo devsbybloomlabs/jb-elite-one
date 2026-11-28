@@ -105,7 +105,8 @@ function ReplyCard({ msg, reload }) {
   const dirty = text !== (dr?.text || "");
   const save = () => run("e", () => api.put(`/comms/messages/${msg.id}/reply`, { text }), "Reply saved").then((r) => r && reload());
   const send = async () => {
-    if (dirty && !(await run("e", () => api.put(`/comms/messages/${msg.id}/reply`, { text })))) return;
+    // an approver sending a reply that needs review is the review: saving it marks it theirs and ready
+    if ((dirty || dr?.status === "needs_review") && !(await run("e", () => api.put(`/comms/messages/${msg.id}/reply`, { text })))) return;
     if (await run("s", () => api.post(`/comms/messages/${msg.id}/reply/send`), "Reply sent")) reload();
   };
   const redraft = () => run("d", () => api.post(`/comms/messages/${msg.id}/draft-reply`), "New draft ready").then((r) => r && reload());
@@ -122,7 +123,7 @@ function ReplyCard({ msg, reload }) {
       <TextArea label="Reply" rows={8} value={text} onChange={(e) => setText(e.target.value)} disabled={sent || locked || !can("comms", "edit")} />
       {!sent && can("comms", "edit") && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button onClick={send} busy={busy === "s"} disabled={locked || !text.trim() || (dr?.status === "needs_review" && !dirty && !can("comms", "approve"))}>
+          <Button onClick={send} busy={busy === "s"} disabled={locked || !text.trim()}>
             <Send className="h-4 w-4" /> Send reply
           </Button>
           {dirty && <Button variant="ghost" onClick={save} busy={busy === "e"} disabled={locked}>Save edit</Button>}

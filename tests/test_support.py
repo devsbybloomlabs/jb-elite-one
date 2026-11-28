@@ -189,3 +189,10 @@ def test_tms04_knowledge_needs_approval_and_tms10_rbac():
     assert requests.get(f"{BASE}/support/conversations", headers=h("qa")).status_code == 403
     assert requests.post(f"{BASE}/support/mock/inbound", headers=h("qa"),
                          json={"sender_id": "abc", "text": "hi"}).status_code == 403
+
+
+def test_tms03_support_staff_without_sales_access_can_find_contacts_to_verify():
+    rows = ok(requests.get(f"{BASE}/support/contacts", headers=h("service"), params={"q": "CUS-0003"}))["items"]
+    assert rows and all(r["customer_code"] == "CUS-0003" for r in rows) and rows[0]["customer_name"]
+    assert requests.get(f"{BASE}/customers", headers=h("service")).status_code == 403  # no Sales access
+    assert requests.get(f"{BASE}/support/contacts", headers=h("rep.ph")).status_code == 403  # can't verify

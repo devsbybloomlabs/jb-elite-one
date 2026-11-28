@@ -19,7 +19,8 @@ export default function DataTable({ columns, rows, loading, error, empty = "Noth
           ))}
         </div>
       )}
-      <div className="overflow-x-auto">
+      {/* focusable so keyboard users can scroll wide tables (axe scrollable-region-focusable) */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
             <tr className="border-b border-white/[0.06] text-xs uppercase tracking-wide text-white/40">
