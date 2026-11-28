@@ -38,7 +38,7 @@ function AuthorityEditor({ value, onChange, roles }) {
                       <Input className="w-44" type="number" min="0" step="any" label={doc === "discount" ? "Up to %" : "Up to (PHP)"}
                              value={t[key] ?? ""} onChange={(e) => setTier(doc, i, { [key]: e.target.value === "" ? null : Number(e.target.value) })} />
                     )}
-                    <Select className="min-w-[220px] flex-1" label={i === 0 ? "Approver" : undefined} options={roleOpts}
+                    <Select className="min-w-[220px] flex-1" label={i === 0 ? "Approver" : undefined} aria-label={`${DOC_LABEL[doc]} tier ${i + 1} approver`} options={roleOpts}
                             value={t.approver_role} onChange={(e) => setTier(doc, i, { approver_role: e.target.value })} />
                     {!last && value[doc].length > 1 && <Button variant="ghost" onClick={() => removeTier(doc, i)}>Remove</Button>}
                   </div>
@@ -73,7 +73,7 @@ function AutomationEditor({ value, onChange, roles }) {
             <p className="text-sm font-medium">{cfg.label}</p>
             {cfg.locked && <Badge tone="amber">always needs a person</Badge>}
           </div>
-          <Select className="w-44" disabled={cfg.locked} value={cfg.mode}
+          <Select className="w-44" aria-label={`${cfg.label} mode`} disabled={cfg.locked} value={cfg.mode}
                   options={[{ value: "auto", label: "AI acts alone" }, { value: "human_required", label: "Person approves" }]}
                   onChange={(e) => onChange({ ...value, [k]: { ...cfg, mode: e.target.value } })} />
           <Input className="w-28" type="number" min="0.05" max="1" step="0.05" placeholder="default" label="Threshold"

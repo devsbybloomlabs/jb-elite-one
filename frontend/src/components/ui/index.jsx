@@ -1,67 +1,119 @@
+/**
+ * App-level UI kit. Thin wrappers over shadcn/ui (components/ui/shadcn) that keep the
+ * props pages already use: Button variant primary|ghost|danger + busy, Input/Select
+ * with label + hint, Badge tone, Alert kind.
+ */
+import { useId } from "react";
 import { Loader2 } from "lucide-react";
+import { Button as UiButton } from "@/components/ui/shadcn/button";
+import { Input as UiInput } from "@/components/ui/shadcn/input";
+import { Label } from "@/components/ui/shadcn/label";
+import { Badge as UiBadge } from "@/components/ui/shadcn/badge";
+import { Alert as UiAlert, AlertDescription } from "@/components/ui/shadcn/alert";
+import {
+  Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/shadcn/select";
+import { cn } from "@/lib/utils";
+
+const BUTTON_VARIANT = {
+  primary: { variant: "default", className: "bg-jb text-black hover:bg-jb-soft" },
+  ghost: { variant: "secondary", className: "bg-white/5 text-white hover:bg-white/10" },
+  danger: { variant: "destructive", className: "bg-red-500/15 text-red-300 hover:bg-red-500/25" },
+};
 
 export function Button({ variant = "primary", className = "", busy, children, ...props }) {
-  const styles = {
-    primary: "bg-jb text-black hover:bg-jb-soft",
-    ghost: "bg-white/5 text-white hover:bg-white/10",
-    danger: "bg-red-500/15 text-red-300 hover:bg-red-500/25",
-  }[variant];
+  const v = BUTTON_VARIANT[variant] || BUTTON_VARIANT.primary;
   return (
-    <button
+    <UiButton
       {...props}
+      variant={v.variant}
       disabled={busy || props.disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
+      aria-busy={busy || undefined}
+      className={cn("h-auto rounded-xl px-4 py-2 font-semibold shadow-none transition active:scale-[0.97]", v.className, className)}
     >
-      {busy && <Loader2 size={15} className="animate-spin" />}
+      {busy && <Loader2 className="animate-spin" />}
       {children}
-    </button>
+    </UiButton>
   );
 }
 
-export function Input({ label, hint, className = "", ...props }) {
+function Field({ id, label, hint, className, children }) {
   return (
-    <label className={`block ${className}`}>
-      {label && <span className="mb-1.5 block text-xs font-medium text-white/60">{label}</span>}
-      <input
+    <div className={cn("block", className)}>
+      {label && <Label htmlFor={id} className="mb-1.5 block text-xs font-medium text-white/60">{label}</Label>}
+      {children}
+      {hint && <span id={`${id}-hint`} className="mt-1 block text-xs text-white/40">{hint}</span>}
+    </div>
+  );
+}
+
+export function Input({ label, hint, className = "", id, ...props }) {
+  const auto = useId();
+  const fid = id || auto;
+  return (
+    <Field id={fid} label={label} hint={hint} className={className}>
+      <UiInput
+        id={fid}
+        aria-describedby={hint ? `${fid}-hint` : undefined}
         {...props}
-        className="w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-base text-white outline-none transition placeholder:text-white/30 focus:border-jb sm:text-sm"
+        className="h-auto rounded-xl border-white/10 bg-ink-900 px-3 py-2.5 text-white placeholder:text-white/30 focus-visible:border-jb"
       />
-      {hint && <span className="mt-1 block text-xs text-white/40">{hint}</span>}
-    </label>
+    </Field>
   );
 }
 
-export function Select({ label, options, className = "", ...props }) {
+// Radix Select can't hold an empty-string value, so "" round-trips through a sentinel.
+const EMPTY = "__empty__";
+
+/** options: ["A", "B"] or [{ value, label }]. onChange receives { target: { value } } like a native select. */
+export function Select({ label, options, className = "", value, onChange, disabled, id, placeholder, "aria-label": ariaLabel }) {
+  const auto = useId();
+  const fid = id || auto;
+  const opts = options.map((o) => (typeof o === "object" ? o : { value: o, label: o }));
   return (
-    <label className={`block ${className}`}>
-      {label && <span className="mb-1.5 block text-xs font-medium text-white/60">{label}</span>}
-      <select
-        {...props}
-        className="w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-base text-white outline-none focus:border-jb sm:text-sm"
+    <Field id={fid} label={label} className={className}>
+      <UiSelect
+        value={value === "" || value == null ? EMPTY : String(value)}
+        onValueChange={(v) => onChange?.({ target: { value: v === EMPTY ? "" : v } })}
+        disabled={disabled}
       >
-        {options.map((o) => (
-          <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>
-        ))}
-      </select>
-    </label>
+        <SelectTrigger id={fid} aria-label={label ? undefined : ariaLabel} className="h-auto rounded-xl border-white/10 bg-ink-900 px-3 py-2.5 text-white focus:ring-jb">
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {opts.map((o) => (
+            <SelectItem key={String(o.value)} value={o.value === "" ? EMPTY : String(o.value)}>{o.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </UiSelect>
+    </Field>
   );
 }
 
 export function Alert({ kind = "error", children }) {
   if (!children) return null;
   const c = kind === "error" ? "border-red-500/30 bg-red-500/10 text-red-200" : "border-jb/30 bg-jb/10 text-jb-soft";
-  return <div role={kind === "error" ? "alert" : "status"} className={`rounded-xl border px-3 py-2 text-sm ${c}`}>{children}</div>;
+  return (
+    <UiAlert role={kind === "error" ? "alert" : "status"} className={cn("rounded-xl px-3 py-2", c)}>
+      <AlertDescription className="text-sm">{children}</AlertDescription>
+    </UiAlert>
+  );
 }
 
+const TONE = {
+  neutral: "bg-white/10 text-white/70",
+  blue: "bg-jb/15 text-jb-soft",
+  amber: "bg-amber-400/15 text-amber-300",
+  red: "bg-red-500/15 text-red-300",
+  green: "bg-emerald-500/15 text-emerald-300",
+};
+
 export function Badge({ tone = "neutral", children }) {
-  const c = {
-    neutral: "bg-white/10 text-white/70",
-    blue: "bg-jb/15 text-jb-soft",
-    amber: "bg-amber-400/15 text-amber-300",
-    red: "bg-red-500/15 text-red-300",
-    green: "bg-emerald-500/15 text-emerald-300",
-  }[tone];
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${c}`}>{children}</span>;
+  return (
+    <UiBadge variant="outline" className={cn("rounded-full border-transparent px-2 py-0.5 text-[11px] font-semibold", TONE[tone])}>
+      {children}
+    </UiBadge>
+  );
 }
 
 export function PageHeader({ title, sub, actions }) {
