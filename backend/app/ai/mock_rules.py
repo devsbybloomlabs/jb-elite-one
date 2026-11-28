@@ -64,7 +64,7 @@ def categorize(prompt: str) -> dict:
 
 _QTY_AFTER = re.compile(r"^\s*[-:,(]?\s*(?:(?:qty|quantity)\s*[:=]?\s*(\d{1,5})|x\s*(\d{1,5})|(\d{1,5})\s*(?:pcs|pc|units?|ea|sets?|packs?)\b)", re.I)
 _QTY_BEFORE = re.compile(r"(\d{1,5})\s*(?:x|pcs|pc|units?|ea|sets?|packs?)?\s*(?:of\s+)?$", re.I)
-_TEXT_LINE = re.compile(r"(\d{1,5})\s*(?:pcs|units?|sets?|packs?)\s+(?:of\s+)?([a-z][a-z0-9 /-]{3,40})", re.I)
+_TEXT_LINE = re.compile(r"(\d{1,5})\s*(?i:pcs|units?|sets?|packs?)\s+(?:of\s+)?([a-z][a-z0-9 /-]{3,40}?)(?=\s+and\b|[.,;\n]|$)")
 
 
 def rfq_extract(prompt: str) -> dict:
@@ -168,6 +168,8 @@ def tool_call(task: str, messages: list[dict], tool_names: list[str]) -> dict:
             return {"tool": None, "input": {}, "text": "I'll pass this to our team, who will reply shortly."}
         return {"tool": name, "input": {**args, "confidence": conf}, "text": ""}
 
+    if re.search(r"\bcancel", low):
+        return pick("cancel_order", {"reference": (ents["so_numbers"] or [""])[0]})
     if re.search(r"reschedul|move (the|our) (visit|delivery|appointment)|change (the )?(visit|delivery) date", low):
         return pick("request_reschedule", {"reference": (ents["so_numbers"] or [""])[0],
                                            "requested_date": _find_date(said) or "", "reason": said[:300]})

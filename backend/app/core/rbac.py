@@ -22,6 +22,8 @@ MODULES = [
     ("kpi", "KPI & Commissions"),
     ("service", "Service"),
     ("marketing", "Marketing"),
+    ("comms", "Inbox & Tasks"),
+    ("support", "Client Support"),
     ("ai", "AI Assistant"),
     ("approvals", "Approvals"),
     ("admin", "Super Admin"),

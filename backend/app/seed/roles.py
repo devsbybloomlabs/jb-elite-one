@@ -11,26 +11,41 @@ ROLES = [
     ("super_admin", "Super Admin", {"*": ALL}, True),
     ("ceo", "CEO", {"*": ["view", "approve", "export"]}, True),
     ("finance_manager", "Finance Manager", {"dashboard": VIEW, "finance": LEAD, "expenses": LEAD, "hr": LEAD, "kpi": LEAD,
-                                            "purchasing": VIEW, "logistics": VIEW, "approvals": LEAD, "ai": WORK}, True),
-    ("accountant", "Accountant", {"finance": WORK, "expenses": WORK, "approvals": VIEW, "ai": WORK}, False),
+                                            "purchasing": VIEW, "logistics": VIEW, "approvals": LEAD, "ai": WORK,
+                                            "comms": WORK}, True),
+    ("accountant", "Accountant", {"finance": WORK, "expenses": WORK, "approvals": VIEW, "ai": WORK, "comms": WORK}, False),
     ("sales_manager", "Sales Manager", {"dashboard": VIEW, "sales": LEAD, "inventory": VIEW, "logistics": VIEW,
-                                        "marketing": LEAD, "kpi": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
-    ("sales_rep", "Sales Representative", {"sales": WORK, "inventory": VIEW, "logistics": VIEW, "expenses": WORK, "ai": WORK}, False),
+                                        "marketing": LEAD, "kpi": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK,
+                                        "comms": LEAD, "support": LEAD}, False),
+    ("sales_rep", "Sales Representative", {"sales": WORK, "inventory": VIEW, "logistics": VIEW, "expenses": WORK, "ai": WORK,
+                                           "comms": WORK, "support": WORK}, False),
     ("purchasing_manager", "Purchasing Manager", {"purchasing": LEAD, "inventory": LEAD, "logistics": VIEW,
-                                                  "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
-    ("purchasing_officer", "Purchasing Officer", {"purchasing": WORK, "inventory": WORK, "expenses": WORK, "ai": WORK}, False),
+                                                  "expenses": WORK, "approvals": LEAD, "ai": WORK, "comms": LEAD}, False),
+    ("purchasing_officer", "Purchasing Officer", {"purchasing": WORK, "inventory": WORK, "expenses": WORK, "ai": WORK,
+                                                  "comms": WORK}, False),
     ("logistics_manager", "Logistics Manager", {"logistics": LEAD, "inventory": VIEW, "purchasing": VIEW,
-                                                "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
-    ("logistics_officer", "Logistics Officer", {"logistics": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK}, False),
-    ("service_manager", "Service Manager", {"service": LEAD, "inventory": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
-    ("service_engineer", "Field Service Engineer", {"service": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK}, False),
+                                                "expenses": WORK, "approvals": LEAD, "ai": WORK, "comms": LEAD,
+                                                "support": LEAD}, False),
+    ("logistics_officer", "Logistics Officer", {"logistics": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK,
+                                                "comms": WORK, "support": WORK}, False),
+    ("service_manager", "Service Manager", {"service": LEAD, "inventory": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK,
+                                            "comms": LEAD, "support": LEAD}, False),
+    ("service_engineer", "Field Service Engineer", {"service": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK,
+                                                  "comms": WORK, "support": WORK}, False),
     ("hr_officer", "HR Officer", {"hr": WORK, "kpi": VIEW, "expenses": WORK}, False),
     ("staff", "Staff", {"expenses": WORK}, False),
 ]
 
 
+NEW_MODULES = ("comms", "support")  # added in P2; granted to existing seeded roles that lack them
+
+
 async def seed_roles(db):
     if await db.roles.count_documents({}):
+        for rid, _name, perms, _mfa in ROLES:
+            add = {f"permissions.{m}": perms[m] for m in NEW_MODULES if m in perms}
+            for key, val in add.items():
+                await db.roles.update_one({"_id": rid, key: {"$exists": False}}, {"$set": {key: val}})
         return
     await db.roles.insert_many([
         {"_id": rid, "name": name, "permissions": perms, "mfa_required": mfa, "system": rid == "super_admin",

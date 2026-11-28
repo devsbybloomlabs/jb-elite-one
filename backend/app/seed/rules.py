@@ -1,5 +1,7 @@
 from app.ai.gateway import DEFAULT_MATRIX as AI_MATRIX, DEFAULT_THRESHOLD
 from app.core.notifications import DEFAULT_CHANNELS
+from app.modules.support.matrix import DEFAULT_SUPPORT_MATRIX
+from app.modules.comms.routing import DEFAULT_ROUTING
 from app.rules import seed
 from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX
 
@@ -52,3 +54,17 @@ async def seed_rules(db):
     await seed(db, "customer_update_interval_days", 5, category="logistics", label="Customer update interval (days)",
                description="Customers get an order update this often, and on every status change (LOG-04).",
                placeholder=True)
+    # P2 AI comms + Teams support (placeholders until the client confirms routing and the Teams scope)
+    await seed(db, "comms_routing", DEFAULT_ROUTING, category="ai", label="Email routing",
+               description="Department and role that receives each email category (COM-05).", placeholder=True)
+    await seed(db, "support_matrix", DEFAULT_SUPPORT_MATRIX, category="ai", label="Teams support automation matrix",
+               description="What the Teams agent does alone (auto), asks the client to confirm (confirm), sends to "
+                           "staff (staff_approval), or refuses (TMS-06).", placeholder=True)
+    await seed(db, "support_sla_seconds", 180, category="ai", label="Teams first-reply target (seconds)",
+               description="First-reply time target for Teams support conversations (TMS-11).", placeholder=False)
+    # automation matrix stored before P2 lacks the new actions; add them without touching edited ones
+    stored = await db.rules.find_one({"_id": "automation_matrix"}, {"value": 1})
+    if stored:
+        for key, cfg in AI_MATRIX.items():
+            if key not in stored["value"]:
+                await db.rules.update_one({"_id": "automation_matrix"}, {"$set": {f"value.{key}": cfg}})
