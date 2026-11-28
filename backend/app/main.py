@@ -6,6 +6,7 @@ from starlette.middleware.cors import CORSMiddleware
 from app.core import audit, config, jobs
 from app.core.db import client, db, ensure_indexes
 from app.modules.admin.router import router as admin_router
+from app.modules.ai.router import router as ai_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.auth.router import router as auth_router
 from app.modules.meta.router import router as meta_router
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     api.include_router(fx_router)
     api.include_router(notifications_router)
     api.include_router(approvals_router)
+    api.include_router(ai_router)
     app.include_router(api)
     app.middleware("http")(audit.request_middleware)
     app.add_middleware(

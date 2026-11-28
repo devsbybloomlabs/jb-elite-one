@@ -1,0 +1,114 @@
+"""Every AI action passes through here (Sched. B Sec. 4.1, AI-07/08/09).
+
+- AI-07: some actions always need a person; this list is fixed in code and cannot be
+  switched to automatic from super admin.
+- AI-08: routine actions the AI may do alone, as set in the automation matrix rule.
+- AI-09: anything below the confidence threshold, or outside the rulebook, goes to a named
+  person with its context attached.
+Every decision is written to the audit trail with actor type "ai".
+"""
+
+from typing import Any
+
+from app.core import audit
+from app.core.db import db
+from app.core.ids import new_id, now
+from app.core.notifications import notify
+from app.rules import get, validator
+
+ALWAYS_HUMAN = {
+    "pricing_exception": "Pricing exception",
+    "discount_above_limit": "Discount above limit",
+    "new_commercial_commitment": "New commercial commitment",
+    "payment": "Payment",
+    "journal_adjustment": "Journal adjustment",
+}
+
+MODES = ("auto", "human_required")
+DEFAULT_THRESHOLD = 0.8
+
+DEFAULT_MATRIX = {
+    # AI-08 routine work the AI may do alone when confident
+    "send_reminder": {"label": "Routine reminders", "mode": "auto", "route_to_role": "sales_manager"},
+    "status_update": {"label": "Customer status updates", "mode": "auto", "route_to_role": "logistics_manager"},
+    "categorize_message": {"label": "Categorize incoming email/messages", "mode": "auto", "route_to_role": "sales_manager"},
+    "draft_reply": {"label": "Draft replies (sent by a person)", "mode": "auto", "route_to_role": "sales_manager"},
+    "draft_quotation": {"label": "Draft quotations", "mode": "auto", "route_to_role": "sales_manager"},
+    "data_entry_from_document": {"label": "Data entry from validated documents", "mode": "auto",
+                                 "route_to_role": "finance_manager"},
+    # AI-07 locked
+    **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
+           "locked": True} for k, v in ALWAYS_HUMAN.items()},
+}
+
+
+@validator("automation_matrix")
+def _validate(value):
+    if not isinstance(value, dict):
+        raise ValueError("automation_matrix must be an object")
+    for key, cfg in value.items():
+        if cfg.get("mode") not in MODES:
+            raise ValueError(f"{key}: mode must be one of {MODES}")
+        if key in ALWAYS_HUMAN and cfg["mode"] != "human_required":
+            raise ValueError(f"{key} always needs a person (Sched. B Sec. 4.1) and cannot be automated")
+        t = cfg.get("threshold")
+        if t is not None and not (0 < t <= 1):
+            raise ValueError(f"{key}: threshold must be between 0 and 1")
+        if not cfg.get("route_to_role"):
+            raise ValueError(f"{key}: route_to_role is required")
+    missing = set(ALWAYS_HUMAN) - set(value)
+    if missing:
+        raise ValueError(f"Always-human actions can't be removed: {', '.join(sorted(missing))}")
+
+
+@validator("ai_confidence_threshold")
+def _validate_threshold(value):
+    if not isinstance(value, (int, float)) or not (0 < value <= 1):
+        raise ValueError("Threshold must be between 0 and 1")
+
+
+async def _named_person(role: str) -> str | None:
+    contacts = await get("escalation_contacts", {}) or {}
+    if contacts.get(role):
+        return contacts[role]
+    u = await db.users.find_one({"role_ids": role, "active": True}, {"_id": 1}, sort=[("created_at", 1)])
+    return u["_id"] if u else None
+
+
+async def decide(action: str, *, confidence: float | None, proposed: Any, context: dict | None = None,
+                 within_rulebook: bool = True, summary: str = "", company_id: str | None = None) -> dict:
+    """Return {"outcome": "auto"|"review", ...}. On "review" a queue item is created for a named person."""
+    matrix = await get("automation_matrix", DEFAULT_MATRIX)
+    cfg = matrix.get(action) or {"mode": "human_required", "route_to_role": "ceo", "label": action}
+    threshold = cfg.get("threshold") or await get("ai_confidence_threshold", DEFAULT_THRESHOLD)
+
+    if action in ALWAYS_HUMAN or cfg["mode"] == "human_required":
+        outcome, reason = "review", "Always needs a person" if action in ALWAYS_HUMAN else "Set to human review"
+    elif not within_rulebook:
+        outcome, reason = "review", "Outside the rulebook"
+    elif confidence is None or confidence < threshold:
+        outcome, reason = "review", f"Confidence {confidence if confidence is not None else 'unknown'} below {threshold}"
+    else:
+        outcome, reason = "auto", f"Routine action, confidence {confidence} >= {threshold}"
+
+    ai_actor = {"type": "ai", "id": "ai-gateway", "name": "JB Elite AI"}
+    result = {"outcome": outcome, "reason": reason, "action": action, "threshold": threshold, "confidence": confidence}
+    if outcome == "review":
+        role = cfg["route_to_role"]
+        person = await _named_person(role)
+        item = {
+            "_id": new_id("air"), "action": action, "label": cfg.get("label", action), "summary": summary,
+            "proposed": proposed, "context": context or {}, "confidence": confidence, "reason": reason,
+            "route_to_role": role, "assigned_to": person, "status": "open", "company_id": company_id,
+            "created_at": now(),
+        }
+        await db.ai_reviews.insert_one(item)
+        await notify(title=f"AI needs your review: {cfg.get('label', action)}", body=f"{summary}\n{reason}".strip(),
+                     tier="urgent" if action in ALWAYS_HUMAN else "standard",
+                     user_ids=[person] if person else None, roles=None if person else [role],
+                     link=f"/ai/reviews/{item['_id']}", entity="ai_review", entity_id=item["_id"])
+        result["review_id"] = item["_id"]
+        result["assigned_to"] = person
+    await audit.log(ai_actor, f"ai.{outcome}", "ai_action", result.get("review_id"), reason=reason,
+                    after={"action": action, "proposed": proposed, "confidence": confidence}, company_id=company_id)
+    return result

@@ -23,3 +23,4 @@ async def ensure_indexes():
     await db.approvals.create_index([("status", 1), ("created_at", 1)])
     await db.approvals.create_index([("requester.id", 1), ("created_at", -1)])
     await db.rules_history.create_index([("key", 1), ("replaced_at", -1)])
+    await db.ai_reviews.create_index([("status", 1), ("assigned_to", 1), ("created_at", -1)])
