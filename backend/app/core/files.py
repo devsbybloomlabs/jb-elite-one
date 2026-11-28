@@ -33,7 +33,10 @@ async def save(upload: UploadFile, *, user: dict, module: str, entity: str, enti
         raise HTTPException(413, f"File is over {max_bytes // (1024 * 1024)} MB")
     ctype = (upload.content_type or "application/octet-stream").split(";")[0].strip()
     if ctype not in (allowed or ALLOWED):
-        raise HTTPException(415, "Upload an audio file" if allowed is AUDIO else "Upload a PDF, image, Word or Excel file")
+        msg = ("Upload an audio file" if allowed is AUDIO else
+               "Upload a photo (JPEG, PNG, WebP or HEIC)" if allowed and not allowed & {"application/pdf"} else
+               "Upload a PDF, image, Word or Excel file")
+        raise HTTPException(415, msg)
     meta = {"module": module, "entity": entity, "entity_id": entity_id, "kind": kind, "company_id": company_id,
             "content_type": ctype, "uploaded_by": {"id": user["_id"], "name": user.get("name")}, "uploaded_at": now()}
     fid = await bucket.upload_from_stream(upload.filename or "file", data, metadata=meta)

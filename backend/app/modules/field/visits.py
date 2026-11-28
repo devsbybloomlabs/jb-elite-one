@@ -29,6 +29,8 @@ register(Dataset("visits", "Customer visits", "visits", "field",
 
 router = APIRouter(prefix="/field/visits", tags=["field"])
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
+MAX_ACCURACY_SLACK_M = 100  # most a poor GPS fix can add to the check-in radius
+MAX_PIN_ACCURACY_M = 150  # a fix vaguer than this never sets a customer's map pin
 LIST_FIELDS = {"transcript": 0, "notes": 0}
 MINUTES_SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -81,8 +83,8 @@ class NotesIn(BaseModel):
 
 
 class ItemIn(BaseModel):
-    sku: str = Field(..., min_length=2)
-    qty: int = Field(1, gt=0)
+    sku: str = Field(..., min_length=2, max_length=40)
+    qty: int = Field(1, gt=0, le=100_000)
 
 
 class ActionIn(BaseModel):
@@ -230,24 +232,29 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
         raise HTTPException(409, "This visit is already checked in" if v["checkin"] else f"Visit is {v['status']}")
     cust = await db.customers.find_one({"code": v["customer_code"]}, {"lat": 1, "lng": 1})
     radius = int(await get("visit_checkin_radius_m", DEFAULT_RADIUS_M) or DEFAULT_RADIUS_M)
-    pin_set = False
-    if cust and cust.get("lat") is not None and cust.get("lng") is not None:
+    # GPS accuracy widens the radius only a little, so a vague (or spoofed) fix can't count as on site
+    slack = min(accuracy_m or 0, MAX_ACCURACY_SLACK_M)
+    low_accuracy = accuracy_m is not None and accuracy_m > MAX_PIN_ACCURACY_M
+    has_pin = bool(cust and cust.get("lat") is not None and cust.get("lng") is not None)
+    if has_pin:
         dist = round(distance_m(lat, lng, cust["lat"], cust["lng"]))
-        in_radius = dist <= radius + (accuracy_m or 0)
+        in_radius = dist <= radius + slack
     else:
-        # no pin yet: the first on-site check-in places the customer on the map
-        dist, in_radius, pin_set = None, None, True
-        await db.customers.update_one({"code": v["customer_code"]},
-                                      {"$set": {"lat": lat, "lng": lng, "pin_source": "visit_checkin"}})
+        dist, in_radius = None, None
+    # photo first: a rejected upload must not change the visit or the customer's pin
     ref = await files.save(photo, user=user, module="field", entity="visit", entity_id=vid, kind="arrival_photo",
                            company_id=v["company_id"], allowed=PHOTO_TYPES)
     t = now()
+    pin_set = not has_pin and not low_accuracy
     checkin = {"at": t, "lat": lat, "lng": lng, "accuracy_m": accuracy_m, "distance_m": dist, "in_radius": in_radius,
-               "radius_m": radius, "photo": ref, "pin_set": pin_set}
+               "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy}
     res = await db.visits.update_one({"_id": vid, "status": "planned"},
                                      {"$set": {"checkin": checkin, "status": "checked_in", "updated_at": t}})
     if not res.modified_count:
         raise HTTPException(409, "This visit is already checked in")
+    if pin_set:  # no pin yet: the first accurate on-site check-in places the customer on the map
+        await db.customers.update_one({"code": v["customer_code"], "lat": None},
+                                      {"$set": {"lat": lat, "lng": lng, "pin_source": "visit_checkin"}})
     await audit.log(user, "visit.checked_in", "visit", vid, after={k: checkin[k] for k in
                                                                     ("lat", "lng", "distance_m", "in_radius")},
                     company_id=v["company_id"])
@@ -390,10 +397,21 @@ async def confirm(vid: str, body: ConfirmIn, user: dict = Depends(require("field
 
 
 async def _create_items(v: dict, minutes: dict, user: dict, t: datetime) -> dict:
+    """All or nothing: if anything fails part-way, the records already made are removed again."""
+    made = {"opportunity_ids": [], "task_ids": [], "forecast_signal_ids": []}
+    try:
+        return await _make_items(v, minutes, user, t, made)
+    except Exception:
+        await db.opportunities.delete_many({"_id": {"$in": made["opportunity_ids"]}})
+        await db.tasks.delete_many({"_id": {"$in": made["task_ids"]}})
+        await db.forecast_signals.delete_many({"_id": {"$in": made["forecast_signal_ids"]}})
+        raise
+
+
+async def _make_items(v: dict, minutes: dict, user: dict, t: datetime, made: dict) -> dict:
     vid = v["_id"]
     cust = await db.customers.find_one({"code": v["customer_code"]})
     rep_user = await db.users.find_one({"_id": v["rep"]["id"]}) or user
-    made = {"opportunity_ids": [], "task_ids": [], "forecast_signal_ids": []}
     for o in minutes["opportunities"]:
         value, cur = await _value(o["items"], v["company_id"])
         rfq = {"reference": v["number"], "received_at": date.today().isoformat(), "notes": o.get("note"),

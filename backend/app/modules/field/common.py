@@ -1,6 +1,7 @@
 """Helpers shared by the field sales module (P3): distance, visit scoping, money in PHP, rule defaults."""
 
 import math
+import re
 from datetime import date
 
 from app.core import fx
@@ -59,6 +60,8 @@ def period_range(period: str | None) -> tuple[str, str, int, str]:
     """'2026-11' (month), '2026-Q4' (quarter) or '2026' (year) -> (start, end_exclusive, months, label)."""
     today = date.today()
     p = (period or f"{today.year}-{today.month:02d}").strip().upper()
+    if not re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2])|-Q[1-4])?", p):
+        raise ValueError("period must look like 2026-11, 2026-Q4 or 2026")
     try:
         if "-Q" in p:
             y, q = int(p[:4]), int(p[-1])

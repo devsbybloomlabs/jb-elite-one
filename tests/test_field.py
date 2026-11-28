@@ -305,3 +305,74 @@ def test_unit_period_range_and_distance():
     assert period_start("next_quarter", date(2026, 11, 29)) == "2027-01-01"
     assert period_start("next_month", date(2026, 12, 5)) == "2027-01-01"
     assert 110 < distance_m(14.0, 121.0, 14.001, 121.0) < 112
+
+
+# --- QA regressions (2026-11-29) ---------------------------------------------------------------------------------
+
+def test_qa_rejected_photo_does_not_pin_customer_or_check_in():
+    code = new_customer()
+    v = plan(code=code)
+    r = check_in(v["id"], 1.0, 1.0, photo=("x.pdf", b"%PDF-1.4", "application/pdf"))
+    assert r.status_code == 415 and "photo" in r.json()["detail"].lower()
+    c = ok(requests.get(f"{BASE}/customers/{code}", headers=h("rep.ph")))
+    assert c.get("lat") is None
+    assert ok(requests.get(f"{BASE}/field/visits/{v['id']}", headers=h("rep.ph")))["status"] == "planned"
+
+
+def test_qa_poor_gps_accuracy_cannot_make_a_far_checkin_on_site_or_set_a_pin():
+    v = plan()
+    d = ok(check_in(v["id"], PIN_0003[0] + 0.22, PIN_0003[1], accuracy=30000))  # ~24 km away
+    assert d["checkin"]["in_radius"] is False and d["checkin"]["low_accuracy"] is True
+    code = new_customer()
+    d = ok(check_in(plan(code=code)["id"], 14.5, 121.0, accuracy=900))
+    assert d["checkin"]["pin_set"] is False
+    assert ok(requests.get(f"{BASE}/customers/{code}", headers=h("rep.ph"))).get("lat") is None
+
+
+def test_qa_off_site_visit_is_not_evidence_for_a_worked_deal():
+    code = new_customer()
+    v = plan(code=code)
+    ok(requests.patch(f"{BASE}/customers/{code}", headers=h("salesmgr"), json={"lat": 14.0, "lng": 121.0}))
+    assert ok(check_in(v["id"], 14.2, 121.0))["checkin"]["in_radius"] is False
+    so = sent_quote_accepted(code)
+    assert so["deal"]["type"] == "windfall"  # accept now returns the matched deal
+
+
+def test_qa_confirm_rejects_absurd_quantities_and_creates_nothing():
+    v = checked_in_visit()
+    bad = {"summary": "x" * 5, "opportunities": [{"title": "Fine one", "items": [{"sku": "SPR-SUCTION", "qty": 1}]},
+                                                  {"title": "Bad one", "items": [{"sku": "SPR-SUCTION", "qty": 10 ** 16}]}]}
+    r = requests.post(f"{BASE}/field/visits/{v['id']}/confirm", headers=h("rep.ph"), json={"minutes": bad})
+    assert r.status_code == 422
+    opps = ok(requests.get(f"{BASE}/opportunities", headers=h("rep.ph"), params={"customer_code": "CUS-0003", "limit": 2000}))["items"]
+    assert not [o for o in opps if o.get("visit_id") == v["id"]]
+    assert ok(requests.get(f"{BASE}/field/visits/{v['id']}", headers=h("rep.ph")))["minutes_status"] != "confirmed"
+
+
+def test_qa_manager_can_return_a_corrected_deal_to_automatic():
+    code = new_customer()
+    so = sent_quote_accepted(code)
+    ok(requests.post(f"{BASE}/field/matching/{so['id']}/override", headers=h("salesmgr"), json={"type": "worked", "reason": "phone"}))
+    d = ok(requests.post(f"{BASE}/field/matching/{so['id']}/override", headers=h("salesmgr"), json={"type": "auto", "reason": "undo"}))
+    assert d["deal"]["type"] == "windfall" and not d["deal"].get("override")
+
+
+def test_qa_territory_names_unique_and_periods_strict():
+    body = {"name": "South Luzon", "company_id": "JBE-PH"}
+    assert requests.post(f"{BASE}/field/territories", headers=h("salesmgr"), json=body).status_code == 409
+    for bad in ("2026-Q12", "2026-11-05", "2026-13", "26"):
+        assert requests.get(f"{BASE}/field/targets", headers=h("salesmgr"), params={"period": bad}).status_code == 400
+    past = ok(requests.get(f"{BASE}/field/targets", headers=h("salesmgr"), params={"period": "2025-01"}))
+    assert past["past"] is True and all(r["pipeline_weighted_php_minor"] == 0 for r in past["rows"])
+    assert past["last_day"] == "2025-01-31"
+
+
+def test_qa_opportunity_rejects_negative_value_and_unknown_currency():
+    for body in ({"value_minor": -5}, {"currency": "XYZ"}):
+        r = requests.post(f"{BASE}/opportunities", headers=h("rep.ph"),
+                          json={"customer_code": "CUS-0003", "title": "QA bad value", **body})
+        assert r.status_code == 422
+
+
+def test_qa_health_pings_database():
+    assert ok(requests.get(f"{BASE}/health"))["status"] == "ok"

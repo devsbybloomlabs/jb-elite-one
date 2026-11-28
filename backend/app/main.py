@@ -48,6 +48,11 @@ def create_app() -> FastAPI:
 
     @api.get("/health")
     async def health():
+        try:  # the database must answer, or the app is not healthy
+            await db.command("ping", maxTimeMS=2000)
+        except Exception:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"status": "degraded", "database": "unreachable", "release": RELEASE}, status_code=503)
         return {"status": "ok", "release": RELEASE}
 
     api.include_router(auth_router)

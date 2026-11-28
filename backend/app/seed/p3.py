@@ -145,4 +145,4 @@ async def seed_p3(db):
         "minutes.confirmed_by": confirmed["rep"]}})
 
     from app.modules.field.matching import run_all
-    await run_all()
+    await run_all(full=True)

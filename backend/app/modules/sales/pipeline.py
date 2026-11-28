@@ -40,8 +40,8 @@ class RfqIn(BaseModel):
 class OppIn(BaseModel):
     customer_code: str
     title: str = Field(..., min_length=3)
-    value_minor: int = 0
-    currency: str = "PHP"
+    value_minor: int = Field(0, ge=0)
+    currency: str = Field("PHP", pattern="^(PHP|USD|THB|SGD)$")
     expected_close: date | None = None
     rfq: RfqIn | None = None
     source: str | None = None
@@ -50,7 +50,7 @@ class OppIn(BaseModel):
 class OppPatch(BaseModel):
     title: str | None = None
     stage: str | None = None
-    value_minor: int | None = None
+    value_minor: int | None = Field(None, ge=0)
     expected_close: date | None = None
     lost_reason: str | None = None
     rfq: RfqIn | None = None

@@ -46,7 +46,8 @@ async def evidence_for(so: dict, window_days: int) -> list[dict]:
     code = so["customer_code"]
     ev = [{"kind": "visit", "id": v["_id"], "number": v["number"], "at": v["checkin"]["at"], "by": v["rep"]["name"]}
           async for v in db.visits.find({"customer_code": code, "status": {"$in": ["checked_in", "completed"]},
-                                         "checkin.at": {"$gte": since, "$lt": until}},
+                                         "checkin.at": {"$gte": since, "$lt": until},
+                                         "checkin.in_radius": {"$ne": False}},  # an off-site check-in is no evidence
                                         {"number": 1, "checkin.at": 1, "rep": 1}).sort("checkin.at", -1).limit(5)]
     ev += [{"kind": "forecast", "id": s["_id"], "number": s.get("visit_number"), "at": s["created_at"],
             "by": s["rep"]["name"]}
@@ -88,13 +89,19 @@ async def classify_quietly(so: dict):
         await record_failure("deal_matching", str(e), {"so": so.get("_id")})
 
 
-async def run_all(unclassified_only: bool = False) -> dict:
+async def run_all(unclassified_only: bool = False, full: bool = False) -> dict:
+    """Classify unmatched orders, and re-check recent ones (a late-logged visit can still make them worked).
+    Older orders keep their call unless full=True (seed, or after the match window rule changes)."""
+    window = int(await get("visit_match_window_days", DEFAULT_MATCH_WINDOW_DAYS) or DEFAULT_MATCH_WINDOW_DAYS)
     q = {"status": {"$ne": "cancelled"}, "deal.override": {"$ne": True}}
     if unclassified_only:
         q["deal"] = None
+    elif not full:
+        recent = (date.today() - timedelta(days=window + 30)).isoformat()
+        q["$or"] = [{"deal": None}, {"po_date": {"$gte": recent}}]
     n = {"worked": 0, "windfall": 0}
     async for so in db.sales_orders.find(q):
-        n[(await classify(so, alert=False))["type"]] += 1
+        n[(await classify(so, alert=False, window_days=window))["type"]] += 1
     return n
 
 
@@ -106,7 +113,7 @@ jobs.register("deal_matching", matching_job, description="Match POs to visits an
 
 
 class OverrideIn(BaseModel):
-    type: str = Field(..., pattern="^(worked|windfall)$")
+    type: str = Field(..., pattern="^(worked|windfall|auto)$")  # auto = drop the correction, match again
     reason: str = Field(..., min_length=3)
 
 
@@ -120,21 +127,22 @@ async def list_matches(user: dict = Depends(require("field")), type: str | None 
         f["deal.rep.id"] = user["_id"]
     elif rep_id:
         f["deal.rep.id"] = rep_id
-    if since:
-        f["po_date"] = {"$gte": since}
+    f["po_date"] = {"$gte": since or (date.today() - timedelta(days=365)).isoformat()}  # default: last 12 months
     php = PhpConverter()
     summary = {"worked": {"count": 0, "php_minor": 0}, "windfall": {"count": 0, "php_minor": 0}}
-    items = []
-    async for so in db.sales_orders.find(f, SO_FIELDS).sort("po_date", -1):
-        val = await php(so.get("total_minor"), so.get("currency"))
-        s = summary[so["deal"]["type"]]
-        s["count"] += 1
-        s["php_minor"] += val
-        if len(items) < limit:
-            items.append({**out(so), "php_minor": val})
+    # tiles cover both deal types whatever the table filter; one $group instead of reading every order
+    async for r in db.sales_orders.aggregate([
+            {"$match": {k: v for k, v in f.items() if k != "deal.type"}},
+            {"$group": {"_id": {"t": "$deal.type", "cur": "$currency"}, "n": {"$sum": 1}, "v": {"$sum": "$total_minor"}}}]):
+        s = summary.get(r["_id"]["t"])
+        if s:
+            s["count"] += r["n"]
+            s["php_minor"] += await php(r["v"], r["_id"]["cur"])
+    items = [{**out(so), "php_minor": await php(so.get("total_minor"), so.get("currency"))}
+             async for so in db.sales_orders.find(f, SO_FIELDS).sort("po_date", -1).limit(limit)]
+    total = await db.sales_orders.count_documents(f)
     unmatched = await db.sales_orders.count_documents({**scope_filter(user), "status": {"$ne": "cancelled"}, "deal": None})
-    return {"items": items, "total": summary["worked"]["count"] + summary["windfall"]["count"], "summary": summary,
-            "unclassified": unmatched}
+    return {"items": items, "total": total, "summary": summary, "unclassified": unmatched, "since": f["po_date"]["$gte"]}
 
 
 @router.post("/run")
@@ -151,6 +159,12 @@ async def override(so_id: str, body: OverrideIn, user: dict = Depends(require("f
     if not so:
         raise HTTPException(404, "Sales order not found")
     before = so.get("deal")
+    if body.type == "auto":
+        await db.sales_orders.update_one({"_id": so_id}, {"$set": {"deal.override": False}})
+        deal = await classify(await db.sales_orders.find_one({"_id": so_id}))
+        await audit.log(user, "deal.override_cleared", "sales_order", so_id, before=before, after=deal,
+                        reason=body.reason, company_id=so["company_id"])
+        return out(await db.sales_orders.find_one({"_id": so_id}, SO_FIELDS))
     deal = {**(before or {"evidence": [], "rep": await _rep_for(so)}), "type": body.type, "override": True,
             "override_reason": body.reason, "override_by": actor(user), "classified_at": now()}
     await db.sales_orders.update_one({"_id": so_id}, {"$set": {"deal": deal}})

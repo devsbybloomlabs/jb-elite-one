@@ -2,6 +2,7 @@
 SAL-12 sales targets against actuals per rep with a commission forecast. Rules: `missed_opportunity_rules`,
 `sales_targets`, `commission_plan` (all PLACEHOLDER until the client rulebook, input 3)."""
 
+import re
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -59,6 +60,12 @@ async def _move_codes(codes: list[str], company_id: str, keep_id: str):
                                          {"$pull": {"customer_codes": {"$in": codes}}})
 
 
+async def _unique_name(name: str, company_id: str, own_id: str | None = None):
+    rx = {"$regex": f"^{re.escape(name.strip())}$", "$options": "i"}
+    if await db.territories.find_one({"name": rx, "company_id": company_id, "_id": {"$ne": own_id}}):
+        raise HTTPException(409, f"{company_id} already has a territory called {name.strip()}")
+
+
 async def _check_codes(codes: list[str], company_id: str):
     if not codes:
         return
@@ -77,6 +84,7 @@ async def list_territories(user: dict = Depends(require("field"))):
 async def create_territory(body: TerritoryIn, user: dict = Depends(require("field", "approve"))):
     ensure_company(user, body.company_id)
     await _check_codes(body.customer_codes, body.company_id)
+    await _unique_name(body.name, body.company_id)
     t = now()
     doc = {"_id": new_id("ter"), **body.model_dump(exclude={"rep_id"}), "rep": await _rep(body.rep_id, body.company_id),
            "created_at": t, "updated_at": t}
@@ -94,6 +102,8 @@ async def update_territory(tid: str, body: TerritoryPatch, user: dict = Depends(
     changes = body.model_dump(exclude_none=True, exclude={"rep_id"})
     if "customer_codes" in changes:
         await _check_codes(changes["customer_codes"], ter["company_id"])
+    if "name" in changes:
+        await _unique_name(changes["name"], ter["company_id"], tid)
     if body.rep_id is not None:
         changes["rep"] = await _rep(body.rep_id or None, ter["company_id"])
     changes["updated_at"] = now()
@@ -143,7 +153,9 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
     php = PhpConverter()
     revenue: dict[str, dict] = {}
     async for r in db.sales_orders.aggregate([
-            {"$match": {"customer_code": {"$in": codes}, "status": {"$ne": "cancelled"}}},
+            # 3 years is enough for "last order" and the lapsed flag; keeps the scan bounded as history grows
+            {"$match": {"customer_code": {"$in": codes}, "status": {"$ne": "cancelled"},
+                        "po_date": {"$gte": (today - timedelta(days=3 * 365)).isoformat()}}},
             {"$group": {"_id": {"c": "$customer_code", "cur": "$currency"},
                         "total": {"$sum": {"$cond": [{"$gte": ["$po_date", since_12m]}, "$total_minor", 0]}},
                         "orders": {"$sum": {"$cond": [{"$gte": ["$po_date", since_12m]}, 1, 0]}},
@@ -215,7 +227,7 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
     by_territory: dict[str, dict] = {}
     for t in territories:  # empty territories still show
         if not territory_id or t["_id"] == territory_id:
-            by_territory[t["name"]] = {"name": t["name"], "customers": 0, "revenue_12m_php_minor": 0, "visits_90d": 0,
+            by_territory[t["name"]] = {"id": t["_id"], "color": t.get("color"), "name": t["name"], "customers": 0, "revenue_12m_php_minor": 0, "visits_90d": 0,
                                        "pen_sum": 0, "flagged": 0}
     for p in points:
         key = p["territory"]["name"] if p["territory"] else "Unassigned"
@@ -244,6 +256,8 @@ async def targets(user: dict = Depends(require("field")), period: str | None = N
         start, end, months, label = period_range(period)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    today_s = date.today().isoformat()
+    past, current = end <= today_s, start <= today_s < end
     tgt = {**DEFAULT_TARGETS, **(await get("sales_targets", DEFAULT_TARGETS) or {})}
     plan = {**DEFAULT_COMMISSION, **(await get("commission_plan", DEFAULT_COMMISSION) or {})}
     weights = {**DEFAULT_COMMISSION["pipeline_weights"], **(plan.get("pipeline_weights") or {})}
@@ -269,11 +283,14 @@ async def targets(user: dict = Depends(require("field")), period: str | None = N
             else:
                 worked += v
         pipeline = 0
-        async for o in db.opportunities.find({"owner.id": u["_id"], "stage": {"$in": OPEN_STAGES}, **scope_filter(user),
-                                              "$or": [{"expected_close": None},
-                                                      {"expected_close": {"$gte": start, "$lt": end}}]},
-                                             {"value_minor": 1, "currency": 1, "stage": 1}):
-            pipeline += int(await php(o.get("value_minor"), o.get("currency")) * float(weights.get(o["stage"], 0)))
+        if not past:  # a period that has ended has no pipeline left, only actuals
+            close = [{"expected_close": {"$gte": start, "$lt": end}}]
+            if current:  # undated deals are counted once, in the period we are in now
+                close.append({"expected_close": None})
+            async for o in db.opportunities.find({"owner.id": u["_id"], "stage": {"$in": OPEN_STAGES},
+                                                  **scope_filter(user), "$or": close},
+                                                 {"value_minor": 1, "currency": 1, "stage": 1}):
+                pipeline += int(await php(o.get("value_minor"), o.get("currency")) * float(weights.get(o["stage"], 0)))
         target = int((tgt.get("by_user") or {}).get(u["_id"], tgt["monthly_php_minor"])) * months
         actual = worked + windfall
         earned = int(worked * rate + windfall * rate * mult)
@@ -288,6 +305,7 @@ async def targets(user: dict = Depends(require("field")), period: str | None = N
                                                    "windfall_php_minor", "pipeline_weighted_php_minor",
                                                    "forecast_php_minor", "commission_earned_php_minor",
                                                    "commission_forecast_php_minor")}
-    return {"period": label, "start": start, "end": end, "months": months, "rows": rows, "totals": totals,
+    return {"period": label, "start": start, "end": end, "last_day": (date.fromisoformat(end) - timedelta(days=1)).isoformat(),
+            "months": months, "past": past, "rows": rows, "totals": totals,
             "plan": {"rate_pct": plan["rate_pct"], "windfall_multiplier": mult, "pipeline_weights": weights,
                      "placeholder": True}}
