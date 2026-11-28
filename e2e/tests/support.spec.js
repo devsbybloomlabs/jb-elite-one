@@ -15,12 +15,16 @@ async function verifiedSender(request) {
   const admin = await apiAs(request, "usr_admin");
   const con = (await admin.get("/customers/CUS-0003")).body.contacts[0];
   const svc = await apiAs(request, "usr_svcmgr");
+  await svc.post(`/support/contacts/${con.id}/unlink-teams`);
   await svc.post(`/support/conversations/${first.conversation_id}/link-contact`, { contact_id: con.id });
   return { sender, chat: first.chat_id, cid: first.conversation_id };
 }
 
 test.describe("Teams support agent", () => {
   test("TMS-03 TMS-10 staff verify an unknown Teams sender from the support inbox", async ({ page, request }) => {
+    const admin = await apiAs(request, "usr_admin");
+    const free = (await admin.get("/customers/CUS-0003")).body.contacts.at(-1);
+    await (await apiAs(request, "usr_svcmgr")).post(`/support/contacts/${free.id}/unlink-teams`);
     const r = await say(request, { sender_id: `aad-e2e-${uid()}`, text: "Hi, I need help with my order" });
     expect(r.result.outcome).toBe("unmatched");
     await loginAs(page, request, "usr_svcmgr", `/support/${r.conversation_id}`);
@@ -30,7 +34,7 @@ test.describe("Teams support agent", () => {
     await dlg.getByLabel("Customer").click();
     await page.getByRole("option", { name: /Cavite Test Services/ }).click();
     await dlg.getByLabel("Contact").click();
-    await page.getByRole("option").first().click();
+    await page.getByRole("option", { name: new RegExp(free.name) }).click();
     await dlg.getByRole("button", { name: "Verify and link" }).click();
     await expect(page.getByText("Verified client: CUS-0003")).toBeVisible();
   });
@@ -45,7 +49,7 @@ test.describe("Teams support agent", () => {
     await dlg.getByLabel("Message").fill("Our handler is not working, jam alarm on lane 2");
     await dlg.getByRole("button", { name: "Send" }).click();
     await expect(page).toHaveURL(new RegExp(`/support/${cid}`));
-    await expect(page.getByText(/Shall I create ticket/)).toBeVisible();
+    await expect(page.getByText(/Shall I open a service ticket/)).toBeVisible();
 
     await say(request, { sender_id: sender, chat_id: chat, text: "yes" });
     await page.reload();
@@ -79,7 +83,7 @@ test.describe("Teams support agent", () => {
     expect(flagged.result.outcome).toBe("flagged");
     await loginAs(page, request, "usr_svcmgr", `/support/${cid}`);
     await expect(page.getByText(/Possible hidden instructions were detected/)).toBeVisible();
-    await expect(page.getByText(/not able to cancel order/)).toBeVisible();
+    await expect(page.getByText(/not able to cancel an order/)).toBeVisible();
   });
 
   test("TMS-11 TMS-04 response-time tiles and approved knowledge", async ({ page, request }) => {

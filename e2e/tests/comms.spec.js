@@ -20,7 +20,7 @@ test.describe("AI comms inbox", () => {
     await loginAs(page, request, "usr_salesmgr", "/comms");
     await page.getByRole("button", { name: "Simulate inbound" }).click();
     const dlg = page.getByRole("dialog");
-    await dlg.getByLabel("From (email or handle)").fill(con.email);
+    await dlg.getByLabel("From (email)").fill(con.email);
     await dlg.getByLabel("Sender name").fill(con.name);
     await dlg.getByLabel("Subject").fill(subject);
     await dlg.getByLabel("Message").fill("Hello, please quote 6 pcs SPR-BELT-TH and PIN-POGO-38 qty 2. Thanks");

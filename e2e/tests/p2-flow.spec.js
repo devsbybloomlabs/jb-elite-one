@@ -14,7 +14,7 @@ test("P2 exit: COM-02 COM-03 COM-04 TMS-02 TMS-05 TMS-07 TMS-09 email to draft q
   await loginAs(page, request, "usr_salesmgr", "/comms");
   await page.getByRole("button", { name: "Simulate inbound" }).click();
   const dlg = page.getByRole("dialog");
-  await dlg.getByLabel("From (email or handle)").fill(con.email);
+  await dlg.getByLabel("From (email)").fill(con.email);
   await dlg.getByLabel("Subject").fill(subject);
   await dlg.getByLabel("Message").fill("Please quote 4 pcs CON-KLV-0650 and 2 x SKT-BGA-14 for Line 2.");
   await dlg.getByRole("button", { name: "Send to inbox" }).click();
@@ -32,6 +32,7 @@ test("P2 exit: COM-02 COM-03 COM-04 TMS-02 TMS-05 TMS-07 TMS-09 email to draft q
   const sender = `aad-flow-${uid()}`;
   const svc = await apiAs(request, "usr_svcmgr");
   const first = (await svc.post("/support/mock/inbound", { sender_id: sender, sender_name: con.name, text: "Hello" })).body;
+  await svc.post(`/support/contacts/${con.id}/unlink-teams`);
   await svc.post(`/support/conversations/${first.conversation_id}/link-contact`, { contact_id: con.id });
   const turn = (await svc.post("/support/mock/inbound", { sender_id: sender, chat_id: first.chat_id,
     text: "Where is my order? What is the delivery status?" })).body;
