@@ -1,0 +1,40 @@
+const { test, expect } = require("@playwright/test");
+const AxeBuilder = require("@axe-core/playwright").default;
+const { loginAs } = require("../support/helpers");
+
+const blocking = (r) => r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
+const describe = (vs) => vs.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target}`).join("\n");
+
+test.describe("Accessibility (axe, serious/critical)", () => {
+  test("login page", async ({ page }) => {
+    await page.goto("/login");
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    const v = blocking(await new AxeBuilder({ page }).analyze());
+    expect(v, describe(v)).toEqual([]);
+  });
+
+  for (const path of ["/dashboard", "/approvals", "/admin/users", "/admin/roles", "/admin/rules/authority_matrix"]) {
+    test(`app page ${path}`, async ({ page, request }) => {
+      await loginAs(page, request, "usr_admin", path);
+      await page.waitForLoadState("networkidle");
+      const v = blocking(await new AxeBuilder({ page }).analyze());
+      expect(v, describe(v)).toEqual([]);
+    });
+  }
+});
+
+test("@mobile menu opens as a focus-trapped sheet and closes on Escape", async ({ page, request }) => {
+  await loginAs(page, request, "usr_admin");
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  const sheet = page.getByRole("dialog", { name: "Menu" });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Tab");
+  expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBeTruthy();
+  await sheet.getByRole("link", { name: "Approvals" }).click();
+  await expect(page).toHaveURL(/\/approvals/);
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
+});

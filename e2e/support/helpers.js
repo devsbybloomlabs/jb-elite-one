@@ -1,0 +1,49 @@
+// Shared helpers. Sign-in uses the DEMO_LOGIN endpoint, so no passwords live in tests.
+const { expect } = require("@playwright/test");
+
+const API = (process.env.E2E_API_URL || "http://localhost:8001") + "/api";
+
+async function tokenFor(request, userId) {
+  const r = await request.post(`${API}/auth/demo-login`, { data: { user_id: userId } });
+  expect(r.ok(), `demo login for ${userId} (is DEMO_LOGIN=true?)`).toBeTruthy();
+  return (await r.json()).access_token;
+}
+
+/** Signed-in API client for setup and assertions. */
+async function apiAs(request, userId) {
+  const headers = { Authorization: `Bearer ${await tokenFor(request, userId)}` };
+  const call = async (method, path, data) => {
+    const r = await request.fetch(`${API}${path}`, { method, headers, data });
+    return { status: r.status(), body: r.headers()["content-type"]?.includes("json") ? await r.json() : await r.text() };
+  };
+  return {
+    headers,
+    get: (p) => call("GET", p),
+    post: (p, d) => call("POST", p, d),
+    put: (p, d) => call("PUT", p, d),
+    patch: (p, d) => call("PATCH", p, d),
+    del: (p) => call("DELETE", p),
+  };
+}
+
+/** Open the app already signed in as a demo user (token injected before the app boots). */
+async function loginAs(page, request, userId, path = "/") {
+  const token = await tokenFor(request, userId);
+  await page.addInitScript((t) => window.localStorage.setItem("jb_token", t), token);
+  await page.goto(path);
+  return token;
+}
+
+/** Sign in through the real form. */
+async function loginWithForm(page, email, password) {
+  await page.goto("/login");
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+const sidebarTabs = (page) => page.getByRole("navigation", { name: "Modules" }).getByRole("link");
+
+const uid = () => Math.random().toString(36).slice(2, 8);
+
+module.exports = { API, tokenFor, apiAs, loginAs, loginWithForm, sidebarTabs, uid };
