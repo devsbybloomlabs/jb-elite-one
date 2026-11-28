@@ -197,7 +197,7 @@ async def request_approval(qid: str, user: dict = Depends(require("sales", "edit
     if not qt["needs_approval"]:
         raise HTTPException(400, "This quotation is within the price list; send it directly")
     apr = await approvals.request(doc_type="discount", doc_id=qid, pct=qt["max_discount_pct"], requester=user,
-                                  title=f"{qt['number']} {qt['customer_name']}: {qt['max_discount_pct']}% below list",
+                                  title=f"{qt['number']} {qt['customer_name']}: {qt['max_discount_pct']:g}% below list",
                                   reason="; ".join(qt["approval_reasons"]), company_id=qt["company_id"],
                                   link=f"/sales/quotations/{qid}")
     status = "pending_approval" if apr["status"] == "pending" else apr["status"]

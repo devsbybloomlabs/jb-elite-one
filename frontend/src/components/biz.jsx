@@ -134,7 +134,7 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
       <PopoverTrigger asChild>
         <button type="button" aria-label={fieldLabel}
           className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-left text-sm">
-          <span className={value ? "text-white" : "text-white/30"}>{value || "Search part number or description"}</span>
+          <span className={value ? "text-white" : "text-white/50"}>{value || "Search part number or description"}</span>
           <ChevronsUpDown size={14} className="shrink-0 text-white/40" />
         </button>
       </PopoverTrigger>

@@ -72,7 +72,7 @@ async def needs_approval(lines: list[dict]) -> tuple[bool, float, list[str]]:
             reasons.append(f"{ln['sku']}: no list price (pricing exception)")
             top = max(top, 100.0)
         elif ln["discount_pct"] and ln["discount_pct"] > free:
-            reasons.append(f"{ln['sku']}: {ln['discount_pct']}% below list")
+            reasons.append(f"{ln['sku']}: {ln['discount_pct']:g}% below list")
             top = max(top, ln["discount_pct"])
     return bool(reasons), top, reasons
 
