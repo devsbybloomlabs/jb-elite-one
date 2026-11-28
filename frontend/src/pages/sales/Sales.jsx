@@ -1,0 +1,32 @@
+import { Route, Routes } from "react-router-dom";
+import { SectionTabs } from "@/components/biz";
+import Pipeline from "./Pipeline";
+import Customers from "./Customers";
+import CustomerDetail from "./CustomerDetail";
+import Quotations from "./Quotations";
+import QuoteBuilder from "./QuoteBuilder";
+import QuoteDetail from "./QuoteDetail";
+import EquipmentDue from "./EquipmentDue";
+
+export default function Sales() {
+  return (
+    <>
+      <SectionTabs tabs={[
+        { to: "/sales", label: "Pipeline", end: true },
+        { to: "/sales/quotations", label: "Quotations" },
+        { to: "/sales/customers", label: "Customers" },
+        { to: "/sales/equipment", label: "Equipment due" },
+      ]} />
+      <Routes>
+        <Route index element={<Pipeline />} />
+        <Route path="customers" element={<Customers />} />
+        <Route path="customers/:code" element={<CustomerDetail />} />
+        <Route path="quotations" element={<Quotations />} />
+        <Route path="quotations/new" element={<QuoteBuilder />} />
+        <Route path="quotations/:id/edit" element={<QuoteBuilder />} />
+        <Route path="quotations/:id" element={<QuoteDetail />} />
+        <Route path="equipment" element={<EquipmentDue />} />
+      </Routes>
+    </>
+  );
+}

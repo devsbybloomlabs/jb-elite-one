@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { Route, Routes, useSearchParams } from "react-router-dom";
+import { ArrowLeftRight, SlidersHorizontal } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/shadcn/sheet";
+import { FormDialog, SectionTabs, Status, label, useAction } from "@/components/biz";
+
+function AdjustDialog({ open, onOpenChange, onDone, locations, preset }) {
+  const [f, setF] = useState({ sku: preset?.sku || "", location: preset?.location || "MNL-WH1", qty: "", reason: "" });
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    if (await run("s", () => api.post("/inventory/adjust", { ...f, qty: parseInt(f.qty, 10) }), "Stock updated")) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange} title="Adjust stock" description="Cycle counts, damage or found stock. Use a negative number to remove." busy={busy === "s"} onSubmit={submit}>
+      <Input label="SKU" required value={f.sku} onChange={set("sku")} />
+      <div className="grid grid-cols-2 gap-3">
+        <Select label="Location" value={f.location} onChange={set("location")} options={locations.map((l) => ({ value: l.id, label: `${l.id} (${l.country})` }))} />
+        <Input label="Change in quantity" type="number" required value={f.qty} onChange={set("qty")} />
+      </div>
+      <Input label="Reason" required value={f.reason} onChange={set("reason")} placeholder="e.g. Cycle count 28 Nov" />
+    </FormDialog>
+  );
+}
+
+function TransferDialog({ open, onOpenChange, onDone, locations, preset }) {
+  const [f, setF] = useState({ sku: preset?.sku || "", from_location: preset?.location || "MNL-WH1", to_location: "", qty: "", note: "" });
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    if (await run("s", () => api.post("/inventory/transfer", { ...f, qty: parseInt(f.qty, 10) }), "Transfer recorded")) { onOpenChange(false); onDone(); }
+  };
+  const opts = locations.map((l) => ({ value: l.id, label: `${l.id} (${l.country})` }));
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange} title="Transfer stock" busy={busy === "s"} onSubmit={submit}>
+      <Input label="SKU" required value={f.sku} onChange={set("sku")} />
+      <div className="grid grid-cols-3 gap-3">
+        <Select label="From" value={f.from_location} onChange={set("from_location")} options={opts} />
+        <Select label="To" value={f.to_location} onChange={set("to_location")} options={opts} placeholder="Choose" />
+        <Input label="Quantity" type="number" min="1" required value={f.qty} onChange={set("qty")} />
+      </div>
+      <Input label="Note" value={f.note} onChange={set("note")} />
+    </FormDialog>
+  );
+}
+
+function ItemSheet({ sku, onClose }) {
+  const { data } = useApi(sku ? `/inventory/items/${sku}` : null);
+  return (
+    <Sheet open={!!sku} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto border-white/10 bg-ink-800 text-white sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle className="font-mono text-white">{sku}</SheetTitle>
+          <SheetDescription className="text-white/50">{data?.description}</SheetDescription>
+        </SheetHeader>
+        {data && (
+          <div className="mt-5 space-y-5 text-sm">
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/40">By location</h3>
+              <ul className="space-y-1.5">
+                {data.locations.map((l) => (
+                  <li key={l.id} className="flex items-center justify-between rounded-lg bg-black/30 px-3 py-2">
+                    <span>{l.location} <span className="text-white/40">{l.country}</span></span>
+                    <span className="tabular-nums">{l.available} free · {l.qty_reserved} reserved · {l.qty_on_hand} on hand {l.alert && <Status value={l.alert} />}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {data.reservations.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/40">Reserved for</h3>
+                <ul className="space-y-1 text-white/70">
+                  {data.reservations.map((r) => <li key={r.id}>{r.qty} at {r.location} for {label(r.ref_type)} {r.expires_at ? `until ${fmtDateTime(r.expires_at)}` : "(order)"}</li>)}
+                </ul>
+              </div>
+            )}
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/40">Recent movements</h3>
+              <ul className="space-y-1 text-white/70">
+                {data.movements.map((m) => (
+                  <li key={m.id} className="flex justify-between gap-2">
+                    <span>{label(m.kind)} at {m.location}{m.note ? ` · ${m.note}` : ""}</span>
+                    <span className="shrink-0 tabular-nums">{m.qty > 0 ? "+" : ""}{m.qty} · {fmtDateTime(m.at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Stock() {
+  const { can } = useAuth();
+  const [params] = useSearchParams();
+  const [f, setF] = useState({ q: "", location: "", country: "", low: params.get("low") === "1" });
+  const { data, loading, error, reload } = useApi("/inventory/items", { q: f.q || undefined, location: f.location || undefined, country: f.country || undefined, low: f.low || undefined });
+  const { data: locs } = useApi("/inventory/locations");
+  const { data: sum } = useApi("/inventory/summary");
+  const [dlg, setDlg] = useState(null);
+  const [sku, setSku] = useState(null);
+  const locations = locs?.items || [];
+  return (
+    <>
+      <PageHeader title="Stock" sub="Live stock by location and country. Free = on hand minus reserved for quotations and orders (INV-01, INV-07)."
+        actions={can("inventory", "edit") && <>
+          <Button variant="ghost" onClick={() => setDlg("transfer")}><ArrowLeftRight size={15} /> Transfer</Button>
+          <Button onClick={() => setDlg("adjust")}><SlidersHorizontal size={15} /> Adjust</Button>
+        </>} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {sum?.locations.map((l) => (
+          <button key={l.location} type="button" onClick={() => setF({ ...f, location: f.location === l.location ? "" : l.location })}
+            className={`card p-4 text-left transition ${f.location === l.location ? "ring-1 ring-jb" : ""}`}>
+            <p className="text-sm font-semibold">{l.location} <span className="text-white/40">{l.country}</span></p>
+            <p className="mt-1 text-xs text-white/50">{l.skus} SKUs · {l.units} units · {l.reserved} reserved</p>
+            {l.low > 0 && <p className="mt-2"><Badge tone="amber">{l.low} low</Badge></p>}
+          </button>
+        ))}
+      </div>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Input aria-label="Search stock" placeholder="Search SKU or description" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} className="w-64" />
+        <Select aria-label="Country" className="w-40" value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })}
+          options={[{ value: "", label: "All countries" }, "PH", "TH", "SG", "US"]} />
+        <Button variant={f.low ? "primary" : "ghost"} onClick={() => setF({ ...f, low: !f.low })}>Low stock only</Button>
+      </div>
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="inventory" onRowClick={(r) => setSku(r.sku)}
+        columns={[
+          { key: "sku", label: "SKU", className: "font-mono text-xs" },
+          { key: "description", label: "Description" },
+          { key: "location", label: "Location" },
+          { key: "qty_on_hand", label: "On hand", className: "text-right tabular-nums" },
+          { key: "qty_reserved", label: "Reserved", className: "text-right tabular-nums" },
+          { key: "available", label: "Free", className: "text-right font-semibold tabular-nums" },
+          { key: "reorder_point", label: "Reorder at", className: "text-right tabular-nums" },
+          { key: "alert", label: "", render: (r) => (r.alert ? <Status value={r.alert} /> : "") },
+          { key: "cost", label: "Unit cost", className: "text-right", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
+        ]} />
+      {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={reload} locations={locations} />}
+      {dlg === "transfer" && <TransferDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={reload} locations={locations} />}
+      <ItemSheet sku={sku} onClose={() => setSku(null)} />
+    </>
+  );
+}
+
+function Movements() {
+  const [kind, setKind] = useState("");
+  const [sku, setSku] = useState("");
+  const { data, loading, error } = useApi("/inventory/movements", { kind: kind || undefined, sku: sku || undefined });
+  return (
+    <>
+      <PageHeader title="Stock movements" sub="Every unit in, out, between locations, reserved and released (INV-04)." />
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Input aria-label="SKU" placeholder="Exact SKU" value={sku} onChange={(e) => setSku(e.target.value)} className="w-52" />
+        <Select aria-label="Type" className="w-48" value={kind} onChange={(e) => setKind(e.target.value)}
+          options={[{ value: "", label: "All types" }, ...["receipt", "issue", "transfer_in", "transfer_out", "adjustment", "reserve", "release"].map((k) => ({ value: k, label: label(k) }))]} />
+      </div>
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="stock_movements" columns={[
+        { key: "at", label: "When", render: (m) => fmtDateTime(m.at) },
+        { key: "kind", label: "Type", render: (m) => label(m.kind) },
+        { key: "sku", label: "SKU", className: "font-mono text-xs" },
+        { key: "location", label: "Location" },
+        { key: "qty", label: "Qty", className: "text-right tabular-nums", render: (m) => `${m.qty > 0 ? "+" : ""}${m.qty}` },
+        { key: "ref", label: "Reference", render: (m) => (m.ref_type ? label(m.ref_type) : m.note || "") },
+        { key: "by", label: "By", render: (m) => m.by?.name },
+      ]} />
+    </>
+  );
+}
+
+function Alerts() {
+  const { data, loading, error } = useApi("/inventory/alerts");
+  return (
+    <>
+      <PageHeader title="Reorder alerts" sub={data ? `${data.urgent} urgent, ${data.standard} standard. Purchase requests are raised automatically twice a day (INV-05, INV-06).` : ""} />
+      <DataTable rows={data?.items} loading={loading} error={error} empty="Nothing is low." columns={[
+        { key: "alert", label: "Tier", render: (r) => <Status value={r.alert} /> },
+        { key: "sku", label: "SKU", className: "font-mono text-xs" },
+        { key: "description", label: "Description" },
+        { key: "location", label: "Location" },
+        { key: "available", label: "Free", className: "text-right tabular-nums" },
+        { key: "reorder_point", label: "Reorder at", className: "text-right tabular-nums" },
+        { key: "safety_stock", label: "Safety", className: "text-right tabular-nums" },
+      ]} />
+    </>
+  );
+}
+
+export default function Inventory() {
+  return (
+    <>
+      <SectionTabs tabs={[{ to: "/inventory", label: "Stock", end: true }, { to: "/inventory/movements", label: "Movements" }, { to: "/inventory/alerts", label: "Reorder alerts" }]} />
+      <Routes>
+        <Route index element={<Stock />} />
+        <Route path="movements" element={<Movements />} />
+        <Route path="alerts" element={<Alerts />} />
+      </Routes>
+    </>
+  );
+}

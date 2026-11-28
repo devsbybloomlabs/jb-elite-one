@@ -1,0 +1,135 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Trophy, Zap } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { Checkbox } from "@/components/ui/shadcn/checkbox";
+import { Card, FormDialog, Status, fromMinor, toMinor, useAction } from "@/components/biz";
+
+export function Rfqs() {
+  const nav = useNavigate();
+  const { data, loading, error } = useApi("/purchasing/rfqs");
+  return (
+    <>
+      <PageHeader title="Supplier RFQs" sub="Quotes from several suppliers compared side by side (PUR-02)." />
+      <DataTable rows={data?.items} loading={loading} error={error} onRowClick={(r) => nav(`/purchasing/rfqs/${r.id}`)} columns={[
+        { key: "number", label: "No.", className: "font-mono text-xs" },
+        { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
+        { key: "items", label: "Items", render: (r) => r.lines.map((l) => `${l.qty} x ${l.sku}`).join(", ") },
+        { key: "suppliers", label: "Replies", render: (r) => `${r.suppliers.filter((s) => s.status === "quoted").length} of ${r.suppliers.length}` },
+        { key: "due_date", label: "Due" },
+        { key: "created_at", label: "Sent", render: (r) => fmtDateTime(r.created_at) },
+      ]} />
+    </>
+  );
+}
+
+function QuoteDialog({ rfq, supplier, onOpenChange, onDone }) {
+  const [currency, setCurrency] = useState(supplier.currency || "USD");
+  const [declined, setDeclined] = useState(false);
+  const [rows, setRows] = useState(Object.fromEntries(rfq.lines.map((l) => {
+    const q = supplier.quotes.find((x) => x.sku === l.sku);
+    return [l.sku, { price: q ? fromMinor(q.unit_price_minor) : "", lead: q ? String(q.lead_time_days) : "" }];
+  })));
+  const [run, busy] = useAction();
+  const submit = async () => {
+    const lines = declined ? [] : Object.entries(rows).filter(([, v]) => v.price !== "").map(([sku, v]) => ({ sku, unit_price_minor: toMinor(v.price), lead_time_days: parseInt(v.lead || "0", 10) }));
+    if (await run("s", () => api.post(`/purchasing/rfqs/${rfq.id}/quotes/${supplier.supplier_code}`, { currency, lines, declined }), "Supplier quote saved")) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title={`Quote from ${supplier.name}`} description="Copy the figures from the supplier's email." busy={busy === "s"} onSubmit={submit}>
+      <div className="flex items-end gap-4">
+        <Select label="Currency" className="w-32" value={currency} onChange={(e) => setCurrency(e.target.value)} options={["USD", "PHP", "THB", "SGD"]} />
+        <label className="flex items-center gap-2 pb-2.5 text-sm"><Checkbox checked={declined} onCheckedChange={(v) => setDeclined(!!v)} /> Supplier declined</label>
+      </div>
+      {!declined && rfq.lines.map((l) => (
+        <div key={l.sku} className="grid grid-cols-[1fr_120px_110px] items-end gap-2">
+          <p className="pb-2.5 text-sm"><span className="font-mono text-xs">{l.sku}</span> <span className="text-white/40">x {l.qty}</span></p>
+          <Input label="Unit price" inputMode="decimal" value={rows[l.sku].price} onChange={(e) => setRows({ ...rows, [l.sku]: { ...rows[l.sku], price: e.target.value } })} />
+          <Input label="Lead (days)" type="number" min="0" value={rows[l.sku].lead} onChange={(e) => setRows({ ...rows, [l.sku]: { ...rows[l.sku], lead: e.target.value } })} />
+        </div>
+      ))}
+    </FormDialog>
+  );
+}
+
+export function RfqDetail() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const { data: rfq, error, reload } = useApi(`/purchasing/rfqs/${id}`);
+  const [quoting, setQuoting] = useState(null);
+  const [run, busy] = useAction();
+  if (error) return <Alert>{error}</Alert>;
+  if (!rfq) return null;
+  const quoted = rfq.suppliers.filter((s) => s.status === "quoted");
+  const award = async (code) => {
+    const r = await run(`aw-${code}`, () => api.post(`/purchasing/rfqs/${id}/award`, { supplier_code: code }), "Awarded, draft PO created");
+    if (r) nav(`/purchasing/orders/${r.data.id}`);
+  };
+  return (
+    <>
+      <PageHeader title={`Supplier ${rfq.number}`} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link> · replies due {rfq.due_date}</>} />
+      <div className="mb-4"><Status value={rfq.status} /></div>
+      <Card title="Suppliers" className="mb-4">
+        <ul className="divide-y divide-white/[0.06]">
+          {rfq.suppliers.map((s) => (
+            <li key={s.supplier_code} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+              <span className="flex-1 font-medium">{s.name}</span>
+              <Status value={s.status} />
+              {rfq.status === "open" && can("purchasing", "edit") && <Button variant="ghost" onClick={() => setQuoting(s)}>{s.status === "quoted" ? "Edit quote" : "Enter quote"}</Button>}
+              {rfq.status === "open" && s.status === "quoted" && can("purchasing", "create") && (
+                <Button busy={busy === `aw-${s.supplier_code}`} onClick={() => award(s.supplier_code)}>Award</Button>
+              )}
+              {rfq.awarded_supplier === s.supplier_code && <Badge tone="green">awarded</Badge>}
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {quoted.length > 0 && (
+        <Card title="Side-by-side comparison (PHP at BSP rate)">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="border-b border-white/[0.06] text-left text-xs uppercase tracking-wide text-white/40">
+                  <th className="py-2 pr-3">Item</th>
+                  {quoted.map((s) => <th key={s.supplier_code} className="px-3 py-2 text-right">{s.name}{rfq.recommended === s.supplier_code && <Badge tone="green">best total</Badge>}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rfq.comparison.map((row) => (
+                  <tr key={row.sku} className="border-b border-white/[0.04]">
+                    <td className="py-2.5 pr-3"><span className="font-mono text-xs">{row.sku}</span> <span className="text-white/40">x {row.qty}</span></td>
+                    {quoted.map((s) => {
+                      const o = row.offers[s.supplier_code];
+                      return (
+                        <td key={s.supplier_code} className="px-3 py-2.5 text-right tabular-nums">
+                          {o ? <>
+                            <span className="inline-flex items-center gap-1">{row.best_price === s.supplier_code && <Trophy size={12} className="text-emerald-300" aria-label="Lowest price" />}{fmtMoney(o.unit_price_minor, o.currency)}</span>
+                            <span className="block text-xs text-white/40">{fmtMoney(o.unit_price_php_minor, "PHP")} · <span className="inline-flex items-center gap-0.5">{row.fastest === s.supplier_code && <Zap size={11} className="text-jb" aria-label="Fastest" />}{o.lead_time_days} days</span></span>
+                          </> : <span className="text-white/30">no quote</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+                <tr>
+                  <td className="py-2.5 pr-3 font-semibold">Total</td>
+                  {quoted.map((s) => {
+                    const t = rfq.totals.find((x) => x.supplier_code === s.supplier_code);
+                    return <td key={s.supplier_code} className="px-3 py-2.5 text-right font-semibold tabular-nums">{fmtMoney(t?.total_php_minor, "PHP")}{!t?.complete && <span className="block text-xs font-normal text-amber-300">incomplete</span>}</td>;
+                  })}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      {quoting && <QuoteDialog rfq={rfq} supplier={quoting} onOpenChange={(o) => !o && setQuoting(null)} onDone={reload} />}
+    </>
+  );
+}

@@ -1,0 +1,190 @@
+/**
+ * Shared pieces for the business modules (P1+): section tabs, status badges, form dialogs,
+ * the SKU picker, key/value lists and an action helper that toasts success or the API error.
+ */
+import { useEffect, useState } from "react";
+import { NavLink } from "react-router-dom";
+import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
+import { toast } from "sonner";
+import { api, errorText, getToken, API } from "@/lib/api";
+import { fmtMoney } from "@/lib/format";
+import { Badge, Button } from "@/components/ui";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/shadcn/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
+import {
+  Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
+} from "@/components/ui/shadcn/command";
+import { cn } from "@/lib/utils";
+
+export function SectionTabs({ tabs }) {
+  return (
+    <nav aria-label="Section" className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1">
+      {tabs.map((t) => (
+        <NavLink key={t.to} to={t.to} end={t.end}
+          className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
+            isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
+          {t.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+const TONES = {
+  draft: "neutral", lead: "neutral", submitted: "amber", pending_approval: "amber", rfq: "blue", open: "blue",
+  approved: "blue", sent: "blue", quoted: "blue", accepted: "green", won: "green", matched: "green", received: "green",
+  delivered: "green", ready: "green", in_transit: "blue", at_port: "blue", customs: "amber", out_for_delivery: "blue",
+  booked: "neutral", shipped: "blue", partially_shipped: "blue", partially_received: "blue", ordered: "green",
+  awaiting_stock: "amber", rejected: "red", lost: "red", expired: "red", cancelled: "red", discrepancy: "red",
+  exception: "red", accepted_with_variance: "amber", awarded: "green", declined: "red", requested: "neutral",
+  urgent: "red", standard: "amber",
+};
+
+export const label = (s) => (s || "").replace(/_/g, " ");
+
+export function Status({ value }) {
+  return <Badge tone={TONES[value] || "neutral"}>{label(value)}</Badge>;
+}
+
+export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+        <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            {description && <DialogDescription className="text-white/50">{description}</DialogDescription>}
+          </DialogHeader>
+          {children}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" busy={busy}>{submitLabel}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Runs an API call, toasts the result. Returns [run, busyKey]. */
+export function useAction() {
+  const [busy, setBusy] = useState(null);
+  const run = async (key, fn, success) => {
+    setBusy(key);
+    try {
+      const r = await fn();
+      if (success) toast.success(typeof success === "function" ? success(r) : success);
+      return r ?? true;
+    } catch (e) {
+      toast.error(errorText(e));
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+  return [run, busy];
+}
+
+export function KeyVals({ items }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
+      {items.filter(Boolean).map(([k, v]) => (
+        <div key={k} className="min-w-0">
+          <dt className="text-xs text-white/40">{k}</dt>
+          <dd className="mt-0.5 truncate text-white/85">{v ?? "-"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function Card({ title, actions, children, className }) {
+  return (
+    <section className={cn("card p-5", className)}>
+      {(title || actions) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {title && <h2 className="card-title">{title}</h2>}
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export const Money = ({ minor, currency }) => <span className="tabular-nums">{fmtMoney(minor, currency)}</span>;
+
+/** Searchable SKU picker with live availability and list price (INV-02). */
+export function SkuPicker({ value, onChange, companyId, currency = "PHP", label: fieldLabel = "SKU" }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setTimeout(() => {
+      api.get("/catalog", { params: { q, company_id: companyId, currency } })
+        .then((r) => setItems(r.data.items)).catch(() => setItems([]));
+    }, 180);
+    return () => clearTimeout(t);
+  }, [q, open, companyId, currency]);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={fieldLabel}
+          className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-left text-sm">
+          <span className={value ? "text-white" : "text-white/30"}>{value || "Search part number or description"}</span>
+          <ChevronsUpDown size={14} className="shrink-0 text-white/40" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[min(92vw,460px)] border-white/10 bg-ink-800 p-0" align="start">
+        <Command shouldFilter={false} className="bg-transparent">
+          <CommandInput placeholder="Search SKU or description" value={q} onValueChange={setQ} />
+          <CommandList>
+            <CommandEmpty>No matching parts.</CommandEmpty>
+            <CommandGroup>
+              {items.map((it) => (
+                <CommandItem key={it.sku} value={it.sku} onSelect={() => { onChange(it); setOpen(false); }}
+                  className="flex items-start gap-2 py-2">
+                  <Check size={14} className={cn("mt-0.5", value === it.sku ? "opacity-100" : "opacity-0")} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-xs text-white">{it.sku}</p>
+                    <p className="truncate text-xs text-white/50">{it.description}</p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className={it.available > 0 ? "text-emerald-300" : "text-amber-300"}>{it.available} in stock</p>
+                    {it.list_price_minor != null && <p className="text-white/40">{fmtMoney(it.list_price_minor, currency)}</p>}
+                  </div>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function FileLink({ file }) {
+  if (!file?.id) return null;
+  const href = `${API}/files/${file.id}?token=${encodeURIComponent(getToken() || "")}`;
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-jb-soft hover:underline">
+      <Paperclip size={13} /> {file.name}
+    </a>
+  );
+}
+
+export function FileInput({ label: fieldLabel, onChange, required }) {
+  return (
+    <label className="block text-xs font-medium text-white/60">
+      {fieldLabel}
+      <input type="file" required={required} accept=".pdf,image/*,.xlsx,.docx" onChange={(e) => onChange(e.target.files?.[0] || null)}
+        className="mt-1.5 block w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
+    </label>
+  );
+}
+
+export const toMinor = (v) => Math.round(parseFloat(String(v).replace(/,/g, "")) * 100);
+export const fromMinor = (m) => (m == null ? "" : (m / 100).toFixed(2));

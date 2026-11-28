@@ -73,7 +73,7 @@ async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | Non
                                  source_id=so["_id"], needed_by=committed, by=by,
                                  note=f"Short for {so['number']} ({so['customer_name']})")
         await db.sales_orders.update_one({"_id": so["_id"]}, {"$push": {"purchase_request_ids": pr["_id"]}})
-        await add_event(so["_id"], "procurement", f"Purchase request {pr['number']} raised for items not in stock")
+        await add_event(so["_id"], "procurement", f"Purchase request {pr['number']} raised for items not in stock", by)
     await notify(title=f"New sales order {so['number']}", body=f"{so['customer_name']} PO {customer_po}",
                  roles=["logistics_manager", "logistics_officer"], link=f"/logistics/orders/{so['_id']}",
                  entity="sales_order", entity_id=so["_id"])

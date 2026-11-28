@@ -1,0 +1,259 @@
+import { useState } from "react";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { CheckCircle2, Circle } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, useAction } from "@/components/biz";
+
+const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
+
+function dateBadge(o) {
+  if (o.status === "delivered") return o.delivered_date > o.committed_date ? <Badge tone="amber">delivered late</Badge> : <Badge tone="green">on time</Badge>;
+  if (o.delayed) return <Badge tone="red">late</Badge>;
+  if (o.at_risk) return <Badge tone="amber">at risk</Badge>;
+  return "";
+}
+
+function Orders() {
+  const nav = useNavigate();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("awaiting_stock,ready,partially_shipped,shipped");
+  const { data, loading, error } = useApi("/logistics/orders", { q: q || undefined, status: status || undefined });
+  return (
+    <>
+      <PageHeader title="Customer orders" sub="Every order tracked from customer PO to delivery and payment (LOG-02, LOG-03)." />
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Input aria-label="Search orders" placeholder="Search order, customer or PO" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
+        <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}
+          options={[{ value: "awaiting_stock,ready,partially_shipped,shipped", label: "Open" }, { value: "awaiting_stock", label: "Waiting for stock" },
+            { value: "ready", label: "Ready to ship" }, { value: "shipped,partially_shipped", label: "In transit" }, { value: "delivered", label: "Delivered" }, { value: "", label: "All" }]} />
+      </div>
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="sales_orders" onRowClick={(o) => nav(`/logistics/orders/${o.id}`)}
+        columns={[
+          { key: "number", label: "Order", className: "font-mono text-xs" },
+          { key: "customer_name", label: "Customer" },
+          { key: "customer_po", label: "Customer PO" },
+          { key: "status", label: "Status", render: (o) => <Status value={o.status} /> },
+          { key: "committed_date", label: "Committed" },
+          { key: "flag", label: "", render: dateBadge },
+          { key: "total", label: "Total", className: "text-right", render: (o) => fmtMoney(o.total_minor, o.currency) },
+        ]} />
+    </>
+  );
+}
+
+function ShipDialog({ order, onOpenChange, onDone }) {
+  const [f, setF] = useState({ carrier: "", mode: "courier", tracking_no: "" });
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => { if (await run("s", () => api.post(`/logistics/orders/${order.id}/shipments`, f), "Dispatched; customer notified")) { onOpenChange(false); onDone(); } };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title="Dispatch shipment" description="Ships every reserved item. Stock leaves the warehouse now." busy={busy === "s"} onSubmit={submit}>
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Carrier / shipping line" required value={f.carrier} onChange={set("carrier")} />
+        <Select label="Mode" value={f.mode} onChange={set("mode")} options={["courier", "truck", "air", "sea"]} />
+      </div>
+      <Input label="Tracking / B/L number" value={f.tracking_no} onChange={set("tracking_no")} />
+    </FormDialog>
+  );
+}
+
+function StatusDialog({ ship, onOpenChange, onDone }) {
+  const [f, setF] = useState({ status: "in_transit", note: "", location: "" });
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => { if (await run("s", () => api.post(`/logistics/shipments/${ship.id}/status`, f), "Status updated; customer notified")) { onOpenChange(false); onDone(); } };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title={`Shipping status: ${ship.number}`} description="As reported by the shipping line or courier (LOG-08)." busy={busy === "s"} onSubmit={submit}>
+      <Select label="Status" value={f.status} onChange={set("status")} options={SHIP_STATUSES.map((s) => ({ value: s, label: label(s) }))} />
+      <Input label="Where" value={f.location} onChange={set("location")} />
+      <Input label="Note" value={f.note} onChange={set("note")} />
+    </FormDialog>
+  );
+}
+
+function UploadDialog({ title, description, path, fields, onOpenChange, onDone, success }) {
+  const [file, setFile] = useState(null);
+  const [vals, setVals] = useState(Object.fromEntries(fields.map((f) => [f.name, f.value || ""])));
+  const [run, busy] = useAction();
+  const submit = async () => {
+    const fd = new FormData();
+    fd.append("file", file);
+    Object.entries(vals).forEach(([k, v]) => v !== "" && fd.append(k, v));
+    if (await run("s", () => api.post(path, fd), success)) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title={title} description={description} busy={busy === "s"} onSubmit={submit}>
+      {fields.map((f) => (f.options
+        ? <Select key={f.name} label={f.label} value={vals[f.name]} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })} options={f.options} />
+        : <Input key={f.name} label={f.label} type={f.type || "text"} required={f.required} inputMode={f.inputMode} value={vals[f.name]} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })} />))}
+      <FileInput label="File (PDF or photo)" required onChange={setFile} />
+    </FormDialog>
+  );
+}
+
+function OrderDetail() {
+  const { id } = useParams();
+  const { can } = useAuth();
+  const { data: o, error, reload } = useApi(`/logistics/orders/${id}`);
+  const [dlg, setDlg] = useState(null);
+  const [run, busy] = useAction();
+  if (error) return <Alert>{error}</Alert>;
+  if (!o) return null;
+  const edit = can("logistics", "edit");
+  const payer = edit || can("finance", "edit");
+  const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !["delivered", "closed"].includes(o.status);
+  return (
+    <>
+      <PageHeader title={`Order ${o.number}`} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
+        actions={<>
+          {canShip && <Button onClick={() => setDlg({ kind: "ship" })}>Dispatch</Button>}
+          {edit && !["delivered", "closed"].includes(o.status) && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
+            const r = await run("upd", () => api.post(`/logistics/orders/${id}/customer-update`), (res) => (res.data.held ? "Update sent (status held: no new supplier news)" : "Customer update sent"));
+            if (r) reload();
+          }}>Send customer update</Button>}
+          {payer && <Button variant="ghost" onClick={() => setDlg({ kind: "pay" })}>Record payment</Button>}
+        </>} />
+      <div className="mb-4 flex flex-wrap gap-2"><Status value={o.status} />{dateBadge(o)}</div>
+      <Card className="mb-4">
+        <ol className="flex flex-wrap gap-x-6 gap-y-3" aria-label="Milestones">
+          {o.milestones.map((m) => (
+            <li key={m.key} className="flex items-center gap-2 text-sm">
+              {m.done ? <CheckCircle2 size={18} className="text-emerald-400" aria-hidden /> : <Circle size={18} className="text-white/25" aria-hidden />}
+              <span className={m.done ? "text-white" : "text-white/45"}>{m.label}</span>
+              {m.date && <span className="text-xs text-white/40">{m.date}</span>}
+              <span className="sr-only">{m.done ? "done" : "not yet"}</span>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      <Card className="mb-4">
+        <KeyVals items={[["Committed delivery", o.committed_date], ["Originally committed", o.original_committed_date],
+          ["Supplier ETA", o.predicted_date], ["Delivered", o.delivered_date], ["Total", fmtMoney(o.total_minor, o.currency)],
+          ["Paid", fmtMoney(o.paid_minor, o.currency)], ["Quotation", o.quotation_number], ["Last customer update", o.last_customer_update_at ? fmtDateTime(o.last_customer_update_at) : "never"]]} />
+      </Card>
+      <DataTable rows={o.lines} rowKey="sku" columns={[
+        { key: "sku", label: "SKU", className: "font-mono text-xs" }, { key: "description", label: "Description" },
+        { key: "qty", label: "Ordered", className: "text-right" }, { key: "reserved_qty", label: "Reserved", className: "text-right" },
+        { key: "shipped_qty", label: "Shipped", className: "text-right" },
+        { key: "shortfall", label: "", render: (l) => (l.shortfall ? <Badge tone="amber">{l.shortfall} waiting for stock</Badge> : "") },
+      ]} />
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card title="Shipments">
+          {o.shipments.length === 0 && <p className="text-sm text-white/40">Not shipped yet.</p>}
+          {o.shipments.map((s) => (
+            <div key={s.id} className="border-b border-white/[0.06] py-3 text-sm last:border-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{s.number}</span><Status value={s.status} />
+                <span className="text-white/50">{s.carrier} · {s.mode}{s.tracking_no ? ` · ${s.tracking_no}` : ""}</span>
+              </div>
+              <ul className="mt-2 space-y-0.5 text-xs text-white/55">
+                {[...s.status_history].reverse().map((h, i) => <li key={i}>{fmtDateTime(h.at)}: {label(h.status)}{h.location ? ` at ${h.location}` : ""}{h.note ? ` · ${h.note}` : ""}</li>)}
+              </ul>
+              {s.pod && <p className="mt-2 text-xs">Proof of delivery: <FileLink file={s.pod} /> (received by {s.pod.received_by})</p>}
+              {s.documents.map((d) => <p key={d.id} className="mt-1 text-xs"><FileLink file={d} /></p>)}
+              {edit && s.status !== "delivered" && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button variant="ghost" onClick={() => setDlg({ kind: "status", ship: s })}>Update status</Button>
+                  <Button onClick={() => setDlg({ kind: "pod", ship: s })}>Upload proof of delivery</Button>
+                  <Button variant="ghost" onClick={() => setDlg({ kind: "doc", ship: s })}>Attach document</Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </Card>
+        <Card title="Payments">
+          {o.payments.length === 0 && <p className="text-sm text-white/40">No payments recorded.</p>}
+          {o.payments.map((p) => (
+            <div key={p.id} className="border-b border-white/[0.06] py-2.5 text-sm last:border-0">
+              <div className="flex flex-wrap justify-between gap-2"><span>{p.received_date} · {label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
+              <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at BSP ${p.fx_rate_date || ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
+            </div>
+          ))}
+        </Card>
+      </div>
+      {(o.purchase_orders.length > 0 || o.purchase_requests.length > 0) && can("purchasing") && (
+        <Card title="Procurement" className="mt-4">
+          <ul className="space-y-1 text-sm">
+            {o.purchase_requests.map((p) => <li key={p.id}><Link className="text-jb-soft hover:underline" to={`/purchasing/requests/${p.id}`}>{p.number}</Link> <Status value={p.status} /></li>)}
+            {o.purchase_orders.map((p) => <li key={p.id}><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link> <Status value={p.status} /> due {p.committed_date}</li>)}
+          </ul>
+        </Card>
+      )}
+      <Card title="Timeline" className="mt-4">
+        <ol className="space-y-2.5 border-l border-white/10 pl-4">
+          {o.events.map((e, i) => (
+            <li key={i} className="relative text-sm">
+              <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-jb" aria-hidden />
+              <p className="text-white/85">{e.text}</p>
+              <p className="text-xs text-white/40">{fmtDateTime(e.at)} · {e.by?.name}</p>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      {dlg?.kind === "ship" && <ShipDialog order={o} onOpenChange={() => setDlg(null)} onDone={reload} />}
+      {dlg?.kind === "status" && <StatusDialog ship={dlg.ship} onOpenChange={() => setDlg(null)} onDone={reload} />}
+      {dlg?.kind === "pod" && <UploadDialog title={`Proof of delivery: ${dlg.ship.number}`} description="Signed delivery receipt or photo. Marks the shipment delivered (LOG-06)."
+        path={`/logistics/shipments/${dlg.ship.id}/pod`} success="Delivered; proof stored with the order" onOpenChange={() => setDlg(null)} onDone={reload}
+        fields={[{ name: "received_by", label: "Received by", required: true }, { name: "delivered_date", label: "Delivered on", type: "date" }]} />}
+      {dlg?.kind === "doc" && <UploadDialog title={`Attach document: ${dlg.ship.number}`} path={`/logistics/shipments/${dlg.ship.id}/documents`} success="Document attached"
+        onOpenChange={() => setDlg(null)} onDone={reload}
+        fields={[{ name: "kind", label: "Type", value: "delivery_document", options: [{ value: "delivery_document", label: "Delivery receipt" }, { value: "packing_list", label: "Packing list" }, { value: "bill_of_lading", label: "Bill of lading" }, { value: "commercial_invoice", label: "Commercial invoice" }] }]} />}
+      {dlg?.kind === "pay" && <UploadDialog title="Record payment" description="USD wire transfer with the invoice number and proof of transfer (LOG-07)."
+        path={`/logistics/orders/${id}/payments`} success="Payment recorded" onOpenChange={() => setDlg(null)} onDone={reload}
+        fields={[{ name: "amount", label: "Amount", required: true, inputMode: "decimal" }, { name: "currency", label: "Currency", value: "USD", options: ["USD", "PHP", "THB", "SGD"] },
+          { name: "invoice_no", label: "Invoice number", required: true }, { name: "bank_reference", label: "Bank reference", required: true },
+          { name: "received_date", label: "Received on", type: "date" }]} />}
+    </>
+  );
+}
+
+function Shipments() {
+  const nav = useNavigate();
+  const { data, loading, error } = useApi("/logistics/shipments");
+  return (
+    <>
+      <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment (LOG-06, LOG-08)." />
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
+        { key: "number", label: "Shipment", className: "font-mono text-xs" }, { key: "so_number", label: "Order", className: "font-mono text-xs" },
+        { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier" },
+        { key: "status", label: "Status", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
+        { key: "committed_date", label: "Committed" }, { key: "delivered_date", label: "Delivered" },
+      ]} />
+    </>
+  );
+}
+
+function Payments() {
+  const nav = useNavigate();
+  const { data, loading, error } = useApi("/logistics/payments");
+  return (
+    <>
+      <PageHeader title="Payments received" sub="USD wires recorded with the invoice and proof of transfer (LOG-07)." />
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="payments" onRowClick={(p) => nav(`/logistics/orders/${p.so_id}`)} columns={[
+        { key: "received_date", label: "Received" }, { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order", className: "font-mono text-xs" },
+        { key: "invoice_no", label: "Invoice" }, { key: "bank_reference", label: "Bank ref." },
+        { key: "amount", label: "Amount", className: "text-right", render: (p) => fmtMoney(p.amount_minor, p.currency) },
+        { key: "proof", label: "Proof", render: (p) => (p.proof ? <FileLink file={p.proof} /> : <span className="text-white/30">history</span>) },
+      ]} />
+    </>
+  );
+}
+
+export default function Logistics() {
+  return (
+    <>
+      <SectionTabs tabs={[{ to: "/logistics", label: "Orders", end: true }, { to: "/logistics/shipments", label: "Shipments" }, { to: "/logistics/payments", label: "Payments" }]} />
+      <Routes>
+        <Route index element={<Orders />} />
+        <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="shipments" element={<Shipments />} />
+        <Route path="payments" element={<Payments />} />
+      </Routes>
+    </>
+  );
+}

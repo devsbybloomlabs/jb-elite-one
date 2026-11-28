@@ -4,10 +4,10 @@ import {
 
 export const MODULE_META = {
   dashboard: { icon: LayoutGrid, path: "/dashboard" },
-  sales: { icon: BarChart3, phase: "P1" },
-  inventory: { icon: Boxes, phase: "P1" },
-  purchasing: { icon: ShoppingCart, phase: "P1" },
-  logistics: { icon: Truck, phase: "P1" },
+  sales: { icon: BarChart3, path: "/sales" },
+  inventory: { icon: Boxes, path: "/inventory" },
+  purchasing: { icon: ShoppingCart, path: "/purchasing" },
+  logistics: { icon: Truck, path: "/logistics" },
   finance: { icon: Coins, phase: "P4" },
   expenses: { icon: Receipt, phase: "P5" },
   hr: { icon: Users, phase: "P5" },

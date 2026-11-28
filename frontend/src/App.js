@@ -14,6 +14,10 @@ const Approvals = lazy(() => import("@/pages/Approvals"));
 const AiReviews = lazy(() => import("@/pages/AiReviews"));
 const Account = lazy(() => import("@/pages/Account"));
 const Admin = lazy(() => import("@/pages/admin/Admin"));
+const Sales = lazy(() => import("@/pages/sales/Sales"));
+const Inventory = lazy(() => import("@/pages/inventory/Inventory"));
+const Purchasing = lazy(() => import("@/pages/purchasing/Purchasing"));
+const Logistics = lazy(() => import("@/pages/logistics/Logistics"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -49,6 +53,10 @@ export default function App() {
             <Route element={<Protected />}>
               <Route index element={<Home />} />
               <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
+              <Route path="sales/*" element={<Guard module="sales"><Sales /></Guard>} />
+              <Route path="inventory/*" element={<Guard module="inventory"><Inventory /></Guard>} />
+              <Route path="purchasing/*" element={<Guard module="purchasing"><Purchasing /></Guard>} />
+              <Route path="logistics/*" element={<Guard module="logistics"><Logistics /></Guard>} />
               <Route path="m/:key" element={<ModulePlaceholder />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
