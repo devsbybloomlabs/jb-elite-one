@@ -1,0 +1,62 @@
+"""Notifications (PLT-06): in-app, email and push, sorted into admin, urgent and standard tiers."""
+
+from app.core.db import db
+from app.core.ids import new_id, now
+from app.integrations.messaging import send_email, send_push
+
+TIERS = ("admin", "urgent", "standard")
+# Default channels per tier; overridable by the `notification_channels` rule.
+DEFAULT_CHANNELS = {
+    "admin": ["in_app", "email"],
+    "urgent": ["in_app", "email", "push"],
+    "standard": ["in_app"],
+}
+
+
+async def _channels(tier: str) -> list[str]:
+    rule = await db.rules.find_one({"_id": "notification_channels"})
+    if rule and isinstance(rule.get("value"), dict) and tier in rule["value"]:
+        return rule["value"][tier]
+    return DEFAULT_CHANNELS[tier]
+
+
+async def resolve(user_ids: list[str] | None = None, roles: list[str] | None = None) -> list[dict]:
+    q: dict = {"active": True}
+    ors = []
+    if user_ids:
+        ors.append({"_id": {"$in": user_ids}})
+    if roles:
+        ors.append({"role_ids": {"$in": roles}})
+    if not ors:
+        return []
+    q["$or"] = ors
+    return await db.users.find(q, {"_id": 1, "email": 1, "name": 1}).to_list(1000)
+
+
+async def notify(
+    *,
+    title: str,
+    body: str = "",
+    tier: str = "standard",
+    user_ids: list[str] | None = None,
+    roles: list[str] | None = None,
+    link: str | None = None,
+    entity: str | None = None,
+    entity_id: str | None = None,
+    channels: list[str] | None = None,
+) -> int:
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {TIERS}")
+    recipients = await resolve(user_ids, roles)
+    chans = channels or await _channels(tier)
+    for r in recipients:
+        await db.notifications.insert_one({
+            "_id": new_id("ntf"), "user_id": r["_id"], "tier": tier, "title": title, "body": body, "link": link,
+            "entity": entity, "entity_id": entity_id, "channels": chans, "read": False, "created_at": now(),
+        })
+        if "email" in chans and r.get("email"):
+            await send_email(r["email"], f"[{tier.upper()}] {title}" if tier != "standard" else title, body,
+                             {"link": link})
+        if "push" in chans:
+            await send_push(r["_id"], title, body, {"link": link})
+    return len(recipients)

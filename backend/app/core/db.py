@@ -19,3 +19,4 @@ async def ensure_indexes():
     await db.audit_log.create_index([("actor.id", 1), ("at", -1)])
     await db.fx_rates.create_index([("currency", 1), ("date", -1)])
     await db.job_runs.create_index([("job", 1), ("started_at", -1)])
+    await db.notifications.create_index([("user_id", 1), ("read", 1), ("created_at", -1)])
