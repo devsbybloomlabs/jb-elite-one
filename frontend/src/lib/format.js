@@ -1,15 +1,3 @@
-export const money = (n) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
-
-export const compactMoney = (n) =>
-  "$" + new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
-
-export const compact = (n) =>
-  new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
-
-export const formatKpi = (kpi) =>
-  kpi.format === "currency" ? compactMoney(kpi.value) : kpi.value >= 10000 ? compact(kpi.value) : new Intl.NumberFormat("en-US").format(kpi.value);
-
 /** Integer minor units + ISO code -> "PHP 1,250.00" */
 export const fmtMoney = (minor, currency = "PHP") =>
   new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "code" }).format((minor || 0) / 100);

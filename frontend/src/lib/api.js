@@ -43,8 +43,7 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
   return fallback;
 };
 
-/** Opens an export download in a new tab (the token rides in the query string only for /export). */
+/** Opens an export download in a new tab (the token rides in the query string only for /export and /files). */
 export const exportUrl = (dataset, format = "csv") =>
   `${API}/export/${dataset}?format=${format}&token=${encodeURIComponent(getToken() || "")}`;
 
-export const fetchDashboard = async () => (await api.get("/dashboard")).data;

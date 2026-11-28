@@ -1,13 +1,206 @@
-from fastapi import APIRouter, HTTPException
+"""CEO dashboard v1 (CEO-01): sales, open quotations, POs, deliveries and inventory, with a question bar.
 
+All amounts are rolled up in PHP at the latest BSP rate. The question bar answers from these same
+figures; the Claude adapter (P2, AI-10) replaces the keyword matcher with the model.
+"""
+
+import re
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from app.core import audit, fx
 from app.core.db import db
+from app.core.ids import now
+from app.core.money import from_minor
+from app.core.rbac import require, scope_filter
+from app.modules.inventory.router import tier
 
 router = APIRouter(tags=["dashboard"])
+OPEN_Q = ["draft", "pending_approval", "approved", "sent"]
+OPEN_PO = ["draft", "pending_approval", "approved", "sent", "partially_received"]
+OPEN_SO = ["awaiting_stock", "ready", "partially_shipped", "shipped"]
+
+
+class Php:
+    def __init__(self):
+        self.rates: dict[str, Decimal] = {}
+
+    async def __call__(self, minor: int | None, cur: str) -> int:
+        if not minor:
+            return 0
+        if cur == "PHP":
+            return minor
+        if cur not in self.rates:
+            try:
+                self.rates[cur] = (await fx.rate_on(cur, date.today()))[0]
+            except LookupError:
+                self.rates[cur] = Decimal(0)
+        return int(Decimal(minor) * self.rates[cur])
+
+
+def _month_start(d: date, back: int = 0) -> date:
+    y, m = d.year, d.month - back
+    while m <= 0:
+        m += 12
+        y -= 1
+    return date(y, m, 1)
+
+
+def _dt(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+
+
+async def metrics(user: dict) -> dict:
+    scope = scope_filter(user)
+    php = Php()
+    today = date.today()
+    this_m, last_m = _month_start(today), _month_start(today, 1)
+
+    months = [_month_start(today, i) for i in range(11, -1, -1)]
+    sales_by_month = {m.isoformat(): 0 for m in months}
+    sales_mtd = sales_last = sales_last_same = 0
+    async for so in db.sales_orders.find({**scope, "created_at": {"$gte": _dt(months[0])}}, {"total_minor": 1, "currency": 1, "created_at": 1}):
+        v = await php(so["total_minor"], so["currency"])
+        d = so["created_at"].date()
+        sales_by_month[_month_start(d).isoformat()] += v
+        if d >= this_m:
+            sales_mtd += v
+        elif d >= last_m:
+            sales_last += v
+            if d.day <= today.day:
+                sales_last_same += v
+
+    quotes, q_value, q_pending = [], 0, 0
+    async for q in db.quotations.find({**scope, "status": {"$in": OPEN_Q}}, {"lines": 0}).sort("created_at", -1):
+        v = await php(q["total_minor"], q["currency"])
+        q_value += v
+        q_pending += q["status"] == "pending_approval"
+        quotes.append({"id": q["_id"], "number": q["number"], "customer": q["customer_name"], "status": q["status"],
+                       "total_minor": q["total_minor"], "currency": q["currency"], "php_minor": v,
+                       "valid_until": q.get("valid_until")})
+
+    po_value = po_count = po_late = 0
+    async for po in db.purchase_orders.find({**scope, "status": {"$in": OPEN_PO}}, {"total_minor": 1, "currency": 1, "committed_date": 1}):
+        po_count += 1
+        po_value += await php(po["total_minor"], po["currency"])
+        po_late += po["committed_date"] < today.isoformat()
+
+    deliveries, due_14 = [], (today + timedelta(days=14)).isoformat()
+    so_open = so_late = so_due = so_awaiting = 0
+    async for so in db.sales_orders.find({**scope, "status": {"$in": OPEN_SO}}, {"lines": 0, "events": 0}).sort("committed_date", 1):
+        so_open += 1
+        late = so["committed_date"] < today.isoformat()
+        so_late += late
+        so_due += (not late) and so["committed_date"] <= due_14
+        so_awaiting += so["status"] == "awaiting_stock"
+        deliveries.append({"id": so["_id"], "number": so["number"], "customer": so["customer_name"], "status": so["status"],
+                           "committed_date": so["committed_date"], "late": late, "at_risk": so.get("at_risk", False)})
+    on_time = total_delivered = 0
+    async for so in db.sales_orders.find({**scope, "status": "delivered", "delivered_date": {"$gte": (today - timedelta(days=90)).isoformat()}},
+                                         {"delivered_date": 1, "committed_date": 1}):
+        total_delivered += 1
+        on_time += so["delivered_date"] <= so["committed_date"]
+
+    inv_value, urgent, standard, by_loc = 0, 0, 0, {}
+    async for r in db.inventory_items.find(scope):
+        v = await php((r.get("unit_cost") or 0) * r.get("qty_on_hand", 0), r.get("currency") or "PHP")
+        inv_value += v
+        t = tier(r)
+        urgent += t == "urgent"
+        standard += t == "standard"
+        loc = by_loc.setdefault(r["location"], {"location": r["location"], "value_php_minor": 0, "low": 0})
+        loc["value_php_minor"] += v
+        loc["low"] += 1 if t else 0
+
+    pipeline = []
+    async for g in db.opportunities.aggregate([{"$match": scope}, {"$group": {"_id": "$stage", "n": {"$sum": 1}}}]):
+        pipeline.append({"stage": g["_id"], "count": g["n"]})
+
+    delta = round((sales_mtd - sales_last_same) / sales_last_same * 100, 1) if sales_last_same else None
+    return {
+        "as_of": now(), "currency": "PHP",
+        "kpis": [
+            {"key": "sales_mtd", "label": "Sales this month", "value_minor": sales_mtd, "delta_pct": delta,
+             "sub": f"vs same point last month", "spark": list(sales_by_month.values())[-9:]},
+            {"key": "open_quotes", "label": "Open quotations", "value_minor": q_value, "count": len(quotes),
+             "sub": f"{q_pending} waiting for approval"},
+            {"key": "open_pos", "label": "Open purchase orders", "value_minor": po_value, "count": po_count,
+             "sub": f"{po_late} past supplier date"},
+            {"key": "deliveries", "label": "Open deliveries", "count": so_open,
+             "sub": f"{so_late} late, {so_due} due in 14 days"},
+            {"key": "inventory", "label": "Inventory value", "value_minor": inv_value,
+             "sub": f"{urgent} urgent, {standard} low"},
+        ],
+        "sales_by_month": [{"month": k, "php_minor": v} for k, v in sales_by_month.items()],
+        "sales": {"mtd_minor": sales_mtd, "last_month_minor": sales_last},
+        "quotations": {"open": len(quotes), "value_minor": q_value, "pending_approval": q_pending, "items": quotes[:8]},
+        "purchase_orders": {"open": po_count, "value_minor": po_value, "late": po_late},
+        "deliveries": {"open": so_open, "late": so_late, "due_14": so_due, "awaiting_stock": so_awaiting,
+                       "on_time_pct_90d": round(on_time / total_delivered * 100) if total_delivered else None,
+                       "items": sorted(deliveries, key=lambda d: (not d["late"], d["committed_date"]))[:8]},
+        "inventory": {"value_minor": inv_value, "urgent": urgent, "standard": standard,
+                      "locations": sorted(by_loc.values(), key=lambda x: x["location"])},
+        "pipeline": pipeline,
+    }
 
 
 @router.get("/dashboard")
-async def dashboard():
-    doc = await db.dashboard.find_one({"_id": "ceo-dashboard"}, {"_id": 0})
-    if not doc:
-        raise HTTPException(status_code=404, detail="Dashboard data not seeded")
-    return doc
+async def dashboard(user: dict = Depends(require("dashboard"))):
+    return await metrics(user)
+
+
+def _php(minor: int) -> str:
+    return f"PHP {from_minor(minor, 'PHP'):,.0f}"
+
+
+INTENTS = [
+    (r"\b(late|delay|overdue|behind)\b", "late"),
+    (r"\b(quot|proposal)", "quotes"),
+    (r"\b(purchase|supplier|po\b|pos\b|procure)", "pos"),
+    (r"\b(deliver|ship|order)", "deliveries"),
+    (r"\b(stock|inventory|warehouse|reorder|low)", "inventory"),
+    (r"\b(sales|revenue|sold|bookings?)\b", "sales"),
+    (r"\b(pipeline|opportunit|rfq)", "pipeline"),
+]
+
+
+def answer(question: str, m: dict) -> dict:
+    q = question.lower()
+    hits = [name for rx, name in INTENTS if re.search(rx, q)]
+    s, d, qt, po, inv = m["sales"], m["deliveries"], m["quotations"], m["purchase_orders"], m["inventory"]
+    parts = {
+        "sales": f"Sales this month are {_php(s['mtd_minor'])} (last month closed at {_php(s['last_month_minor'])}).",
+        "quotes": f"{qt['open']} quotations are open worth {_php(qt['value_minor'])}; {qt['pending_approval']} are waiting for approval.",
+        "pos": f"{po['open']} purchase orders are open worth {_php(po['value_minor'])}; {po['late']} are past the supplier's committed date.",
+        "deliveries": f"{d['open']} customer orders are open: {d['late']} late, {d['due_14']} due in the next 14 days, "
+                      f"{d['awaiting_stock']} waiting for stock."
+                      + (f" On-time delivery over 90 days is {d['on_time_pct_90d']}%." if d["on_time_pct_90d"] is not None else ""),
+        "inventory": f"Inventory is worth {_php(inv['value_minor'])} at cost; {inv['urgent']} lines are out of or below safety stock "
+                     f"and {inv['standard']} are at the reorder point.",
+        "pipeline": "Pipeline: " + ", ".join(f"{p['count']} {p['stage']}" for p in m["pipeline"]) + ".",
+    }
+    if "late" in hits:
+        late = [x for x in d["items"] if x["late"]]
+        text = f"{d['late']} orders are past their committed date and {po['late']} supplier POs are overdue."
+        if late:
+            text += " Oldest: " + ", ".join(f"{x['number']} ({x['customer']}, due {x['committed_date']})" for x in late[:3]) + "."
+        return {"answer": text, "topics": ["late"], "confident": True}
+    topics = [t for t in hits if t in parts]
+    if not topics:
+        return {"answer": "I can answer about sales, quotations, purchase orders, deliveries, inventory and the pipeline. "
+                          "Try \"Which orders are late?\" or \"How much is in open quotations?\"", "topics": [], "confident": False}
+    return {"answer": " ".join(parts[t] for t in dict.fromkeys(topics)), "topics": topics, "confident": True}
+
+
+class AskIn(BaseModel):
+    question: str = Field(..., min_length=3, max_length=500)
+
+
+@router.post("/dashboard/ask")
+async def ask(body: AskIn, user: dict = Depends(require("dashboard"))):
+    res = answer(body.question, await metrics(user))
+    await audit.log(user, "dashboard.asked", "dashboard", None, meta={"question": body.question, "topics": res["topics"]})
+    return {**res, "source": "dashboard figures (keyword matcher until the Claude adapter in P2)"}
