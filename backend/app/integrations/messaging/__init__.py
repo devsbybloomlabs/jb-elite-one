@@ -6,6 +6,9 @@ from app.core.ids import new_id, now
 
 
 async def send_email(to: str, subject: str, body: str, meta: dict | None = None) -> str:
+    from app.integrations.m365 import M365_MODE, mail
+    if M365_MODE == "graph":
+        return await mail().send(to, subject, body, meta=meta)
     oid = new_id("out")
     await db.outbox.insert_one({"_id": oid, "channel": "email", "to": to, "subject": subject, "body": body,
                                 "meta": meta or {}, "status": "mock_sent", "at": now()})
