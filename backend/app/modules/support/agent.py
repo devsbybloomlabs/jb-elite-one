@@ -309,7 +309,7 @@ async def run_tool(conv: dict, tool: str, args: dict, *, confirmed: bool = False
             "status": "waiting_staff", "review_id": dec.get("review_id")}})
         await post(conv, f"I've sent your request to {label} to our team for approval. This is not done yet; I'll "
                          "confirm here as soon as it is approved.", author=AI_AUTHOR, tool=tool,
-                   result={"ok": True, "done": False, "partial": True})
+                   result={"ok": True, "done": False, "partial": True}, counts=False)
         return {"outcome": "staff_approval", "tool": tool, "review_id": dec.get("review_id")}
 
     runner = tools.RUNNERS.get(tool)
@@ -331,7 +331,9 @@ async def run_tool(conv: dict, tool: str, args: dict, *, confirmed: bool = False
         text = res["summary"]
     else:
         text = "Something went wrong on our side, so this is not done yet. A colleague will follow up here."
-    await post(conv, text, author=AI_AUTHOR, tool=tool, result={k: res.get(k) for k in ("ok", "done", "verified")})
+    failed = not res["ok"] and not res.get("verified")
+    await post(conv, text, author=AI_AUTHOR, tool=tool, result={k: res.get(k) for k in ("ok", "done", "verified")},
+               counts=not failed)
     await audit.log(approved_by or AI_USER, f"support.action.{tool}", "support_conversation", conv["_id"],
                     after={"input": args, "ok": res["ok"], "done": res["done"], "verified": res["verified"]},
                     company_id=conv.get("company_id"))

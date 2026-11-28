@@ -228,6 +228,8 @@ async def link_contact(cid: str, body: LinkIn, user: dict = Depends(require("sup
     other = await db.contacts.find_one({"teams_user_id": c["sender_id"], "_id": {"$ne": con["_id"]}})
     if other:
         raise HTTPException(409, f"This Teams account is already linked to {other['name']}")
+    if con.get("teams_user_id") == c["sender_id"] and (c.get("client") or {}).get("contact_id") == con["_id"]:
+        return out(c)  # already verified as this contact: nothing to do, nothing re-sent
     if con.get("teams_user_id") and con["teams_user_id"] != c["sender_id"]:
         raise HTTPException(409, f"{con['name']} is already linked to another Teams account. Unlink it first.")
     await db.contacts.update_one({"_id": con["_id"]}, {"$set": {"teams_user_id": c["sender_id"],
@@ -264,7 +266,7 @@ async def unlink_teams(contact_id: str, user: dict = Depends(require("support", 
 
 
 @router.get("/metrics")
-async def metrics(user: dict = Depends(require("support")), days: int = Query(30, le=365)):
+async def metrics(user: dict = Depends(require("support")), days: int = Query(30, ge=1, le=365)):
     from datetime import timedelta
     since = now() - timedelta(days=days)
     f = {"opened_at": {"$gte": since}, **scope_filter(user)}

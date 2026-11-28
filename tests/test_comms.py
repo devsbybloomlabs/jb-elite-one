@@ -254,3 +254,16 @@ def test_qa_com07_phone_sender_and_blank_input():
     assert r.status_code == 422
     assert requests.get(f"{BASE}/comms/messages", headers=h("salesmgr"), params={"skip": -1}).status_code == 422
     assert requests.get(f"{BASE}/comms/messages", headers=h("salesmgr"), params={"limit": 0}).status_code == 422
+
+
+def test_qa2_com04_redraft_leaves_one_open_review_and_limits_validate():
+    con = contact()
+    msg = inbound(from_email=con["email"], subject=f"Damaged {uniq()}", body="It arrived damaged, our line is down")
+    first = msg["draft_reply"]["review_id"]
+    ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/draft-reply", headers=h("salesmgr")))
+    ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/draft-reply", headers=h("salesmgr")))
+    open_ = ok(requests.get(f"{BASE}/ai/reviews", headers=h("admin"), params={"mine": False}))["items"]
+    mine = [r for r in open_ if r["action"] == "draft_reply" and r["context"].get("message_id") == msg["id"]]
+    assert len(mine) == 1 and mine[0]["id"] != first
+    assert requests.get(f"{BASE}/comms/tasks", headers=h("salesmgr"), params={"limit": 0}).status_code == 422
+    assert requests.get(f"{BASE}/comms/ai-usage", headers=h("admin"), params={"days": -1}).status_code == 422

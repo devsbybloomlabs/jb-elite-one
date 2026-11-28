@@ -8,7 +8,7 @@ import { TextArea } from "@/components/biz";
 
 function sourceLink(r) {
   const c = r.context || {};
-  if (c.message_id) return { to: `/comms/${c.message_id}`, label: "Open the email" };
+  if (c.message_id) return { to: `/comms/${c.message_id}`, label: "Open the message" };
   if (c.conversation_id) return { to: `/support/${c.conversation_id}`, label: "Open the Teams conversation" };
   if (c.quotation_id) return { to: `/sales/quotations/${c.quotation_id}`, label: "Open the quotation" };
   return null;

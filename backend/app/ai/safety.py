@@ -30,7 +30,8 @@ _RX = [re.compile(p, re.I) for p in _PATTERNS]
 def injection_signals(text: str | None) -> list[str]:
     if not text:
         return []
-    return [m.group(0) for rx in _RX if (m := rx.search(text))]
+    flat = re.sub(r"\s+", " ", text)  # extra spaces or line breaks must not hide a phrase
+    return [m.group(0) for rx in _RX if (m := rx.search(flat))]
 
 
 def untrusted(text: str | None, label: str = "message") -> str:

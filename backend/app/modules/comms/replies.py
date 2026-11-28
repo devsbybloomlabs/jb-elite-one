@@ -61,6 +61,11 @@ async def draft(msg: dict) -> dict | None:
         context.append(f"Items not quoted: {', '.join(unquoted)} (not in our catalog; a colleague will follow up)")
     prompt = "\n".join(context) + f"\nSubject: {msg.get('subject', '')}\n\n" + untrusted(msg.get("body", ""), "email")
     text = await llm.complete("draft_reply", SYSTEM, prompt, company_id=msg.get("company_id"), ref=msg["_id"])
+    # a new draft replaces the old one, so any review still open for the old draft is closed
+    old = (msg.get("draft_reply") or {}).get("review_id")
+    if old:
+        await db.ai_reviews.update_one({"_id": old, "status": "open"}, {"$set": {
+            "status": "superseded", "resolved_at": now(), "comment": "Replaced by a newer draft"}})
     if text is None:
         entry = {"text": "", "status": "failed", "reason": "The AI could not draft a reply", "drafted_at": now()}
     else:

@@ -222,7 +222,7 @@ async def close_message(mid: str, user: dict = Depends(require("comms", "edit"))
 
 @router.get("/tasks")
 async def list_tasks(user: dict = Depends(require("comms")), status: str | None = "open", mine: bool = True,
-                     department: str | None = None, limit: int = Query(200, le=1000)):
+                     department: str | None = None, limit: int = Query(200, ge=1, le=1000)):
     f = scope_filter(user)
     if status:
         f["status"] = status
@@ -290,5 +290,5 @@ async def poll_now(user: dict = Depends(require("comms", "create"))):
 
 
 @router.get("/ai-usage")
-async def ai_usage(user: dict = Depends(require("admin")), days: int = Query(30, le=365)):
+async def ai_usage(user: dict = Depends(require("admin")), days: int = Query(30, ge=1, le=365)):
     return await llm.usage_summary(days)
