@@ -11,6 +11,7 @@ from app.core.db import db
 from app.core.ids import now
 from app.core.security import decrypt, encrypt, hash_password, make_token, read_token, verify_password
 from app.modules.auth.deps import current_user_allow_setup, mfa_required_for, public_user
+from app.seed.org import DEMO_ACCOUNTS
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -153,3 +154,39 @@ async def change_password(body: PasswordIn, user: dict = Depends(current_user_al
     user = await db.users.find_one({"_id": user["_id"]})
     await audit.log(user, "auth.password_changed", "user", user["_id"])
     return {"access_token": _access(user, mfa=bool(user.get("mfa_enabled")))}
+
+
+class DemoIn(BaseModel):
+    user_id: str
+
+
+def _demo_enabled():
+    if not config.DEMO_LOGIN:
+        raise HTTPException(404, "Not found")
+
+
+@router.get("/demo-users")
+async def demo_users():
+    """Seeded demo accounts for one-click sign-in. Empty unless DEMO_LOGIN=true."""
+    if not config.DEMO_LOGIN:
+        return {"items": []}
+    users = {u["_id"]: u async for u in db.users.find({"_id": {"$in": DEMO_ACCOUNTS}, "active": True})}
+    roles = {r["_id"]: r["name"] async for r in db.roles.find({}, {"name": 1})}
+    return {"items": [
+        {"id": uid, "name": users[uid]["name"], "email": users[uid]["email"],
+         "role": ", ".join(roles.get(r, r) for r in users[uid].get("role_ids", [])),
+         "department": users[uid].get("department")}
+        for uid in DEMO_ACCOUNTS if uid in users
+    ]}
+
+
+@router.post("/demo-login")
+async def demo_login(body: DemoIn):
+    _demo_enabled()
+    if body.user_id not in DEMO_ACCOUNTS:
+        raise HTTPException(403, "Not a demo account")
+    user = await db.users.find_one({"_id": body.user_id, "active": True})
+    if not user:
+        raise HTTPException(404, "Demo account not found")
+    await audit.log(user, "auth.demo_login", "user", user["_id"])
+    return await _session(user, mfa=bool(user.get("mfa_enabled")))

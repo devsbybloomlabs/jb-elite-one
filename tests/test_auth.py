@@ -41,3 +41,14 @@ def test_mfa_enrol_login_and_disable():
     r = requests.post(f"{BASE}/auth/mfa/disable", headers=h2, json={"code": totp(setup["secret"])})
     assert r.status_code == 200, r.text
     assert "access_token" in login("qa@jbelite.demo", PASSWORD)
+
+
+def test_demo_login():
+    items = requests.get(f"{BASE}/auth/demo-users").json()["items"]
+    if not items:  # DEMO_LOGIN off in this environment
+        assert requests.post(f"{BASE}/auth/demo-login", json={"user_id": "usr_ceo"}).status_code == 404
+        return
+    assert items[0]["id"] == "usr_admin" and "password" not in str(items).lower()
+    r = requests.post(f"{BASE}/auth/demo-login", json={"user_id": "usr_ceo"})
+    assert r.status_code == 200 and r.json()["user"]["email"] == "ceo@jbelite.demo"
+    assert requests.post(f"{BASE}/auth/demo-login", json={"user_id": "usr_someone_else"}).status_code == 403

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -14,6 +14,11 @@ export default function Login() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState([]);
+
+  useEffect(() => {
+    api.get("/auth/demo-users").then((r) => setDemo(r.data.items)).catch(() => {});
+  }, []);
 
   if (status === "ready") return <Navigate to={params.get("next") || "/"} replace />;
 
@@ -43,9 +48,21 @@ export default function Login() {
     }
   };
 
+  const demoLogin = async (u) => {
+    setError("");
+    setBusy(u.id);
+    try {
+      await finish((await api.post("/auth/demo-login", { user_id: u.id })).data);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="board-glow grid min-h-screen place-items-center px-4">
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6 sm:p-8">
+    <div className="board-glow grid min-h-screen place-items-center px-4 py-10">
+      <form onSubmit={submit} className="card w-full max-w-md space-y-4 p-6 sm:p-8">
         <div className="mb-2 flex items-center gap-3">
           <img src="/jb-logo.png" alt="" className="h-10 w-10 rounded-full" />
           <div>
@@ -63,11 +80,25 @@ export default function Login() {
                  required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
         )}
         <Alert>{error}</Alert>
-        <Button type="submit" busy={busy} className="w-full py-2.5">{mfaToken ? "Verify" : "Sign in"}</Button>
+        <Button type="submit" busy={busy === true} disabled={!!busy} className="w-full py-2.5">{mfaToken ? "Verify" : "Sign in"}</Button>
         {mfaToken && (
           <button type="button" onClick={() => { setMfaToken(null); setCode(""); }} className="w-full text-xs text-white/50 hover:text-white">
             Use a different account
           </button>
+        )}
+        {!mfaToken && demo.length > 0 && (
+          <div className="border-t border-white/[0.06] pt-4">
+            <p className="mb-2 text-xs font-medium text-white/50">Demo sign-in · synthetic data</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {demo.map((u) => (
+                <button key={u.id} type="button" disabled={!!busy} onClick={() => demoLogin(u)}
+                        className="rounded-xl bg-white/[0.04] px-3 py-2 text-left transition hover:bg-jb/15 active:scale-[0.98] disabled:opacity-50">
+                  <span className="block truncate text-xs font-semibold text-white">{u.role}</span>
+                  <span className="block truncate text-[11px] text-white/45">{busy === u.id ? "Signing in…" : u.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </form>
     </div>
