@@ -3,6 +3,28 @@
 @tailwind utilities;
 
 :root {
+  /* shadcn/ui tokens (HSL), mapped to the JB dark palette */
+  --background: 240 5% 4%;
+  --foreground: 210 20% 96%;
+  --card: 220 7% 8%;
+  --card-foreground: 210 20% 96%;
+  --popover: 216 8% 12%;
+  --popover-foreground: 210 20% 96%;
+  --primary: 202 75% 49%;
+  --primary-foreground: 0 0% 0%;
+  --secondary: 214 8% 16%;
+  --secondary-foreground: 210 20% 96%;
+  --muted: 214 8% 16%;
+  --muted-foreground: 215 10% 62%;
+  --accent: 214 8% 18%;
+  --accent-foreground: 210 20% 96%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 6% 18%;
+  --input: 220 6% 20%;
+  --ring: 202 75% 49%;
+  --radius: 0.75rem;
+
   --jb: #1f99dd;
   --jb-soft: #5bb8ec;
   --surface: #131416;
@@ -22,6 +44,12 @@ body {
   font-family: "Manrope", ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
 }
 
 @layer components {
