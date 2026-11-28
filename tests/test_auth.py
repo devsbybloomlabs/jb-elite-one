@@ -52,3 +52,10 @@ def test_demo_login():
     r = requests.post(f"{BASE}/auth/demo-login", json={"user_id": "usr_ceo"})
     assert r.status_code == 200 and r.json()["user"]["email"] == "ceo@jbelite.demo"
     assert requests.post(f"{BASE}/auth/demo-login", json={"user_id": "usr_someone_else"}).status_code == 403
+
+
+def test_mfa_setup_is_stable_across_repeat_calls():
+    h = {"Authorization": f"Bearer {login('qa@jbelite.demo')['access_token']}"}
+    a = requests.post(f"{BASE}/auth/mfa/setup", headers=h).json()["secret"]
+    b = requests.post(f"{BASE}/auth/mfa/setup", headers=h).json()["secret"]
+    assert a == b

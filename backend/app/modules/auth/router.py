@@ -110,9 +110,15 @@ async def me(user: dict = Depends(current_user_allow_setup)):
 
 @router.post("/mfa/setup")
 async def mfa_setup(user: dict = Depends(current_user_allow_setup)):
-    secret = pyotp.random_base32()
+    # Reuse a recent pending secret so repeated calls (double renders, two tabs) show the same QR code.
+    fresh = user.get("mfa_pending_at") and now() - user["mfa_pending_at"] < timedelta(minutes=10)
+    if user.get("mfa_pending_secret_enc") and fresh:
+        secret = decrypt(user["mfa_pending_secret_enc"])
+    else:
+        secret = pyotp.random_base32()
+        await db.users.update_one({"_id": user["_id"]},
+                                  {"$set": {"mfa_pending_secret_enc": encrypt(secret), "mfa_pending_at": now()}})
     uri = pyotp.TOTP(secret).provisioning_uri(name=user["email"], issuer_name=config.MFA_ISSUER)
-    await db.users.update_one({"_id": user["_id"]}, {"$set": {"mfa_pending_secret_enc": encrypt(secret)}})
     qr_svg = segno.make(uri).svg_inline(scale=5, dark="#000", light="#fff")
     return {"secret": secret, "otpauth_uri": uri, "qr_svg": qr_svg}
 
@@ -123,7 +129,7 @@ async def mfa_enable(body: CodeIn, user: dict = Depends(current_user_allow_setup
         raise HTTPException(400, "Wrong code. Check the time on your phone and try again.")
     await db.users.update_one(
         {"_id": user["_id"]},
-        {"$set": {"mfa_enabled": True, "mfa_secret_enc": user["mfa_pending_secret_enc"]}, "$unset": {"mfa_pending_secret_enc": ""}},
+        {"$set": {"mfa_enabled": True, "mfa_secret_enc": user["mfa_pending_secret_enc"]}, "$unset": {"mfa_pending_secret_enc": "", "mfa_pending_at": ""}},
     )
     user = await db.users.find_one({"_id": user["_id"]})
     await audit.log(user, "auth.mfa_enabled", "user", user["_id"])
