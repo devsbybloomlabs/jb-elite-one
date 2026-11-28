@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import { LogOut, Menu, MessageSquare, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import NotificationBell from "@/components/layout/NotificationBell";
@@ -34,7 +34,7 @@ function SideNav({ modules, onNavigate, onOpenConnect, showConnect }) {
           <MessageSquare size={17} />
           <span>
             Bloom Connect
-            <span className="block text-[10px] text-white/40">Powered by Bloom DevLabs</span>
+            <span className="block text-[11px] text-white/60">Powered by Bloom DevLabs</span>
           </span>
         </button>
       )}
@@ -45,7 +45,6 @@ function SideNav({ modules, onNavigate, onOpenConnect, showConnect }) {
 export default function AppShell() {
   const { user, modules, logout, can } = useAuth();
   const [drawer, setDrawer] = useState(false);
-  const loc = useLocation();
 
   // Connect modal state lives in the URL hash (#connect=/contacts) so it survives refresh.
   const readHash = () => window.location.hash.match(/^#connect=(\/[a-z]*)/)?.[1] ?? null;
@@ -60,7 +59,6 @@ export default function AppShell() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  useEffect(() => setDrawer(false), [loc.pathname]);
 
   const showConnect = can("marketing") || can("sales");
 

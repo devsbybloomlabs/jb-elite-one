@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
 import { modulePath } from "@/components/layout/nav";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -21,8 +21,9 @@ function Splash() {
 
 function Protected() {
   const { status } = useAuth();
+  const loc = useLocation();
   if (status === "loading") return <Splash />;
-  if (status === "anon") return <Navigate to={`/login?next=${encodeURIComponent(window.location.pathname)}`} replace />;
+  if (status === "anon") return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (status === "mfa_setup") return <Navigate to="/mfa-setup" replace />;
   return <AppShell />;
 }
