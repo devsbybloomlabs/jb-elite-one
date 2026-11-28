@@ -3,6 +3,7 @@
 ## Project facts
 
 - **What:** JB Elite's full ERP + AI platform (scope: `JB_Elite_Final_Scope_of_Work - For Angelo.pdf`, ~190 Annex B-1 feature IDs; go-live ~Dec 21, 2026). Grew out of the CEO dashboard POC. All figures are synthetic demo data until client exports arrive.
+- **Unknowns:** never block on missing client info. Assume a sensible default or a PLACEHOLDER (rules `placeholder: True` / mock adapter), log it in `docs/CLIENT-BLOCKERS.md`, keep building; client inputs are collected later in one batch.
 - **Plan:** `docs/plan/README.md` (phases + feature-ID checklists), `docs/CLIENT-BLOCKERS.md` (client inputs → what they unblock), `docs/architecture.md`. Tick checklist items as features land.
 - **Stack:** FastAPI + Motor/MongoDB backend; React (CRA + craco) + Tailwind frontend; yarn.
 - **Run:**
