@@ -35,3 +35,4 @@
 
 | Date | Release label | Shown to | Notes |
 |---|---|---|---|
+| 2026-11-29 | local dev (no deploy yet) | internal | P2 built on mock M365 and mock AI: 109 API tests and 72 E2E tests green; qa-tester found 18 issues (1 blocker, 8 major), all fixed with regression tests; exit flow (email to draft quote, Teams agent loop, takeover) runs in the UI |
