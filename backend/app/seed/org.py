@@ -46,5 +46,5 @@ async def seed_users(db):
 # Shown as one-click buttons on the login page when DEMO_LOGIN=true (order = button order).
 DEMO_ACCOUNTS = [
     "usr_admin", "usr_ceo", "usr_fin", "usr_salesmgr", "usr_rep_ph", "usr_purmgr",
-    "usr_logmgr", "usr_svcmgr", "usr_fse_ph", "usr_acct", "usr_hr", "usr_qa",
+    "usr_logmgr", "usr_svcmgr", "usr_fse_ph", "usr_acct", "usr_hr", "usr_qa", "usr_purofc", "usr_logofc",
 ]

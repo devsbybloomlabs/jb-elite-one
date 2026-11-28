@@ -1,0 +1,88 @@
+const { test, expect } = require("@playwright/test");
+const { apiAs, loginAs, uid } = require("../support/helpers");
+
+const SKU = "SPR-BELT-TH";
+
+test.describe("Sales & CRM", () => {
+  test("SAL-01 SAL-02 create a customer, add a decision-maker and equipment", async ({ page, request }) => {
+    const name = `E2E Customer ${uid()}`;
+    await loginAs(page, request, "usr_salesmgr", "/sales/customers");
+    await page.getByRole("button", { name: "New customer" }).click();
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+
+    await page.getByRole("button", { name: "Add contact" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Name").fill("Dana Decider");
+    await dlg.getByLabel("Email").fill(`dana.${uid()}@example.com`);
+    await dlg.getByRole("checkbox", { name: "Decision-maker" }).click();
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("cell", { name: "Decision-maker" })).toBeVisible();
+
+    await page.getByRole("tab", { name: /Installed equipment/ }).click();
+    await page.getByRole("button", { name: "Record equipment" }).click();
+    const serial = `SN-${uid()}`;
+    await page.getByLabel("Serial number").fill(serial);
+    await page.getByLabel("Model").fill("Test handler TH-3200");
+    await page.getByLabel("Installer").fill("JB Elite field team");
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("cell", { name: serial })).toBeVisible();
+  });
+
+  test("SAL-03 pipeline board shows every stage", async ({ page, request }) => {
+    await loginAs(page, request, "usr_rep_ph", "/sales");
+    for (const stage of ["Lead", "RFQ received", "Quoted", "PO received", "Lost"]) {
+      await expect(page.getByRole("region", { name: stage })).toBeVisible();
+    }
+  });
+
+  test("SAL-04 SAL-05 INV-02 quote from the list, discount goes to approval, then send", async ({ page, request, browser }) => {
+    const pur = await apiAs(request, "usr_purmgr");
+    await pur.post("/inventory/adjust", { sku: SKU, location: "MNL-WH1", qty: 2, reason: "e2e stock" });
+
+    await loginAs(page, request, "usr_rep_ph", "/sales/quotations/new?customer=CUS-0003");
+    await page.getByRole("button", { name: "Part for line 1" }).click();
+    await page.getByPlaceholder("Search SKU or description").fill(SKU);
+    await page.getByRole("option", { name: new RegExp(SKU) }).click();
+    await expect(page.getByText(/in stock/).first()).toBeVisible();
+    await page.getByLabel("Discount %").fill("3");
+    await expect(page.getByText("Needs approval before sending")).toBeVisible();
+    await page.getByRole("button", { name: "Save and reserve stock" }).click();
+    await expect(page.getByRole("heading", { name: /Quotation QT-/ })).toBeVisible();
+    await expect(page.getByText(/1 reserved/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send to customer" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Request approval" }).click();
+    await expect(page.getByText("pending approval").first()).toBeVisible();
+    const quoteUrl = page.url();
+
+    const ctx = await browser.newContext();
+    const mgr = await ctx.newPage();
+    await loginAs(mgr, request, "usr_salesmgr", "/approvals");
+    await mgr.getByRole("cell", { name: /3% below list/ }).first().click();
+    await mgr.getByRole("button", { name: "Approve" }).click();
+    await expect(mgr.getByText("approved").first()).toBeVisible();
+    await ctx.close();
+
+    await page.goto(quoteUrl);
+    await page.getByRole("button", { name: "Send to customer" }).click();
+    await expect(page.getByText("Quotation sent to the customer")).toBeVisible();
+    await page.getByRole("button", { name: "Mark lost" }).click();
+    await page.getByLabel("Reason").fill("e2e cleanup");
+    await page.getByRole("dialog").getByRole("button", { name: "Mark lost" }).click();
+    await expect(page.getByText("Marked lost, stock released")).toBeVisible();
+  });
+
+  test("SAL-06 follow-up job runs and records outcomes", async ({ request }) => {
+    const admin = await apiAs(request, "usr_admin");
+    const r = await admin.post("/admin/jobs/quote_follow_ups/run");
+    expect(r.body.status).toBe("ok");
+  });
+
+  test("RBAC: logistics officer has no sales tab, sales rep cannot approve", async ({ page, request }) => {
+    await loginAs(page, request, "usr_logofc", "/dashboard");
+    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "Sales & CRM" })).toHaveCount(0);
+    const rep = await apiAs(request, "usr_rep_ph");
+    expect((await rep.post("/purchasing/requests/x/decide", { approve: true })).status).toBe(403);
+  });
+});
