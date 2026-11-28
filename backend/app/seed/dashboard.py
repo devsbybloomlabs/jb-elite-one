@@ -46,6 +46,6 @@ DASHBOARD_DOC = {
 }
 
 
-async def seed_if_empty(db):
+async def seed_dashboard(db):
     if await db.dashboard.count_documents({}) == 0:
         await db.dashboard.insert_one(DASHBOARD_DOC)
