@@ -2,15 +2,15 @@ const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, sidebarTabs } = require("../support/helpers");
 
 const ALL = ["CEO Dashboard", "Sales & CRM", "Inventory", "Purchasing", "Logistics", "Finance", "Expenses",
-  "HR & Payroll", "KPI & Commissions", "Service", "Marketing", "AI Assistant", "Approvals", "Super Admin"];
+  "HR & Payroll", "KPI & Commissions", "Service", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals", "Super Admin"];
 
 const EXPECTED = {
   usr_admin: ALL,
-  usr_rep_ph: ["Sales & CRM", "Inventory", "Logistics", "Expenses", "AI Assistant"],
+  usr_rep_ph: ["Sales & CRM", "Inventory", "Logistics", "Expenses", "Inbox & Tasks", "Client Support", "AI Assistant"],
   usr_qa: ["Expenses"],
   usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions"],
   usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",
-    "AI Assistant", "Approvals"],
+    "Inbox & Tasks", "AI Assistant", "Approvals"],
 };
 
 test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
