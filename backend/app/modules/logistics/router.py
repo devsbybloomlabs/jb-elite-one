@@ -18,7 +18,7 @@ from app.integrations.messaging import send_email
 from app.modules.auth.deps import current_user
 from app.modules.common import actor, get_scoped, out, search
 from app.modules.inventory import stock
-from app.modules.logistics.orders import add_event, refresh_allocation
+from app.modules.logistics.orders import add_event, assess_risk, refresh_allocation
 from app.rules import get
 
 register(Dataset("sales_orders", "Sales orders", "sales_orders", "logistics",
@@ -42,6 +42,18 @@ SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery
 DONE = ("delivered", "closed", "cancelled")
 STATUS_TEXT = {"awaiting_stock": "Waiting for stock from our supplier", "ready": "Packed and ready to ship",
                "partially_shipped": "Partly shipped", "shipped": "Shipped", "delivered": "Delivered"}
+
+
+def _iso_date(v: str | None, field: str) -> str:
+    if not v:
+        return date.today().isoformat()
+    try:
+        d = date.fromisoformat(v)
+    except ValueError:
+        raise HTTPException(400, f"{field} must be a date like 2026-12-31")
+    if d > date.today():
+        raise HTTPException(400, f"{field} can't be in the future")
+    return d.isoformat()
 
 
 # ---------- orders (LOG-02/03) ----------
@@ -68,15 +80,25 @@ async def get_order(sid: str, user: dict = Depends(require("logistics"))):
     pos = [out(p) async for p in db.purchase_orders.find({"sales_order_ids": sid}, {"supplier_email": 0})]
     ships = [out(s) async for s in db.shipments.find({"so_id": sid}).sort("created_at", 1)]
     pays = [out(p) async for p in db.payments.find({"so_id": sid}).sort("received_date", 1)]
-    paid = sum(p["amount_minor"] for p in pays if p["currency"] == so["currency"])
+    paid = 0  # payments in other currencies count at the BSP rate of the day they were received (LOG-07)
+    for p in pays:
+        if p["currency"] == so["currency"]:
+            paid += p["amount_minor"]
+        else:
+            try:
+                paid += (await fx.convert(p["amount_minor"], p["currency"], so["currency"],
+                                          date.fromisoformat(p["received_date"])))["amount_minor"]
+            except LookupError:
+                pass
+    shipped_all = all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"])
+    is_paid = paid >= so["total_minor"]
     milestones = [
         {"key": "po", "label": "Customer PO", "done": True, "date": so["po_date"]},
-        {"key": "stock", "label": "Stock reserved", "done": so["status"] != "awaiting_stock" or not any(ln["shortfall"] for ln in so["lines"]),
-         "date": None},
-        {"key": "shipped", "label": "Shipped", "done": so["status"] in ("shipped", "delivered", "closed"),
-         "date": next((s.get("dispatched_date") for s in ships), None)},
+        {"key": "stock", "label": "Stock reserved", "done": not any(ln["shortfall"] for ln in so["lines"]), "date": None},
+        {"key": "shipped", "label": "Shipped", "done": shipped_all,
+         "date": ships[-1].get("dispatched_date") if shipped_all and ships else None},
         {"key": "delivered", "label": "Delivered", "done": so["status"] in ("delivered", "closed"), "date": so.get("delivered_date")},
-        {"key": "paid", "label": "Paid", "done": paid >= so["total_minor"], "date": pays[-1]["received_date"] if pays else None},
+        {"key": "paid", "label": "Paid", "done": is_paid, "date": pays[-1]["received_date"] if is_paid and pays else None},
     ]
     return {**out(so), "purchase_requests": prs, "purchase_orders": pos, "shipments": ships, "payments": pays,
             "paid_minor": paid, "milestones": milestones,
@@ -106,7 +128,7 @@ async def customer_update(so: dict, reason: str, by: dict | None = None) -> dict
     supplier update arrives (from email; CSX-06 automates the reading later)."""
     held = so["status"] == "awaiting_stock" and not so.get("supplier_update_pending") and so.get("last_customer_status")
     status_line = so.get("last_customer_status") if held else STATUS_TEXT.get(so["status"], so["status"])
-    eta = so["committed_date"]
+    eta = so["predicted_date"] if so.get("at_risk") and so.get("predicted_date") else so["committed_date"]
     to = (so.get("contact") or {}).get("email")
     body = (f"Dear {(so.get('contact') or {}).get('name', 'customer')},\n\nUpdate on your order {so['number']} "
             f"(your PO {so['customer_po']}): {status_line}. Expected delivery: {eta}.\n")
@@ -166,17 +188,9 @@ async def delay_check() -> dict:
         await db.purchase_orders.update_one({"_id": po["_id"]}, {"$set": {"delay_alerted": True}})
         for so_id in po.get("sales_order_ids", []):
             await add_event(so_id, "delay", f"Supplier missed its {po['committed_date']} commitment on {po['number']}")
-    # orders whose supplier commitment now lands after the date promised to the customer
-    async for so in db.sales_orders.find({"status": "awaiting_stock"}):
-        latest = None
-        async for po in db.purchase_orders.find({"sales_order_ids": so["_id"], "status": {"$nin": ["received", "cancelled"]}}):
-            latest = max(latest or po["committed_date"], po["committed_date"])
-        risk = bool(latest and (date.fromisoformat(latest) + timedelta(days=3)).isoformat() > so["committed_date"])
-        if risk != so.get("at_risk", False):
-            await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"at_risk": risk, "predicted_date": latest}})
-            if risk:
-                at_risk += 1
-                await add_event(so["_id"], "delay", f"At risk: supplier date {latest} is after the committed {so['committed_date']}")
+    # orders with items still short whose supplier date now lands after the date promised to the customer
+    async for so in db.sales_orders.find({"status": {"$nin": list(DONE)}}, {"_id": 1}):
+        at_risk += await assess_risk(so["_id"])
     async for so in db.sales_orders.find({"status": {"$nin": list(DONE)}, "committed_date": {"$lt": today},
                                           "delay_alerted": {"$ne": True}}):
         late_orders += 1
@@ -281,9 +295,9 @@ async def proof_of_delivery(shid: str, file: UploadFile = File(...), received_by
     ship = await get_scoped("shipments", shid, user, "Shipment")
     if ship["status"] == "delivered":
         raise HTTPException(409, "Already delivered")
+    ddate = _iso_date(delivered_date, "Delivered on")
     ref = await files.save(file, user=user, module="logistics", entity="shipment", entity_id=shid, kind="pod",
                            company_id=ship["company_id"])
-    ddate = delivered_date or date.today().isoformat()
     entry = {"at": now(), "status": "delivered", "note": f"Received by {received_by}", "by": actor(user)}
     await db.shipments.update_one({"_id": shid}, {"$set": {"status": "delivered", "delivered_date": ddate, "delayed": False,
                                                            "pod": {**ref, "received_by": received_by}},
@@ -342,7 +356,7 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
         raise HTTPException(400, "Amount must be a number")
     if minor <= 0:
         raise HTTPException(400, "Amount must be positive")
-    rdate = received_date or date.today().isoformat()
+    rdate = _iso_date(received_date, "Received on")
     pay_id = new_id("pay")
     ref = await files.save(file, user=user, module="logistics", entity="payment", entity_id=pay_id, kind="proof_of_transfer",
                            company_id=so["company_id"])

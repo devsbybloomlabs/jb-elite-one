@@ -92,3 +92,74 @@ def test_log_rbac():
     r = requests.post(f"{BASE}/logistics/orders/x/payments", headers=h("rep.ph"),
                       files={"file": ("a.pdf", PDF, "application/pdf")}, data={"amount": "1", "bank_reference": "x", "invoice_no": "x"})
     assert r.status_code == 403
+
+
+def test_qa_contact_must_belong_to_customer():
+    other = ok(requests.get(f"{BASE}/customers/CUS-0004", headers=h("admin")))["contacts"]
+    foreign = ok(requests.get(f"{BASE}/customers/CUS-0003", headers=h("admin")))["contacts"][0]["id"]
+    assert other  # sanity
+    r = requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0004", "contact_id": foreign, "lines": [{"sku": "SPR-BELT-TH", "qty": 1}]})
+    assert r.status_code == 400
+
+
+def _short_order(qty=3):
+    sku = uniq("RISK")
+    add_stock(sku, 1)
+    q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0003", "lines": [{"sku": sku, "qty": qty, "unit_price_minor": 100000}]}))
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+    approve_all(q["id"], ["salesmgr", "ceo"])
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/send", headers=h("rep.ph")))
+    so = ok(requests.post(f"{BASE}/quotations/{q['id']}/accept", headers=h("rep.ph"), json={"customer_po": uniq("PO")}))["sales_order"]
+    pr = so["purchase_request_ids"][0]
+    ok(requests.post(f"{BASE}/purchasing/requests/{pr}/decide", headers=h("purchasing"), json={"approve": True}))
+    po = ok(requests.post(f"{BASE}/purchasing/orders", headers=h("buyer"), json={
+        "supplier_code": "SUP-0006", "company_id": "JBE-PH", "currency": "PHP", "purchase_request_id": pr,
+        "lines": [{"sku": sku, "qty": qty - 1, "unit_price_minor": 1000}]}))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/submit", headers=h("buyer")))
+    approve_all(po["id"], ["purchasing"])
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/send", headers=h("buyer")))
+    return sku, so, po
+
+
+def test_qa_supplier_push_marks_partly_shipped_order_at_risk_and_keeps_original_commitment():
+    sku, so, po = _short_order()
+    ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/shipments", headers=h("logistics"), json={"carrier": "LBC"}))
+    later = "2030-01-15"
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/supplier-update", headers=h("buyer"),
+                     json={"committed_date": later, "note": "Factory delay"}))
+    detail = ok(requests.get(f"{BASE}/logistics/orders/{so['id']}", headers=h("logistics")))
+    assert detail["at_risk"] is True and detail["predicted_date"] == "2030-01-18"
+    assert detail["status"] == "partially_shipped"
+    upd = ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/customer-update", headers=h("logistics")))
+    assert "2030-01-18" in upd["body"]
+    p = ok(requests.get(f"{BASE}/purchasing/orders/{po['id']}", headers=h("buyer")))
+    assert p["committed_date"] == later and p["lines"][0]["committed_date"] != later
+    assert p["lines"][0]["revised_date"] == later
+
+
+def test_qa_foreign_currency_payment_counts_and_dates_validated():
+    sku, so, po = _short_order(qty=2)
+    pdf = {"file": ("w.pdf", PDF, "application/pdf")}
+    bad = requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=h("finance"), files=pdf,
+                        data={"amount": "1", "bank_reference": "x", "invoice_no": "x", "received_date": "31/12/2026"})
+    assert bad.status_code == 400
+    ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=h("finance"), files=pdf,
+                     data={"amount": "100", "currency": "USD", "bank_reference": "FT9", "invoice_no": "I-9"}))
+    detail = ok(requests.get(f"{BASE}/logistics/orders/{so['id']}", headers=h("logistics")))
+    assert detail["paid_minor"] > 200000 and next(m for m in detail["milestones"] if m["key"] == "paid")["done"]
+
+
+def test_qa_rejected_quote_must_be_edited_before_resubmitting():
+    q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0003", "lines": [{"sku": "SPR-BELT-TH", "qty": 1, "discount_pct": 4}]}))
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+    items = ok(requests.get(f"{BASE}/approvals/inbox", headers=h("salesmgr")))["items"]
+    apr = next(a for a in items if a["doc_id"] == q["id"])
+    ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h("salesmgr"), json={"approve": False, "comment": "Too low"}))
+    assert requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")).status_code == 409
+    above = ok(requests.put(f"{BASE}/quotations/{q['id']}", headers=h("rep.ph"),
+                            json={"lines": [{"sku": "SPR-BELT-TH", "qty": 1, "unit_price_minor": 99999999}]}))
+    assert above["lines"][0]["discount_pct"] == 0 and above["discount_minor"] == 0 and not above["needs_approval"]
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"), json={"reason": "cleanup"}))

@@ -80,7 +80,9 @@ async def summary(user: dict = Depends(require("inventory"))):
 
 @router.get("/availability/{sku}")
 async def availability(sku: str, company_id: str | None = None, user: dict = Depends(require("inventory"))):
-    """INV-02: what can be promised right now. Sales reps call this while preparing a quotation."""
+    """INV-02: what can be promised right now. Group-wide locations are shown on purpose (stock can be
+    transferred between countries); `available` counts only the company's own warehouses."""
+    company_id = company_id or next((c for c in user.get("company_ids", []) if c != "*"), None)
     return await stock.availability(sku, company_id)
 
 

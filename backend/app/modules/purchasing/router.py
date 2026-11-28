@@ -435,16 +435,19 @@ async def supplier_update(pid: str, body: SupplierUpdateIn, user: dict = Depends
     upd = {"$push": {"supplier_updates": entry}, "$set": {"updated_at": now(), "last_supplier_update_at": now(),
                                                           "delay_alerted": False}}
     if body.committed_date:
+        # PO date tracks the supplier's current promise; line dates keep the original commitment so
+        # on-time rates (PUR-03) are measured against what the supplier first committed to.
         upd["$set"]["committed_date"] = entry["committed_date"]
         for i, ln in enumerate(po["lines"]):
             if ln["received_qty"] < ln["qty"]:
-                upd["$set"][f"lines.{i}.committed_date"] = entry["committed_date"]
+                upd["$set"][f"lines.{i}.revised_date"] = entry["committed_date"]
     await db.purchase_orders.update_one({"_id": pid}, upd)
-    from app.modules.logistics.orders import add_event
+    from app.modules.logistics.orders import add_event, assess_risk
     for so_id in po.get("sales_order_ids", []):
         await add_event(so_id, "supplier_update", f"Supplier update on {po['number']}: {body.note}", actor(user),
                         supplier_committed_date=entry["committed_date"])
         await db.sales_orders.update_one({"_id": so_id}, {"$set": {"supplier_update_pending": True}})
+        await assess_risk(so_id)
         if body.committed_date and entry["committed_date"] > entry["old_committed_date"]:
             await notify(title=f"Supplier pushed {po['number']} to {entry['committed_date']}",
                          body=body.note, tier="urgent", roles=["logistics_manager", "sales_manager"],

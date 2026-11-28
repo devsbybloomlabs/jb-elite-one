@@ -80,6 +80,28 @@ async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | Non
     return await db.sales_orders.find_one({"_id": so["_id"]})
 
 
+async def assess_risk(so_id: str) -> bool:
+    """LOG-03: an order is at risk when items are still short and the supplier's current date
+    (plus 3 days to dispatch) lands after the date promised to the customer. Returns True if newly at risk."""
+    so = await db.sales_orders.find_one({"_id": so_id})
+    if not so or so["status"] in ("delivered", "closed", "cancelled"):
+        return False
+    short = any(ln.get("shortfall") for ln in so["lines"])
+    latest = None
+    async for po in db.purchase_orders.find({"sales_order_ids": so_id, "status": {"$nin": ["received", "cancelled"]}},
+                                            {"committed_date": 1}):
+        latest = max(latest or po["committed_date"], po["committed_date"])
+    predicted = (date.fromisoformat(latest) + timedelta(days=3)).isoformat() if (short and latest) else None
+    risk = bool(predicted and predicted > so["committed_date"])
+    if risk != bool(so.get("at_risk")) or predicted != so.get("predicted_date"):
+        await db.sales_orders.update_one({"_id": so_id}, {"$set": {"at_risk": risk, "predicted_date": predicted}})
+        if risk and not so.get("at_risk"):
+            await add_event(so_id, "delay", f"At risk: supplier date {latest} puts delivery around {predicted}, "
+                                            f"after the committed {so['committed_date']}")
+            return True
+    return False
+
+
 async def allocate_received(sku: str, company_id: str) -> int:
     """After goods arrive, reserve them for sales orders waiting on that SKU, oldest first."""
     n = 0

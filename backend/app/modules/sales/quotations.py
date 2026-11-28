@@ -80,7 +80,7 @@ async def _build(quote: dict, lines_in: list[LineIn], by: dict) -> dict:
     flag, top, reasons = await pricing.needs_approval(lines)
     subtotal_list = sum((ln["list_price_minor"] or ln["unit_price_minor"]) * ln["qty"] for ln in lines)
     total = sum(ln["line_total_minor"] for ln in lines)
-    quote.update(lines=lines, total_minor=total, list_total_minor=subtotal_list, discount_minor=subtotal_list - total,
+    quote.update(lines=lines, total_minor=total, list_total_minor=subtotal_list, discount_minor=max(0, subtotal_list - total),
                  max_discount_pct=top, needs_approval=flag, approval_reasons=reasons,
                  lead_time_days=max(ln["lead_time_days"] for ln in lines),
                  placeholder_pricing=any(ln["price_placeholder"] for ln in lines), updated_at=now())
@@ -88,8 +88,13 @@ async def _build(quote: dict, lines_in: list[LineIn], by: dict) -> dict:
 
 
 async def _contact(customer_code: str, contact_id: str | None) -> dict | None:
-    q = {"_id": contact_id} if contact_id else {"customer_code": customer_code, "is_primary": True}
-    c = await db.contacts.find_one(q) or await db.contacts.find_one({"customer_code": customer_code})
+    if contact_id:
+        c = await db.contacts.find_one({"_id": contact_id, "customer_code": customer_code})
+        if not c:
+            raise HTTPException(400, "That contact doesn't belong to this customer")
+    else:
+        c = await db.contacts.find_one({"customer_code": customer_code, "is_primary": True}) \
+            or await db.contacts.find_one({"customer_code": customer_code})
     return {"id": c["_id"], "name": c["name"], "email": c.get("email")} if c else None
 
 
@@ -192,7 +197,9 @@ async def update_quote(qid: str, body: QuoteUpdate, user: dict = Depends(require
 async def request_approval(qid: str, user: dict = Depends(require("sales", "edit"))):
     """SAL-05: discounts above the limit and pricing exceptions go to an approver before sending."""
     qt = await get_scoped("quotations", qid, user, "Quotation")
-    if qt["status"] not in EDITABLE:
+    if qt["status"] == "rejected":
+        raise HTTPException(409, "The approver rejected these terms; edit the quotation first")
+    if qt["status"] != "draft":
         raise HTTPException(409, f"Quotation is {qt['status'].replace('_', ' ')}")
     if not qt["needs_approval"]:
         raise HTTPException(400, "This quotation is within the price list; send it directly")

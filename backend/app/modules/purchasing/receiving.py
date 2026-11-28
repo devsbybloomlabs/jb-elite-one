@@ -73,7 +73,8 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
     upd = {"lines": po["lines"], "status": "received" if done else "partially_received", "updated_at": now()}
     if done:
         upd["received_date"] = received_on
-        upd["days_late"] = (date.fromisoformat(received_on) - date.fromisoformat(po["committed_date"])).days
+        first = po.get("original_committed_date") or po["committed_date"]
+        upd["days_late"] = (date.fromisoformat(received_on) - date.fromisoformat(first)).days
     await db.goods_receipts.insert_one(gr)
     await db.purchase_orders.update_one({"_id": pid}, {"$set": upd, "$push": {"receipt_ids": gr["_id"]}})
     await audit.log(user, "goods.received", "purchase_order", pid, after={"receipt": gr["number"], "lines": gr["lines"]},
@@ -152,6 +153,8 @@ async def _rematch(po_id: str):
 @router.post("/orders/{pid}/invoices")
 async def add_invoice(pid: str, body: InvoiceIn, user: dict = Depends(require("purchasing", "edit"))):
     po = await get_scoped("purchase_orders", pid, user, "Purchase order")
+    if po["status"] in ("draft", "pending_approval", "cancelled"):
+        raise HTTPException(409, f"Can't record an invoice on a {po['status'].replace('_', ' ')} PO")
     if await db.supplier_invoices.find_one({"supplier_code": po["supplier_code"], "invoice_no": body.invoice_no}):
         raise HTTPException(409, "That supplier invoice number is already recorded")
     inv = {"_id": new_id("sinv"), "invoice_no": body.invoice_no, "po_id": pid, "po_number": po["number"],

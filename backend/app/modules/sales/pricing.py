@@ -53,7 +53,7 @@ async def price_lines(lines_in: list[dict], currency: str, company_id: str) -> l
             unit = int(ln["unit_price_minor"])
         else:
             unit = round(list_minor * (1 - float(ln.get("discount_pct") or 0) / 100))
-        disc = round((list_minor - unit) / list_minor * 100, 2) if list_minor else None
+        disc = max(0.0, round((list_minor - unit) / list_minor * 100, 2)) if list_minor else None
         lines.append({
             "sku": sku, "description": ln.get("description") or info.get("description") or sku,
             "category": info.get("category") or "part", "qty": qty, "list_price_minor": list_minor,
