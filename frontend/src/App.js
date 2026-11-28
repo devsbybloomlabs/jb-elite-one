@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
 import { modulePath } from "@/components/layout/nav";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
 import MfaSetup from "@/pages/MfaSetup";
 
@@ -57,6 +58,7 @@ export default function App() {
             </Route>
           </Routes>
         </Suspense>
+        <Toaster position="bottom-right" />
       </BrowserRouter>
     </AuthProvider>
   );

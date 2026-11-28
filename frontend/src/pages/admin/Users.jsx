@@ -4,6 +4,8 @@ import { fmtDateTime, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/shadcn/checkbox";
 
 function Checks({ options, value, onChange }) {
   return (
@@ -37,7 +39,7 @@ function UserForm({ user, roles, companies, departments, onDone }) {
     setErr("");
     const body = { name: f.name, role_ids: f.role_ids, company_ids: f.company_ids, department: f.department || null, mfa_required: f.mfa_required };
     try {
-      if (user) await api.patch(`/admin/users/${user.id}`, body);
+      if (user) { await api.patch(`/admin/users/${user.id}`, body); toast.success("User saved"); }
       else setTemp((await api.post("/admin/users", { ...body, email: f.email })).data.temporary_password);
       if (user) onDone();
     } catch (e2) {
@@ -51,7 +53,7 @@ function UserForm({ user, roles, companies, departments, onDone }) {
       const r = await api.post(`/admin/users/${user.id}/${path}`);
       if (r.data.temporary_password) setTemp(r.data.temporary_password);
       else setErr("");
-      if (!r.data.temporary_password) onDone(label);
+      if (!r.data.temporary_password) { toast.success(label === "mfa" ? "MFA reset; they will set it up again" : "Done"); onDone(label); }
     } catch (e2) { setErr(errorText(e2)); }
   };
   const toggleActive = async () => {
@@ -75,7 +77,7 @@ function UserForm({ user, roles, companies, departments, onDone }) {
         <Select label="Department" value={f.department} onChange={set("department")}
                 options={[{ value: "", label: "None (management)" }, ...departments]} />
         <label className="flex items-center gap-2 self-end pb-2 text-sm text-white/70">
-          <input type="checkbox" checked={f.mfa_required} onChange={(e) => set("mfa_required")(e.target.checked)} className="accent-[#1F99DD]" />
+          <Checkbox checked={f.mfa_required} onCheckedChange={(v) => set("mfa_required")(v === true)} />
           Require multi-factor sign-in
         </label>
       </div>

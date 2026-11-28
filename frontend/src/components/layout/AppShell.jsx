@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { LogOut, Menu, MessageSquare, UserCog, X } from "lucide-react";
+import { LogOut, Menu, MessageSquare, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import NotificationBell from "@/components/layout/NotificationBell";
 import { MODULE_META, modulePath } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
 import { roleLabel } from "@/lib/format";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 function SideNav({ modules, onNavigate, onOpenConnect, showConnect }) {
   return (
@@ -69,17 +70,13 @@ export default function AppShell() {
         <SideNav modules={modules} onOpenConnect={openConnect} showConnect={showConnect} />
       </aside>
 
-      {drawer && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-black/60 animate-in fade-in duration-200" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col overflow-y-auto bg-black px-5 py-6 animate-in slide-in-from-left duration-200">
-            <button aria-label="Close menu" onClick={() => setDrawer(false)} className="absolute right-3 top-3 rounded-full p-2 text-white/60 hover:bg-white/10">
-              <X size={18} />
-            </button>
-            <SideNav modules={modules} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} />
-          </aside>
-        </div>
-      )}
+      <Sheet open={drawer} onOpenChange={setDrawer}>
+        <SheetContent side="left" className="flex w-64 flex-col overflow-y-auto border-white/[0.06] bg-black px-5 py-6 text-white">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <SheetDescription className="sr-only">Modules you can open</SheetDescription>
+          <SideNav modules={modules} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} />
+        </SheetContent>
+      </Sheet>
 
       <main className="min-w-0 flex-1 p-4 sm:p-6">
         <header className="mb-5 flex items-center gap-3">

@@ -3,7 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { toast } from "sonner";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
+import { Switch } from "@/components/ui/shadcn/switch";
 
 const DOC_LABEL = { expense: "Expenses", purchase: "Purchases", payment: "Payments", discount: "Discounts" };
 
@@ -93,8 +95,7 @@ function FlagsEditor({ value, onChange, modules }) {
       {modules.filter((m) => m.key !== "admin").map((m) => (
         <label key={m.key} className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3 py-2 text-sm">
           {m.label}
-          <input type="checkbox" checked={value[m.key] !== false} onChange={(e) => onChange({ ...value, [m.key]: e.target.checked })}
-                 className="h-4 w-4 accent-[#1F99DD]" />
+          <Switch checked={value[m.key] !== false} onCheckedChange={(v) => onChange({ ...value, [m.key]: v })} aria-label={m.label} />
         </label>
       ))}
     </div>
@@ -124,7 +125,8 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
   const save = async (confirmed) => {
     try {
       await api.put(`/admin/rules/${ruleKey}`, { value, reason: reason || null, placeholder: confirmed ? false : undefined });
-      setMsg({ ok: "Saved and logged in the audit trail." });
+      setMsg({});
+      toast.success(`${rule.label} saved`, { description: "Logged in the audit trail." });
       setReason("");
       reload();
       onSaved();

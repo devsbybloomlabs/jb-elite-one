@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
+import { toast } from "sonner";
 import { Alert, Badge, Button, Input } from "@/components/ui";
+import { Checkbox } from "@/components/ui/shadcn/checkbox";
 
 /** Module x action permission grid (PLT-02). */
 export default function Roles() {
@@ -34,7 +36,8 @@ export default function Roles() {
   const save = async () => {
     try {
       await api.patch(`/admin/roles/${sel}`, { permissions: perms, mfa_required: mfa });
-      setMsg({ ok: "Saved. Users with this role see the change on their next page load." });
+      setMsg({});
+      toast.success("Role saved", { description: "Users with this role see the change on their next page load." });
       roles.reload();
     } catch (e) { setMsg({ err: errorText(e) }); }
   };
@@ -68,7 +71,7 @@ export default function Roles() {
             <h2 className="font-semibold">{role.name}</h2>
             {role.system && <Badge tone="amber">system role, locked</Badge>}
             <label className="ml-auto flex items-center gap-2 text-sm text-white/70">
-              <input type="checkbox" checked={mfa} onChange={(e) => setMfa(e.target.checked)} className="accent-[#1F99DD]" /> Require MFA
+              <Checkbox checked={mfa} onCheckedChange={(v) => setMfa(v === true)} /> Require MFA
             </label>
           </div>
           <div className="overflow-x-auto">
@@ -83,9 +86,9 @@ export default function Roles() {
                     <td className="py-2 pr-3 text-white/80">{m.label}</td>
                     {actions.map((a) => (
                       <td key={a} className="py-2 text-center">
-                        <input type="checkbox" aria-label={`${m.label} ${a}`} disabled={role.system} checked={has(m.key, a)}
-                               title={wildcard(m.key, a) ? "Granted by an all-modules rule" : undefined}
-                               onChange={() => toggle(m.key, a)} className="h-4 w-4 accent-[#1F99DD]" />
+                        <Checkbox aria-label={`${m.label} ${a}`} disabled={role.system} checked={has(m.key, a)}
+                                  title={wildcard(m.key, a) ? "Granted by an all-modules rule" : undefined}
+                                  onCheckedChange={() => toggle(m.key, a)} />
                       </td>
                     ))}
                   </tr>
