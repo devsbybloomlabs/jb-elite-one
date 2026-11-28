@@ -46,7 +46,7 @@ async def _session(user: dict, mfa: bool) -> dict:
     return {
         "access_token": _access(user, mfa),
         "user": public_user(user),
-        "mfa_setup_required": not user.get("mfa_enabled") and await mfa_required_for(user),
+        "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
     }
 
 
@@ -104,7 +104,7 @@ async def mfa_verify(body: MfaVerifyIn):
 
 @router.get("/me")
 async def me(user: dict = Depends(current_user_allow_setup)):
-    return {"user": public_user(user), "mfa_setup_required": not user.get("mfa_enabled") and await mfa_required_for(user)}
+    return {"user": public_user(user), "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user)}
 
 
 @router.post("/mfa/setup")
