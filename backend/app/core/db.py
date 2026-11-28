@@ -20,3 +20,6 @@ async def ensure_indexes():
     await db.fx_rates.create_index([("currency", 1), ("date", -1)])
     await db.job_runs.create_index([("job", 1), ("started_at", -1)])
     await db.notifications.create_index([("user_id", 1), ("read", 1), ("created_at", -1)])
+    await db.approvals.create_index([("status", 1), ("created_at", 1)])
+    await db.approvals.create_index([("requester.id", 1), ("created_at", -1)])
+    await db.rules_history.create_index([("key", 1), ("replaced_at", -1)])

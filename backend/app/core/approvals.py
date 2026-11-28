@@ -1,0 +1,115 @@
+"""Generic approval workflow driven by the authority matrix (EXP-08).
+
+Modules call `request(...)` when a document needs sign-off and register an `on_decided`
+callback to react. Each step is a role; reminders and escalation run from a job.
+"""
+
+from datetime import timedelta
+from typing import Awaitable, Callable
+
+from fastapi import HTTPException
+
+from app.core import audit
+from app.core.db import db
+from app.core.ids import new_id, now
+from app.core.notifications import notify
+from app.rules import get
+from app.rules.authority import DEFAULT_MATRIX, chain
+
+ON_DECIDED: dict[str, Callable[[dict], Awaitable[None]]] = {}
+
+
+def on_decided(doc_type: str):
+    def wrap(fn):
+        ON_DECIDED[doc_type] = fn
+        return fn
+
+    return wrap
+
+
+async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,
+                  currency: str = "PHP", pct: float | None = None, company_id: str | None = None,
+                  reason: str | None = None, link: str | None = None) -> dict:
+    plan = await chain(doc_type, amount_minor=amount_minor, currency=currency, pct=pct,
+                       department=requester.get("department"))
+    if not company_id:
+        companies = [c for c in requester.get("company_ids", []) if c != "*"]
+        company_id = companies[0] if companies else None
+    t = now()
+    steps = [{**s, "status": "pending", "decided_by": None, "decided_at": None, "comment": None} for s in plan["steps"]]
+    doc = {
+        "_id": new_id("apr"), "doc_type": doc_type, "doc_id": doc_id, "title": title, "amount_minor": amount_minor,
+        "currency": currency, "pct": pct, "basis": plan["basis"], "company_id": company_id,
+        "requester": {"id": requester["_id"], "name": requester.get("name")}, "reason": reason, "link": link,
+        "steps": steps, "current": 0, "status": "pending" if steps else "approved",
+        "created_at": t, "step_started_at": t, "reminded_at": None, "escalated_at": None,
+    }
+    await db.approvals.insert_one(doc)
+    await audit.log(requester, "approval.requested", doc_type, doc_id, after={"approval_id": doc["_id"], "steps": steps},
+                    reason=reason, company_id=company_id)
+    if steps:
+        await notify(title=f"Approval needed: {title}", body=reason or "", roles=[steps[0]["role"]],
+                     link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
+    return doc
+
+
+async def decide(approval_id: str, user: dict, approve: bool, comment: str | None = None) -> dict:
+    doc = await db.approvals.find_one({"_id": approval_id})
+    if not doc:
+        raise HTTPException(404, "Approval not found")
+    if doc["status"] != "pending":
+        raise HTTPException(409, f"Already {doc['status']}")
+    step = doc["steps"][doc["current"]]
+    if step["role"] not in user.get("role_ids", []) and "super_admin" not in user.get("role_ids", []):
+        raise HTTPException(403, f"This step needs a {step['role'].replace('_', ' ')}")
+    if doc["requester"]["id"] == user["_id"]:
+        raise HTTPException(403, "You can't approve your own request")
+    if approve is False and not comment:
+        raise HTTPException(400, "Give a reason when rejecting")
+    before = {"status": doc["status"], "current": doc["current"]}
+    t = now()
+    step.update(status="approved" if approve else "rejected", decided_by={"id": user["_id"], "name": user.get("name")},
+                decided_at=t, comment=comment)
+    if not approve:
+        doc["status"] = "rejected"
+    elif doc["current"] + 1 < len(doc["steps"]):
+        doc["current"] += 1
+        doc["step_started_at"], doc["reminded_at"], doc["escalated_at"] = t, None, None
+    else:
+        doc["status"] = "approved"
+    await db.approvals.replace_one({"_id": approval_id}, doc)
+    await audit.log(user, f"approval.{'approved' if approve else 'rejected'}", doc["doc_type"], doc["doc_id"],
+                    before=before, after={"status": doc["status"], "current": doc["current"]}, reason=comment,
+                    company_id=doc.get("company_id"))
+    if doc["status"] == "pending":
+        nxt = doc["steps"][doc["current"]]["role"]
+        await notify(title=f"Approval needed: {doc['title']}", roles=[nxt], link=f"/approvals/{approval_id}",
+                     entity="approval", entity_id=approval_id)
+    else:
+        await notify(title=f"{doc['title']} was {doc['status']}", body=comment or "", user_ids=[doc["requester"]["id"]],
+                     link=f"/approvals/{approval_id}", entity="approval", entity_id=approval_id)
+        if doc["doc_type"] in ON_DECIDED:
+            await ON_DECIDED[doc["doc_type"]](doc)
+    return doc
+
+
+async def sweep() -> dict:
+    """Remind the current approver, then escalate, per the matrix's reminder settings."""
+    cfg = (await get("authority_matrix", DEFAULT_MATRIX)).get("reminders", DEFAULT_MATRIX["reminders"])
+    t = now()
+    reminded = escalated = 0
+    async for doc in db.approvals.find({"status": "pending"}):
+        role = doc["steps"][doc["current"]]["role"]
+        age = t - doc["step_started_at"]
+        if age >= timedelta(hours=cfg["escalate_after_hours"]) and not doc.get("escalated_at"):
+            await notify(title=f"Overdue approval: {doc['title']}", tier="urgent", roles=[cfg["escalate_to_role"]],
+                         body=f"Waiting on {role.replace('_', ' ')} for {int(age.total_seconds() // 3600)}h",
+                         link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
+            await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"escalated_at": t}})
+            escalated += 1
+        elif age >= timedelta(hours=cfg["remind_after_hours"]) and not doc.get("reminded_at"):
+            await notify(title=f"Reminder: approval waiting: {doc['title']}", roles=[role],
+                         link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
+            await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"reminded_at": t}})
+            reminded += 1
+    return {"reminded": reminded, "escalated": escalated}

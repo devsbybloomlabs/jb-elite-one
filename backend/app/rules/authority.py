@@ -1,0 +1,92 @@
+"""Authority matrix (EXP-08): who approves expenses, purchases, payments and discounts, by amount.
+
+Tiers are checked in order; the chain is every tier up to and including the first one whose
+limit covers the amount. Amounts are compared in PHP at BSP rates; discounts by percent.
+"""
+
+from datetime import date
+
+from app.core import fx
+from app.core.money import CURRENCIES
+from app.rules import get, validator
+
+DOC_TYPES = ("expense", "purchase", "payment", "discount")
+DEPT_MANAGER = "dept_manager"  # resolved to the requester's department head role
+
+DEFAULT_MATRIX = {
+    "expense": [
+        {"up_to": 10_000, "approver_role": DEPT_MANAGER},
+        {"up_to": 100_000, "approver_role": "finance_manager"},
+        {"up_to": None, "approver_role": "ceo"},
+    ],
+    "purchase": [
+        {"up_to": 50_000, "approver_role": "purchasing_manager"},
+        {"up_to": 500_000, "approver_role": "finance_manager"},
+        {"up_to": None, "approver_role": "ceo"},
+    ],
+    "payment": [
+        {"up_to": 100_000, "approver_role": "finance_manager"},
+        {"up_to": None, "approver_role": "ceo"},
+    ],
+    "discount": [
+        {"up_to_pct": 5, "approver_role": "sales_manager"},
+        {"up_to_pct": None, "approver_role": "ceo"},
+    ],
+    "reminders": {"remind_after_hours": 24, "escalate_after_hours": 48, "escalate_to_role": "ceo"},
+}
+
+DEFAULT_DEPT_HEADS = {
+    "Sales": "sales_manager", "Service": "service_manager", "Purchasing": "purchasing_manager",
+    "Logistics": "logistics_manager", "Finance": "finance_manager",
+}
+
+
+@validator("authority_matrix")
+def _validate(value):
+    if not isinstance(value, dict):
+        raise ValueError("authority_matrix must be an object")
+    for doc_type in DOC_TYPES:
+        tiers = value.get(doc_type)
+        if not isinstance(tiers, list) or not tiers:
+            raise ValueError(f"{doc_type}: needs at least one tier")
+        key = "up_to_pct" if doc_type == "discount" else "up_to"
+        limits = [t.get(key) for t in tiers]
+        if limits[-1] is not None:
+            raise ValueError(f"{doc_type}: last tier must have no limit")
+        nums = [x for x in limits[:-1]]
+        if any(x is None or x <= 0 for x in nums) or nums != sorted(nums):
+            raise ValueError(f"{doc_type}: limits must be positive and ascending")
+        if any(not t.get("approver_role") for t in tiers):
+            raise ValueError(f"{doc_type}: every tier needs an approver_role")
+    r = value.get("reminders") or {}
+    if r.get("remind_after_hours", 0) <= 0 or r.get("escalate_after_hours", 0) < r.get("remind_after_hours", 0):
+        raise ValueError("reminders: escalate_after_hours must be >= remind_after_hours > 0")
+
+
+async def chain(doc_type: str, *, amount_minor: int | None = None, currency: str = "PHP", pct: float | None = None,
+                department: str | None = None, on: date | None = None) -> dict:
+    if doc_type not in DOC_TYPES:
+        raise ValueError(f"doc_type must be one of {DOC_TYPES}")
+    matrix = await get("authority_matrix", DEFAULT_MATRIX)
+    heads = await get("department_heads", DEFAULT_DEPT_HEADS)
+    tiers = matrix[doc_type]
+    if doc_type == "discount":
+        if pct is None:
+            raise ValueError("discount needs pct")
+        measure, key, basis = float(pct), "up_to_pct", {"pct": pct}
+    else:
+        if amount_minor is None:
+            raise ValueError("amount_minor is required")
+        conv = await fx.convert(amount_minor, currency, "PHP", on)
+        measure = conv["amount_minor"] / (10 ** CURRENCIES["PHP"])
+        key, basis = "up_to", {"php_amount_minor": conv["amount_minor"], "rate": conv["rate"], "rate_date": conv["rate_date"]}
+    steps = []
+    for t in tiers:
+        role = t["approver_role"]
+        if role == DEPT_MANAGER:
+            role = heads.get(department or "", "finance_manager")
+        if role not in [s["role"] for s in steps]:
+            steps.append({"role": role})
+        if t.get(key) is None or measure <= t[key]:
+            break
+    return {"steps": steps, "basis": basis}

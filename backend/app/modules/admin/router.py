@@ -4,6 +4,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from typing import Any
+
+from pydantic import BaseModel
+
+from app import rules
 from app.core import jobs
 from app.core.db import db
 from app.core.rbac import require
@@ -58,3 +63,35 @@ async def run_job_now(name: str, user: dict = Depends(require("admin", "edit")))
     if name not in jobs.JOBS:
         raise HTTPException(404, "Unknown job")
     return await jobs.run_job(name, triggered_by=user["_id"])
+
+
+@router.get("/rules")
+async def list_rules(user: dict = Depends(require("admin", "view")), category: str | None = None):
+    q = {"category": category} if category else {}
+    return {"items": [{**r, "id": r.pop("_id")} async for r in db.rules.find(q).sort([("category", 1), ("_id", 1)])]}
+
+
+@router.get("/rules/{key}")
+async def get_rule(key: str, user: dict = Depends(require("admin", "view"))):
+    r = await db.rules.find_one({"_id": key})
+    if not r:
+        raise HTTPException(404, "Unknown rule")
+    history = [h async for h in db.rules_history.find({"key": key}, {"_id": 0}).sort("replaced_at", -1).limit(20)]
+    return {**r, "id": r.pop("_id"), "history": history}
+
+
+class RuleIn(BaseModel):
+    value: Any
+    reason: str | None = None
+    placeholder: bool | None = None
+
+
+@router.put("/rules/{key}")
+async def put_rule(key: str, body: RuleIn, user: dict = Depends(require("admin", "edit"))):
+    try:
+        r = await rules.put(key, body.value, user, reason=body.reason, placeholder=body.placeholder)
+    except KeyError:
+        raise HTTPException(404, "Unknown rule")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {**r, "id": r.pop("_id")}
