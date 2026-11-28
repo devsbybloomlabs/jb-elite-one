@@ -206,7 +206,8 @@ async def link_contact(cid: str, body: LinkIn, user: dict = Depends(require("sup
     cust = await db.customers.find_one({"code": con["customer_code"]}, {"name": 1})
     client = {"contact_id": con["_id"], "name": con["name"], "customer_code": con["customer_code"],
               "customer_name": (cust or {}).get("name"), "company_id": con["company_id"]}
-    return await _set(c, {"client": client, "company_id": con["company_id"]}, user, "support.client_verified")
+    return await _set(c, {"client": client, "company_id": con["company_id"], "escalation_reason": None}, user,
+                      "support.client_verified")
 
 
 @router.get("/metrics")

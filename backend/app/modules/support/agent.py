@@ -131,7 +131,8 @@ async def resolve(conv: dict, by: dict | None, note: str = "") -> None:
             await db.support_sla.update_one({"_id": sla["_id"]}, {"$set": {
                 "resolved_at": t, "resolution_seconds": (t - sla["opened_at"]).total_seconds()}})
     await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {
-        "status": "resolved", "resolved_at": t, "sla_id": None, "pending": None, "updated_at": t}})
+        "status": "resolved", "resolved_at": t, "sla_id": None, "pending": None, "escalation_reason": None,
+        "updated_at": t}})
     await audit.log(by or AI_USER, "support.resolved", "support_conversation", conv["_id"], reason=note or None,
                     company_id=conv.get("company_id"))
 

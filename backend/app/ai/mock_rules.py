@@ -24,6 +24,10 @@ CATEGORY_WORDS = [
 ]
 
 
+CAT_NAMES = {"rfq": "RFQ", "order_status": "Order status", "supplier_update": "Supplier update", "complaint": "Complaint",
+             "invoice": "Invoice", "general": "General", "spam": "Spam"}
+
+
 def _strip_doc_numbers(text: str) -> str:
     for rx in DOC_RX.values():
         text = rx.sub(" ", text)
@@ -37,7 +41,7 @@ def entities(text: str) -> dict:
 
 
 def _field(prompt: str, name: str) -> str:
-    m = re.search(rf"^{name}:\s*(.*)$", prompt, re.M)
+    m = re.search(rf"^{name}:[ \t]*(.*)$", prompt, re.M)
     return m.group(1).strip() if m else ""
 
 
@@ -58,7 +62,7 @@ def categorize(prompt: str) -> dict:
     priority = "high" if category == "complaint" or re.search(r"urgent|asap|line down|production stop", low) else "normal"
     subject = _field(prompt, "Subject")
     return {"category": category, "confidence": confidence, "priority": priority,
-            "summary": f"{category.replace('_', ' ').capitalize()}: {subject or 'no subject'}"[:200],
+            "summary": f"{CAT_NAMES[category]}: {subject or 'no subject'}"[:200],
             "entities": ents}
 
 
@@ -126,8 +130,7 @@ def structured(task: str, prompt: str) -> dict:
 
 
 REPLY_TEMPLATES = {
-    "rfq": "Thank you for your request. We have prepared quotation {ref} and will send it to you shortly. "
-           "Please let us know if the quantities or delivery location change.",
+    "rfq": "Thank you for your request. {quote_line}Please let us know if the quantities or delivery location change.",
     "order_status": "Thank you for checking in. {ref_line}We will keep you updated as soon as anything changes.",
     "complaint": "We are sorry to hear about this. Our service team is looking into it now and a named engineer "
                  "will contact you today with next steps.",
@@ -143,7 +146,10 @@ def complete(system: str, prompt: str) -> str:
     ref = _field(prompt, "Reference") or "your order"
     status = _field(prompt, "Order status")
     ref_line = f"Order {ref} is currently {status}. " if status else ""
-    body = REPLY_TEMPLATES.get(cat, REPLY_TEMPLATES["general"]).format(ref=ref, ref_line=ref_line)
+    has_ref = bool(_field(prompt, "Reference"))
+    quote_line = (f"We have prepared quotation {ref} and will send it to you shortly. " if has_ref
+                  else "We are preparing your quotation and will send it to you shortly. ")
+    body = REPLY_TEMPLATES.get(cat, REPLY_TEMPLATES["general"]).format(ref=ref, ref_line=ref_line, quote_line=quote_line)
     return f"Dear {name},\n\n{body}\n\nBest regards,\nJB Elite"
 
 

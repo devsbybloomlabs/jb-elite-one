@@ -140,6 +140,10 @@ async def _create(msg: dict, proposed: dict, by: dict) -> dict:
         return await _log(msg, {"outcome": "failed", "reason": str(e.detail)})
     await db.messages.update_one({"_id": msg["_id"]}, {"$set": {
         "links.quotation_id": qt["_id"], "links.quotation_number": qt["number"], "updated_at": now()}})
+    fresh = await db.messages.find_one({"_id": msg["_id"]})
+    if fresh.get("draft_reply") and fresh["draft_reply"].get("status") != "sent":
+        from app.modules.comms import replies  # redraft so the reply names the quotation
+        await replies.draft(fresh)
     return await _log(msg, {"outcome": "done", "quotation_id": qt["_id"], "quotation_number": qt["number"],
                             "total_minor": qt["total_minor"], "currency": qt["currency"]})
 
