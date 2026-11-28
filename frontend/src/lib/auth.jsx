@@ -1,0 +1,41 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { api, getToken, setToken } from "@/lib/api";
+
+const AuthCtx = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [state, setState] = useState({ status: getToken() ? "loading" : "anon" });
+
+  const load = useCallback(async () => {
+    if (!getToken()) return setState({ status: "anon" });
+    try {
+      const me = (await api.get("/auth/me")).data;
+      if (me.mfa_setup_required) return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
+      const nav = (await api.get("/meta/nav")).data;
+      setState({ status: "ready", user: me.user, modules: nav.modules, permissions: nav.permissions });
+    } catch (e) {
+      if (e.response?.status === 403) {
+        const me = (await api.get("/auth/me")).data;
+        return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
+      }
+      setToken(null);
+      setState({ status: "anon" });
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const startSession = useCallback(async (token) => { setToken(token); await load(); }, [load]);
+  const logout = useCallback(() => { setToken(null); setState({ status: "anon" }); }, []);
+
+  const can = useCallback((module, action = "view") => {
+    const p = state.permissions || {};
+    const has = (k) => (p[k] || []).includes("*") || (p[k] || []).includes(action);
+    return has(module) || has("*");
+  }, [state.permissions]);
+
+  const value = useMemo(() => ({ ...state, startSession, logout, reload: load, can }), [state, startSession, logout, load, can]);
+  return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
+}
+
+export const useAuth = () => useContext(AuthCtx);

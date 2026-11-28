@@ -1,5 +1,63 @@
-import Dashboard from "@/pages/Dashboard";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import AppShell from "@/components/layout/AppShell";
+import { modulePath } from "@/components/layout/nav";
+import { AuthProvider, useAuth } from "@/lib/auth";
+import Login from "@/pages/Login";
+import MfaSetup from "@/pages/MfaSetup";
+
+const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const ModulePlaceholder = lazy(() => import("@/pages/ModulePlaceholder"));
+const Notifications = lazy(() => import("@/pages/Notifications"));
+const Approvals = lazy(() => import("@/pages/Approvals"));
+const AiReviews = lazy(() => import("@/pages/AiReviews"));
+const Account = lazy(() => import("@/pages/Account"));
+const Admin = lazy(() => import("@/pages/admin/Admin"));
+
+function Splash() {
+  return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
+}
+
+function Protected() {
+  const { status } = useAuth();
+  if (status === "loading") return <Splash />;
+  if (status === "anon") return <Navigate to={`/login?next=${encodeURIComponent(window.location.pathname)}`} replace />;
+  if (status === "mfa_setup") return <Navigate to="/mfa-setup" replace />;
+  return <AppShell />;
+}
+
+function Home() {
+  const { modules } = useAuth();
+  return <Navigate to={modules.length ? modulePath(modules[0].key) : "/account"} replace />;
+}
+
+function Guard({ module, children }) {
+  const { can } = useAuth();
+  return can(module) ? children : <Navigate to="/" replace />;
+}
 
 export default function App() {
-  return <Dashboard />;
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Suspense fallback={<Splash />}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/mfa-setup" element={<MfaSetup />} />
+            <Route element={<Protected />}>
+              <Route index element={<Home />} />
+              <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
+              <Route path="m/:key" element={<ModulePlaceholder />} />
+              <Route path="notifications" element={<Notifications />} />
+              <Route path="approvals/:id?" element={<Approvals />} />
+              <Route path="ai/reviews" element={<AiReviews />} />
+              <Route path="account" element={<Account />} />
+              <Route path="admin/*" element={<Guard module="admin"><Admin /></Guard>} />
+              <Route path="*" element={<Home />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </AuthProvider>
+  );
 }
