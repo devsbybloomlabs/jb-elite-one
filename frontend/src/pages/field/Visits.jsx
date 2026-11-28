@@ -5,17 +5,11 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, useAction } from "@/components/biz";
+import AtSite from "./AtSite";
 
-export function AtSite({ checkin }) {
-  if (!checkin) return null;
-  if (checkin.in_radius == null) return <Badge tone="blue">pin set</Badge>;
-  return checkin.in_radius
-    ? <Badge tone="green">at site · {checkin.distance_m} m</Badge>
-    : <Badge tone="red">off site · {(checkin.distance_m / 1000).toFixed(1)} km</Badge>;
-}
 
 const localInput = (d) => {
   const off = d.getTimezoneOffset() * 60000;
@@ -31,6 +25,7 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
+    if (!f.customer_code) { await run("v", () => Promise.reject(new Error("Choose a customer first."))); return; }
     const r = await run("save", () => api.post("/field/visits", {
       customer_code: f.customer_code, purpose: f.purpose || null, rep_id: f.rep_id || null,
       planned_at: startNow ? new Date().toISOString() : new Date(f.planned_at).toISOString(),

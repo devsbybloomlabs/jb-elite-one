@@ -32,8 +32,8 @@ export default function MapView({ markers = [], heat, circles = [], height = 480
   const pts = markers.filter((m) => m.lat != null && m.lng != null);
   const bounds = pts.map((m) => [m.lat, m.lng]);
   return (
-    <div role="region" aria-label={label} className="overflow-hidden rounded-2xl border border-white/10" style={{ height }}>
-      <MapContainer center={[12.5, 112]} zoom={4} scrollWheelZoom style={{ height: "100%", width: "100%", background: "#0A0A0B" }}>
+    <div role="region" aria-label={label} className="relative isolate z-0 overflow-hidden rounded-2xl border border-white/10" style={{ height }}>
+      <MapContainer center={[12.5, 112]} zoom={4} scrollWheelZoom preferCanvas style={{ height: "100%", width: "100%", background: "#0A0A0B" }}>
         <TileLayer url={TILES_URL} attribution={TILES_ATTRIBUTION} className={DARKEN_TILES ? "jb-dark-tiles" : undefined} />
         {heat && <HeatLayer points={heat} />}
         {circles.map((c, i) => (

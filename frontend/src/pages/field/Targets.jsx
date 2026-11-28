@@ -58,7 +58,7 @@ export default function Targets() {
         ]} />
       {data && (
         <p className="mt-3 text-xs text-white/40">
-          {data.start} to {data.end} · team total {php(data.totals.actual_php_minor)} of {php(data.totals.target_php_minor)} target ·
+          {data.start} to {data.last_day}{data.past ? " (closed period: actuals only)" : ""} · team total {php(data.totals.actual_php_minor)} of {php(data.totals.target_php_minor)} target ·
           commission {data.plan.rate_pct}% (windfall x{data.plan.windfall_multiplier}); pipeline weighted by stage
           {" "}({Object.entries(data.plan.pipeline_weights).map(([k, v]) => `${k} ${v * 100}%`).join(", ")}).
           {data.plan.placeholder && " Rates and targets are placeholders until JB Elite's rulebook is confirmed."}

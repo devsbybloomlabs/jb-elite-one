@@ -249,6 +249,7 @@ function MessageDetail() {
 
 function Tasks() {
   const nav = useNavigate();
+  const { can } = useAuth();
   const [mine, setMine] = useState(true);
   const [status, setStatus] = useState("open");
   const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined });
@@ -264,7 +265,7 @@ function Tasks() {
         </label>
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
-        onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && nav(`/field/visits/${t.visit_id}`))}
+        onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && can("field") && nav(`/field/visits/${t.visit_id}`))}
         columns={[
           { key: "title", label: "Task" },
           { key: "department", label: "Department", render: (t) => label(t.department) },

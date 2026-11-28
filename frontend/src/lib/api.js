@@ -11,7 +11,7 @@ export const setToken = (t) => {
   try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
 };
 
-export const api = axios.create({ baseURL: API });
+export const api = axios.create({ baseURL: API, timeout: 60000 }); // no spinner forever if the server hangs
 
 api.interceptors.request.use((config) => {
   const t = getToken();
@@ -40,10 +40,15 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
   if (typeof d === "string") return d;
   if (Array.isArray(d)) {
     return d.map((x) => {
-      const field = String(x.loc?.at(-1) ?? "").replace(/_/g, " ");
+      const loc = x.loc || [];
+      const field = String(loc.at(-1) ?? "").replace(/_/g, " ");
       const msg = (x.msg || "").replace(/^String should have at least (\d+) characters?$/, "needs at least $1 characters")
-        .replace(/^Value error, /, "");
-      return field && field !== "body" ? `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${msg}` : msg;
+        .replace(/^Input should be greater than 0$/, "must be at least 1").replace(/^Value error, /, "");
+      // name the row for list fields, e.g. ["body","minutes","action_items",1,"text"] -> "Action item 2, text"
+      const i = loc.findIndex((p) => typeof p === "number");
+      const row = i > 0 ? `${String(loc[i - 1]).replace(/_/g, " ").replace(/ies$/, "y").replace(/s$/, "")} ${loc[i] + 1}, ` : "";
+      const name = `${row}${field}`.trim();
+      return field && field !== "body" ? `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${msg}` : msg;
     }).join("; ");
   }
   if (!err?.response) return "Can't reach the server. Check your connection.";

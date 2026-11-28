@@ -6,9 +6,9 @@ import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
-import { Card, FileLink, KeyVals, Status, TextArea, useAction } from "@/components/biz";
+import { Card, FileLink, FormDialog, KeyVals, Status, TextArea, useAction } from "@/components/biz";
 import MapView from "./MapView";
-import { AtSite } from "./Visits";
+import AtSite from "./AtSite";
 
 const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
 const NATIVE_SELECT = "rounded-xl border border-white/10 bg-ink-900 px-2 py-2 text-sm text-white focus:border-jb focus:outline-none";
@@ -21,6 +21,8 @@ function locate() {
       (e) => reject(new Error(e.code === 1 ? "Location permission is off. Allow location for this site to check in." : "Could not get your location. Try again outside or near a window.")),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
+    // the browser's permission prompt doesn't count toward the timeout above
+    setTimeout(() => reject(new Error("Still waiting for location. Allow location for this site, then try again.")), 25000);
   });
 }
 
@@ -155,16 +157,23 @@ function Recording({ visit, reload }) {
         )}
         <TextArea label="Notes (instead of, or as well as, a recording)" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)}
           placeholder="What was discussed, what they need, who follows up." />
-        <Button variant="ghost" disabled={notes.trim().length < 3} busy={busy === "notes"} onClick={saveNotes}><Bot size={15} /> Draft minutes from notes</Button>
+        <Button variant="ghost" disabled={notes.trim().length < 3} busy={busy === "notes"} onClick={saveNotes}>
+          <Bot size={15} /> {visit.minutes ? "Redraft minutes from notes" : "Draft minutes from notes"}
+        </Button>
+        {visit.minutes?.edited_at && <p className="text-xs text-amber-300">Redrafting replaces the minutes you edited below.</p>}
       </div>
     </Card>
   );
 }
 
 const itemsText = (items) => items.map((i) => `${i.sku} x ${i.qty}`).join(", ");
-const parseItems = (s) => s.split(",").map((x) => x.trim()).filter(Boolean).map((x) => {
-  const [sku, qty] = x.split(/\s*x\s*/i);
-  return { sku: sku.trim().toUpperCase(), qty: Math.max(1, parseInt(qty, 10) || 1) };
+/** "KIT-A x 4, HX-100 x 2" -> items. Only a trailing "x <number>" is a quantity, so SKUs may contain x;
+ *  a bad quantity is kept as 0 so the API rejects it instead of silently becoming 1. */
+export const parseItems = (s) => s.split(/\s*[,;]\s*(?=[^\d\s])/).map((x) => x.trim()).filter(Boolean).map((x) => {
+  const m = x.match(/^(.*?)\s*[x×]\s*(-?[\d,]+)$/i);
+  if (!m) return { sku: x.toUpperCase(), qty: 1 };
+  const qty = parseInt(m[2].replace(/,/g, ""), 10);
+  return { sku: m[1].trim().toUpperCase(), qty: qty > 0 ? qty : 0 };
 });
 
 /** SAL-09 / AI-01: review and edit the AI draft, then confirm to create the follow-ups. */
@@ -178,7 +187,8 @@ function Minutes({ visit, reload, editable }) {
   const drop = (k, i) => set(k, m[k].filter((_, j) => j !== i));
   const body = () => ({
     summary: m.summary, discussed: m.discussed || [], decisions: m.decisions || [], next_best_actions: m.next_best_actions || [],
-    action_items: m.action_items, opportunities: m.opportunities.map((o) => ({ title: o.title, items: o.items, note: o.note })),
+    action_items: m.action_items,
+    opportunities: m.opportunities.map((o) => ({ title: o.title, items: o._text != null ? parseItems(o._text) : o.items, note: o.note })),
     forecast: m.forecast.map((f) => ({ items: f.items, period: f.period, note: f.note })),
   });
   const save = () => run("save", () => api.put(`/field/visits/${visit.id}/minutes`, body()), "Draft saved").then((r) => r && reload());
@@ -209,7 +219,7 @@ function Minutes({ visit, reload, editable }) {
                 </select>
                 <label className="flex items-center gap-1 text-xs text-white/50">due in
                   <input aria-label={`Action ${i + 1} due days`} type="number" min="0" className={`${NATIVE_SELECT} w-16`} value={a.due_days} readOnly={ro}
-                    onChange={(e) => setAt("action_items", i, { due_days: +e.target.value })} /> d</label>
+                    onChange={(e) => setAt("action_items", i, { due_days: Math.max(0, parseInt(e.target.value, 10) || 0) })} /> d</label>
                 {!ro && <Button variant="ghost" aria-label={`Remove action ${i + 1}`} onClick={() => drop("action_items", i)}><Trash2 size={14} /></Button>}
               </li>
             ))}
@@ -226,14 +236,14 @@ function Minutes({ visit, reload, editable }) {
                   <Input aria-label={`Opportunity ${i + 1} title`} className="flex-1" value={o.title} readOnly={ro} onChange={(e) => setAt("opportunities", i, { title: e.target.value })} />
                   {!ro && <Button variant="ghost" aria-label={`Remove opportunity ${i + 1}`} onClick={() => drop("opportunities", i)}><Trash2 size={14} /></Button>}
                 </div>
-                <Input aria-label={`Opportunity ${i + 1} items`} hint="SKU x qty, comma separated" defaultValue={itemsText(o.items)} readOnly={ro}
-                  onBlur={(e) => setAt("opportunities", i, { items: parseItems(e.target.value) })} />
+                <Input aria-label={`Opportunity ${i + 1} items`} hint="SKU x qty, comma separated" readOnly={ro}
+                  value={o._text ?? itemsText(o.items)} onChange={(e) => setAt("opportunities", i, { _text: e.target.value })} />
               </li>
             ))}
           </ul>
         </div>
         <div>
-          <p className="mb-2 text-xs font-semibold text-white/60">Forecast signals (sent to Forecasting)</p>
+          <p className="mb-2 text-xs font-semibold text-white/60">Forecast signals (saved for sales forecasting)</p>
           {!m.forecast.length && <p className="text-sm text-white/40">None</p>}
           <ul className="space-y-2">
             {m.forecast.map((f, i) => (
@@ -290,7 +300,9 @@ export default function VisitDetail() {
   const { user, can } = useAuth();
   const { data: v, error, reload } = useApi(`/field/visits/${id}`);
   const [run, busy] = useAction();
-  if (error) return <Alert>{error}</Alert>;
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  if (error) return <><Alert>{error}</Alert><Link to="/field" className="mt-3 inline-block text-sm text-jb-soft hover:underline">Back to visits</Link></>;
   if (!v) return null;
   const mine = v.rep.id === user?.id;
   const editable = mine && can("field", "edit") && ["checked_in", "completed"].includes(v.status) && v.minutes_status !== "confirmed";
@@ -299,6 +311,11 @@ export default function VisitDetail() {
     c.lat != null && { key: "cust", lat: c.lat, lng: c.lng, color: "#1F99DD", radius: 8, popup: c.name },
     v.checkin && { key: "in", lat: v.checkin.lat, lng: v.checkin.lng, color: v.checkin.in_radius === false ? "#F31260" : "#17C964", radius: 6, popup: "Check-in" },
   ].filter(Boolean);
+  const cancel = async () => {
+    const r = await run("cancel", () => api.post(`/field/visits/${id}/cancel`, { reason }), "Visit cancelled");
+    if (r) { setCancelOpen(false); reload(); }
+  };
+  const canCancel = v.status === "planned" && (mine || can("field", "approve"));
   const checkout = () => run("out", () => api.post(`/field/visits/${id}/check-out`), "Checked out").then((r) => r && reload());
   return (
     <>
@@ -306,11 +323,15 @@ export default function VisitDetail() {
         actions={<>
           <Link to="/field"><Button variant="ghost">Back to visits</Button></Link>
           {mine && v.status === "checked_in" && <Button variant="ghost" busy={busy === "out"} onClick={checkout}>Check out</Button>}
+          {canCancel && <Button variant="ghost" onClick={() => setCancelOpen(true)}>Cancel visit</Button>}
         </>} />
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           {v.status === "planned" && mine && can("field", "edit") && <CheckIn visit={v} reload={reload} />}
           {v.status === "planned" && !mine && <Alert kind="info">Waiting for {v.rep.name} to check in on site.</Alert>}
+          {!editable && v.notes && (
+            <Card title="Rep's notes"><p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">{v.notes}</p></Card>
+          )}
           {["checked_in", "completed"].includes(v.status) && (mine || v.recording || v.transcript) && (editable ? <Recording visit={v} reload={reload} /> : v.transcript && (
             <Card title="Transcript"><p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">{v.transcript}</p></Card>
           ))}
@@ -344,6 +365,10 @@ export default function VisitDetail() {
           )}
         </div>
       </div>
+      <FormDialog open={cancelOpen} onOpenChange={setCancelOpen} title="Cancel this visit" submitLabel="Cancel visit"
+        busy={busy === "cancel"} onSubmit={cancel} description="The rep and managers see the reason on the visit.">
+        <Input label="Reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </FormDialog>
     </>
   );
 }

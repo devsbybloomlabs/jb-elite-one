@@ -1,10 +1,13 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import Visits from "./Visits";
-import VisitDetail from "./VisitDetail";
-import FieldMap from "./FieldMap";
 import Matching from "./Matching";
 import Targets from "./Targets";
+
+// the two pages with a map pull in Leaflet (~47 KB gzip), so the visits list loads without it
+const VisitDetail = lazy(() => import("./VisitDetail"));
+const FieldMap = lazy(() => import("./FieldMap"));
 
 export default function Field() {
   return (
@@ -15,6 +18,7 @@ export default function Field() {
         { to: "/field/matching", label: "PO matching" },
         { to: "/field/targets", label: "Targets" },
       ]} />
+      <Suspense fallback={null}>
       <Routes>
         <Route index element={<Visits />} />
         <Route path="visits/:id" element={<VisitDetail />} />
@@ -22,6 +26,7 @@ export default function Field() {
         <Route path="matching" element={<Matching />} />
         <Route path="targets" element={<Targets />} />
       </Routes>
+      </Suspense>
     </>
   );
 }

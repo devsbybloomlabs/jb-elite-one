@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Plus } from "lucide-react";
+import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -64,27 +64,33 @@ export default function FieldMap() {
   const [open, setOpen] = useState(false);
   const { data: ters, reload: reloadTers } = useApi("/field/territories");
   const { data, error, reload } = useApi("/field/map", { territory_id: territory || undefined, country: country || undefined });
-  const colors = Object.fromEntries((ters?.items || []).map((t) => [t.id, t.color]));
-  const points = data?.points || [];
+  const colors = useMemo(() => Object.fromEntries((ters?.items || []).map((t) => [t.id, t.color])), [ters]);
+  const points = useMemo(() => data?.points || [], [data]);
+  const { data: all } = useApi("/field/map");
+  const countries = useMemo(() => [...new Set((all?.points || []).map((p) => p.country).filter(Boolean))].sort(), [all]);
+  const [run, busy] = useAction();
+  const removeTerritory = (t) => run(`del-${t.id}`, () => api.delete(`/field/territories/${t.id}`), `Removed ${t.name}`)
+    .then((r) => r && (reloadTers(), reload()));
   const { heat, markers } = useMemo(() => {
     const pinned = points.filter((p) => p.lat != null);
     const val = (p) => (metric === "revenue" ? p.revenue_12m_php_minor : metric === "visits" ? p.visits_90d : p.flags.length);
     const max = Math.max(1, ...pinned.map(val));
+    const maxRev = Math.max(1, ...pinned.map((x) => x.revenue_12m_php_minor));
     return {
       heat: pinned.filter((p) => val(p) > 0).map((p) => [p.lat, p.lng, 0.25 + 0.75 * (val(p) / max)]),
       markers: pinned.map((p) => ({
         key: p.code, lat: p.lat, lng: p.lng, color: (p.territory && colors[p.territory.id]) || "#8A8F98",
-        radius: 5 + 9 * Math.sqrt(p.revenue_12m_php_minor / Math.max(1, ...pinned.map((x) => x.revenue_12m_php_minor))),
+        radius: 5 + 9 * Math.sqrt(p.revenue_12m_php_minor / maxRev),
         ring: p.flags.length ? "#F31260" : null,
         popup: (
           <div className="space-y-0.5 text-xs">
             <p className="text-sm font-semibold">{p.name}</p>
             <p>{p.territory?.name || "No territory"} · {p.owner || "no owner"}</p>
             <p>Revenue 12m: {php(p.revenue_12m_php_minor)} ({p.orders_12m} orders)</p>
-            <p>Visits 90d: {p.visits_90d}{p.days_since_visit != null ? ` · last ${p.days_since_visit}d ago` : " · never visited"}</p>
+            <p>Visits 90d: {p.visits_90d}{p.days_since_visit == null ? " · never visited" : p.days_since_visit === 0 ? " · last today" : ` · last ${p.days_since_visit}d ago`}</p>
             <p>Penetration: {p.penetration_pct}% ({p.categories_bought.join(", ") || "none"})</p>
             {p.flags.map((f) => <p key={f} style={{ color: "#c0143c" }}>{f}</p>)}
-            <a href={`/sales/customers/${p.code}`}>Open customer</a>
+            <Link to={`/sales/customers/${p.code}`}>Open customer</Link>
           </div>
         ),
       })),
@@ -104,11 +110,12 @@ export default function FieldMap() {
         <Select aria-label="Territory" className="w-full sm:w-56" value={territory} onChange={(e) => setTerritory(e.target.value)} placeholder="All territories"
           options={[{ value: "", label: "All territories" }, ...(ters?.items || []).map((t) => ({ value: t.id, label: t.name }))]} />
         <Select aria-label="Country" className="w-full sm:w-40" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="All countries"
-          options={[{ value: "", label: "All countries" }, "PH", "TH", "SG"]} />
+          options={[{ value: "", label: "All countries" }, ...countries]} />
       </div>
       <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
         <div className="space-y-3">
           <MapView label="Customer heat map" markers={markers} heat={heat} height={520} />
+          {data && !points.length && <p role="status" className="text-sm text-white/50">No customers match these filters.</p>}
           <p className="text-xs text-white/40">
             Dot size is 12-month revenue, colour is territory, a red ring marks a flagged account.
             {data?.unpinned ? ` ${data.unpinned} customer(s) have no map pin yet; the first on-site check-in places them.` : ""}
@@ -121,7 +128,13 @@ export default function FieldMap() {
                 <li key={t.name} className="rounded-xl bg-ink-900 p-3">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold">{t.name}</p>
-                    <span className="text-xs text-white/50">{t.customers} accounts</span>
+                    <span className="flex items-center gap-2 text-xs text-white/50">{t.customers} accounts
+                      {t.id && can("field", "approve") && (
+                        <Button variant="ghost" aria-label={`Remove territory ${t.name}`} busy={busy === `del-${t.id}`} onClick={() => removeTerritory(t)}>
+                          <Trash2 size={13} />
+                        </Button>
+                      )}
+                    </span>
                   </div>
                   <p className="mt-1 text-xs text-white/60">{php(t.revenue_12m_php_minor)} · {t.visits_90d} visits (90d) · {t.penetration_pct}% penetration{t.flagged ? ` · ${t.flagged} flagged` : ""}</p>
                   <div className="mt-2 h-1.5 rounded-full bg-white/10" aria-hidden><div className="h-1.5 rounded-full bg-jb" style={{ width: `${t.penetration_pct}%` }} /></div>

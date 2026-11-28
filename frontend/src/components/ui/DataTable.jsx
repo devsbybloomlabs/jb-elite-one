@@ -30,7 +30,9 @@ export default function DataTable({ columns, rows, loading, error, empty = "Noth
           <tbody>
             {rows?.map((r) => (
               <tr key={r[rowKey]} onClick={onRowClick ? () => onRowClick(r) : undefined}
-                  className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03]" : ""}`}>
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
+                  className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""}`}>
                 {columns.map((c) => (
                   <td key={c.key} className={`px-4 py-3 align-top text-white/80 ${c.className || ""}`}>
                     {c.render ? c.render(r) : String(r[c.key] ?? "")}

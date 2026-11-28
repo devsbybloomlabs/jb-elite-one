@@ -96,6 +96,64 @@ test.describe("Field sales visits", () => {
   });
 });
 
+test.describe("Field sales QA regressions", () => {
+  test("SAL-09 removing a quotation request keeps the next one's items; SKUs may contain x", async ({ page, request }) => {
+    const v = await planVisit(request);
+    await checkInViaApi(request, v.id);
+    const rep = await apiAs(request, "usr_rep_ph");
+    await rep.put(`/field/visits/${v.id}/minutes`, { summary: "Two requests", opportunities: [
+      { title: "First", items: [{ sku: "CBL-GPIB", qty: 4 }] }, { title: "Second", items: [{ sku: "CAL-KIT-TT", qty: 2 }] }] });
+    await loginAs(page, request, "usr_rep_ph", `/field/visits/${v.id}`);
+    await page.getByRole("button", { name: "Remove opportunity 1" }).click();
+    await expect(page.getByLabel("Opportunity 1 items")).toHaveValue("CAL-KIT-TT x 2");
+    await page.getByLabel("Opportunity 1 items").fill("HX-100 x 5, EXT-CBL x 1,000");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved")).toBeVisible();
+    const saved = (await rep.get(`/field/visits/${v.id}`)).body.minutes.opportunities;
+    expect(saved).toHaveLength(1);
+    expect(saved[0].items).toEqual([{ sku: "HX-100", qty: 5 }, { sku: "EXT-CBL", qty: 1000 }]);
+  });
+
+  test("SAL-07 rep cancels a planned visit with a reason", async ({ page, request }) => {
+    const v = await planVisit(request);
+    await loginAs(page, request, "usr_rep_ph", `/field/visits/${v.id}`);
+    await page.getByRole("button", { name: "Cancel visit" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Reason").fill("Customer postponed");
+    await dlg.getByRole("button", { name: "Cancel visit" }).click();
+    await expect(page.getByText("Cancelled: Customer postponed")).toBeVisible();
+  });
+
+  test("SAL-11 the new territory dialog sits above the map and its Save is clickable", async ({ page, request }) => {
+    await loginAs(page, request, "usr_salesmgr", "/field/map");
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+    await page.getByRole("button", { name: "New territory" }).click();
+    const save = page.getByRole("dialog").getByRole("button", { name: "Save" });
+    await expect(save).toBeVisible();
+    const box = await save.boundingBox();
+    const top = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[role=dialog]") != null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    expect(top).toBe(true);
+  });
+
+  test("SAL-09 COM-05 a logistics officer's visit task does not open a page they can't see", async ({ page, request }) => {
+    await loginAs(page, request, "usr_logofc", "/comms/tasks");
+    const row = page.getByRole("row").filter({ hasText: /delivery date/ }).first();
+    if (await row.count()) {
+      await row.click();
+      await expect(page).toHaveURL(/\/comms\/tasks/);
+    }
+  });
+
+  test("SAL-07 visit rows open with the keyboard", async ({ page, request }) => {
+    await loginAs(page, request, "usr_rep_ph", "/field");
+    const row = page.getByRole("row").nth(1);
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/field\/visits\/vis_/);
+  });
+});
+
 test.describe("Field sales insight", () => {
   test("SAL-10 manager corrects a windfall PO with a reason", async ({ page, request }) => {
     const mgr = await apiAs(request, "usr_salesmgr");
@@ -130,7 +188,7 @@ test.describe("Field sales insight", () => {
     await expect(page.getByRole("heading", { name: /Missed opportunities/ })).toBeVisible();
     await page.getByRole("button", { name: "Visits (90d)" }).click();
     await page.getByRole("button", { name: "Missed opportunities" }).click();
-    await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+    await expect(page.locator(".leaflet-overlay-pane canvas").first()).toBeVisible(); // markers draw on canvas
   });
 
   test("SAL-11 manager creates a territory", async ({ page, request }) => {

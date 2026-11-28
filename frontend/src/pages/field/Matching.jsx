@@ -22,7 +22,8 @@ function Override({ so, onOpenChange, onDone }) {
     <FormDialog open={!!so} onOpenChange={onOpenChange} title={`Correct ${so?.number}`} busy={busy === "o"} onSubmit={submit}
       description="For example a phone campaign that never logged a visit. Your correction is kept when matching runs again.">
       <Select label="Deal type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}
-        options={[{ value: "worked", label: "Worked" }, { value: "windfall", label: "Windfall" }]} />
+        options={[{ value: "worked", label: "Worked" }, { value: "windfall", label: "Windfall" },
+          ...(so?.deal?.override ? [{ value: "auto", label: "Automatic (remove my correction)" }] : [])]} />
       <Input label="Reason" required minLength={3} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
     </FormDialog>
   );
@@ -50,7 +51,7 @@ export default function Matching() {
   const rerun = () => run("run", () => api.post("/field/matching/run"), (r) => `Matched: ${r.data.worked} worked, ${r.data.windfall} windfall`).then((r) => r && reload());
   return (
     <>
-      <PageHeader title="Visit-to-PO matching" sub="Each customer PO compared with the visits and forecasts behind it (SAL-10)."
+      <PageHeader title="Visit-to-PO matching" sub="Customer POs from the last 12 months, compared with the visits and forecasts behind them (SAL-10)."
         actions={manager && <Button variant="ghost" busy={busy === "run"} onClick={rerun}><RefreshCw size={15} /> Run matching</Button>} />
       <Alert>{error}</Alert>
       {s && (
