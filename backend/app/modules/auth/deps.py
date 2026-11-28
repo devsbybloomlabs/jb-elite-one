@@ -13,7 +13,7 @@ def _bearer(request: Request) -> str:
     if header.lower().startswith("bearer "):
         return header[7:]
     # allow ?token= for file downloads opened in a new tab (exports)
-    if request.query_params.get("token"):
+    if request.url.path.startswith("/api/export/") and request.query_params.get("token"):
         return request.query_params["token"]
     raise HTTPException(401, "Not signed in")
 

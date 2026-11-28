@@ -13,6 +13,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.meta.router import router as meta_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.export.router import router as export_router
 from app.modules.fx.router import router as fx_router
 from app.seed import seed_all
 from version import RELEASE
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     api.include_router(notifications_router)
     api.include_router(approvals_router)
     api.include_router(ai_router)
+    api.include_router(export_router)
     app.include_router(api)
     app.middleware("http")(audit.request_middleware)
     app.add_middleware(
