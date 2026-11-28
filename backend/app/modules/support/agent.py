@@ -29,6 +29,9 @@ MAX_ATTEMPTS = 5
 YES = re.compile(r"^\s*(yes|yep|yeah|sure|ok|okay|confirm(ed)?|please do|go ahead)\b", re.I)
 NO = re.compile(r"^\s*(no|nope|cancel|don'?t|do not|stop)\b", re.I)
 HANDOFF = "I've passed this to a colleague at JB Elite, who will reply here shortly."
+ACTION_TEXT = {"order_status": "check your order status", "quote_status": "check your quotation",
+               "create_ticket": "open a service ticket", "request_reschedule": "reschedule this delivery",
+               "cancel_order": "cancel an order"}
 
 
 # ---------- intake (TMS-02) ----------
@@ -137,7 +140,10 @@ async def resolve(conv: dict, by: dict | None, note: str = "") -> None:
                     company_id=conv.get("company_id"))
 
 
-async def post(conv: dict, text: str, *, author: dict, tool: str | None = None, result: dict | None = None) -> dict:
+async def post(conv: dict, text: str, *, author: dict, tool: str | None = None, result: dict | None = None,
+               counts: bool = True) -> dict:
+    """counts=False for automatic holding replies ("a colleague will reply"), which must not stop the
+    first-reply clock (TMS-11)."""
     """Send a reply into the same Teams conversation and record it."""
     t = now()
     doc = {"_id": new_id("smg"), "conversation_id": conv["_id"], "direction": "out", "author": author, "text": text,
@@ -155,7 +161,7 @@ async def post(conv: dict, text: str, *, author: dict, tool: str | None = None, 
     if not doc["delivered"]:
         upd["status"] = "waiting_staff"
     await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": upd})
-    if doc["delivered"]:
+    if doc["delivered"] and counts:
         await _mark_first_reply(conv, t)
     await audit.log(author if author.get("type") == "staff" and author.get("id") else AI_USER, "support.reply",
                     "support_conversation", conv["_id"], after={"text": text[:500], "tool": tool,
@@ -182,7 +188,7 @@ async def escalate(conv: dict, reason: str, *, reply: str | None = HANDOFF, cont
         "status": "waiting_staff", "owner": conv.get("owner") or owner, "escalation_reason": reason,
         "review_id": dec.get("review_id"), "updated_at": now()}})
     if reply:
-        await post(conv, reply, author=AI_AUTHOR)
+        await post(conv, reply, author=AI_AUTHOR, counts=False)
     return dec
 
 
@@ -220,6 +226,15 @@ async def handle_message(chat_id: str, message_id: str) -> dict:
                     after={"text": msg["text"][:500], "sender": msg.get("sender_name"), "matched": bool(contact)},
                     company_id=conv.get("company_id"))
 
+    if conv.get("ai_paused"):
+        owner = conv.get("owner") or {}
+        name = (conv.get("client") or {}).get("customer_name") or msg.get("sender_name")
+        await notify(title=f"New Teams message from {name}", body=msg["text"][:200],
+                     user_ids=[owner["id"]] if owner.get("id") else None,
+                     roles=None if owner.get("id") else ["service_manager"],
+                     link=f"/support/{conv['_id']}", entity="support_conversation", entity_id=conv["_id"])
+        await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_staff"}})
+        return {"outcome": "paused"}
     if not contact:
         if conv["status"] == "waiting_staff":
             return {"outcome": "waiting_staff"}
@@ -228,28 +243,25 @@ async def handle_message(chat_id: str, message_id: str) -> dict:
                              "yet, so a colleague will verify it and reply here shortly.",
                        context={"sender_name": msg.get("sender_name"), "text": msg["text"][:500]})
         return {"outcome": "unmatched"}
-    if conv.get("ai_paused"):
-        owner = conv.get("owner") or {}
-        await notify(title=f"New Teams message from {conv['client']['customer_name']}", body=msg["text"][:200],
-                     user_ids=[owner["id"]] if owner.get("id") else None,
-                     roles=None if owner.get("id") else ["service_manager"],
-                     link=f"/support/{conv['_id']}", entity="support_conversation", entity_id=conv["_id"])
-        await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_staff"}})
-        return {"outcome": "paused"}
+    return await respond(conv, msg["text"])
 
-    flags = injection_signals(msg["text"])
+
+async def respond(conv: dict, text: str) -> dict:
+    """One agent turn for a verified client message."""
+    t = now()
+    flags = injection_signals(text)
     if flags:
         await db.support_conversations.update_one({"_id": conv["_id"]}, {"$push": {"flags": {"at": t, "signals": flags}}})
         await escalate(conv, "Possible instructions hidden in the message: " + "; ".join(flags)[:200],
-                       context={"text": msg["text"][:500]})
+                       context={"text": text[:500]})
         return {"outcome": "flagged", "signals": flags}
 
     pending = conv.get("pending")
     if pending:
         await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"pending": None}})
-        if YES.match(msg["text"]):
+        if YES.match(text):
             return await run_tool(conv, pending["tool"], pending["input"], confirmed=True)
-        if NO.match(msg["text"]):
+        if NO.match(text):
             await post(conv, "No problem, I won't go ahead with that. Is there anything else I can help with?",
                        author=AI_AUTHOR)
             await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_client"}})
@@ -258,11 +270,11 @@ async def handle_message(chat_id: str, message_id: str) -> dict:
     turn = await llm.tool_call("support_turn", await _system(conv), await _history(conv), tools.TOOLS,
                                company_id=conv.get("company_id"), ref=conv["_id"])
     if turn is None:
-        await escalate(conv, "The AI could not process this message", context={"text": msg["text"][:500]})
+        await escalate(conv, "The AI could not process this message", context={"text": text[:500]})
         return {"outcome": "failed"}
     if not turn.get("tool"):
-        text = (turn.get("text") or "").strip() or HANDOFF
-        await post(conv, text, author=AI_AUTHOR)
+        reply = (turn.get("text") or "").strip() or HANDOFF
+        await post(conv, reply, author=AI_AUTHOR)
         await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_client"}})
         return {"outcome": "answered"}
     return await run_tool(conv, turn["tool"], tools.clean_args(turn["tool"], turn.get("input") or {}))
@@ -270,7 +282,13 @@ async def handle_message(chat_id: str, message_id: str) -> dict:
 
 async def run_tool(conv: dict, tool: str, args: dict, *, confirmed: bool = False, approved_by: dict | None = None) -> dict:
     mode = await mode_for(tool)
-    label = tool.replace("_", " ")
+    label = ACTION_TEXT.get(tool, tool.replace("_", " "))
+    if approved_by is None and mode in ("confirm", "staff_approval") and tool in tools.PRECHECKS:
+        problem = await tools.PRECHECKS[tool](conv["client"], **args)
+        if problem:  # nothing to confirm or approve: tell the client what is missing
+            await post(conv, problem, author=AI_AUTHOR, tool=tool)
+            await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_client"}})
+            return {"outcome": "needs_info", "tool": tool}
     if approved_by is None and mode == "refuse":
         await escalate(conv, f"Client asked for '{label}', which the AI may not do",
                        reply=f"I'm not able to {label} here, so I've passed your request to a colleague who will "
@@ -333,7 +351,7 @@ async def _on_review(review: dict, approved: bool, final, user: dict):
     if not conv:
         return None
     proposed = final if isinstance(final, dict) and final.get("tool") else review["proposed"]
-    label = proposed["tool"].replace("_", " ")
+    label = ACTION_TEXT.get(proposed["tool"], proposed["tool"].replace("_", " "))
     if not approved:
         await post(conv, f"Our team could not approve your request to {label}. {review.get('comment') or ''} "
                          "A colleague will contact you about the options.".replace("  ", " "),

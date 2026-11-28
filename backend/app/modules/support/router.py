@@ -6,7 +6,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core import audit
 from app.core.db import db
@@ -71,6 +71,13 @@ class MockTeamsIn(BaseModel):
     message_id: str | None = None
     wait: bool = True
 
+    @field_validator("text", "sender_id")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("can't be empty")
+        return v.strip()
+
 
 @router.post("/mock/inbound")
 async def mock_inbound(body: MockTeamsIn, user: dict = Depends(require("support", "create"))):
@@ -93,7 +100,7 @@ async def mock_inbound(body: MockTeamsIn, user: dict = Depends(require("support"
 
 @router.get("/conversations")
 async def conversations(user: dict = Depends(require("support")), status: str | None = None, mine: bool = False,
-                        limit: int = Query(100, le=500)):
+                        limit: int = Query(100, ge=1, le=500)):
     f = _scope(user)
     if status:
         f = {**f, "status": status}
@@ -151,6 +158,13 @@ async def resume(cid: str, user: dict = Depends(require("support", "edit"))):
 
 class ReplyIn(BaseModel):
     text: str = Field(..., min_length=1, max_length=8000)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("can't be empty")
+        return v.strip()
 
 
 @router.post("/conversations/{cid}/reply")
@@ -214,13 +228,39 @@ async def link_contact(cid: str, body: LinkIn, user: dict = Depends(require("sup
     other = await db.contacts.find_one({"teams_user_id": c["sender_id"], "_id": {"$ne": con["_id"]}})
     if other:
         raise HTTPException(409, f"This Teams account is already linked to {other['name']}")
+    if con.get("teams_user_id") and con["teams_user_id"] != c["sender_id"]:
+        raise HTTPException(409, f"{con['name']} is already linked to another Teams account. Unlink it first.")
     await db.contacts.update_one({"_id": con["_id"]}, {"$set": {"teams_user_id": c["sender_id"],
                                                                 "teams_verified_by": actor(user), "teams_verified_at": now()}})
     cust = await db.customers.find_one({"code": con["customer_code"]}, {"name": 1})
     client = {"contact_id": con["_id"], "name": con["name"], "customer_code": con["customer_code"],
               "customer_name": (cust or {}).get("name"), "company_id": con["company_id"]}
-    return await _set(c, {"client": client, "company_id": con["company_id"], "escalation_reason": None}, user,
-                      "support.client_verified")
+    res = await _set(c, {"client": client, "company_id": con["company_id"], "escalation_reason": None}, user,
+                     "support.client_verified")
+    # the escalation that asked for verification is done; answer what the client asked while waiting
+    await db.ai_reviews.update_many({"context.conversation_id": cid, "action": "escalation", "status": "open",
+                                     "reason": {"$regex": "^Teams sender is not linked"}},
+                                    {"$set": {"status": "approved", "resolved_by": user["_id"], "resolved_at": now(),
+                                              "comment": "Sender verified"}})
+    conv = await db.support_conversations.find_one({"_id": cid})
+    last = await db.support_messages.find_one({"conversation_id": cid, "direction": "in"}, sort=[("at", -1)])
+    if last and not conv.get("ai_paused"):
+        await db.support_conversations.update_one({"_id": cid}, {"$set": {"status": "open"}})
+        conv["status"] = "open"
+        res["answered"] = await agent.respond(conv, last["text"])
+    return res
+
+
+@router.post("/contacts/{contact_id}/unlink-teams")
+async def unlink_teams(contact_id: str, user: dict = Depends(require("support", "approve"))):
+    con = await db.contacts.find_one({"_id": contact_id, **scope_filter(user)})
+    if not con:
+        raise HTTPException(404, "Contact not found")
+    await db.contacts.update_one({"_id": contact_id}, {"$unset": {"teams_user_id": "", "teams_verified_by": "",
+                                                                  "teams_verified_at": ""}})
+    await audit.log(user, "support.teams_unlinked", "contact", contact_id, before={"teams_user_id": con.get("teams_user_id")},
+                    company_id=con.get("company_id"))
+    return {"id": contact_id, "teams_user_id": None}
 
 
 @router.get("/metrics")

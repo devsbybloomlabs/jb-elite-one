@@ -75,11 +75,17 @@ def _validate_threshold(value):
         raise ValueError("Threshold must be between 0 and 1")
 
 
-async def _named_person(role: str) -> str | None:
+async def _named_person(role: str, company_id: str | None = None) -> str | None:
+    """Escalation contact for the role, else the first active user in the role who covers the company."""
     contacts = await get("escalation_contacts", {}) or {}
     if contacts.get(role):
         return contacts[role]
-    u = await db.users.find_one({"role_ids": role, "active": True}, {"_id": 1}, sort=[("created_at", 1)])
+    q = {"role_ids": role, "active": True}
+    if company_id:
+        u = await db.users.find_one({**q, "company_ids": {"$in": [company_id, "*"]}}, {"_id": 1}, sort=[("created_at", 1)])
+        if u:
+            return u["_id"]
+    u = await db.users.find_one(q, {"_id": 1}, sort=[("created_at", 1)])
     return u["_id"] if u else None
 
 
@@ -127,7 +133,7 @@ async def decide(action: str, *, confidence: float | None, proposed: Any, contex
     result = {"outcome": outcome, "reason": reason, "action": action, "threshold": threshold, "confidence": confidence}
     if outcome == "review":
         role = cfg["route_to_role"]
-        person = await _named_person(role)
+        person = await _named_person(role, company_id)
         item = {
             "_id": new_id("air"), "action": action, "label": cfg.get("label", action), "summary": summary,
             "proposed": proposed, "context": context or {}, "confidence": confidence, "reason": reason,

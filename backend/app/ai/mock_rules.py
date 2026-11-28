@@ -150,6 +150,9 @@ def complete(system: str, prompt: str) -> str:
     quote_line = (f"We have prepared quotation {ref} and will send it to you shortly. " if has_ref
                   else "We are preparing your quotation and will send it to you shortly. ")
     body = REPLY_TEMPLATES.get(cat, REPLY_TEMPLATES["general"]).format(ref=ref, ref_line=ref_line, quote_line=quote_line)
+    missing = _field(prompt, "Items not quoted")
+    if missing:
+        body += f"\n\nPlease note: {missing}"
     return f"Dear {name},\n\n{body}\n\nBest regards,\nJB Elite"
 
 

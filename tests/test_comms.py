@@ -168,3 +168,89 @@ def test_comms_rbac_and_ai10_usage():
     tasks = {r["task"] for r in usage["rows"]}
     assert {"categorize_message", "rfq_extract", "draft_reply"} <= tasks
     assert requests.get(f"{BASE}/comms/ai-usage", headers=h("salesmgr")).status_code == 403
+
+
+# ---- regressions from the P2 QA pass ----
+
+def test_qa_com02_bad_sender_address_never_breaks_intake_or_poller():
+    for addr in ("x@a(b.example", "spoof@[a-z]+.example"):
+        r = requests.post(f"{BASE}/comms/mock/inbound", headers=h("salesmgr"),
+                          json={"from_email": addr, "subject": "x", "body": "hello"})
+        assert r.status_code == 422
+    assert ok(requests.post(f"{BASE}/comms/poll", headers=h("salesmgr")))["fetched"] >= 0
+
+
+def test_qa_com08_domain_only_supplier_match_needs_a_person():
+    po = _sent_po("SUP-0006")
+    msg = inbound(who="buyer", from_email=f"someone.{uniq('x').lower()}@metroindustrial.example",
+                  subject=f"Delay {po['number']}", body=f"{po['number']} will ship 2027-04-01")
+    assert msg["sender"]["type"] == "supplier" and msg["sender"]["domain_only"] is True
+    act = next(a for a in msg["actions"] if a["kind"] == "supplier_update")
+    assert act["outcome"] == "review" and "domain only" in act["reason"]
+    po2 = ok(requests.get(f"{BASE}/purchasing/orders/{po['id']}", headers=h("buyer")))
+    assert po2["committed_date"] == po["committed_date"]
+
+
+def test_qa_com08_past_supplier_date_needs_a_person():
+    po = _sent_po("SUP-0006")
+    msg = inbound(who="buyer", from_email="sales@metroindustrial.example", subject=f"Update {po['number']}",
+                  body=f"{po['number']} shipped 2020-01-05")
+    act = next(a for a in msg["actions"] if a["kind"] == "supplier_update")
+    assert act["outcome"] == "review" and "past" in act["reason"]
+
+
+def test_qa_com04_reply_cannot_be_sent_twice_after_recategorize():
+    con = contact()
+    msg = inbound(from_email=con["email"], subject=f"Order {uniq()}", body="What is the status of our order?")
+    ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/reply/send", headers=h("shipping")))
+    re_ = ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/recategorize", headers=h("salesmgr"),
+                           json={"category": "general"}))
+    assert re_["draft_reply"]["status"] == "sent" and re_["confidence"] is None
+    assert requests.post(f"{BASE}/comms/messages/{msg['id']}/reply/send", headers=h("salesmgr")).status_code == 409
+
+
+def test_qa_ai_reviews_are_scoped_to_role_and_company():
+    con_th = contact("CUS-0007")
+    msg = inbound(who="admin", from_email=con_th["email"], subject=f"RFQ {uniq()}",
+                  body="Please quote 2 pcs SKT-QFN-55 and 10 pcs of purple widgets")
+    act = next(a for a in msg["actions"] if a["kind"] == "draft_quotation")
+    for who in ("qa", "rep.ph", "shipping"):
+        items = ok(requests.get(f"{BASE}/ai/reviews", headers=h(who), params={"mine": False}))["items"]
+        assert not any(r["id"] == act["review_id"] for r in items)
+    # a PH-only manager can neither see nor resolve the TH review
+    r = requests.post(f"{BASE}/ai/reviews/{act['review_id']}/resolve", headers=h("salesmgr"), json={"approve": True})
+    assert r.status_code == 403
+
+
+def test_qa_com03_unquoted_items_are_named_and_reviews_not_duplicated():
+    con = contact()
+    msg = inbound(from_email=con["email"], subject=f"RFQ {uniq()}", body="Please quote 2 pcs SKT-QFN-55 and 5 pcs of purple widgets")
+    act = next(a for a in msg["actions"] if a["kind"] == "draft_quotation")
+    again = ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/draft-quote", headers=h("salesmgr")))
+    assert again["outcome"] == "skipped" and again["review_id"] == act["review_id"]
+    res = ok(requests.post(f"{BASE}/ai/reviews/{act['review_id']}/resolve", headers=h("salesmgr"), json={"approve": True}))
+    assert res["result"]["outcome"] == "done" and "purple widgets" in res["result"]["reason"]
+    msg = ok(requests.get(f"{BASE}/comms/messages/{msg['id']}", headers=h("salesmgr")))
+    assert msg["links"]["unquoted_items"] == ["purple widgets"]
+    assert "purple widgets" in msg["draft_reply"]["text"]
+    qt = ok(requests.get(f"{BASE}/quotations/{msg['links']['quotation_id']}", headers=h("salesmgr")))
+    assert "purple widgets" in qt["notes"]
+
+
+def test_qa_com05_reassign_only_to_people_who_can_work_it():
+    con = contact()
+    msg = inbound(from_email=con["email"], subject=f"Misc {uniq()}", body="Please see our payment advice")
+    for uid_ in ("usr_rep_th", "usr_hr"):
+        r = requests.post(f"{BASE}/comms/messages/{msg['id']}/reassign", headers=h("salesmgr"), json={"user_id": uid_})
+        assert r.status_code == 400
+    ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/reassign", headers=h("salesmgr"), json={"user_id": "usr_rep_ph"}))
+
+
+def test_qa_com07_phone_sender_and_blank_input():
+    msg = inbound(channel="viber", from_email="+63 917 123 4567", body="Hi, where is my order?")
+    assert msg["channel"] == "viber" and msg["sender"]["type"] in ("unknown", "customer")
+    r = requests.post(f"{BASE}/comms/mock/inbound", headers=h("salesmgr"),
+                      json={"from_email": "a@b.example", "subject": "  ", "body": "   "})
+    assert r.status_code == 422
+    assert requests.get(f"{BASE}/comms/messages", headers=h("salesmgr"), params={"skip": -1}).status_code == 422
+    assert requests.get(f"{BASE}/comms/messages", headers=h("salesmgr"), params={"limit": 0}).status_code == 422

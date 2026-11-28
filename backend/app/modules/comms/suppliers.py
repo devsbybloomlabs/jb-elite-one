@@ -42,7 +42,9 @@ async def track(msg: dict) -> dict:
         return await _log(msg, {"outcome": "failed", "reason": "The AI could not read this email"})
     po = await db.purchase_orders.find_one({"number": ex.get("po_number")}) if ex.get("po_number") else None
     why = None
-    if not po:
+    if msg["sender"].get("domain_only"):
+        why = "Sender matched the supplier by domain only, not a known address"
+    elif not po:
         why = "No matching PO number in the email"
     elif po.get("supplier_code") != msg["sender"].get("supplier_code"):
         why = f"{po['number']} belongs to another supplier"
@@ -53,6 +55,8 @@ async def track(msg: dict) -> dict:
         committed_d = date.fromisoformat(committed) if committed else None
     except ValueError:
         committed_d, why = None, why or "Date in the email could not be read"
+    if committed_d and committed_d < date.today():
+        why = why or f"Date {committed_d.isoformat()} is in the past"
     proposed = {"po_id": po["_id"] if po else None, "po_number": ex.get("po_number"),
                 "committed_date": committed_d.isoformat() if committed_d else None,
                 "note": ex.get("note") or msg.get("subject") or "Supplier email"}

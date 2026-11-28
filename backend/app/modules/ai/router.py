@@ -13,11 +13,25 @@ from app.modules.auth.deps import current_user
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
+def _covers(user: dict, item: dict) -> bool:
+    companies = user.get("company_ids") or []
+    return not item.get("company_id") or "*" in companies or item["company_id"] in companies
+
+
 @router.get("/reviews")
 async def reviews(user: dict = Depends(current_user), status: str = "open", mine: bool = True,
-                  limit: int = Query(50, le=500)):
+                  limit: int = Query(50, ge=1, le=500)):
+    """Super admins may list everything; everyone else sees only reviews for them or their roles, within their
+    companies, because review context carries customer email and Teams text."""
     q: dict = {"status": status}
-    if mine and "super_admin" not in user.get("role_ids", []):
+    if "super_admin" not in user.get("role_ids", []):
+        q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}},
+                    {"route_to_role": {"$in": user.get("role_ids", [])}}] if not mine else \
+            [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}}]
+        companies = user.get("company_ids") or []
+        if "*" not in companies:
+            q["company_id"] = {"$in": companies + [None]}
+    elif mine:
         q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}}]
     return {"items": [{**r, "id": r.pop("_id")} async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)]}
 
@@ -37,7 +51,7 @@ async def resolve(rid: str, body: ResolveIn, user: dict = Depends(current_user))
         raise HTTPException(409, "Already resolved")
     allowed = item.get("assigned_to") == user["_id"] or item["route_to_role"] in user.get("role_ids", []) \
         or "super_admin" in user.get("role_ids", [])
-    if not allowed:
+    if not allowed or ("super_admin" not in user.get("role_ids", []) and not _covers(user, item)):
         raise HTTPException(403, "Not assigned to you")
     update = {"status": "approved" if body.approve else "rejected", "resolved_by": user["_id"], "resolved_at": now(),
               "comment": body.comment, "final": body.edited if body.edited is not None else item["proposed"]}

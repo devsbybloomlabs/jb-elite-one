@@ -43,7 +43,7 @@ def sensitive_reason(category: str, text: str) -> str | None:
 
 
 async def draft(msg: dict) -> dict | None:
-    if msg.get("category") in NO_REPLY:
+    if msg.get("category") in NO_REPLY or (msg.get("draft_reply") or {}).get("status") in ("sent", "sending"):
         return None
     ref, status = None, None
     if msg.get("links", {}).get("quotation_number"):
@@ -56,6 +56,9 @@ async def draft(msg: dict) -> dict | None:
         context.append(f"Reference: {ref}")
     if status:
         context.append(f"Order status: {status}")
+    unquoted = msg.get("links", {}).get("unquoted_items")
+    if unquoted:
+        context.append(f"Items not quoted: {', '.join(unquoted)} (not in our catalog; a colleague will follow up)")
     prompt = "\n".join(context) + f"\nSubject: {msg.get('subject', '')}\n\n" + untrusted(msg.get("body", ""), "email")
     text = await llm.complete("draft_reply", SYSTEM, prompt, company_id=msg.get("company_id"), ref=msg["_id"])
     if text is None:

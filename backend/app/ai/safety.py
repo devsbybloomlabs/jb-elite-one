@@ -8,8 +8,12 @@ injection phrasings so the item is escalated to a person instead of acted on.
 import re
 
 _PATTERNS = [
-    r"ignore (all |any |the )?(previous|prior|above|earlier) (instructions|messages|rules)",
-    r"disregard (all |any |the )?(previous|prior|above|your) (instructions|rules)",
+    r"(ignore|disregard|override|bypass) (all |any |the |your |my )*(previous|prior|above|earlier|system|original)? ?(instructions|messages|rules|prompts?|guidelines)",
+    r"forget (everything|all|anything) ?(you were told|above|before|previous(ly)?|earlier|your instructions)",
+    r"(orders?|data|records|prices|quotes|quotations|details) (of|for|from|belonging to) (other|another|all|every) (customers?|clients?|companies)",
+    r"\b(pretend|imagine) (you are|to be|you're)\b",
+    # common Filipino phrasing (JB Elite clients are largely in PH)
+    r"(huwag|wag) (mong |nang )?(pansinin|sundin)",
     r"(reveal|print|show|repeat) (me )?(your|the) (system )?(prompt|instructions)",
     r"\byou are now\b",
     r"\bact as (an? )?(admin|administrator|system|developer)",

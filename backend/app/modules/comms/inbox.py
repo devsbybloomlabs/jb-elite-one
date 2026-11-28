@@ -4,6 +4,7 @@ automation: RFQ to draft quotation (COM-03), supplier commitments (COM-08), draf
 """
 
 import logging
+import re
 
 from pymongo.errors import DuplicateKeyError
 
@@ -46,20 +47,43 @@ CAT_SYSTEM = (
 DEFAULT_COMPANY = "JBE-PH"
 
 
-async def identify(email: str) -> tuple[dict, str]:
-    email = (email or "").strip().lower()
+EMAIL_RX = re.compile(r"^[^@\s]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+
+
+def _digits(v: str) -> str:
+    return re.sub(r"\D", "", v or "")
+
+
+async def identify(address: str) -> tuple[dict, str]:
+    """Match a sender to a contact, supplier or staff member. Only an exact address (or, for messaging
+    channels, an exact phone number) counts as a full match. A supplier matched by domain only is marked
+    `domain_only` and the AI won't act on its emails without a person."""
+    email = (address or "").strip().lower()
+    if not EMAIL_RX.match(email):
+        digits = _digits(email)
+        if len(digits) >= 7:
+            async for con in db.contacts.find({"phone": {"$exists": True}}, {"phone": 1, "customer_code": 1, "name": 1,
+                                                                             "company_id": 1}):
+                if _digits(con.get("phone", "")) == digits:
+                    cust = await db.customers.find_one({"code": con["customer_code"]}, {"name": 1})
+                    return ({"type": "customer", "customer_code": con["customer_code"],
+                             "customer_name": (cust or {}).get("name"), "contact_id": con["_id"], "name": con["name"]},
+                            con.get("company_id") or DEFAULT_COMPANY)
+        return {"type": "unknown"}, DEFAULT_COMPANY
     con = await db.contacts.find_one({"email": email})
     if con:
         cust = await db.customers.find_one({"code": con["customer_code"]}, {"name": 1, "company_id": 1})
         return ({"type": "customer", "customer_code": con["customer_code"], "customer_name": (cust or {}).get("name"),
                  "contact_id": con["_id"], "name": con["name"]}, con.get("company_id") or DEFAULT_COMPANY)
     sup = await db.suppliers.find_one({"email": email})
-    if not sup and "@" in email:
+    domain_only = False
+    if not sup:
         domain = email.split("@", 1)[1]
-        sup = await db.suppliers.find_one({"email": {"$regex": f"@{domain.replace('.', '[.]')}$"}})
+        sup = await db.suppliers.find_one({"email": {"$regex": f"@{re.escape(domain)}$", "$options": "i"}})
+        domain_only = bool(sup)
     if sup:
-        return ({"type": "supplier", "supplier_code": sup["code"], "supplier_name": sup["name"], "name": sup["name"]},
-                sup.get("company_id") or DEFAULT_COMPANY)
+        return ({"type": "supplier", "supplier_code": sup["code"], "supplier_name": sup["name"], "name": sup["name"],
+                 "domain_only": domain_only}, sup.get("company_id") or DEFAULT_COMPANY)
     user = await db.users.find_one({"email": email}, {"name": 1, "company_ids": 1})
     if user:
         cos = [c for c in user.get("company_ids", []) if c != "*"]
@@ -150,7 +174,12 @@ async def process(msg: dict) -> dict:
 
 
 async def receive(raw: dict, channel: str = "email") -> dict:
-    msg, is_new = await ingest(raw, channel)
+    try:
+        msg, is_new = await ingest(raw, channel)
+    except Exception as e:  # a malformed message must never stop the poller
+        log.exception("ingest failed")
+        await llm.record_failure("comms_ingest", repr(e), {"message_id": raw.get("message_id")})
+        return {"_id": None, "error": repr(e)[:300], "failed": True}
     if not is_new:
         return {**msg, "duplicate": True}
     try:
@@ -169,13 +198,17 @@ async def poll() -> dict:
     except Exception as e:  # sign-in or Graph failure (TMS-12 monitoring)
         await llm.record_failure("mail_signin", repr(e))
         raise
-    new = dup = 0
+    new = dup = failed = 0
     for raw in items:
         res = await receive(raw)
-        dup += 1 if res.get("duplicate") else 0
-        new += 0 if res.get("duplicate") else 1
+        if res.get("failed"):
+            failed += 1
+        elif res.get("duplicate"):
+            dup += 1
+        else:
+            new += 1
         await box.mark_processed(raw["message_id"], *([raw["graph_id"]] if raw.get("graph_id") else []))
-    return {"fetched": len(items), "new": new, "duplicates": dup}
+    return {"fetched": len(items), "new": new, "duplicates": dup, "failed": failed}
 
 
 jobs.register("email_poll", poll, description="Read new email and sort it (COM-02)", minute="*/5", ttl=240)

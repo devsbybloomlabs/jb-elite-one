@@ -1,7 +1,7 @@
 """/api/comms: the AI-sorted inbox (COM-02..08) and the task list it feeds (COM-05)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.ai import llm
 from app.core import audit
@@ -32,7 +32,7 @@ LIST_FIELDS = {"body": 0, "actions": 0, "entities": 0}
 @router.get("/messages")
 async def list_messages(user: dict = Depends(require("comms")), q: str | None = None, category: str | None = None,
                         status: str | None = None, mine: bool = False, channel: str | None = None,
-                        limit: int = Query(100, le=500), skip: int = 0):
+                        limit: int = Query(100, ge=1, le=500), skip: int = Query(0, ge=0)):
     f = {**scope_filter(user), **search(q, "subject", "from_email", "from_name", "summary")}
     if category:
         f["category"] = category
@@ -87,13 +87,24 @@ class ReassignIn(BaseModel):
 @router.post("/messages/{mid}/reassign")
 async def reassign(mid: str, body: ReassignIn, user: dict = Depends(require("comms", "edit"))):
     msg = await get_scoped("messages", mid, user, "Message")
-    person = await db.users.find_one({"_id": body.user_id, "active": True}, {"name": 1})
+    person = await db.users.find_one({"_id": body.user_id, "active": True})
     if not person:
         raise HTTPException(404, "User not found")
+    cos = person.get("company_ids") or []
+    if not await can(person, "comms", "edit") or (msg.get("company_id") and "*" not in cos and msg["company_id"] not in cos):
+        raise HTTPException(400, f"{person.get('name')} can't work on this message (no inbox access for {msg.get('company_id')})")
     who = {"id": person["_id"], "name": person.get("name")}
     await db.messages.update_one({"_id": mid}, {"$set": {"assigned_to": who, "updated_at": now()}})
     if msg.get("task_id"):
         await db.tasks.update_one({"_id": msg["task_id"]}, {"$set": {"assigned_to": who, "updated_at": now()}})
+    else:
+        tid = new_id("tsk")
+        await db.tasks.insert_one({"_id": tid, "title": f"Message: {msg.get('subject') or 'no subject'}"[:160],
+                                   "kind": "message", "message_id": mid, "department": msg.get("department"),
+                                   "role": None, "assigned_to": who, "priority": msg.get("priority", "normal"),
+                                   "status": "open", "due_at": now(), "company_id": msg.get("company_id"),
+                                   "created_at": now()})
+        await db.messages.update_one({"_id": mid}, {"$set": {"task_id": tid}})
     await audit.log(user, "message.reassigned", "message", mid, before={"assigned_to": msg.get("assigned_to")},
                     after={"assigned_to": who}, company_id=msg.get("company_id"))
     return out(await db.messages.find_one({"_id": mid}))
@@ -111,6 +122,8 @@ async def recategorize(mid: str, body: RecategorizeIn, user: dict = Depends(requ
     if body.category not in CATEGORIES:
         raise HTTPException(400, f"Category must be one of {', '.join(CATEGORIES)}")
     await db.messages.update_one({"_id": mid}, {"$set": {"category": body.category, "updated_at": now(),
+                                                         "confidence": None, "category_by": actor(user),
+                                                         "summary": f"Re-sorted by {user.get('name')}: {msg.get('subject') or ''}"[:200],
                                                          "status": "spam" if body.category == "spam" else
                                                          ("new" if msg["status"] in ("spam", "in_review") else msg["status"])}})
     await audit.log(user, "message.recategorized", "message", mid, before={"category": msg.get("category")},
@@ -232,11 +245,24 @@ async def task_done(tid: str, user: dict = Depends(require("comms", "edit"))):
 
 class InboundIn(BaseModel):
     channel: str = "email"
-    from_email: str = Field(..., pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=200)
-    from_name: str | None = None
+    from_email: str = Field(..., min_length=3, max_length=200, description="Email, or a phone/handle for messaging channels")
+    from_name: str | None = Field(None, max_length=200)
     subject: str = Field("", max_length=300)
     body: str = Field(..., min_length=1, max_length=20000)
-    message_id: str | None = None
+    message_id: str | None = Field(None, max_length=200)
+
+    @field_validator("from_email", "subject", "body")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not self.body:
+            raise ValueError("Message can't be empty")
+        if self.channel == "email" and not inbox.EMAIL_RX.match(self.from_email.lower()):
+            raise ValueError("From must be a valid email address")
+        return self
 
 
 @router.post("/mock/inbound")

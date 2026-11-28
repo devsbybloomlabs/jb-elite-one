@@ -90,6 +90,10 @@ async def draft_from_message(msg: dict) -> dict:
         return {"outcome": "skipped", "reason": "Sender is not a known customer contact"}
     if msg.get("links", {}).get("quotation_id"):
         return {"outcome": "skipped", "reason": "Quotation already drafted"}
+    pending = await db.ai_reviews.find_one({"action": "draft_quotation", "context.message_id": msg["_id"], "status": "open"},
+                                           {"_id": 1})
+    if pending:
+        return {"outcome": "skipped", "reason": "A person is already reviewing this RFQ", "review_id": pending["_id"]}
     ex = await extract(msg)
     if ex is None:
         res = await gateway.decide("draft_quotation", confidence=None, proposed=None,
@@ -127,6 +131,7 @@ async def _create(msg: dict, proposed: dict, by: dict) -> dict:
     lines = [LineIn(sku=ln["sku"], qty=int(ln["qty"])) for ln in proposed["lines"] if ln.get("sku")]
     if not lines:
         return await _log(msg, {"outcome": "failed", "reason": "No catalog items to quote"})
+    unquoted = [str(ln.get("item")) for ln in proposed["lines"] if not ln.get("sku")]
     cust = await db.customers.find_one({"code": proposed["customer_code"]})
     merged: dict[str, int] = {}
     for ln in lines:
@@ -134,18 +139,21 @@ async def _create(msg: dict, proposed: dict, by: dict) -> dict:
     try:
         qt = await create_draft(by, cust, [LineIn(sku=k, qty=v) for k, v in merged.items()],
                                 currency=proposed.get("currency"), contact_id=proposed.get("contact_id"),
-                                notes=f"Drafted from email '{msg.get('subject', '')}'",
+                                notes=f"Drafted from email '{msg.get('subject', '')}'"
+                                + (f". Not quoted (not in catalog): {', '.join(unquoted)}" if unquoted else ""),
                                 source={"type": "email", "message_id": msg["_id"]})
     except HTTPException as e:
         return await _log(msg, {"outcome": "failed", "reason": str(e.detail)})
     await db.messages.update_one({"_id": msg["_id"]}, {"$set": {
-        "links.quotation_id": qt["_id"], "links.quotation_number": qt["number"], "updated_at": now()}})
+        "links.quotation_id": qt["_id"], "links.quotation_number": qt["number"], "links.unquoted_items": unquoted,
+        "updated_at": now()}})
     fresh = await db.messages.find_one({"_id": msg["_id"]})
     if fresh.get("draft_reply") and fresh["draft_reply"].get("status") != "sent":
         from app.modules.comms import replies  # redraft so the reply names the quotation
         await replies.draft(fresh)
     return await _log(msg, {"outcome": "done", "quotation_id": qt["_id"], "quotation_number": qt["number"],
-                            "total_minor": qt["total_minor"], "currency": qt["currency"]})
+                            "total_minor": qt["total_minor"], "currency": qt["currency"],
+                            **({"reason": f"Not quoted: {', '.join(unquoted)}"} if unquoted else {})})
 
 
 async def _log(msg: dict, result: dict) -> dict:
