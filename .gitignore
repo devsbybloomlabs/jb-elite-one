@@ -8,5 +8,6 @@ __pycache__/
 *.pyc
 .DS_Store
 *.local.json
-.claude/
+.claude/*
+!.claude/agents/
 .taste-skill/
