@@ -15,7 +15,8 @@ test.describe("Accessibility (axe, serious/critical)", () => {
 
   for (const path of ["/dashboard", "/approvals", "/admin/users", "/admin/roles", "/admin/rules/authority_matrix",
     "/sales", "/sales/quotations/new", "/inventory", "/purchasing/orders", "/purchasing/lead-times", "/logistics",
-    "/comms", "/comms/tasks", "/support", "/support/knowledge", "/admin/ai"]) {
+    "/comms", "/comms/tasks", "/support", "/support/knowledge", "/admin/ai", "/field", "/field/map", "/field/matching",
+    "/field/targets"]) {
     test(`app page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_admin", path);
       await page.waitForLoadState("networkidle");
