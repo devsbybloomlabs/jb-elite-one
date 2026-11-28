@@ -17,3 +17,11 @@ def env(name: str, default: str | None = None) -> str:
 MONGO_URL = env("MONGO_URL")
 DB_NAME = env("DB_NAME")
 CORS_ORIGINS = env("CORS_ORIGINS", "*").split(",")
+
+JWT_SECRET = env("JWT_SECRET", "dev-insecure-change-me")
+FIELD_ENCRYPTION_KEY = os.environ.get("FIELD_ENCRYPTION_KEY")  # Fernet key; derived from JWT_SECRET if unset
+MFA_ISSUER = env("MFA_ISSUER", "JB Elite One")
+# true on staging/prod: users whose role requires MFA must enrol before using the app
+MFA_ENFORCE = env("MFA_ENFORCE", "false").lower() == "true"
+ACCESS_TOKEN_HOURS = int(env("ACCESS_TOKEN_HOURS", "12"))
+SEED_ADMIN_PASSWORD = env("SEED_ADMIN_PASSWORD", "JBElite!2026")
