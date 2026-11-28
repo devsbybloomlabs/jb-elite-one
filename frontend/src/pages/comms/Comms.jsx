@@ -30,7 +30,8 @@ function SimulateDialog({ onOpenChange, onDone }) {
       description="Demo only: drops a message into the mock mailbox and runs the AI on it, as if it arrived in Outlook or a messaging app.">
       <div className="grid gap-3 sm:grid-cols-3">
         <Select label="Channel" value={f.channel} onChange={set("channel")} options={CHANNELS} />
-        <Input label="From (email or handle)" required type="email" value={f.from_email} onChange={set("from_email")} />
+        <Input label={f.channel === "email" ? "From (email)" : "From (phone or email)"} required type={f.channel === "email" ? "email" : "text"}
+          value={f.from_email} onChange={set("from_email")} />
         <Input label="Sender name" value={f.from_name} onChange={set("from_name")} />
       </div>
       <Input label="Subject" value={f.subject} onChange={set("subject")} />

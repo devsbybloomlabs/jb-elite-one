@@ -46,7 +46,7 @@ function SimulateDialog({ onOpenChange, onDone }) {
   };
   return (
     <FormDialog open onOpenChange={onOpenChange} title="Simulate a Teams message" busy={busy === "s"} onSubmit={submit} submitLabel="Send"
-      description="Demo only: a client message arrives as if from Microsoft Teams. Seeded verified senders: aad-demo-0001 (Pacific Semicon), aad-demo-0003 (Cavite Test). Any other id is unverified.">
+      description="Demo only: a client message arrives as if from Microsoft Teams. Use the Teams id of a verified sender (a fresh demo database seeds aad-demo-0001 and aad-demo-0003); any other id arrives unverified.">
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Teams user id" required value={f.sender_id} onChange={set("sender_id")} />
         <Input label="Display name" value={f.sender_name} onChange={set("sender_name")} />
@@ -100,13 +100,13 @@ function Bubble({ m }) {
   return (
     <div className={cn("flex", out ? "justify-end" : "justify-start")}>
       <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", out ? (who === "staff" ? "bg-emerald-500/15" : "bg-jb/15") : "bg-white/5")}>
-        <p className="mb-1 flex items-center gap-1.5 text-[11px] text-white/45">
+        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-white/45">
           {who === "ai" ? <Bot className="h-3 w-3" /> : <User className="h-3 w-3" />}
           {m.author?.name || label(who)} · {fmtDateTime(m.at)}
           {m.tool && <Badge tone="neutral">{label(m.tool)}</Badge>}
           {m.result && (m.result.done && m.result.verified ? <Badge tone="green">verified</Badge> : m.result.partial ? <Badge tone="amber">not done yet</Badge> : null)}
           {out && m.delivered === false && <Badge tone="red">not delivered</Badge>}
-        </p>
+        </div>
         <p className="whitespace-pre-wrap">{m.text}</p>
       </div>
     </div>
@@ -129,7 +129,8 @@ function LinkContact({ conv, onOpenChange, onDone }) {
       <Select label="Customer" value={code} onChange={(e) => { setCode(e.target.value); setContact(""); }} placeholder="Choose customer"
         options={customers.map(([c, n]) => ({ value: c, label: `${n} (${c})` }))} />
       <Select label="Contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Choose contact" disabled={!code}
-        options={rows.filter((c) => c.customer_code === code).map((c) => ({ value: c.id, label: `${c.name}${c.title ? ` - ${c.title}` : ""}${c.teams_linked ? " (linked)" : ""}` }))} />
+        options={rows.filter((c) => c.customer_code === code && !c.teams_linked).map((c) => ({ value: c.id, label: `${c.name}${c.title ? ` - ${c.title}` : ""}` }))} />
+      <p className="text-xs text-white/40">Contacts already linked to a Teams account are not listed.</p>
     </FormDialog>
   );
 }
