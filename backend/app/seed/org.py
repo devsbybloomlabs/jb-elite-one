@@ -11,6 +11,19 @@ USERS = [
     ("usr_qa", "qa@jbelite.demo", "QA Tester", ["staff"], ["JBE-PH"], "Sales"),
     ("usr_fin", "finance@jbelite.demo", "Finance Manager", ["finance_manager"], ["*"], "Finance"),
     ("usr_salesmgr", "salesmgr@jbelite.demo", "Sales Manager", ["sales_manager"], ["JBE-PH"], "Sales"),
+    # one demo person per remaining role (synthetic names)
+    ("usr_acct", "accountant@jbelite.demo", "Lea Reyes", ["accountant"], ["JBE-PH"], "Finance"),
+    ("usr_rep_ph", "rep.ph@jbelite.demo", "Paolo Garcia", ["sales_rep"], ["JBE-PH"], "Sales"),
+    ("usr_rep_th", "rep.th@jbelite.demo", "Somchai Wongsa", ["sales_rep"], ["JBE-TH"], "Sales"),
+    ("usr_rep_sg", "rep.sg@jbelite.demo", "Wei Ling Tan", ["sales_rep"], ["JBE-SG"], "Sales"),
+    ("usr_purmgr", "purchasing@jbelite.demo", "Carlo Mendoza", ["purchasing_manager"], ["*"], "Purchasing"),
+    ("usr_purofc", "buyer@jbelite.demo", "Ana Villanueva", ["purchasing_officer"], ["JBE-PH"], "Purchasing"),
+    ("usr_logmgr", "logistics@jbelite.demo", "Ramon Cruz", ["logistics_manager"], ["*"], "Logistics"),
+    ("usr_logofc", "shipping@jbelite.demo", "Joy Bautista", ["logistics_officer"], ["JBE-PH"], "Logistics"),
+    ("usr_svcmgr", "service@jbelite.demo", "Miguel Santos", ["service_manager"], ["*"], "Service"),
+    ("usr_fse_ph", "fse.ph@jbelite.demo", "Arnel Torres", ["service_engineer"], ["JBE-PH"], "Service"),
+    ("usr_fse_th", "fse.th@jbelite.demo", "Kittisak Chai", ["service_engineer"], ["JBE-TH"], "Service"),
+    ("usr_hr", "hr@jbelite.demo", "Grace Lim", ["hr_officer"], ["JBE-PH"], None),
 ]
 
 

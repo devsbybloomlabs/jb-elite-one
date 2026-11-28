@@ -30,3 +30,16 @@ def test_scope_filter():
         "company_id": {"$in": ["JBE-PH"]}, "country": {"$in": ["PH"]}}
     assert in_scope({"company_ids": ["JBE-PH"]}, {"company_id": "JBE-PH"})
     assert not in_scope({"company_ids": ["JBE-PH"]}, {"company_id": "JBE-SG"})
+
+
+def test_every_role_has_a_demo_user(admin):
+    users = requests.get(f"{BASE}/admin/users", headers=admin).json()["items"]
+    roles = {r["id"] for r in requests.get(f"{BASE}/admin/roles", headers=admin).json()["items"] if not r["id"].startswith("tmp_")}
+    covered = {rid for u in users for rid in u["role_ids"]}
+    assert roles <= covered
+    assert all(u["department"] in (None, "Sales", "Service", "Purchasing", "Logistics", "Finance") for u in users)
+
+
+def test_security_headers():
+    r = requests.get(f"{BASE}/health")
+    assert r.headers["X-Content-Type-Options"] == "nosniff" and "max-age" in r.headers["Strict-Transport-Security"]
