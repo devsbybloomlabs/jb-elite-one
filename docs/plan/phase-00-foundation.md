@@ -5,22 +5,22 @@
 
 ## Features
 
-- [ ] **PLT-01** One connected system
-- [ ] **PLT-02** Role-based access
-- [ ] **PLT-03** Super admin panel
-- [ ] **PLT-05** Multi-currency (BSP daily rates)
-- [ ] **PLT-06** Notifications (admin/urgent/standard)
-- [ ] **PLT-07** Audit trail
-- [ ] **PLT-08** Security (MFA, encryption, backups, pen test)
-- [ ] **PLT-10** Data audit and import ⛔ _real import needs client exports (input 2)_
-- [ ] **PLT-11** Branding
-- [ ] **PLT-12** Data export (CSV/Excel)
-- [ ] **INT-03** Existing data ⛔ _ongoing sync needs access to their current systems (input 4)_
-- [ ] **EXP-08** Authority matrix
-- [ ] **AI-07** Always needs a person ⛔ _final limits need Rulebook (input 3)_
-- [ ] **AI-08** AI acts alone
-- [ ] **AI-09** Confidence threshold
-- [ ] **LOG-01** Department renamed to Logistics
+- [x] **PLT-01** One connected system
+- [x] **PLT-02** Role-based access
+- [x] **PLT-03** Super admin panel
+- [ ] **PLT-05** Multi-currency (BSP daily rates) _built on a mock rate source; live BSP endpoint (`integrations/fx/bsp.py`) still to confirm_
+- [ ] **PLT-06** Notifications (admin/urgent/standard) _in-app done; email and push go to a mock outbox until Graph mail (P2) and Expo push (P9)_
+- [x] **PLT-07** Audit trail
+- [ ] **PLT-08** Security (MFA, encryption, backups, pen test) _MFA, lockout, encrypted secrets, security headers done; at-rest encryption, backups/restore test and pen test in P10_
+- [ ] **PLT-10** Data audit and import ⛔ _importer, validation report and templates done; real import needs client exports (input 2)_
+- [x] **PLT-11** Branding
+- [x] **PLT-12** Data export (CSV/Excel)
+- [ ] **INT-03** Existing data ⛔ _sync job + source interface done; ongoing sync needs access to their current systems (input 4)_
+- [x] **EXP-08** Authority matrix
+- [x] **AI-07** Always needs a person ⛔ _final limits need Rulebook (input 3)_
+- [x] **AI-08** AI acts alone
+- [x] **AI-09** Confidence threshold
+- [x] **LOG-01** Department renamed to Logistics
 
 ## Demo / acceptance log
 

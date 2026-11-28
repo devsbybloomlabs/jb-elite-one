@@ -10,8 +10,10 @@
   - Backend: `cd backend && .venv/bin/uvicorn server:app --port 8001 --reload` → http://localhost:8001 (routes under `/api`, health at `/api/health`). Seeds the DB on startup if it's empty.
   - Frontend: `cd frontend && yarn start` → http://localhost:3000
 - **Tests:** `backend/.venv/bin/pytest tests` (needs the backend running)
-- **Env var names:** `backend/.env`: `MONGO_URL`, `DB_NAME`, `CORS_ORIGINS`; `frontend/.env`: `REACT_APP_BACKEND_URL`, `REACT_APP_CONNECT_EMBED_URL`
+- **Env var names:** `backend/.env` (see `backend/.env.example`): `MONGO_URL`, `DB_NAME`, `CORS_ORIGINS`, `JWT_SECRET`, `FIELD_ENCRYPTION_KEY`, `MFA_ISSUER`, `MFA_ENFORCE`, `ACCESS_TOKEN_HOURS`, `SEED_ADMIN_PASSWORD`, `FX_SOURCE`, `JOBS_ENABLED`, `TIMEZONE`; `frontend/.env`: `REACT_APP_BACKEND_URL`, `REACT_APP_CONNECT_EMBED_URL`
+- **Demo logins:** seeded users `*@jbelite.demo` (one per role, see `backend/app/seed/org.py`), password from `SEED_ADMIN_PASSWORD`. Tests sign in as `admin@`, `qa@`, `finance@`, `salesmgr@`.
+- **Backend layout:** `app/core` (auth deps, rbac, audit, money/fx, jobs, notifications, approvals, export), `app/rules` (rules engine + authority matrix), `app/ai/gateway.py`, `app/modules/<name>/router.py`, `app/importers`, `app/seed`. New module = router in `app/modules`, `require(module, action)` on routes, `audit.log` on writes, `export.register` for lists, `approvals.request` for sign-off.
 - **Deploy target:** Emergent (staging and app). Keep `backend/` + `frontend/` Emergent-compatible (uvicorn `server:app` :8001 `/api`, CRA+yarn :3000, MongoDB). `mobile/` (Expo) and `website/` sit beside them and are ignored by Emergent. Ship with the `emergent-update` skill.
-- **Traps:** no separate worker processes on Emergent, so jobs run in-process (APScheduler + Mongo leader lock). Money in integer minor units; journal entries immutable and balanced.
+- **Traps:** the venv hardcodes its path, so after moving the repo recreate it (`python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt`). Tests run against the live backend and leave rows in the dev DB. Set `MFA_ENFORCE=true` and a real `JWT_SECRET` on staging. No separate worker processes on Emergent, so jobs run in-process (APScheduler + Mongo leader lock). Money in integer minor units; journal entries immutable and balanced.
 - **Git remote:** none configured (no `origin`)
 - **Brand:** JB blue `#1F99DD` on black/white; logo in `assets/`
