@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from app.core import config
+from app.core import audit, config
 from app.core.db import client, db, ensure_indexes
 from app.modules.admin.router import router as admin_router
 from app.modules.auth.router import router as auth_router
@@ -34,6 +34,7 @@ def create_app() -> FastAPI:
     api.include_router(admin_router)
     api.include_router(dashboard_router)
     app.include_router(api)
+    app.middleware("http")(audit.request_middleware)
     app.add_middleware(
         CORSMiddleware,
         allow_credentials=True,

@@ -14,3 +14,6 @@ async def ensure_indexes():
     await db.users.create_index("email", unique=True)
     await db.login_attempts.create_index("at", expireAfterSeconds=86400)
     await db.login_attempts.create_index([("email", 1), ("at", -1)])
+    await db.audit_log.create_index([("at", -1)])
+    await db.audit_log.create_index([("entity", 1), ("entity_id", 1), ("at", -1)])
+    await db.audit_log.create_index([("actor.id", 1), ("at", -1)])

@@ -6,7 +6,7 @@ import segno
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.core import config
+from app.core import audit, config
 from app.core.db import db
 from app.core.ids import now
 from app.core.security import decrypt, encrypt, hash_password, make_token, read_token, verify_password
@@ -74,10 +74,12 @@ async def login(body: LoginIn):
     user = await db.users.find_one({"email": email})
     if not user or not user.get("active", True) or not verify_password(body.password, user.get("password_hash")):
         await _record(email, False)
+        await audit.log(None, "auth.login_failed", "user", user["_id"] if user else None, meta={"email": email})
         raise HTTPException(401, "Wrong email or password")
     if user.get("mfa_enabled"):
         return {"mfa_required": True, "mfa_token": make_token(user["_id"], "mfa_pending", 5)}
     await _record(email, True)
+    await audit.log(user, "auth.login", "user", user["_id"])
     return await _session(user, mfa=False)
 
 
@@ -93,8 +95,10 @@ async def mfa_verify(body: MfaVerifyIn):
     await _check_lock(user["email"])
     if not _totp_ok(user.get("mfa_secret_enc"), body.code):
         await _record(user["email"], False)
+        await audit.log(user, "auth.mfa_failed", "user", user["_id"])
         raise HTTPException(401, "Wrong code")
     await _record(user["email"], True)
+    await audit.log(user, "auth.login", "user", user["_id"], meta={"mfa": True})
     return await _session(user, mfa=True)
 
 
@@ -121,6 +125,7 @@ async def mfa_enable(body: CodeIn, user: dict = Depends(current_user_allow_setup
         {"$set": {"mfa_enabled": True, "mfa_secret_enc": user["mfa_pending_secret_enc"]}, "$unset": {"mfa_pending_secret_enc": ""}},
     )
     user = await db.users.find_one({"_id": user["_id"]})
+    await audit.log(user, "auth.mfa_enabled", "user", user["_id"])
     return await _session(user, mfa=True)
 
 
@@ -131,6 +136,7 @@ async def mfa_disable(body: CodeIn, user: dict = Depends(current_user_allow_setu
     if not _totp_ok(user.get("mfa_secret_enc"), body.code):
         raise HTTPException(400, "Wrong code")
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"mfa_enabled": False}, "$unset": {"mfa_secret_enc": ""}})
+    await audit.log(user, "auth.mfa_disabled", "user", user["_id"])
     return {"ok": True}
 
 
@@ -145,4 +151,5 @@ async def change_password(body: PasswordIn, user: dict = Depends(current_user_al
         {"$set": {"password_hash": hash_password(body.new_password)}, "$inc": {"token_version": 1}},
     )
     user = await db.users.find_one({"_id": user["_id"]})
+    await audit.log(user, "auth.password_changed", "user", user["_id"])
     return {"access_token": _access(user, mfa=bool(user.get("mfa_enabled")))}
