@@ -8,7 +8,7 @@
 Every decision is written to the audit trail with actor type "ai".
 """
 
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from app.core import audit
 from app.core.db import db
@@ -36,6 +36,14 @@ DEFAULT_MATRIX = {
     "draft_quotation": {"label": "Draft quotations", "mode": "auto", "route_to_role": "sales_manager"},
     "data_entry_from_document": {"label": "Data entry from validated documents", "mode": "auto",
                                  "route_to_role": "finance_manager"},
+    # P2 comms and Teams support
+    "supplier_update_from_email": {"label": "Record supplier commitments from email", "mode": "auto",
+                                   "route_to_role": "purchasing_manager"},
+    "support_reply": {"label": "Answer clients in Teams", "mode": "auto", "route_to_role": "service_manager"},
+    "support_action": {"label": "Client requests needing staff approval", "mode": "human_required",
+                       "route_to_role": "service_manager"},
+    "escalation": {"label": "Escalations (AI could not resolve)", "mode": "human_required",
+                   "route_to_role": "sales_manager"},
     # AI-07 locked
     **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
            "locked": True} for k, v in ALWAYS_HUMAN.items()},
@@ -75,14 +83,38 @@ async def _named_person(role: str) -> str | None:
     return u["_id"] if u else None
 
 
+# Handlers run when a person resolves a review for that action: fn(review, approved, final, user)
+ON_RESOLVED: dict[str, Callable[..., Awaitable[Any]]] = {}
+
+
+def on_resolved(action: str):
+    def wrap(fn):
+        ON_RESOLVED[action] = fn
+        return fn
+
+    return wrap
+
+
+async def run_resolved(review: dict, approved: bool, final: Any, user: dict) -> Any:
+    fn = ON_RESOLVED.get(review["action"])
+    return await fn(review, approved, final, user) if fn else None
+
+
 async def decide(action: str, *, confidence: float | None, proposed: Any, context: dict | None = None,
-                 within_rulebook: bool = True, summary: str = "", company_id: str | None = None) -> dict:
-    """Return {"outcome": "auto"|"review", ...}. On "review" a queue item is created for a named person."""
+                 within_rulebook: bool = True, summary: str = "", company_id: str | None = None,
+                 require_review: str | None = None, route_to_role: str | None = None) -> dict:
+    """Return {"outcome": "auto"|"review", ...}. On "review" a queue item is created for a named person.
+    require_review forces a person (with that reason), e.g. a sensitive reply or a suspected injection."""
     matrix = await get("automation_matrix", DEFAULT_MATRIX)
-    cfg = matrix.get(action) or {"mode": "human_required", "route_to_role": "ceo", "label": action}
+    cfg = matrix.get(action) or DEFAULT_MATRIX.get(action) or {"mode": "human_required", "route_to_role": "ceo",
+                                                                 "label": action}
+    if route_to_role:
+        cfg = {**cfg, "route_to_role": route_to_role}
     threshold = cfg.get("threshold") or await get("ai_confidence_threshold", DEFAULT_THRESHOLD)
 
-    if action in ALWAYS_HUMAN or cfg["mode"] == "human_required":
+    if require_review:
+        outcome, reason = "review", require_review
+    elif action in ALWAYS_HUMAN or cfg["mode"] == "human_required":
         outcome, reason = "review", "Always needs a person" if action in ALWAYS_HUMAN else "Set to human review"
     elif not within_rulebook:
         outcome, reason = "review", "Outside the rulebook"

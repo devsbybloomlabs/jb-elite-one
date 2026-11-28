@@ -132,34 +132,44 @@ async def list_quotes(user: dict = Depends(require("sales")), q: str | None = No
     return {"items": items, "total": len(items)}
 
 
+async def create_draft(user: dict, cust: dict, lines: list[LineIn], *, currency: str | None = None,
+                       opportunity_id: str | None = None, contact_id: str | None = None, notes: str | None = None,
+                       source: dict | None = None) -> dict:
+    """Create a draft quotation with stock reserved. Shared by the quote builder and the AI (COM-03)."""
+    cur = currency or cust.get("currency") or "PHP"
+    if cur not in CURRENCIES:
+        raise HTTPException(400, "Unknown currency")
+    if opportunity_id:
+        opp = await db.opportunities.find_one({"_id": opportunity_id, "customer_code": cust["code"]})
+        if not opp:
+            raise HTTPException(400, "Opportunity doesn't belong to this customer")
+    t = now()
+    quote = {"_id": new_id("qt"), "number": await seq.next_number("QT", cust["company_id"]),
+             "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
+             "opportunity_id": opportunity_id, "contact": await _contact(cust["code"], contact_id),
+             "currency": cur, "notes": notes, "status": "draft", "approval_id": None, "valid_until": None,
+             "sent_at": None, "follow_ups": [], "sales_order_id": None, "created_by": actor(user), "created_at": t,
+             "source": source}
+    await _build(quote, lines, actor(user))
+    await db.quotations.insert_one(quote)
+    if opportunity_id:
+        await db.opportunities.update_one({"_id": opportunity_id},
+                                          {"$push": {"quotation_ids": quote["_id"]},
+                                           "$set": {"value_minor": quote["total_minor"], "currency": cur, "updated_at": t}})
+    await audit.log(user, "quotation.created", "quotation", quote["_id"],
+                    after={"number": quote["number"], "total_minor": quote["total_minor"], "lines": len(quote["lines"])},
+                    company_id=quote["company_id"])
+    return quote
+
+
 @router.post("/quotations")
 async def create_quote(body: QuoteIn, user: dict = Depends(require("sales", "create"))):
     cust = await db.customers.find_one({"code": body.customer_code, **scope_filter(user)})
     if not cust:
         raise HTTPException(404, "Customer not found")
     ensure_company(user, cust["company_id"])
-    cur = body.currency or cust.get("currency") or "PHP"
-    if cur not in CURRENCIES:
-        raise HTTPException(400, "Unknown currency")
-    if body.opportunity_id:
-        opp = await db.opportunities.find_one({"_id": body.opportunity_id, "customer_code": cust["code"]})
-        if not opp:
-            raise HTTPException(400, "Opportunity doesn't belong to this customer")
-    t = now()
-    quote = {"_id": new_id("qt"), "number": await seq.next_number("QT", cust["company_id"]),
-             "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
-             "opportunity_id": body.opportunity_id, "contact": await _contact(cust["code"], body.contact_id),
-             "currency": cur, "notes": body.notes, "status": "draft", "approval_id": None, "valid_until": None,
-             "sent_at": None, "follow_ups": [], "sales_order_id": None, "created_by": actor(user), "created_at": t}
-    await _build(quote, body.lines, actor(user))
-    await db.quotations.insert_one(quote)
-    if body.opportunity_id:
-        await db.opportunities.update_one({"_id": body.opportunity_id},
-                                          {"$push": {"quotation_ids": quote["_id"]},
-                                           "$set": {"value_minor": quote["total_minor"], "currency": cur, "updated_at": t}})
-    await audit.log(user, "quotation.created", "quotation", quote["_id"],
-                    after={"number": quote["number"], "total_minor": quote["total_minor"], "lines": len(quote["lines"])},
-                    company_id=quote["company_id"])
+    quote = await create_draft(user, cust, body.lines, currency=body.currency, opportunity_id=body.opportunity_id,
+                               contact_id=body.contact_id, notes=body.notes)
     return out(quote)
 
 

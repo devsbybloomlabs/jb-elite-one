@@ -17,7 +17,7 @@ SYSTEM = {"type": "system", "id": "system", "name": "System"}
 def actor_of(user: dict | None, kind: str = "user") -> dict:
     if not user:
         return SYSTEM
-    return {"type": kind, "id": user.get("_id") or user.get("id"), "name": user.get("name") or user.get("email")}
+    return {"type": user.get("kind", kind), "id": user.get("_id") or user.get("id"), "name": user.get("name") or user.get("email")}
 
 
 def diff(before: dict | None, after: dict | None) -> dict:

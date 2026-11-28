@@ -41,10 +41,13 @@ async def resolve(rid: str, body: ResolveIn, user: dict = Depends(current_user))
         raise HTTPException(403, "Not assigned to you")
     update = {"status": "approved" if body.approve else "rejected", "resolved_by": user["_id"], "resolved_at": now(),
               "comment": body.comment, "final": body.edited if body.edited is not None else item["proposed"]}
-    await db.ai_reviews.update_one({"_id": rid}, {"$set": update})
+    claimed = await db.ai_reviews.update_one({"_id": rid, "status": "open"}, {"$set": update})
+    if not claimed.modified_count:
+        raise HTTPException(409, "Already resolved")
     await audit.log(user, f"ai_review.{update['status']}", "ai_review", rid, before={"status": "open"},
                     after={"status": update["status"]}, reason=body.comment, company_id=item.get("company_id"))
-    return {"id": rid, **update}
+    result = await gateway.run_resolved({**item, **update}, body.approve, update["final"], user)
+    return {"id": rid, **update, "result": result}
 
 
 class DecideIn(BaseModel):

@@ -37,6 +37,10 @@ async def page(collection: str, q: dict, sort: list[tuple], limit: int = 200, sk
     return {"items": items, "total": total}
 
 
+# Acts for the AI in module functions that expect a user (audit actor type "ai"; sees every company).
+AI_USER = {"_id": "ai-gateway", "name": "JB Elite AI", "kind": "ai", "role_ids": [], "company_ids": ["*"]}
+
+
 def actor(user: dict) -> dict:
     return {"id": user["_id"], "name": user.get("name")}
 

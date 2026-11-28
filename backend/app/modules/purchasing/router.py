@@ -427,6 +427,12 @@ async def supplier_update(pid: str, body: SupplierUpdateIn, user: dict = Depends
     """Record a supplier commitment from their email (CSX-06 reads these automatically in a later phase).
     A new committed date moves the customer's ETA and releases the LOG-04 status hold."""
     po = await get_scoped("purchase_orders", pid, user, "Purchase order")
+    return out(await apply_supplier_update(po, body, user))
+
+
+async def apply_supplier_update(po: dict, body: SupplierUpdateIn, user: dict) -> dict:
+    """Shared by the manual 'Log supplier update' and AI supplier-email tracking (COM-08, CSX-06)."""
+    pid = po["_id"]
     if po["status"] not in ("sent", "partially_received", "approved"):
         raise HTTPException(409, f"PO is {po['status']}")
     entry = {"at": now(), "note": body.note, "source": body.source, "by": actor(user),
@@ -453,7 +459,7 @@ async def supplier_update(pid: str, body: SupplierUpdateIn, user: dict = Depends
                          body=body.note, tier="urgent", roles=["logistics_manager", "sales_manager"],
                          link=f"/logistics/orders/{so_id}", entity="sales_order", entity_id=so_id)
     await audit.log(user, "purchase_order.supplier_update", "purchase_order", pid, after=entry, company_id=po["company_id"])
-    return out(await db.purchase_orders.find_one({"_id": pid}))
+    return await db.purchase_orders.find_one({"_id": pid})
 
 
 @router.post("/orders/{pid}/cancel")
