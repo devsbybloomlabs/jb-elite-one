@@ -27,3 +27,28 @@ async def seed_rules(db):
                category="platform", label="Branding",
                description="JB Elite branding; BloomConnect and BloomEngage show 'Powered by Bloom DevLabs'.",
                placeholder=False)
+    # P1 RFQ-to-Delivery (values are placeholders until the client rulebook, input 3, arrives)
+    await seed(db, "lead_time_defaults", {"part": 14, "consumable": 14, "kit": 30, "handler": 180},
+               category="sales", label="Standard lead times (days)",
+               description="Quoted lead time by item category when stock is short (SAL-04).", placeholder=True)
+    await seed(db, "quotation_validity_days", 30, category="sales", label="Quotation validity (days)",
+               description="How long a quotation stays valid after it is sent.", placeholder=True)
+    await seed(db, "quote_discount_free_pct", 0, category="sales", label="Discount allowed without approval (%)",
+               description="Discounts above this, or prices below list, go to an approver before sending (SAL-05).",
+               placeholder=True)
+    await seed(db, "quote_follow_up_days", [3, 7, 14], category="sales", label="Quotation follow-ups (days after sending)",
+               description="When customers get reminders about open quotations (SAL-06).", placeholder=True)
+    await seed(db, "reservation_hold_days", 14, category="inventory", label="Reservation hold (days)",
+               description="Stock reserved for a draft or sent quotation is released after this many days (INV-03).",
+               placeholder=True)
+    await seed(db, "purchasing_steps", {"request_approval": "manual", "rfq_required_above_php": 100_000,
+                                        "po_approval": "manual", "send_po": "manual"},
+               category="purchasing", label="Purchasing steps",
+               description="Each purchasing step set to automatic or manual (PUR-05).", placeholder=True)
+    await seed(db, "three_way_match_tolerance", {"qty": 0, "price_pct": 1.0}, category="purchasing",
+               label="Three-way match tolerance",
+               description="Allowed difference between PO, receipt and supplier invoice before it is flagged (PUR-06).",
+               placeholder=True)
+    await seed(db, "customer_update_interval_days", 5, category="logistics", label="Customer update interval (days)",
+               description="Customers get an order update this often, and on every status change (LOG-04).",
+               placeholder=True)

@@ -32,3 +32,4 @@ async def ensure_indexes():
     await db.inventory_items.create_index([("sku", 1), ("location", 1)])
     await db.price_list_items.create_index([("sku", 1), ("currency", 1), ("company_id", 1)])
     await db.employees.create_index("employee_no")
+    await db["files.files"].create_index([("metadata.entity", 1), ("metadata.entity_id", 1)])

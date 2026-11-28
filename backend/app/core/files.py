@@ -1,0 +1,55 @@
+"""Document storage in MongoDB GridFS (proof of delivery, proof of transfer, delivery documents).
+
+Kept in Mongo so Emergent needs no outside bucket. Each file records the module it belongs to;
+downloading it needs view access to that module and the owning document's company.
+"""
+
+from bson import ObjectId
+from fastapi import HTTPException, UploadFile
+from motor.motor_asyncio import AsyncIOMotorGridFSBucket
+
+from app.core import audit
+from app.core.db import db
+from app.core.ids import now
+
+MAX_BYTES = 15 * 1024 * 1024
+ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic",
+           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+           "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+
+bucket = AsyncIOMotorGridFSBucket(db, bucket_name="files")
+
+
+async def save(upload: UploadFile, *, user: dict, module: str, entity: str, entity_id: str, kind: str,
+               company_id: str | None) -> dict:
+    data = await upload.read()
+    if not data:
+        raise HTTPException(400, "Empty file")
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"File is over {MAX_BYTES // (1024 * 1024)} MB")
+    ctype = upload.content_type or "application/octet-stream"
+    if ctype not in ALLOWED:
+        raise HTTPException(415, "Upload a PDF, image, Word or Excel file")
+    meta = {"module": module, "entity": entity, "entity_id": entity_id, "kind": kind, "company_id": company_id,
+            "content_type": ctype, "uploaded_by": {"id": user["_id"], "name": user.get("name")}, "uploaded_at": now()}
+    fid = await bucket.upload_from_stream(upload.filename or "file", data, metadata=meta)
+    ref = {"id": str(fid), "name": upload.filename or "file", "kind": kind, "size": len(data), "content_type": ctype,
+           "uploaded_at": meta["uploaded_at"], "uploaded_by": meta["uploaded_by"]}
+    await audit.log(user, "file.uploaded", entity, entity_id, after=ref, company_id=company_id)
+    return ref
+
+
+async def find(file_id: str) -> dict:
+    try:
+        oid = ObjectId(file_id)
+    except Exception:
+        raise HTTPException(404, "File not found")
+    doc = await db["files.files"].find_one({"_id": oid})
+    if not doc:
+        raise HTTPException(404, "File not found")
+    return doc
+
+
+async def read(file_id: str) -> bytes:
+    stream = await bucket.open_download_stream(ObjectId(file_id))
+    return await stream.read()
