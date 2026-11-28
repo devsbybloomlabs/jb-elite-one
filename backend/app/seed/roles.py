@@ -1,0 +1,39 @@
+"""Seed roles mirroring JB Elite's org (placeholders until the client confirms its hierarchy)."""
+
+from app.core.ids import now
+
+ALL = ["*"]
+VIEW = ["view"]
+WORK = ["view", "create", "edit", "export"]
+LEAD = ["view", "create", "edit", "approve", "export"]
+
+ROLES = [
+    ("super_admin", "Super Admin", {"*": ALL}, True),
+    ("ceo", "CEO", {"*": ["view", "approve", "export"]}, True),
+    ("finance_manager", "Finance Manager", {"dashboard": VIEW, "finance": LEAD, "expenses": LEAD, "hr": LEAD, "kpi": LEAD,
+                                            "purchasing": VIEW, "logistics": VIEW, "approvals": LEAD, "ai": WORK}, True),
+    ("accountant", "Accountant", {"finance": WORK, "expenses": WORK, "approvals": VIEW, "ai": WORK}, False),
+    ("sales_manager", "Sales Manager", {"dashboard": VIEW, "sales": LEAD, "inventory": VIEW, "logistics": VIEW,
+                                        "marketing": LEAD, "kpi": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
+    ("sales_rep", "Sales Representative", {"sales": WORK, "inventory": VIEW, "logistics": VIEW, "expenses": WORK, "ai": WORK}, False),
+    ("purchasing_manager", "Purchasing Manager", {"purchasing": LEAD, "inventory": LEAD, "logistics": VIEW,
+                                                  "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
+    ("purchasing_officer", "Purchasing Officer", {"purchasing": WORK, "inventory": WORK, "expenses": WORK, "ai": WORK}, False),
+    ("logistics_manager", "Logistics Manager", {"logistics": LEAD, "inventory": VIEW, "purchasing": VIEW,
+                                                "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
+    ("logistics_officer", "Logistics Officer", {"logistics": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK}, False),
+    ("service_manager", "Service Manager", {"service": LEAD, "inventory": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK}, False),
+    ("service_engineer", "Field Service Engineer", {"service": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK}, False),
+    ("hr_officer", "HR Officer", {"hr": WORK, "kpi": VIEW, "expenses": WORK}, False),
+    ("staff", "Staff", {"expenses": WORK}, False),
+]
+
+
+async def seed_roles(db):
+    if await db.roles.count_documents({}):
+        return
+    await db.roles.insert_many([
+        {"_id": rid, "name": name, "permissions": perms, "mfa_required": mfa, "system": rid == "super_admin",
+         "created_at": now()}
+        for rid, name, perms, mfa in ROLES
+    ])

@@ -1,0 +1,32 @@
+import requests
+
+from conftest import BASE, headers_for
+
+
+def test_admin_sees_every_tab(admin):
+    nav = requests.get(f"{BASE}/meta/nav", headers=admin).json()
+    keys = [m["key"] for m in nav["modules"]]
+    assert "admin" in keys and "logistics" in keys and len(keys) >= 14
+
+
+def test_staff_sees_only_allowed_tabs():
+    h = headers_for("qa@jbelite.demo")
+    keys = [m["key"] for m in requests.get(f"{BASE}/meta/nav", headers=h).json()["modules"]]
+    assert keys == ["expenses"]
+    assert requests.get(f"{BASE}/admin/roles", headers=h).status_code == 403
+
+
+def test_admin_can_list_roles(admin):
+    r = requests.get(f"{BASE}/admin/roles", headers=admin)
+    assert r.status_code == 200
+    assert any(x["id"] == "super_admin" for x in r.json()["items"])
+
+
+def test_scope_filter():
+    from app.core.rbac import in_scope, scope_filter
+
+    assert scope_filter({"company_ids": ["*"]}) == {}
+    assert scope_filter({"company_ids": ["JBE-PH"], "countries": ["PH"]}, country_field="country") == {
+        "company_id": {"$in": ["JBE-PH"]}, "country": {"$in": ["PH"]}}
+    assert in_scope({"company_ids": ["JBE-PH"]}, {"company_id": "JBE-PH"})
+    assert not in_scope({"company_ids": ["JBE-PH"]}, {"company_id": "JBE-SG"})

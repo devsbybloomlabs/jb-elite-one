@@ -1,8 +1,13 @@
 import os
+import sys
+from pathlib import Path
 
 import pyotp
 import pytest
 import requests
+
+# lets unit tests import pure helpers from backend/app
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 BASE = os.environ.get("BACKEND_URL", "http://localhost:8001") + "/api"
 PASSWORD = os.environ.get("SEED_ADMIN_PASSWORD", "JBElite!2026")
