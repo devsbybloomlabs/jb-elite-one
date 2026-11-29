@@ -5,18 +5,18 @@
 
 ## Features
 
-- [ ] **FIN-01** Milestone invoicing ⛔ _billing milestones from Rulebook (input 3)_
-- [ ] **FIN-02** Receivables and payables
-- [ ] **FIN-03** Collections
-- [ ] **FIN-04** Bank reconciliation
-- [ ] **FIN-05** General ledger ⛔ _chart of accounts from client finance data (input 2)_
-- [ ] **FIN-06** Financial statements
-- [ ] **FIN-07** Budget against actual
-- [ ] **FIN-08** Segment reporting
-- [ ] **FIN-09** Consolidation
-- [ ] **INT-05** Banks ⛔ _real bank statement samples_
-- [ ] **PLT-04** Multi-company and multi-country
-- [ ] **AI-05** Financial Analyst
+- [x] **FIN-01** Milestone invoicing (rule `billing_milestones`: handlers and kits 30% on PO acceptance / 70% on delivery, other items 100% on delivery; drafts raised on the trigger, issued by finance; PLACEHOLDER milestones until input 3)
+- [x] **FIN-02** Receivables and payables (invoices with VAT/GST per company, receipts with realised FX, LOG-07 wires applied by invoice number, unapplied payments; payables from matched supplier invoices, payments through the `payment` approval chain; aging)
+- [x] **FIN-03** Collections (nightly `collection_reminders`: AI-drafted reminders sent through the gateway, pause for disputes, promise-to-pay, escalation at 30 days)
+- [x] **FIN-04** Bank reconciliation (statement lines matched to receipts, invoices or approved payments; exact booked matches applied on import; bank-only items posted or set aside)
+- [x] **FIN-05** General ledger (immutable, balanced, idempotent entries per company; automatic postings from invoices, receipts, deliveries, goods receipts, supplier invoices and payments; manual journals through the `journal` approval chain; reversals; period close; nightly `trial_balance`; PLACEHOLDER chart of accounts until input 2)
+- [x] **FIN-06** Financial statements (P&L with prior period, balance sheet, indirect cash flow, straight from the ledger)
+- [x] **FIN-07** Budget against actual (budgets per account and department, CSV import, variance flags; spending patterns from 12 months of postings suggest next year's budget and flag unusual months)
+- [x] **FIN-08** Segment reporting (company, department, product line, customer, supplier, country; PHP at average BSP rate)
+- [x] **FIN-09** Consolidation (P&L at average BSP rates, balance sheet at closing rates, translation reserve, intercompany eliminated)
+- [x] **INT-05** Banks (CSV, Excel and OFX statement import; bank API adapter interface with a mock feed; real API per bank waits for the bank's documentation)
+- [x] **PLT-04** Multi-company and multi-country (books, currency, tax rate and chart of accounts per company; company-scoped access; consolidated reporting on top)
+- [x] **AI-05** Financial Analyst (nightly `finance_analyst` flags overdue collections, budget variances and 13-week cash risk; model writes the summary and actions, figures come from the books)
 
 ## Demo / acceptance log
 
