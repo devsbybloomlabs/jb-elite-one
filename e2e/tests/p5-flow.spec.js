@@ -19,15 +19,24 @@ function weekday() {
 const tag = () => Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 24)]).join("");
 
 /** An off-cycle payroll run for one employee, in a period of its own so reruns never collide with an earlier run. */
-async function offCycleRun(hr, employeeId) {
-  for (let i = 0; i < 5; i++) {
-    const period = `${2040 + Math.floor(Math.random() * 60)}-${String(1 + Math.floor(Math.random() * 12)).padStart(2, "0")}`;
-    const r = await hr.post("/hr/payroll/runs", { company_id: "JBE-PH", period, cycle: 1 + Math.floor(Math.random() * 2),
-      employee_ids: [employeeId], note: "P5 flow off-cycle run" });
+async function offCycleRun(hr, emp) {
+  // The run must cover this month's reimbursement (inputs are paid by runs for their period or later) and stay within
+  // the API's bounds (12 months ahead). Each paid run uses up one (period, cycle) slot for this employee for good, so
+  // try the free slots at random; after ~39 flow runs on one dev DB, reset P5 data (backend/scripts/reset_p5.py).
+  const now = new Date();
+  const slots = [];
+  for (let m = 0; m <= 12; m++) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + m, 1));
+    for (const cycle of [0, 1, 2]) slots.push({ period: d.toISOString().slice(0, 7), cycle });
+  }
+  slots.sort(() => Math.random() - 0.5);
+  for (const { period, cycle } of slots) {
+    const r = await hr.post("/hr/payroll/runs", { company_id: "JBE-PH", period, cycle, employee_ids: [emp.id],
+      note: "P5 flow off-cycle run" });
     if (r.status === 200) return r.body;
     expect(r.status, JSON.stringify(r.body)).toBe(409);
   }
-  throw new Error("no free payroll period");
+  throw new Error("no free payroll slot for QA Tester; run backend/scripts/reset_p5.py");
 }
 
 /** Open a journal entry from the ledger by a search term and check its debit and credit accounts. */
@@ -106,11 +115,11 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   await loginAs(page, request, "usr_acct", "/finance/ledger");
   await checkJournal(page, number, `Expense ${number}`, "6300", "2330");
 
-  // HR-03 / HR-04: an off-cycle run for this employee only (the New run dialog covers everyone, so it is created
-  // through the API), then computed, checked and submitted in the UI
+  // HR-03 / HR-04: an off-cycle run for this employee only (created through the API so the test can pick a free
+  // slot), then computed, checked and submitted in the UI
   const hr = await apiAs(request, "usr_hr");
   const emp = (await hr.get("/hr/employees?q=QA Tester")).body.items.find((e) => e.user_id === "usr_qa");
-  const run = await offCycleRun(hr, emp.id);
+  const run = await offCycleRun(hr, emp);
   await loginAs(page, request, "usr_hr", `/hr/payroll/${run.id}`);
   await expect(page.getByRole("heading", { name: new RegExp(`${run.number} · ${run.period}`) })).toBeVisible();
   await expect(page.getByText(/selected employees/)).toBeVisible();
