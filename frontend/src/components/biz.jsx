@@ -52,6 +52,11 @@ const TONES = {
   issued: "blue", partially_paid: "amber", paid: "green", void: "neutral", posted: "green", reversed: "neutral",
   scheduled: "blue", unmatched: "amber", ignored: "neutral", overdue: "red", watch: "amber", ok: "green",
   unapplied: "amber", applied: "green", awaiting_review: "amber", no_email: "red", issuing: "amber",
+  // P5 expenses, HR, KPI
+  in_payroll: "blue", reimbursed: "green", released: "blue", liquidating: "amber", liquidated: "green", unsure: "amber",
+  over_budget: "red", computed: "blue", in_run: "blue", active: "green", inactive: "neutral", present: "green",
+  late: "amber", absent: "red", leave: "blue", holiday: "neutral", rest_day: "neutral", hired: "green",
+  onboarding: "blue", returned: "neutral",
 };
 
 export const label = (s) => (s || "").replace(/_/g, " ");
