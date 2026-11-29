@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { money, today } from "./common";
 
@@ -56,20 +57,20 @@ export default function InvoiceDetail() {
         actions={<>
           {inv.status === "draft" && edit && <Button busy={busy === "issue"} onClick={() => act("issue", () => api.post(`/finance/invoices/${id}/issue`, {}), "Invoice issued and posted")}>Issue invoice</Button>}
           {open && edit && <Button onClick={() => { setF({ amount: fromMinor(inv.balance_minor), date: today(), method: "bank_transfer", reference: "" }); setDialog("receipt"); }}>Record receipt</Button>}
-          {open && edit && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
+          {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
           {["draft", "issued"].includes(inv.status) && !inv.paid_minor && can("finance", "approve") && <Button variant="danger" onClick={() => { setF({ reason: "" }); setDialog("void"); }}>Void</Button>}
         </>} />
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <section className="card p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(inv.balance_minor, inv.currency)}</p>
+                <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(inv.balance_minor, inv.currency)}</p>
                 <p className="mt-1 text-sm text-white/70">{inv.status === "paid" ? "Paid in full" : inv.status === "void" ? "Voided" : `Owed of ${money(inv.total_minor, inv.currency)}`}</p>
               </div>
-              <div className="flex items-center gap-2"><Status value={inv.status} />{inv.overdue && <Status value="overdue" />}{inv.hold && <Status value="scheduled" />}</div>
+              <div className="flex items-center gap-2"><Status value={inv.status} />{inv.overdue && <Status value="overdue" />}{inv.hold && <Badge tone="amber">reminders paused</Badge>}</div>
             </div>
             <div className="mt-6">
               <KeyVals items={[["Issued", inv.issue_date], ["Due", inv.due_date ? `${inv.due_date}${inv.overdue ? ` (${inv.days_overdue} days late)` : ""}` : `${inv.terms_days} days after issue`],
@@ -98,7 +99,7 @@ export default function InvoiceDetail() {
           </Card>
           <Card title="In the ledger"><Entries entries={inv.entries} /></Card>
         </div>
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card title="Receipts">
             {inv.receipts?.length ? (
               <ul className="space-y-2 text-sm">
@@ -115,7 +116,7 @@ export default function InvoiceDetail() {
             {[...(inv.reminders || []).map((r) => ({ ...r, k: "r" })), ...(inv.notes || []).map((n) => ({ ...n, k: "n" }))]
               .sort((a, b) => new Date(b.at) - new Date(a.at)).map((x, i) => (
                 <div key={i} className="mb-3 text-sm">
-                  <p className="text-white/50">{fmtDateTime(x.at)} · {x.k === "r" ? <>Reminder <Status value={x.status} /></> : (x.by?.name || "")}</p>
+                  <div className="text-white/50">{fmtDateTime(x.at)} · {x.k === "r" ? <>Reminder <Status value={x.status} /></> : (x.by?.name || "")}</div>
                   {x.k === "r" ? <details className="text-white/80"><summary className="cursor-pointer">{x.subject}</summary><p className="mt-1 whitespace-pre-line text-white/70">{x.body}</p></details>
                     : <p className="text-white/80">{x.kind === "promise" ? `Promise to pay by ${x.promise_date}: ` : x.kind === "hold" ? "Reminders paused: " : x.kind === "resume" ? "Reminders resumed: " : ""}{x.text}</p>}
                 </div>
@@ -126,7 +127,10 @@ export default function InvoiceDetail() {
       </div>
 
       <FormDialog open={dialog === "receipt"} onOpenChange={close} title="Record receipt" busy={busy === "rc"} submitLabel="Record"
-        onSubmit={() => act("rc", () => api.post(`/finance/invoices/${id}/receipts`, { amount_minor: toMinor(f.amount), date: f.date, method: f.method, reference: f.reference }), "Receipt recorded and posted")}>
+        onSubmit={() => {
+          if (!(toMinor(f.amount) > 0)) { toast.error("Enter an amount greater than zero"); return; }
+          act("rc", () => api.post(`/finance/invoices/${id}/receipts`, { amount_minor: toMinor(f.amount), date: f.date, method: f.method, reference: f.reference }), "Receipt recorded and posted");
+        }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={`Amount (${inv.currency})`} required inputMode="decimal" value={f.amount || ""} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           <Input label="Received on" type="date" required max={today()} value={f.date || ""} onChange={(e) => setF({ ...f, date: e.target.value })} />

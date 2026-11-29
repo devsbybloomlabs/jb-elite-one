@@ -14,14 +14,14 @@ function Summary({ accountId, version }) {
   if (!data) return null;
   const cur = data.account.currency;
   return (
-    <section className="card mb-5 grid grid-cols-2 gap-6 p-6 lg:grid-cols-4" aria-label="Reconciliation">
-      <div><p className="text-3xl font-bold tabular-nums">{data.unmatched.lines}</p><p className="text-sm text-white/70">Lines to match</p>
+    <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4 [&>div]:min-w-0" aria-label="Reconciliation">
+      <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{data.unmatched.lines}</p><p className="text-sm text-white/70">Lines to match</p>
         <p className="text-xs text-white/45">{money(data.unmatched.amount_minor, cur)} net</p></div>
-      <div><p className="text-3xl font-bold tabular-nums text-jb-soft">{data.matched.lines}</p><p className="text-sm text-white/70">Matched</p></div>
-      <div><p className="text-3xl font-bold tabular-nums">{data.statement_balance_minor != null ? money(data.statement_balance_minor, cur) : "–"}</p>
+      <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl text-jb-soft">{data.matched.lines}</p><p className="text-sm text-white/70">Matched</p></div>
+      <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{data.statement_balance_minor != null ? money(data.statement_balance_minor, cur) : "–"}</p>
         <p className="text-sm text-white/70">{data.statement_balance_minor != null ? "Statement closing balance" : "No balance on the last statement"}</p>
         {data.statement_end && <p className="text-xs text-white/45">Statement to {data.statement_end}</p>}</div>
-      <div><p className="text-3xl font-bold tabular-nums">{data.book_receipts_not_on_statement}</p><p className="text-sm text-white/70">Receipts in the books, not yet on a statement</p></div>
+      <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{data.book_receipts_not_on_statement}</p><p className="text-sm text-white/70">Receipts in the books, not yet on a statement</p></div>
     </section>
   );
 }
