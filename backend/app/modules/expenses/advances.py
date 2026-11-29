@@ -49,9 +49,9 @@ async def totals(adv: dict) -> dict:
         elif c["status"] in ("submitted", "draft"):
             pending += c["amount_minor"]
     returned = sum(r["amount_minor"] for r in adv.get("returns") or [])
-    ded = adv.get("deduction") or {}
-    ded_paid = ded.get("amount_minor", 0) if ded.get("status") == "paid" else 0
-    ded_open = ded.get("amount_minor", 0) if ded.get("status") in ("pending", "in_run") else 0
+    deds = [adv.get("deduction") or {}] + list(adv.get("deductions_prior") or [])
+    ded_paid = sum(d.get("amount_minor", 0) for d in deds if d.get("status") == "paid")
+    ded_open = sum(d.get("amount_minor", 0) for d in deds if d.get("status") in ("pending", "in_run"))
     amt = adv["amount_minor"]
     return {"spent_minor": spent, "pending_minor": pending, "returned_minor": returned, "deducted_minor": ded_paid,
             "deduction_queued_minor": ded_open,
@@ -75,17 +75,23 @@ async def refresh(adv_id: str) -> dict | None:
     if st == "closed" and adv["status"] != "closed":
         upd["closed_on"] = date.today().isoformat()
     await db.cash_advances.update_one({"_id": adv_id}, {"$set": upd})
-    return {**adv, **upd}
+    adv = {**adv, **upd}
+    if adv["status"] == "overdue" and await sync_deduction(adv):
+        return await refresh(adv_id)
+    return adv
 
 
 # ---------- petty cash funds ----------
 
-async def fund_move(fund_id: str, delta: int, entry: dict):
-    """Change a fund's balance and log the movement (disbursement < 0, replenishment/return > 0)."""
-    await db.petty_cash_funds.update_one({"_id": fund_id}, {"$inc": {"balance_minor": delta},
-                                                            "$push": {"movements": {"$each": [{**entry, "amount_minor": delta,
-                                                                                               "at": now()}],
-                                                                                    "$slice": -500}}})
+async def fund_move(fund_id: str, delta: int, entry: dict, *, guard: bool = False) -> bool:
+    """Change a fund's balance and log the movement (disbursement < 0, replenishment/return > 0). With `guard` a
+    disbursement only happens while the fund holds enough cash (one conditional update); returns whether it moved."""
+    q = {"_id": fund_id, **({"balance_minor": {"$gte": -delta}} if guard and delta < 0 else {})}
+    res = await db.petty_cash_funds.update_one(q, {"$inc": {"balance_minor": delta},
+                                                   "$push": {"movements": {"$each": [{**entry, "amount_minor": delta,
+                                                                                      "at": now()}],
+                                                                           "$slice": -500}}})
+    return res.modified_count == 1
 
 
 class FundIn(BaseModel):
@@ -296,6 +302,8 @@ class ReleaseIn(BaseModel):
 async def release(adv: dict, body: ReleaseIn, user: dict) -> dict:
     if adv["status"] != "approved":
         raise HTTPException(409, f"Advance is {adv['status']}, not approved")
+    if body.released_on and body.released_on > date.today():
+        raise HTTPException(400, "The release date can't be in the future")
     on = (body.released_on or date.today()).isoformat()
     fund = None
     if body.source == "petty_cash":
@@ -307,10 +315,15 @@ async def release(adv: dict, body: ReleaseIn, user: dict) -> dict:
     due, cutoff = await deadlines(on)
     upd = {"status": "released", "source": body.source, "fund_id": fund["_id"] if fund else None, "released_on": on,
            "due_on": due, "cutoff_on": cutoff, "released_by": actor(user) if "_id" in user else user, "updated_at": now()}
-    await db.cash_advances.update_one({"_id": adv["_id"]}, {"$set": upd})
-    if fund:
-        await fund_move(fund["_id"], -adv["amount_minor"], {"kind": "advance", "ref": adv["number"], "on": on,
-                                                            "employee": adv["employee"]})
+    # one conditional update: only one concurrent release wins (the others see it already released)
+    res = await db.cash_advances.update_one({"_id": adv["_id"], "status": "approved"}, {"$set": upd})
+    if not res.modified_count:
+        raise HTTPException(409, "Advance was already released")
+    if fund and not await fund_move(fund["_id"], -adv["amount_minor"], {"kind": "advance", "ref": adv["number"], "on": on,
+                                                                        "employee": adv["employee"]}, guard=True):
+        await db.cash_advances.update_one({"_id": adv["_id"], "status": "released"}, {"$set": {
+            "status": "approved", "updated_at": now()}, "$unset": {k: "" for k in upd if k not in ("status", "updated_at")}})
+        raise HTTPException(409, "Not enough cash in the fund")
     await hooks.advance_released(adv["_id"], by=actor(user) if "_id" in user else user)
     await notify(title=f"Cash advance {adv['number']} released", user_ids=[adv["employee"]["id"]],
                  body=f"Liquidate by {due} (hard cutoff {cutoff}).", link=f"/expenses/advances/{adv['_id']}",
@@ -337,23 +350,39 @@ class ReturnIn(BaseModel):
 async def cash_return(adv: dict, body: ReturnIn, user: dict) -> dict:
     if adv["status"] not in OPEN:
         raise HTTPException(409, f"Advance is {adv['status']}")
+    if body.on and body.on > date.today():
+        raise HTTPException(400, "The return date can't be in the future")
     t = await totals(adv)
     ded = adv.get("deduction") or {}
-    if ded.get("status") == "pending":
+    cancelling = ded.get("status") == "pending"
+    if cancelling:
         # cash handed back before payroll ran: it must clear the balance, and the queued deduction is withdrawn
-        left = t["available_minor"] + t["deduction_queued_minor"]
+        left = t["available_minor"] + ded.get("amount_minor", 0)
         if body.amount_minor != left:
             raise HTTPException(400, f"A payroll deduction is queued; return the full {left / 100:,.2f} "
                                      f"{adv['currency']} or leave it to payroll")
-        await inputs.cancel("cash_advance", adv["_id"])
-        await db.cash_advances.update_one({"_id": adv["_id"]}, {"$set": {"deduction.status": "cancelled"}})
     elif body.amount_minor > t["available_minor"]:
         raise HTTPException(400, f"At most {t['available_minor'] / 100:,.2f} {adv['currency']} can be returned")
+    # Total cash that may come back: the advance less approved/pending claims and the deductions that stay. The push is
+    # conditional on the returns already recorded (and the deduction unchanged), so concurrent returns can't exceed it.
+    cap = t["available_minor"] + t["returned_minor"] + (ded.get("amount_minor", 0) if cancelling else 0)
     ref = new_id("ret")
     on = (body.on or date.today()).isoformat()
     by = actor(user) if "_id" in user else user
-    await db.cash_advances.update_one({"_id": adv["_id"]}, {"$push": {"returns": {
+    cond = {"_id": adv["_id"], "status": {"$in": list(OPEN)},
+            "$expr": {"$lte": [{"$add": [{"$sum": {"$ifNull": ["$returns.amount_minor", []]}}, body.amount_minor]}, cap]}}
+    if ded:
+        cond.update({"deduction.input_id": ded.get("input_id"), "deduction.status": ded.get("status")})
+    else:
+        cond["deduction"] = {"$in": [None, {}]}
+    res = await db.cash_advances.update_one(cond, {"$push": {"returns": {
         "ref": ref, "amount_minor": body.amount_minor, "on": on, "reference": body.reference, "by": by}}})
+    if not res.modified_count:
+        raise HTTPException(409, "The advance changed meanwhile (another return or a payroll deduction); reload and retry")
+    if cancelling:
+        await inputs.cancel("cash_advance", ded.get("source_id") or adv["_id"])
+        await db.cash_advances.update_one({"_id": adv["_id"], "deduction.input_id": ded.get("input_id")},
+                                          {"$set": {"deduction.status": "cancelled"}})
     if adv.get("source") == "petty_cash" and adv.get("fund_id"):
         await fund_move(adv["fund_id"], body.amount_minor, {"kind": "advance_return", "ref": adv["number"], "on": on})
     await hooks.advance_cash_returned(adv["_id"], body.amount_minor, ref=ref, on=on, by=by)
@@ -403,8 +432,11 @@ async def sweep(today: date | None = None) -> dict:
         due, cutoff = date.fromisoformat(a["due_on"]), date.fromisoformat(a["cutoff_on"])
         days_left = (due - today).days
         sent = {r.get("stage") for r in a.get("reminders") or []}
-        stage = next((f"d-{d}" for d in sorted(rule["reminder_days_before"]) if days_left <= d and today <= cutoff
-                      and f"d-{d}" not in sent), None)
+        # the latest stage reached (fewest days before due); earlier stages that were skipped are not sent late
+        reached = [d for d in rule["reminder_days_before"] if days_left <= d]
+        stage = f"d-{min(reached)}" if reached and today <= cutoff else None
+        if stage in sent:
+            stage = None
         if stage and t["outstanding_minor"] > 0:
             await notify(title=f"Liquidate cash advance {a['number']} by {a['due_on']}", user_ids=[a["employee"]["id"]],
                          body=f"{a['currency']} {t['outstanding_minor'] / 100:,.2f} still to liquidate. Hard cutoff "
@@ -422,20 +454,60 @@ async def sweep(today: date | None = None) -> dict:
             await audit.log(SYSTEM, "cash_advance.overdue", "cash_advance", a["_id"], actor_type="system",
                             after={"outstanding_minor": t["outstanding_minor"]}, company_id=a["company_id"])
             n["overdue"] += 1
-        if today > cutoff and rule.get("deduct_unliquidated") and not a.get("deduction") and t["available_minor"] > 0:
-            await queue_deduction(a, t["available_minor"], period=today.isoformat()[:7])
-            n["deductions"] += 1
+        if today > cutoff:
+            fresh = await db.cash_advances.find_one({"_id": a["_id"]})
+            if await sync_deduction(fresh, today=today):
+                n["deductions"] += 1
+                await refresh(a["_id"])
     return n
 
 
+async def sync_deduction(adv: dict, today: date | None = None) -> bool:
+    """Keep the payroll deduction of an overdue advance equal to its unliquidated balance (EXP-07). Runs from the
+    sweep and on every refresh, so a claim rejected (or approved) after the cutoff re-sizes the deduction. A pending
+    deduction of the wrong size is withdrawn and queued again; deductions payroll already took stay, and only the
+    difference is queued. Returns True when it changed anything."""
+    rule = await get("liquidation_rules", DEFAULT_LIQUIDATION)
+    if not adv or adv.get("status") != "overdue" or not rule.get("deduct_unliquidated"):
+        return False
+    today = today or date.today()
+    t = await totals(adv)
+    ded = adv.get("deduction") or {}
+    pending = ded.get("amount_minor", 0) if ded.get("status") == "pending" else 0
+    target = t["available_minor"] + pending  # what payroll should still take beyond in-run/paid deductions
+    if target == pending:
+        return False
+    # optimistic lock: of two concurrent syncs only one re-sizes (the other's view of the advance is stale)
+    rev = adv.get("deduction_rev") or 0
+    won = await db.cash_advances.update_one({"_id": adv["_id"], "deduction_rev": {"$in": [None, 0]} if not rev else rev},
+                                            {"$set": {"deduction_rev": rev + 1}})
+    if not won.modified_count:
+        return False
+    if pending:
+        await inputs.cancel("cash_advance", ded.get("source_id") or adv["_id"])
+        await db.cash_advances.update_one({"_id": adv["_id"], "deduction.input_id": ded["input_id"]},
+                                          {"$set": {"deduction.status": "cancelled"}})
+    if target > 0:
+        await queue_deduction(adv, target, period=today.isoformat()[:7])
+    return True
+
+
 async def queue_deduction(adv: dict, amount: int, period: str):
+    """Queue the deduction. Payroll inputs are unique per source, so a re-sized one gets its own source id
+    (`<advance id>:<n>`) with `advance_id` pointing back; the earlier ones move to `deductions_prior`."""
+    fresh = await db.cash_advances.find_one({"_id": adv["_id"]}, {"deduction": 1, "deductions_prior": 1})
+    prior = list(fresh.get("deductions_prior") or [])
+    if fresh.get("deduction"):
+        prior.append(fresh["deduction"])
+    sid = adv["_id"] if not prior else f"{adv['_id']}:{len(prior) + 1}"
     inp = await inputs.queue(company_id=adv["company_id"], currency=adv["currency"], user=adv["employee"],
                              kind="advance_deduction", amount_minor=amount, period=period,
                              label=f"Unliquidated cash advance {adv['number']}",
-                             source={"type": "cash_advance", "id": adv["_id"], "number": adv["number"]})
+                             source={"type": "cash_advance", "id": sid, "advance_id": adv["_id"], "number": adv["number"]})
     if inp:
-        await db.cash_advances.update_one({"_id": adv["_id"]}, {"$set": {"deduction": {
-            "input_id": inp["_id"], "amount_minor": inp["amount_minor"], "status": inp["status"], "period": period}}})
+        await db.cash_advances.update_one({"_id": adv["_id"]}, {"$set": {"deductions_prior": prior, "deduction": {
+            "input_id": inp["_id"], "source_id": sid, "amount_minor": inp["amount_minor"], "status": inp["status"],
+            "period": period}}})
         await notify(title=f"Payroll deduction queued for advance {adv['number']}", roles=["accountant"],
                      body=f"{adv['employee']['name']}: {adv['currency']} {amount / 100:,.2f}",
                      link=f"/expenses/advances/{adv['_id']}", entity="cash_advance", entity_id=adv["_id"])
@@ -444,6 +516,9 @@ async def queue_deduction(adv: dict, amount: int, period: str):
 @inputs.on_status("cash_advance")
 async def _deduction_status(inp: dict, status: str):
     """Payroll took (or released) the deduction for an unliquidated advance."""
-    await db.cash_advances.update_one({"_id": inp["source"]["id"], "deduction.input_id": inp["_id"]},
+    aid = inp["source"].get("advance_id") or inp["source"]["id"]
+    await db.cash_advances.update_one({"_id": aid, "deduction.input_id": inp["_id"]},
                                       {"$set": {"deduction.status": status, "updated_at": now()}})
-    await refresh(inp["source"]["id"])
+    await db.cash_advances.update_one({"_id": aid, "deductions_prior.input_id": inp["_id"]},
+                                      {"$set": {"deductions_prior.$.status": status, "updated_at": now()}})
+    await refresh(aid)

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
@@ -32,10 +33,38 @@ export function DecideButtons({ approval, onDone }) {
   );
 }
 
+/** The ledger entry the approved claim posted. Finance sees the lines and a link to the ledger; others the number. */
+function LedgerEntry({ journal }) {
+  const { can } = useAuth();
+  const fin = can("finance");
+  const { data: je } = useApi(fin ? `/finance/journals/${journal.id}` : null);
+  const cur = je?.currency;
+  return (
+    <Card title="In the ledger" actions={fin && <Link className="text-sm text-jb-soft hover:underline" to={`/finance/ledger?q=${encodeURIComponent(journal.number)}`}>Open the ledger</Link>}>
+      <p className="text-sm text-white/70" data-testid="claim-journal">Journal entry <span className="font-semibold text-white">{journal.number}</span>, posted {journal.date}</p>
+      {je?.lines?.length > 0 && (
+        <table className="mt-3 w-full text-sm">
+          <thead><tr className="text-left text-xs text-white/50"><th className="py-1 font-medium">Account</th><th className="py-1 text-right font-medium">Debit</th><th className="py-1 text-right font-medium">Credit</th></tr></thead>
+          <tbody>
+            {je.lines.map((ln, i) => (
+              <tr key={i} className="border-t border-white/5">
+                <td className="py-1.5 text-white/80">{ln.account} {ln.account_name}</td>
+                <td className="py-1.5 text-right tabular-nums">{ln.debit_minor ? money(ln.debit_minor, cur) : ""}</td>
+                <td className="py-1.5 text-right tabular-nums">{ln.credit_minor ? money(ln.credit_minor, cur) : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
 export default function ClaimDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const { user, finance } = useRoles();
+  const { can } = useAuth();
   const cats = useCategories();
   const { data: c, error, reload } = useApi(`/expenses/claims/${id}`);
   const [run, busy] = useAction();
@@ -65,6 +94,9 @@ export default function ClaimDetail() {
         <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", c.date], ["Paid with", settleLabel(c.settle_via)],
           c.advance_number && ["Advance", <Link className="text-jb-soft" to={`/expenses/advances/${c.advance_id}`}>{c.advance_number}</Link>],
           ["Receipt", c.receipt?.file ? <FileLink file={c.receipt.file} /> : "None attached"], c.approved_on && ["Approved on", c.approved_on],
+          c.journal && ["Journal entry", can("finance")
+            ? <Link className="text-jb-soft" to={`/finance/ledger?q=${encodeURIComponent(c.journal.number)}`}>{c.journal.number}</Link>
+            : c.journal.number],
           ["What for", c.description]]} /></div>
         {c.note && <p className="mt-4 text-sm text-white/60">{c.note}</p>}
         {c.rejection && <div className="mt-4"><Alert>Rejected: {c.rejection}</Alert></div>}
@@ -74,6 +106,7 @@ export default function ClaimDetail() {
         <AiVerdict ai={c.ai} categoryLabel={cats.label} />
         {c.budget ? <BudgetPanel budget={c.budget} /> : <Card title="Budget check"><p className="text-sm text-white/50">Checked against the budgets when you submit.</p></Card>}
         <ApprovalChain approval={c.approval} />
+        {c.journal && <LedgerEntry journal={c.journal} />}
       </div>
       <FormDialog open={vOpen} onOpenChange={setVOpen} title="Mark receipt checked" busy={busy === "v"} submitLabel="Confirm"
         description="You looked at the receipt and it is genuine. Correct the category if needed."

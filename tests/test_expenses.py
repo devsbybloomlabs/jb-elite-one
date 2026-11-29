@@ -115,10 +115,10 @@ def test_exp02_duplicate_receipt_is_flagged_and_routed_to_finance():
     assert "finance_manager" in s["approvers"] and s["approvers"][-1] == "ceo"
 
 
-def test_exp02_future_date_and_missing_receipt_are_flagged():
-    c = new_claim("qa", f"Office Warehouse {tag()}", 30_000, receipt=False, day=date.today() + timedelta(days=3))
+def test_exp02_missing_receipt_is_flagged():
+    c = new_claim("qa", f"Office Warehouse {tag()}", 30_000, receipt=False)
     codes = {x["code"] for x in c["ai"]["checks"]}
-    assert {"future_date", "no_receipt"} <= codes
+    assert "no_receipt" in codes
 
 
 def test_exp05_unsure_receipt_in_finance_review_queue_and_verified():
@@ -315,3 +315,183 @@ def test_exp_rbac_staff_sees_only_own_claims():
     # company-wide exports are Finance's
     assert requests.get(f"{BASE}/export/expense_claims", headers=h("qa")).status_code == 403
     assert requests.get(f"{BASE}/export/cash_advances", headers=h("finance")).status_code == 200
+
+
+# --- QA fixes (P5 review) ---------------------------------------------------------------------------------------
+
+def current_step(doc_id: str, kind: str = "expense") -> tuple[dict, str] | tuple[None, None]:
+    """The pending approval of a document and the test user holding its current step."""
+    for who in set(ROLE_USER.values()):
+        items = ok(requests.get(f"{BASE}/approvals/inbox", headers=h(who)))["items"]
+        a = next((a for a in items if a["doc_id"] == doc_id and a["doc_type"] == kind
+                  and ROLE_USER.get(a["steps"][a["current"]]["role"]) == who), None)
+        if a:
+            return a, who
+    return None, None
+
+
+def parallel(fn, n: int) -> list[int]:
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(n) as ex:
+        return list(ex.map(lambda _: fn().status_code, range(n)))
+
+
+def make_fund(float_minor: int = 1_000_000) -> dict:
+    return ok(requests.post(f"{BASE}/expenses/funds", headers=h("finance"), json={
+        "name": f"QA fund {tag()}", "company_id": "JBE-PH", "department": "Sales", "custodian_user_id": "usr_acct",
+        "float_minor": float_minor}))
+
+
+def released_advance(who: str, amount_minor: int, **release) -> dict:
+    adv = ok(request_advance(who, amount_minor))
+    approve_chain(adv["id"], "cash_advance")
+    return ok(requests.post(f"{BASE}/expenses/advances/{adv['id']}/release", headers=h("accountant"),
+                            json={"source": "bank", **release}))
+
+
+def test_qa_exp_finalize_runs_once_on_concurrent_final_approval():
+    """Finding 1: the petty cash disbursement, journal and settlement happen once even if the last step races."""
+    f = make_fund()
+    c = new_claim("qa", f"LBC {tag()}", 110_000, category="freight", settle_via="petty_cash", fund_id=f["id"])
+    submit("qa", c["id"])
+    for _ in range(6):
+        a, who = current_step(c["id"])
+        assert a, "approval chain not found"
+        if a["current"] == len(a["steps"]) - 1:
+            break
+        ok(requests.post(f"{BASE}/approvals/{a['id']}/decide", headers=h(who), json={"approve": True}))
+    url = f"{BASE}/approvals/{a['id']}/decide"
+    codes = parallel(lambda: requests.post(url, headers=h(who), json={"approve": True}), 3)
+    assert codes.count(200) == 1
+    d = claim(c["id"])
+    assert d["status"] == "approved" and d["journal"]
+    f = ok(requests.get(f"{BASE}/expenses/funds/{f['id']}", headers=h("finance")))
+    assert f["balance_minor"] == 890_000
+    assert sum(1 for m in f["movements"] if m.get("claim_id") == c["id"]) == 1
+
+
+def test_qa_exp_concurrent_release_moves_petty_cash_once():
+    """Finding 2: concurrent releases: one wins, the rest 409, the fund pays out once."""
+    f = make_fund()
+    adv = ok(request_advance("qa", 400_000))
+    approve_chain(adv["id"], "cash_advance")
+    url = f"{BASE}/expenses/advances/{adv['id']}/release"
+    codes = parallel(lambda: requests.post(url, headers=h("accountant"), json={"source": "petty_cash", "fund_id": f["id"]}), 3)
+    assert codes.count(200) == 1 and codes.count(409) == 2, codes
+    f = ok(requests.get(f"{BASE}/expenses/funds/{f['id']}", headers=h("finance")))
+    assert f["balance_minor"] == 600_000
+    a = ok(requests.get(f"{BASE}/expenses/advances/{adv['id']}", headers=h("accountant")))
+    assert a["status"] == "released" and len(a["journals"]) == 1
+    ok(requests.post(f"{BASE}/expenses/advances/{adv['id']}/return", headers=h("accountant"), json={"amount_minor": 400_000}))
+    f = ok(requests.get(f"{BASE}/expenses/funds/{f['id']}", headers=h("finance")))
+    assert f["balance_minor"] == 1_000_000  # returned to the fund it came from
+
+
+def test_qa_exp_concurrent_cash_returns_cannot_exceed_the_advance():
+    """Finding 3: concurrent returns can't bring back more than is left; one journal per accepted return."""
+    a = released_advance("fse.ph", 500_000)
+    url = f"{BASE}/expenses/advances/{a['id']}/return"
+    codes = parallel(lambda: requests.post(url, headers=h("accountant"), json={"amount_minor": 300_000}), 3)
+    assert codes.count(200) == 1 and all(c in (400, 409) for c in codes if c != 200), codes
+    a = ok(requests.get(f"{BASE}/expenses/advances/{a['id']}", headers=h("accountant")))
+    assert a["totals"]["returned_minor"] == 300_000 and len(a["journals"]) == 2
+    ok(requests.post(url, headers=h("accountant"), json={"amount_minor": 200_000}))  # close it
+
+
+def test_qa_exp_concurrent_submits_create_one_approval_chain():
+    """Finding 4: one draft submitted several times at once: one approval chain, the others 409."""
+    c = new_claim("qa", f"Office Warehouse {tag()}", 52_000, category="office")
+    url = f"{BASE}/expenses/claims/{c['id']}/submit"
+    codes = parallel(lambda: requests.post(url, headers=h("qa")), 3)
+    assert codes.count(200) == 1 and codes.count(409) == 2, codes
+    items = ok(requests.get(f"{BASE}/approvals/inbox", headers=h("salesmgr")))["items"]
+    assert sum(1 for x in items if x["doc_id"] == c["id"]) == 1
+    assert claim(c["id"])["status"] == "submitted"
+
+
+def test_qa_exp_release_date_cannot_be_in_the_future():
+    """Finding 5: back-dating a release is allowed, a future date is not."""
+    adv = ok(request_advance("qa", 50_000))
+    approve_chain(adv["id"], "cash_advance")
+    url = f"{BASE}/expenses/advances/{adv['id']}/release"
+    future = (date.today() + timedelta(days=2)).isoformat()
+    assert requests.post(url, headers=h("accountant"), json={"source": "bank", "released_on": future}).status_code == 400
+    a = ok(requests.post(url, headers=h("accountant"), json={"source": "bank", "released_on": weekday(3).isoformat()}))
+    assert a["released_on"] == weekday(3).isoformat()
+    ok(requests.post(f"{BASE}/expenses/advances/{adv['id']}/return", headers=h("accountant"), json={"amount_minor": 50_000}))
+
+
+def test_qa_exp_finance_cannot_verify_own_claim():
+    """Finding 6: the claimant can't clear the AI flag on their own receipt."""
+    c = new_claim("accountant", f"Carinderia {tag()}", 30_000, category="meals_representation",
+                  receipt_text=f"handwritten Carinderia 300.00 {weekday().isoformat()}")
+    s = submit("accountant", c["id"])
+    assert s["ai"]["status"] == "unsure"
+    r = requests.post(f"{BASE}/expenses/claims/{c['id']}/verify", headers=h("accountant"), json={"note": "mine"})
+    assert r.status_code == 403
+    assert "verified_by" not in claim(c["id"])["ai"]
+    ok(requests.post(f"{BASE}/expenses/claims/{c['id']}/verify", headers=h("finance"), json={"note": "Seen it"}))
+
+
+def test_qa_exp_claim_dates_and_categories_are_validated():
+    """Finding 7: future or absurdly old receipts and categories outside the policy are refused (400)."""
+    base = {"merchant": f"Grab {tag()}", "amount_minor": 20_000, "currency": "PHP", "category": "transport"}
+    post = lambda **kw: requests.post(f"{BASE}/expenses/claims", headers=h("qa"), json={**base, **kw})  # noqa: E731
+    assert post(date=(date.today() + timedelta(days=1)).isoformat()).status_code == 400
+    assert post(date="1999-12-31").status_code == 400
+    assert post(date=(date.today() - timedelta(days=800)).isoformat()).status_code == 400
+    assert post(date=weekday().isoformat(), category="bogus").status_code == 400
+    # a draft can't be moved to a future date either
+    c = ok(post(date=weekday().isoformat()))
+    r = requests.patch(f"{BASE}/expenses/claims/{c['id']}", headers=h("qa"),
+                       json={"date": (date.today() + timedelta(days=5)).isoformat()})
+    assert r.status_code == 400
+    # categories follow the policy's accepted list
+    rule = next(r for r in ok(requests.get(f"{BASE}/admin/rules", headers=h("admin"),
+                                           params={"category": "expenses"}))["items"] if r["id"] == "expense_policy")
+    pol = rule["value"]
+    try:
+        ok(requests.put(f"{BASE}/admin/rules/expense_policy", headers=h("admin"),
+                        json={"value": {**pol, "accepted_categories": [k for k in pol["accepted_categories"] if k != "marketing"]}}))
+        assert post(date=weekday().isoformat(), category="marketing").status_code == 400
+        cats = [x["key"] for x in ok(requests.get(f"{BASE}/expenses/categories", headers=h("qa")))["items"]]
+        assert "marketing" not in cats
+    finally:
+        ok(requests.put(f"{BASE}/admin/rules/expense_policy", headers=h("admin"), json={"value": pol}))
+
+
+def test_qa_exp_liquidation_sends_only_the_latest_reminder_stage_once():
+    """Finding 8: released close to month end, only the latest reached reminder goes out, and only once."""
+    rule = next(r for r in ok(requests.get(f"{BASE}/admin/rules", headers=h("admin"),
+                                           params={"category": "expenses"}))["items"] if r["id"] == "liquidation_rules")
+    a = released_advance("qa", 30_000)
+    days_left = (date.fromisoformat(a["due_on"]) - date.today()).days
+    reached = [d for d in rule["value"]["reminder_days_before"] if days_left <= d]
+    run_job("expense_liquidation")
+    run_job("expense_liquidation")
+    a = ok(requests.get(f"{BASE}/expenses/advances/{a['id']}", headers=h("accountant")))
+    assert [r["stage"] for r in a["reminders"]] == ([f"d-{min(reached)}"] if reached else [])
+    ok(requests.post(f"{BASE}/expenses/advances/{a['id']}/return", headers=h("accountant"), json={"amount_minor": 30_000}))
+
+
+def test_qa_exp_rejected_claim_on_overdue_advance_requeues_the_deduction():
+    """Finding 9: a claim pending at the cutoff is later rejected: the deduction grows to the whole balance."""
+    released = (date.today().replace(day=1) - timedelta(days=40)).replace(day=10)
+    a = released_advance("buyer", 300_000, released_on=released.isoformat())
+    c = new_claim("buyer", f"Petron {tag()}", 100_000, category="transport", settle_via="advance", advance_id=a["id"])
+    submit("buyer", c["id"])
+    run_job("expense_liquidation")
+    a = ok(requests.get(f"{BASE}/expenses/advances/{a['id']}", headers=h("accountant")))
+    assert a["status"] == "overdue" and a["deduction"]["amount_minor"] == 200_000 and a["deduction"]["status"] == "pending"
+    apr, who = current_step(c["id"])
+    ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h(who), json={"approve": False, "comment": "No"}))
+    assert claim(c["id"])["status"] == "rejected"
+    a = ok(requests.get(f"{BASE}/expenses/advances/{a['id']}", headers=h("accountant")))
+    assert a["deduction"]["amount_minor"] == 300_000 and a["deduction"]["status"] == "pending"
+    assert [d["status"] for d in a["deductions_prior"]] == ["cancelled"]
+    assert a["totals"]["deduction_queued_minor"] == 300_000
+    run_job("expense_liquidation")  # nothing changes on a re-run
+    assert ok(requests.get(f"{BASE}/expenses/advances/{a['id']}", headers=h("accountant")))["deduction"]["input_id"] == a["deduction"]["input_id"]
+    # the cash comes back: the deduction is withdrawn and the buyer unblocked
+    a = ok(requests.post(f"{BASE}/expenses/advances/{a['id']}/return", headers=h("accountant"), json={"amount_minor": 300_000}))
+    assert a["status"] == "closed"

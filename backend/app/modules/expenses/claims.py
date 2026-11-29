@@ -23,7 +23,7 @@ from app.modules.expenses import advances as adv_mod
 from app.modules.expenses.ai import assess, read_receipt
 from app.modules.expenses.common import (budget_check, default_company, is_finance, person, require_finance, to_company,
                                          to_php, visibility)
-from app.modules.expenses.rules import DEFAULT_PETTY_CASH, DEFAULT_ROUTING
+from app.modules.expenses.rules import DEFAULT_PETTY_CASH, DEFAULT_POLICY, DEFAULT_ROUTING
 from app.modules.finance import hooks
 from app.modules.finance.common import EXPENSE_CATEGORIES
 from app.modules.hr import inputs
@@ -32,6 +32,10 @@ from app.rules import get
 router = APIRouter(prefix="/expenses", tags=["expenses"])
 RECEIPT_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic"}
 SETTLE = ("reimbursement", "advance", "petty_cash")
+# Receipt dates: a future date is refused outright. Older than the policy's max_receipt_age_days is only flagged (the
+# approvers decide), but past a hard limit of max(365 days, max_receipt_age_days) or before 2000 it is refused.
+EARLIEST_RECEIPT = Date(2000, 1, 1)
+HARD_MAX_AGE_DAYS = 365
 
 
 def _mkey(merchant: str | None) -> str | None:
@@ -40,7 +44,6 @@ def _mkey(merchant: str | None) -> str | None:
 
 @router.get("/categories")
 async def categories(user: dict = Depends(require("expenses"))):
-    from app.modules.expenses.rules import DEFAULT_POLICY
     accepted = (await get("expense_policy", DEFAULT_POLICY))["accepted_categories"]
     return {"items": [{"key": k, "label": v["label"], "account": v["account"]} for k, v in EXPENSE_CATEGORIES.items()
                       if k in accepted]}
@@ -112,8 +115,16 @@ async def _check_settlement(c: dict, user: dict):
         f = await db.petty_cash_funds.find_one({"_id": c.get("fund_id"), "company_id": c["company_id"], "active": True})
         if not f:
             raise HTTPException(400, "Pick a petty cash fund of this company")
-    if c["category"] not in EXPENSE_CATEGORIES:
-        raise HTTPException(400, f"category must be one of {', '.join(EXPENSE_CATEGORIES)}")
+    policy = await get("expense_policy", DEFAULT_POLICY)
+    accepted = [k for k in policy.get("accepted_categories") or EXPENSE_CATEGORIES if k in EXPENSE_CATEGORIES]
+    if c["category"] not in accepted:
+        raise HTTPException(400, f"category must be one of {', '.join(accepted)}")
+    day, today = Date.fromisoformat(c["date"]), Date.today()
+    if day > today:
+        raise HTTPException(400, "The receipt date can't be in the future")
+    max_age = max(HARD_MAX_AGE_DAYS, int(policy.get("max_receipt_age_days") or 0))
+    if day < EARLIEST_RECEIPT or (today - day).days > max_age:
+        raise HTTPException(400, f"Receipts older than {max_age} days can't be claimed")
 
 
 async def create_claim(body: ClaimIn, user: dict, *, seed: str | None = None) -> dict:
@@ -241,11 +252,27 @@ async def submit_claim(c: dict, user: dict) -> dict:
             raise HTTPException(400, f"Petty cash pays up to PHP {cap / 100:,.2f}; claim it as a reimbursement")
         if fund["balance_minor"] < c["amount_minor"]:
             raise HTTPException(409, "Not enough cash in the fund; claim it as a reimbursement")
-    extra = None
-    if c["settle_via"] == "advance":
-        extra = await _split_excess(c, user)
-    for claim in [c] + ([extra] if extra else []):
-        await _route(claim, user)
+    # one conditional update: of concurrent submits only one moves the draft on and requests approval
+    t = now()
+    won = await db.expense_claims.update_one({"_id": c["_id"], "status": "draft"},
+                                             {"$set": {"status": "submitted", "submitted_at": t, "updated_at": t}})
+    if not won.modified_count:
+        raise HTTPException(409, "Claim was already submitted")
+    extra, routed = None, []
+    try:
+        if c["settle_via"] == "advance":
+            extra = await _split_excess(c, user)
+        for claim in [c] + ([extra] if extra else []):
+            await _route(claim, user)
+            routed.append(claim["_id"])
+    except Exception:
+        if c["_id"] not in routed:  # nothing was sent for approval: back to draft (and drop an unrouted split)
+            await db.expense_claims.update_one({"_id": c["_id"], "status": "submitted", "approval_id": {"$exists": False}},
+                                               {"$set": {"status": "draft", "updated_at": now()},
+                                                "$unset": {"submitted_at": ""}})
+            if extra:
+                await db.expense_claims.delete_one({"_id": extra["_id"], "status": "draft"})
+        raise
     return await db.expense_claims.find_one({"_id": c["_id"]})
 
 
@@ -308,10 +335,13 @@ async def finalize(c: dict, *, on: str | None = None, period: str | None = None,
     """Approved: post the journal, then settle: reimbursement to payroll (Accounting notified), or record the
     liquidation of the advance, or the petty cash disbursement."""
     on = on or date.today().isoformat()
-    await db.expense_claims.update_one({"_id": c["_id"]}, {"$set": {"status": "approved", "approved_on": on,
-                                                                    "updated_at": now()},
-                                                           "$push": {"history": {"at": now(), "status": "approved",
-                                                                                 "by": by or {"id": "system"}}}})
+    # one conditional update: only the call that moves the claim off submitted posts, queues and moves petty cash
+    won = await db.expense_claims.update_one({"_id": c["_id"], "status": "submitted"},
+                                             {"$set": {"status": "approved", "approved_on": on, "updated_at": now()},
+                                              "$push": {"history": {"at": now(), "status": "approved",
+                                                                    "by": by or {"id": "system"}}}})
+    if not won.modified_count:
+        return False
     await hooks.expense_approved(c["_id"], by=by)
     if c["settle_via"] == "reimbursement":
         inp = await inputs.queue(company_id=c["company_id"], currency=c["currency"], user=c["employee"],
@@ -327,6 +357,7 @@ async def finalize(c: dict, *, on: str | None = None, period: str | None = None,
                                                                    "employee": c["employee"], "claim_id": c["_id"]})
     if c.get("advance_id"):
         await adv_mod.refresh(c["advance_id"])
+    return True
 
 
 @approvals.on_decided("expense")
@@ -339,7 +370,7 @@ async def _on_expense(apr: dict):
         await finalize(c, by=last)
     else:
         step = next((s for s in apr["steps"] if s["status"] == "rejected"), {})
-        await db.expense_claims.update_one({"_id": c["_id"]}, {"$set": {"status": "rejected", "updated_at": now(),
+        await db.expense_claims.update_one({"_id": c["_id"], "status": "submitted"}, {"$set": {"status": "rejected", "updated_at": now(),
                                                                         "rejection": step.get("comment")},
                                                                "$push": {"history": {"at": now(), "status": "rejected",
                                                                                      "by": step.get("decided_by")}}})
@@ -418,10 +449,15 @@ async def verify_claim(cid: str, body: VerifyIn, user: dict = Depends(require("e
     c = await db.expense_claims.find_one({"_id": cid, **scope_filter(user)})
     if not c or c["status"] not in ("submitted", "approved"):
         raise HTTPException(404, "Claim not found or already settled")
+    if c["employee"]["id"] == user["_id"]:
+        raise HTTPException(403, "You can't check the receipt on your own claim")
     upd = {"ai.verified_by": actor(user), "ai.verified_at": now(), "ai.verify_note": body.note}
     if body.category and body.category != c["category"]:
-        if c["status"] != "submitted" or body.category not in EXPENSE_CATEGORIES:
+        accepted = (await get("expense_policy", DEFAULT_POLICY))["accepted_categories"]
+        if c["status"] != "submitted":
             raise HTTPException(400, "The category can only change on a submitted claim")
+        if body.category not in accepted or body.category not in EXPENSE_CATEGORIES:
+            raise HTTPException(400, f"category must be one of {', '.join(accepted)}")
         upd["category"] = body.category
     await db.expense_claims.update_one({"_id": cid}, {"$set": upd})
     rid = (c.get("ai") or {}).get("review_id")

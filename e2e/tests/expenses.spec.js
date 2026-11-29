@@ -28,6 +28,22 @@ async function submittedClaim(request, userId, merchant, amount = 72000, text) {
   return s.body;
 }
 
+const ROLE_USER = { sales_manager: "usr_salesmgr", finance_manager: "usr_fin", ceo: "usr_ceo", accountant: "usr_acct",
+  purchasing_manager: "usr_purmgr", logistics_manager: "usr_logmgr", service_manager: "usr_svcmgr" };
+
+/** Approve every step of a claim's or advance's approval with the user holding that step's role. */
+async function approveAll(request, path) {
+  const fin = await apiAs(request, "usr_fin");
+  for (let i = 0; i < 6; i += 1) {
+    const doc = (await fin.get(path)).body;
+    const apr = doc.approval;
+    if (!apr || apr.status !== "pending") return doc;
+    const who = await apiAs(request, ROLE_USER[apr.steps[apr.current].role]);
+    expect((await who.post(`/approvals/${apr.id}/decide`, { approve: true })).status).toBe(200);
+  }
+  return (await fin.get(path)).body;
+}
+
 test.describe("Expenses", () => {
   test("EXP-01 EXP-02 EXP-05 a receipt is read, prefilled, checked and sent up the approval chain", async ({ page, request }) => {
     const t = Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 24)]).join(""); // letters: the mock OCR stops a merchant name at a digit
@@ -72,9 +88,21 @@ test.describe("Expenses", () => {
   });
 
   test("EXP-07 the liquidation board shows the overdue advance past the cutoff", async ({ page, request }) => {
+    // its own overdue advance (the seeded one may have been settled by payroll in earlier runs)
+    const me = await apiAs(request, "usr_logofc");
+    const req = await me.post("/expenses/advances", { purpose: `Port fees ${uid()}`, amount_minor: 20000 });
+    expect(req.status, JSON.stringify(req.body)).toBe(200);
+    await approveAll(request, `/expenses/advances/${req.body.id}`);
+    const d = new Date(); d.setDate(1); d.setDate(d.getDate() - 40); d.setDate(10);
+    const acct = await apiAs(request, "usr_acct");
+    expect((await acct.post(`/expenses/advances/${req.body.id}/release`, { source: "bank", released_on: d.toISOString().slice(0, 10) })).status).toBe(200);
+    const admin = await apiAs(request, "usr_admin");
+    expect((await admin.post("/admin/jobs/expense_liquidation/run")).status).toBe(200);
     await loginAs(page, request, "usr_fin", "/expenses/liquidation");
     await expect(page.getByText("Past the cutoff")).toBeVisible();
     await expect(page.getByText(/past cutoff/).first()).toBeVisible();
+    // hand the cash back so the officer isn't left blocked
+    expect((await acct.post(`/expenses/advances/${req.body.id}/return`, { amount_minor: 20000 })).status).toBe(200);
   });
 
   test("EXP-03 request a cash advance and Finance releases it @mobile", async ({ page, request }) => {
@@ -97,6 +125,19 @@ test.describe("Expenses", () => {
     await expect(page.getByText("Still to liquidate")).toBeVisible();
     await expect(page.getByText("Hard cutoff")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  });
+
+  test("EXP-06 an approved claim shows its ledger entry (linked for Finance, number only for staff)", async ({ page, request }) => {
+    const c = await submittedClaim(request, "usr_qa", `Office Warehouse ${uid()}`, 64000);
+    const d = await approveAll(request, `/expenses/claims/${c.id}`);
+    expect(d.status).toBe("approved");
+    await loginAs(page, request, "usr_fin", `/expenses/claims/${c.id}`);
+    await expect(page.getByTestId("claim-journal")).toContainText(d.journal.number);
+    await expect(page.getByRole("link", { name: d.journal.number })).toHaveAttribute("href", new RegExp("/finance/ledger"));
+    await expect(page.getByRole("link", { name: "Open the ledger" })).toBeVisible();
+    await loginAs(page, request, "usr_qa", `/expenses/claims/${c.id}`);
+    await expect(page.getByTestId("claim-journal")).toContainText(d.journal.number);
+    await expect(page.getByRole("link", { name: d.journal.number })).toHaveCount(0);
   });
 
   test("EXP-01 new claim on a phone offers the camera @mobile", async ({ page, request }) => {
