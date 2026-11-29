@@ -69,7 +69,7 @@ def test_fin01_parts_order_is_invoiced_on_delivery_and_posts_to_ledger():
     ar = next(ln for ln in je["lines"] if ln["account"] == "1100")
     vat = next(ln for ln in je["lines"] if ln["account"] == "2100")
     assert ar["debit_minor"] == issued["total_minor"] and vat["credit_minor"] == issued["tax_minor"]
-    # issuing twice is refused; cost of sales was posted at delivery
+    # issuing twice is refused; cost of sales posted with the delivery invoice
     assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/issue", headers=h("accountant"), json={}).status_code == 409
     cogs = ok(requests.get(f"{BASE}/finance/journals", headers=h("finance"), params={"source": "delivery", "q": so["number"]}))
     assert len(cogs["items"]) == 1 and balanced(cogs["items"][0])

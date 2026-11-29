@@ -90,7 +90,7 @@ async def compute_flags(user: dict) -> dict:
                             "php_minor": await php(inv["balance_minor"], inv["currency"]), "hold": inv.get("hold", False)})
     overdue.sort(key=lambda x: -x["php_minor"])
     bva = await budget_vs_actual_data(user, GROUP, f"{date.today().year}-{date.today().month:02d}")
-    variances = [{"account": r["account"], "name": r["name"], "department": r["department"],
+    variances = [{"account": r["account"], "name": r["name"], "department": r["department"], "type": r["type"],
                   "budget_minor": r["budget_minor"], "actual_minor": r["actual_minor"], "variance_pct": r["variance_pct"]}
                  for r in bva["items"] if r["flag"]]
     variances.sort(key=lambda x: -abs(x["actual_minor"] - x["budget_minor"]))

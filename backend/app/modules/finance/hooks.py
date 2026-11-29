@@ -35,7 +35,6 @@ async def so_delivered(so_id: str, by: dict | None = None, on: str | None = None
         return
     on = on or so.get("delivered_date") or date.today().isoformat()
     await _safe("so_delivered", so_id, inv_mod.run_trigger(so, "delivered", by=by or SYSTEM, on=on))
-    await _safe("cogs", so_id, inv_mod.post_cogs(so, on))
 
 
 async def payment_recorded(pay_id: str, by: dict | None = None):
@@ -69,9 +68,6 @@ async def sync(full: bool = False) -> dict:
                                                                                 "status": "pending"}}}):
         await so_delivered(so["_id"])
         n["delivered"] += 1
-    async for so in db.sales_orders.find({**live, "status": {"$in": ["delivered", "closed"]}}, {"_id": 1}):
-        if not await db.journal_entries.find_one({"idempotency_key": f"cogs:{so['_id']}"}, {"_id": 1}):
-            await so_delivered(so["_id"])
     async for gr in db.goods_receipts.find({}, {"_id": 1}):
         if not await db.journal_entries.find_one({"idempotency_key": f"grni:{gr['_id']}"}, {"_id": 1}):
             await goods_received(gr["_id"])

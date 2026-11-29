@@ -123,8 +123,6 @@ async def seed_p4(db):
             draft = await inv_mod.invoice_milestone(so, m["key"], by=SYSTEM, on=on)
             if draft and draft["status"] == "draft":
                 await inv_mod.issue(draft, by=SYSTEM, on=on)
-        if so.get("delivered_date"):
-            await inv_mod.post_cogs(so, so["delivered_date"])
     # history wires (LOG-07) spread over the order's invoices
     async for pay in db.payments.find({"history": True}):
         if pay["received_date"] > today.isoformat():

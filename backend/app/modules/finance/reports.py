@@ -406,8 +406,7 @@ async def budget_vs_actual_data(user: dict, company_id: str, period: str | None)
         # over budget on costs, or under budget on income, is unfavourable
         unfav = r["variance_minor"] > 0 if r["type"] == "expense" else r["variance_minor"] < 0
         r["favourable"] = not unfav
-        r["flag"] = bool(unfav and r["budget_minor"] and abs(r["variance_pct"] or 0) > threshold) or \
-            bool(unfav and not r["budget_minor"] and r["actual_minor"] and r["type"] == "expense")
+        r["flag"] = bool(unfav and r["budget_minor"] and abs(r["variance_pct"] or 0) > threshold)
         items.append(r)
     items.sort(key=lambda r: (r["type"] != "income", r["account"], r["department"] or ""))
     tot = lambda t, k: sum(r[k] for r in items if r["type"] == t)  # noqa: E731

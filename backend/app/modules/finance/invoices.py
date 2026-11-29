@@ -196,6 +196,10 @@ async def issue(inv: dict, *, by: dict, on: str | None = None) -> dict:
            "functional": {"currency": func_cur, "rate": rate, "total_minor": total_f, "relieved_minor": 0},
            "entry_id": je["_id"], "issued_by": by, "updated_at": now()}
     await db.invoices.update_one({"_id": inv["_id"]}, {"$set": upd})
+    if inv.get("so_id") and (inv.get("milestone") or {}).get("trigger") == "delivered":
+        so = await db.sales_orders.find_one({"_id": inv["so_id"]})
+        if so:  # cost of sales is recognised with the delivery invoice, so margin lands in one period
+            await post_cogs(so, je["date"])
     await audit.log(by, "invoice.issued", "invoice", inv["_id"], after={"number": number, "total_minor": inv["total_minor"],
                                                                        "currency": inv["currency"]},
                     company_id=inv["company_id"])
@@ -207,7 +211,7 @@ def _cat_of(account: str) -> str | None:
 
 
 async def post_cogs(so: dict, on: str) -> dict | None:
-    """Cost of the goods delivered: Dr COGS / Cr Inventory at item cost (estimate when no cost is known)."""
+    """Cost of the goods delivered (posted with the delivery invoice): Dr COGS / Cr Inventory at item cost (estimate when no cost is known)."""
     func_cur = (await company(so["company_id"]))["currency"]
     lines, total = [], 0
     for ln in so["lines"]:
@@ -301,7 +305,8 @@ async def apply_payment_record(pay: dict, by: dict | None = None) -> dict | None
     if not inv or inv["balance_minor"] < pay["amount_minor"]:
         await db.payments.update_one({"_id": pay["_id"]}, {"$set": {"finance_status": "unapplied"}})
         return None
-    rcp = await apply_receipt(inv, amount_minor=pay["amount_minor"], on=pay["received_date"],
+    on = min(pay["received_date"], today())  # a wire dated ahead is booked today, never in the future
+    rcp = await apply_receipt(inv, amount_minor=pay["amount_minor"], on=max(on, inv["issue_date"]),
                               by=by or pay.get("recorded_by") or SYSTEM, method=pay.get("method") or "wire",
                               reference=pay.get("bank_reference"), payment_id=pay["_id"])
     await db.payments.update_one({"_id": pay["_id"]}, {"$set": {"finance_status": "applied", "receipt_id": rcp["_id"],
@@ -467,6 +472,15 @@ class InvoiceIn(BaseModel):
         if v not in CURRENCIES:
             raise ValueError(f"currency must be one of {', '.join(CURRENCIES)}")
         return v
+
+
+@router.get("/customers")
+async def billable_customers(company_id: str, user: dict = Depends(require("finance"))):
+    """Customers finance can bill (without needing access to the sales module)."""
+    ensure_company(user, company_id)
+    rows = db.customers.find({"company_id": company_id, "active": {"$ne": False}},
+                             {"code": 1, "name": 1, "currency": 1, "payment_terms_days": 1}).sort("name", 1)
+    return {"items": [out(c) async for c in rows]}
 
 
 @router.post("/invoices")
