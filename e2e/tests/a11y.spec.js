@@ -19,9 +19,21 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     "/field/targets", "/finance", "/finance/receivables", "/finance/payables", "/finance/bank", "/finance/ledger",
     "/finance/statements", "/finance/budget", "/expenses", "/expenses/new", "/expenses/approvals", "/expenses/advances",
     "/expenses/review", "/expenses/liquidation", "/kpi", "/kpi/people", "/kpi/targets", "/kpi/funnel", "/kpi/commissions",
-    "/kpi/performance", "/kpi/incentives"]) {
+    "/kpi/performance", "/kpi/incentives", "/hr", "/hr/org", "/hr/attendance", "/hr/leave", "/hr/payroll", "/hr/skills",
+    "/hr/recruitment", "/hr/assets", "/hr/parallel"]) {
     test(`app page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_admin", path);
+      await page.waitForLoadState("networkidle");
+      const v = blocking(await new AxeBuilder({ page }).analyze());
+      expect(v, describe(v)).toEqual([]);
+    });
+  }
+
+  // My HR needs an employee record, which the admin account doesn't have, so these sign in as a staff member
+  for (const path of ["/me", "/me/attendance", "/me/leave", "/me/overtime", "/me/payslips", "/me/requests", "/me/kpis"]) {
+    test(`self-service page ${path}`, async ({ page, request }) => {
+      await loginAs(page, request, "usr_qa", path);
+      await expect(page.getByRole("heading", { name: /^My HR · / })).toBeVisible();
       await page.waitForLoadState("networkidle");
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, describe(v)).toEqual([]);
