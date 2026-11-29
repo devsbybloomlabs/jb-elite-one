@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { LogOut, Menu, MessageSquare, UserCog } from "lucide-react";
+import { IdCard, LogOut, Menu, MessageSquare, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import NotificationBell from "@/components/layout/NotificationBell";
 import { MODULE_META, modulePath } from "@/components/layout/nav";
@@ -27,6 +27,12 @@ function SideNav({ modules, onNavigate, onOpenConnect, showConnect }) {
             </NavLink>
           );
         })}
+        <NavLink to="/me" onClick={onNavigate}
+                 className={({ isActive }) => `mt-2 flex items-center gap-3 rounded-xl border-t border-white/[0.06] px-3 py-2 pt-3 text-sm font-medium transition-colors ${
+                   isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white"}`}>
+          <IdCard size={17} />
+          My HR
+        </NavLink>
       </nav>
       {showConnect && (
         <button onClick={() => { onNavigate?.(); onOpenConnect("/chats"); }}

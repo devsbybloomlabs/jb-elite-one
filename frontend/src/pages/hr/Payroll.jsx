@@ -1,0 +1,168 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { api } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { Card, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import { CompanySelect, Figure, Figures, Payslip, cycleLabel, money, thisMonth, todayIso, whole } from "./common";
+import {
+  Dialog, DialogContent, DialogDescription, DialogTitle,
+} from "@/components/ui/shadcn/dialog";
+
+export function PayslipDialog({ path, onClose }) {
+  const { data, error } = useApi(path);
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white sm:max-w-lg">
+        <DialogTitle>Payslip</DialogTitle>
+        <DialogDescription className="sr-only">Earnings, deductions and net pay</DialogDescription>
+        {error ? <Alert>{error}</Alert> : <Payslip slip={data} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RunDetail({ id }) {
+  const { can } = useAuth();
+  const { data: r, error, reload } = useApi(`/hr/payroll/runs/${id}`);
+  const [run, busy] = useAction();
+  const [slip, setSlip] = useState(null);
+  const [paidOn, setPaidOn] = useState(null);
+  if (error) return <Alert>{error}</Alert>;
+  if (!r) return null;
+  const cur = r.currency;
+  const t = r.totals;
+  const act = async (key, path, msg, body = {}) => { if (await run(key, () => api.post(`/hr/payroll/runs/${id}/${path}`, body), msg)) reload(); };
+  const edit = can("hr", "edit");
+  return (
+    <>
+      <Link to="/hr/payroll" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Payroll runs</Link>
+      <PageHeader title={`${r.number} · ${r.period}`} sub={`${r.company_id} · ${cycleLabel(r)} (${r.start} to ${r.end}) · pay date ${r.pay_date}${r.kind === "partial" ? " · selected employees" : ""}`}
+        actions={edit && (
+          <>
+            {["draft", "computed", "rejected"].includes(r.status) && <Button variant={r.status === "draft" ? "primary" : "ghost"} busy={busy === "c"} onClick={() => act("c", "compute", "Computed")}>{r.status === "draft" ? "Compute" : "Recompute"}</Button>}
+            {["computed", "rejected"].includes(r.status) && <Button busy={busy === "s"} onClick={() => act("s", "submit", "Sent for approval")}>Submit for approval</Button>}
+            {r.status === "approved" && <Button onClick={() => setPaidOn(todayIso())}>Mark paid</Button>}
+            {!["approved", "paid", "cancelled"].includes(r.status) && <Button variant="danger" busy={busy === "x"} onClick={() => act("x", "cancel", "Cancelled; its inputs are back in the queue", { reason: "Cancelled by HR" })}>Cancel run</Button>}
+          </>
+        )} />
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <Status value={r.status} />
+        {r.approval_id && <Link to={`/approvals/${r.approval_id}`} className="text-jb-soft hover:underline">Approval</Link>}
+        {r.rejected_comment && <span className="text-red-300">Rejected: {r.rejected_comment}</span>}
+      </div>
+      {r.warnings?.length > 0 && <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}</Alert></div>}
+      <Figures label="Run totals">
+        <Figure label="Net pay" value={whole(t.net_minor, cur)} tone="blue" note={`${r.employee_count} employees`} />
+        <Figure label="Gross pay" value={whole(t.gross_minor, cur)} note="Basic, allowances, overtime" />
+        <Figure label="Commissions and reimbursements" value={whole(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued inputs`} />
+        <Figure label="Statutory and tax" value={whole(t.employee_contrib_minor + t.employer_contrib_minor + t.withholding_minor, cur)} note="Employee + employer + withholding" />
+      </Figures>
+      <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="lg:col-span-2">
+          <DataTable rows={r.payslips} empty={r.status === "draft" ? "Compute the run to create payslips." : "No payslips."} onRowClick={(s) => setSlip(s.id)}
+            exportDataset="payslips"
+            columns={[
+              { key: "name", label: "Employee", render: (s) => <><span className="text-white">{s.employee.name}</span><span className="block text-xs text-white/45">{s.department}</span></> },
+              { key: "gross", label: "Gross", className: "text-right", render: (s) => money(s.gross_minor, cur) },
+              { key: "extra", label: "Comm. + reimb.", className: "text-right", render: (s) => money(s.commission_minor + s.reimbursement_minor, cur) },
+              { key: "ded", label: "Deductions", className: "text-right", render: (s) => money(s.employee_contrib_minor + s.withholding_minor + s.other_deductions_minor + s.advance_deductions_minor, cur) },
+              { key: "net", label: "Net", className: "text-right", render: (s) => <span className={s.net_minor < 0 ? "text-red-300" : "text-white"}>{money(s.net_minor, cur)}</span> },
+            ]} />
+        </div>
+        <div className="space-y-5">
+          <Card title="Payroll inputs in this run">
+            {r.inputs.length ? (
+              <ul className="space-y-2 text-sm">
+                {r.inputs.map((i) => (
+                  <li key={i.id} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0"><span className="text-white">{i.employee.name}</span><span className="block truncate text-xs text-white/50">{i.kind.replace("_", " ")} · {i.label}</span></span>
+                    <span className="shrink-0 tabular-nums">{money(i.amount_minor, i.currency)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-white/50">No reimbursements, commissions or advance deductions queued.</p>}
+          </Card>
+          <Card title="General ledger">
+            <p className={`mb-2 text-sm ${r.balance.balanced ? "text-emerald-300" : "text-red-300"}`}>
+              {r.balance.balanced ? "Totals balance" : "Totals do not balance"}: debits {money(r.balance.debit_minor, cur)}
+            </p>
+            {r.journals.length ? (
+              <ul className="space-y-1 text-sm">
+                {r.journals.map((j) => <li key={j.id} className="flex justify-between gap-3"><span className="min-w-0 truncate">{j.number} · {j.memo}</span><span className="shrink-0 tabular-nums">{money(j.debit_minor, cur)}</span></li>)}
+              </ul>
+            ) : <p className="text-sm text-white/50">Posted automatically when the run is approved, and again when it is paid.</p>}
+          </Card>
+          {r.by_department && Object.keys(r.by_department).length > 0 && (
+            <Card title="By department">
+              <KeyVals narrow items={Object.entries(r.by_department).map(([d, v]) => [d, money(v.gross_minor, cur)])} />
+            </Card>
+          )}
+        </div>
+      </div>
+      {slip && <PayslipDialog path={`/hr/payslips/${slip}`} onClose={() => setSlip(null)} />}
+      {paidOn && (
+        <FormDialog open onOpenChange={() => setPaidOn(null)} title="Mark payroll paid" busy={busy === "p"} submitLabel="Mark paid"
+          description="Posts the payment (salaries payable against the bank) and marks queued reimbursements and commissions paid."
+          onSubmit={async () => { if (await run("p", () => api.post(`/hr/payroll/runs/${id}/paid`, { paid_on: paidOn }), "Marked paid")) { setPaidOn(null); reload(); } }}>
+          <Input label="Paid on" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+        </FormDialog>
+      )}
+    </>
+  );
+}
+
+export default function Payroll() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const [company, setCompany] = useState("");
+  const { data, loading, error } = useApi(id ? null : "/hr/payroll/runs", { company_id: company || undefined });
+  const pending = useApi(id ? null : "/hr/payroll/inputs", { company_id: company || undefined, status: "pending" });
+  const [run, busy] = useAction();
+  const [f, setF] = useState(null);
+  const cfg = useApi(f?.company_id ? `/hr/payroll/config/${f.company_id}` : null);
+  if (id) return <RunDetail id={id} />;
+  const semi = cfg.data?.frequency === "semi_monthly";
+  const create = async () => {
+    const r = await run("n", () => api.post("/hr/payroll/runs", { company_id: f.company_id, period: f.period, cycle: semi ? Number(f.cycle || 1) : 0 }), "Run created");
+    if (r) nav(`/hr/payroll/${r.data.id}`);
+  };
+  const queued = pending.data?.items || [];
+  return (
+    <>
+      <PageHeader title="Payroll" sub="Runs per company and period: attendance, leave, overtime, reimbursements and commissions, then approval and the ledger."
+        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1" })}>New payroll run</Button>} />
+      <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
+      {queued.length > 0 && (
+        <p className="mb-3 text-sm text-white/70">{queued.length} payroll input{queued.length > 1 ? "s" : ""} waiting for the next run
+          ({[...new Set(queued.map((i) => i.kind.replace("_", " ")))].join(", ")}).</p>
+      )}
+      {error && <Alert>{error}</Alert>}
+      <DataTable rows={data?.items} loading={loading} exportDataset="payroll_runs" onRowClick={(r) => nav(`/hr/payroll/${r.id}`)} empty="No payroll runs yet."
+        columns={[
+          { key: "number", label: "Run", render: (r) => <><span className="text-white">{r.number}</span><span className="block text-xs text-white/45">{r.company_id}</span></> },
+          { key: "period", label: "Period", render: (r) => <>{r.period}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
+          { key: "employee_count", label: "People", className: "text-right" },
+          { key: "gross", label: "Gross", className: "text-right", render: (r) => money(r.totals.gross_minor, r.currency) },
+          { key: "net", label: "Net", className: "text-right", render: (r) => money(r.totals.net_minor, r.currency) },
+          { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
+        ]} />
+      {f && (
+        <FormDialog open onOpenChange={() => setF(null)} title="New payroll run" busy={busy === "n"} onSubmit={create} submitLabel="Create"
+          description="Covers every active employee of the company who is not already in a run for this cycle.">
+          <CompanySelect value={f.company_id} onChange={(v) => setF({ ...f, company_id: v })} className="" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label="Period" type="month" required value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} />
+            {semi && <Select label="Cycle" value={f.cycle} onChange={(e) => setF({ ...f, cycle: e.target.value })}
+              options={[{ value: "1", label: "1st to 15th" }, { value: "2", label: "16th to end of month" }]} />}
+          </div>
+          {cfg.data && <p className="text-xs text-white/50">{cfg.data.frequency.replace("_", "-")} pay, {cfg.data.working_days_per_month} working days a month, statutory: {cfg.data.statutory.contributions.map((c) => c.label).join(", ")}; {cfg.data.statutory.withholding.label}.</p>}
+        </FormDialog>
+      )}
+    </>
+  );
+}

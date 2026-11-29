@@ -1,0 +1,65 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Button, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { Status, useAction } from "@/components/biz";
+import { CompanySelect } from "./common";
+
+const STATUS = [{ value: "pending", label: "Waiting for approval" }, { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "All" }];
+
+export default function Leave() {
+  const { can } = useAuth();
+  const [company, setCompany] = useState("");
+  const [status, setStatus] = useState("pending");
+  const params = { company_id: company || undefined, status };
+  const lv = useApi("/hr/leave", params);
+  const ot = useApi("/hr/overtime", params);
+  const [run, busy] = useAction();
+  const cancel = async (kind, r) => {
+    if (await run(r.id, () => api.post(`/hr/${kind}/${r.id}/cancel`), "Cancelled")) { lv.reload(); ot.reload(); }
+  };
+  const actions = (kind) => ({
+    key: "act", label: "", className: "text-right", render: (r) => (
+      <span className="inline-flex gap-2">
+        {r.approval_id && <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${r.approval_id}`}>Approval</Link>}
+        {r.status === "pending" && can("hr", "edit") && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(kind, r)}>Cancel</Button>}
+      </span>
+    ),
+  });
+  return (
+    <>
+      <PageHeader title="Leave and overtime" sub="Filed by employees from self-service. Department heads approve in Approvals; approved leave marks attendance and approved overtime goes to payroll." />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <CompanySelect all value={company} onChange={setCompany} />
+        <Select label="Show" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
+      </div>
+      <section className="mb-6"><h2 className="card-title mb-3">Leave requests</h2>
+        <DataTable rows={lv.data?.items} loading={lv.loading} error={lv.error} exportDataset="leave_requests" empty="No leave requests."
+          columns={[
+            { key: "employee_name", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.number}</span></> },
+            { key: "type_label", label: "Type", render: (r) => <>{r.type_label}{!r.paid && <span className="ml-1 text-xs text-amber-300">unpaid</span>}</> },
+            { key: "dates", label: "Dates", render: (r) => (r.start === r.end ? r.start : `${r.start} to ${r.end}`) },
+            { key: "days", label: "Days", className: "text-right" },
+            { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
+            actions("leave"),
+          ]} />
+      </section>
+      <section><h2 className="card-title mb-3">Overtime requests</h2>
+        <DataTable rows={ot.data?.items} loading={ot.loading} error={ot.error} exportDataset="overtime_requests" empty="No overtime requests."
+          columns={[
+            { key: "employee_name", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.number}</span></> },
+            { key: "date", label: "Date" },
+            { key: "hours", label: "Hours", className: "text-right" },
+            { key: "kind", label: "Kind", render: (r) => r.kind?.replace("_", " ") },
+            { key: "reason", label: "Reason", render: (r) => <span className="line-clamp-2">{r.reason || "-"}</span> },
+            { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
+            actions("overtime"),
+          ]} />
+      </section>
+    </>
+  );
+}

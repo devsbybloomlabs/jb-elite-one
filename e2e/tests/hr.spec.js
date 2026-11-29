@@ -1,0 +1,126 @@
+const { test, expect } = require("@playwright/test");
+const { apiAs, loginAs } = require("../support/helpers");
+
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
+
+/** A random weekday a few years out, so repeated runs don't overlap earlier leave. */
+function farWeekday() {
+  const d = new Date(Date.UTC(2028 + Math.floor(Math.random() * 8), Math.floor(Math.random() * 12), 1 + Math.floor(Math.random() * 25)));
+  while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+test.describe("HR and payroll", () => {
+  test("HR-01 employee list, record with government IDs shown in full to HR", async ({ page, request }) => {
+    await loginAs(page, request, "usr_hr", "/hr");
+    await page.getByLabel("Search").fill("Arnel");
+    await page.getByRole("cell", { name: /Arnel Torres/ }).click();
+    await expect(page.getByRole("heading", { name: "Arnel Torres" })).toBeVisible();
+    await expect(page.getByText("Shown in full because you can edit HR records.")).toBeVisible();
+    await page.getByRole("link", { name: "Org chart" }).click();
+    await expect(page.getByRole("link", { name: "J. Briones Jr." })).toBeVisible();
+  });
+
+  test("HR-01 a view-only role sees masked IDs", async ({ page, request }) => {
+    const hr = await apiAs(request, "usr_fin");
+    const emp = (await hr.get("/hr/employees?q=Arnel")).body.items[0];
+    await loginAs(page, request, "usr_ceo", `/hr/employees/${emp.id}`);
+    await expect(page.getByText("Masked. Only HR can see the full values.")).toBeVisible();
+  });
+
+  test("HR-02 HR-08 staff file leave in self-service and HR sees it waiting for approval", async ({ page, request }) => {
+    const day = farWeekday();
+    await loginAs(page, request, "usr_qa", "/me/leave");
+    await page.getByRole("button", { name: "File leave" }).click();
+    await page.getByRole("dialog").getByLabel("Type").click();
+    await page.getByRole("option", { name: "Leave without pay" }).click();
+    await page.getByLabel("From").fill(day);
+    await page.getByLabel("To").fill(day);
+    await page.getByLabel("Reason").fill("E2E errand");
+    await page.getByRole("button", { name: "File", exact: true }).click();
+    await expect(page.getByText("Leave filed")).toBeVisible();
+    await expect(page.getByRole("cell", { name: day })).toBeVisible();
+    await page.goto("/me/requests");
+    await expect(page.getByText(/waiting on sales manager/).first()).toBeVisible();
+    const hr = await apiAs(request, "usr_hr");
+    const req = (await hr.get("/hr/leave?status=pending")).body.items.find((r) => r.start === day && r.user_id === "usr_qa");
+    expect(req).toBeTruthy();
+    await loginAs(page, request, "usr_hr", "/hr/leave");
+    await expect(page.getByRole("cell", { name: day })).toBeVisible();
+    await (await apiAs(request, "usr_qa")).post(`/hr/me/leave/${req.id}/cancel`);
+  });
+
+  test("HR-02 attendance board and monthly summary", async ({ page, request }) => {
+    await loginAs(page, request, "usr_hr", "/hr/attendance");
+    await expect(page.getByRole("region", { name: "Attendance today" })).toBeVisible();
+    await page.getByRole("link", { name: "Monthly summary" }).click();
+    await expect(page.getByText("Late min", { exact: true })).toBeVisible();
+  });
+
+  test("HR-03 HR-04 seeded payroll run is paid and its journal balances", async ({ page, request }) => {
+    const fin = await apiAs(request, "usr_fin");
+    const run = (await fin.get("/hr/payroll/runs?company_id=JBE-PH")).body.items.find((r) => r.status === "paid" && r.kind === "regular");
+    expect(run, "seeded paid run").toBeTruthy();
+    await loginAs(page, request, "usr_fin", "/hr/payroll");
+    await page.getByRole("cell", { name: new RegExp(run.number) }).click();
+    await expect(page.getByRole("heading", { name: new RegExp(run.number) })).toBeVisible();
+    await expect(page.getByText(/^Totals balance/)).toBeVisible();
+    await expect(page.getByText(/Payroll .* paid/).first()).toBeVisible();
+    await page.getByRole("cell", { name: /QA Tester/ }).click();
+    await expect(page.getByRole("dialog").getByText("Net pay", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("SSS (employee)")).toBeVisible();
+  });
+
+  test("HR-05 skills matrix answers who can do a job", async ({ page, request }) => {
+    await loginAs(page, request, "usr_hr", "/hr/skills");
+    await page.getByLabel("Who can do this? (dispatch lookup)").click();
+    await page.getByRole("option", { name: "Kit changeover" }).click();
+    await expect(page.getByText(/Arnel Torres/).first()).toBeVisible();
+    await expect(page.getByText("Cohu handler service certification").first()).toBeVisible();
+  });
+
+  test("HR-06 recruitment pipeline and onboarding checklist", async ({ page, request }) => {
+    await loginAs(page, request, "usr_hr", "/hr/recruitment");
+    await expect(page.getByText("Field Service Engineer · Service")).toBeVisible();
+    await expect(page.getByText("Bea Aquino")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Onboarding checklists" })).toBeVisible();
+    await expect(page.getByText(/Jun Dela Cruz/).first()).toBeVisible();
+  });
+
+  test("HR-07 assets and admin requests", async ({ page, request }) => {
+    await loginAs(page, request, "usr_hr", "/hr/assets");
+    await expect(page.getByRole("cell", { name: /Toyota Hilux/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Admin requests", exact: true })).toBeVisible();
+    await expect(page.getByRole("cell", { name: /Certificate of employment/ }).first()).toBeVisible();
+  });
+
+  test("INT-06 parallel run pulls the current tool's register and flags differences", async ({ page, request }) => {
+    await loginAs(page, request, "usr_fin", "/hr/parallel");
+    await page.getByLabel("Period").fill(lastMonth());
+    await page.getByRole("button", { name: "Pull from current tool" }).click();
+    await expect(page.getByText(/rows pulled/)).toBeVisible();
+    await expect(page.getByText("Employees flagged")).toBeVisible();
+    await expect(page.getByText("match", { exact: true }).first()).toBeVisible();
+  });
+
+  test("HR-08 staff see My HR but not the HR module, and payslips are their own", async ({ page, request }) => {
+    await loginAs(page, request, "usr_qa", "/");
+    const nav = page.getByRole("navigation", { name: "Modules" });
+    await expect(nav.getByRole("link", { name: "My HR" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "HR & Payroll" })).toHaveCount(0);
+    await page.goto("/me/payslips");
+    await expect(page.getByText(/^Net pay,/)).toBeVisible();
+    const qa = await apiAs(request, "usr_qa");
+    expect((await qa.get("/hr/payroll/runs")).status).toBe(403);
+  });
+
+  test("HR-08 clock and payslip on a phone @mobile", async ({ page, request }) => {
+    await loginAs(page, request, "usr_qa", "/me/attendance");
+    await expect(page.getByRole("region", { name: "Today" })).toBeVisible();
+    await page.goto("/me/payslips");
+    await page.getByRole("cell", { name: lastMonth() }).first().click();
+    await expect(page.getByRole("dialog").getByText("Net pay", { exact: true })).toBeVisible();
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(sw).toBeLessThanOrEqual(page.viewportSize().width);
+  });
+});
