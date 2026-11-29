@@ -339,6 +339,8 @@ async def import_statement(aid: str, file: UploadFile = File(...), user: dict = 
         rows = parse_tabular(raw, acct["currency"])
     else:
         raise HTTPException(415, "Upload a CSV, Excel (.xlsx) or OFX bank statement")
+    if not rows:
+        raise HTTPException(400, "The statement has no transactions with an amount")
     ref = await files.save(file, user=user, module="finance", entity="bank_account", entity_id=aid, kind="bank_statement",
                            company_id=acct["company_id"], allowed=BANK_TYPES, data=data)
     return await ingest(acct, rows, by=actor(user), source="file", filename=file.filename, file_ref=ref)

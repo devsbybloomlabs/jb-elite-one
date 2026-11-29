@@ -263,6 +263,12 @@ async def update_account(aid: str, body: AccountPatch, user: dict = Depends(fina
     upd = body.model_dump(exclude_none=True)
     if not upd:
         raise HTTPException(400, "Nothing to change")
+    if upd.get("name"):
+        import re as _re
+        if await db.accounts.find_one({"company_id": acc["company_id"], "_id": {"$ne": aid},
+                                       "name": {"$regex": f"^{_re.escape(upd['name'].strip())}$", "$options": "i"}}):
+            raise HTTPException(409, f"An account named {upd['name'].strip()} already exists for {acc['company_id']}")
+        upd["name"] = upd["name"].strip()
     if upd.get("active") is False and acc.get("control"):
         raise HTTPException(409, "Control accounts (receivables, payables) can't be deactivated")
     await db.accounts.update_one({"_id": aid}, {"$set": upd})

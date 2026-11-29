@@ -48,6 +48,14 @@ def today() -> str:
     return date.today().isoformat()
 
 
+def share(total_f: int, total: int, paid_before: int, amount: int) -> int:
+    """Booked (functional) amount cleared by a payment, as the difference of cumulative shares. Each payment's
+    share depends only on what was paid before it (read atomically), so concurrent payments sum exactly to the
+    booked total when the document is fully paid."""
+    cum = lambda paid: total_f if paid >= total else int(round(total_f * paid / total))  # noqa: E731
+    return cum(paid_before + amount) - cum(paid_before)
+
+
 # ---------- milestones ----------
 
 async def billing_plan(so: dict) -> dict:
@@ -254,9 +262,7 @@ async def apply_receipt(inv: dict, *, amount_minor: int, on: str, by: dict, meth
     try:
         func = inv["functional"]
         bank_f, rate = await convert(amount_minor, inv["currency"], func["currency"], on)
-        final = res["balance_minor"] == amount_minor
-        relieve = func["total_minor"] - func.get("relieved_minor", 0) if final else \
-            int(round(func["total_minor"] * amount_minor / inv["total_minor"]))
+        relieve = share(func["total_minor"], inv["total_minor"], res["paid_minor"], amount_minor)
         diff = bank_f - relieve
         dims = {"customer": inv["customer_code"]}
         lines = [{"account": ACC["bank"], "debit_minor": bank_f, "dims": dims},
@@ -373,9 +379,7 @@ async def settle_ap_payment(pmt: dict, *, on: str, by: dict, bank_line_id: str |
     try:
         func = inv["ap"]["functional"]
         bank_f, rate = await convert(pmt["amount_minor"], pmt["currency"], func["currency"], on)
-        final = inv["ap"]["balance_minor"] == pmt["amount_minor"]
-        relieve = func["total_minor"] - func.get("relieved_minor", 0) if final else \
-            int(round(func["total_minor"] * pmt["amount_minor"] / inv["total_minor"]))
+        relieve = share(func["total_minor"], inv["total_minor"], inv["ap"]["paid_minor"], amt)
         diff = relieve - bank_f  # paying less (in our currency) than booked is a gain
         dims = {"supplier": inv["supplier_code"]}
         lines = [{"account": ACC["ap"], "debit_minor": relieve, "dims": dims},
@@ -588,6 +592,8 @@ class HoldIn(BaseModel):
 async def hold_invoice(iid: str, body: HoldIn, user: dict = Depends(require("finance", "edit"))):
     """Pause (or resume) collection reminders, e.g. while a dispute is open."""
     inv = await get_scoped("invoices", iid, user, "Invoice")
+    if inv["status"] not in OPEN:
+        raise HTTPException(409, "Only an unpaid issued invoice has reminders to pause")
     await db.invoices.update_one({"_id": iid}, {"$set": {"hold": body.hold}, "$push": {"notes": {
         "at": now(), "by": actor(user), "kind": "hold" if body.hold else "resume", "text": body.reason.strip()}}})
     await audit.log(user, "invoice.hold" if body.hold else "invoice.resume", "invoice", iid, reason=body.reason,

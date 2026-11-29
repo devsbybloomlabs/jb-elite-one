@@ -619,3 +619,29 @@ def test_qa_fin07_budget_import_errors_are_readable():
     res = ok(requests.post(url, headers=h("accountant"), params={"company_id": "JBE-PH", "year": 2099},
                            files={"file": ("b.csv", csv.encode(), "text/csv")}))
     assert res["saved"] == 0 and "4 to 6 digit" in res["errors"][0] and "isn't a number" in res["errors"][1]
+
+
+def test_qa_fin02_concurrent_settlements_clear_exactly_the_booked_payable():
+    from concurrent.futures import ThreadPoolExecutor
+    sku = uniq("FINUSD")
+    po = ok(requests.post(f"{BASE}/purchasing/orders", headers=h("buyer"), json={
+        "supplier_code": "SUP-0003", "company_id": "JBE-PH", "currency": "USD",
+        "lines": [{"sku": sku, "qty": 2, "unit_price_minor": 10_000}]}))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/submit", headers=h("buyer")))
+    approve_all(po["id"], ["purchasing"])
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/send", headers=h("buyer")))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/receipts", headers=h("buyer"), json={"lines": [{"sku": sku, "qty": 2}]}))
+    si = ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/invoices", headers=h("buyer"), json={
+        "invoice_no": uniq("SI"), "currency": "USD", "lines": [{"sku": sku, "qty": 2, "unit_price_minor": 10_000}]}))
+    ids = []
+    for amt in (12_000, 8_000):
+        p = ok(requests.post(f"{BASE}/finance/payables/{si['id']}/payments", headers=h("accountant"), json={"amount_minor": amt}))
+        approve_all(p["id"], ["finance"])
+        ids.append(p["id"])
+    with ThreadPoolExecutor(2) as ex:
+        codes = list(ex.map(lambda pid: requests.post(f"{BASE}/finance/ap-payments/{pid}/paid", headers=h("accountant"),
+                                                      json={}).status_code, ids))
+    assert codes == [200, 200]
+    p = ok(requests.get(f"{BASE}/finance/payables/{si['id']}", headers=h("accountant")))
+    cleared = sum(ln["debit_minor"] for x in p["payments"] for ln in entry(x["entry_id"])["lines"] if ln["account"] == "2000")
+    assert p["ap"]["balance_minor"] == 0 and cleared == p["ap"]["functional"]["total_minor"]

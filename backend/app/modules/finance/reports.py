@@ -349,7 +349,7 @@ async def _save_budget(b: BudgetIn, user: dict) -> dict:
 
 
 @router.get("/budgets")
-async def list_budgets(company_id: str, year: int = Query(default_factory=lambda: date.today().year),
+async def list_budgets(company_id: str, year: int = Query(default_factory=lambda: date.today().year, ge=2020, le=2100),
                        user: dict = Depends(require("finance"))):
     ensure_company(user, company_id)
     items = [{**b, "id": b.pop("_id"), "total_minor": sum(b["months"])}
@@ -514,7 +514,7 @@ async def spending_patterns(company_id: str, year: int) -> list[dict]:
 
 
 @router.get("/budget-suggestions")
-async def budget_suggestions(company_id: str, year: int = Query(default_factory=lambda: date.today().year + 1),
+async def budget_suggestions(company_id: str, year: int = Query(default_factory=lambda: date.today().year + 1, ge=2020, le=2100),
                              user: dict = Depends(require("finance"))):
     ensure_company(user, company_id)
     co = await company(company_id)
