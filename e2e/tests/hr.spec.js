@@ -136,9 +136,8 @@ test.describe("HR and payroll", () => {
 
   test("HR-08 staff see My HR but not the HR module, and payslips are their own", async ({ page, request }) => {
     await loginAs(page, request, "usr_qa", "/");
-    const nav = page.getByRole("navigation", { name: "Modules" });
-    await expect(nav.getByRole("link", { name: "My HR" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "HR & Payroll" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Personal" }).getByRole("link", { name: "My HR" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "HR & Payroll" })).toHaveCount(0);
     await page.goto("/me/payslips");
     await expect(page.getByText(/^Net pay,/)).toBeVisible();
     const qa = await apiAs(request, "usr_qa");

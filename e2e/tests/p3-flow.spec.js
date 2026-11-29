@@ -36,6 +36,7 @@ test("P3 SAL-07 SAL-08 SAL-09 SAL-10 SAL-11 visit to minutes to follow-ups to wo
   await expect(page.getByText(/^Forecast: TH-5800 x 1/)).toBeVisible();
   // the rep's follow-up task is in Inbox & Tasks and opens the visit
   await page.goto("/comms/tasks");
+  await page.getByLabel("Search tasks").fill("Laguna Microdevices: Please follow up");
   await page.getByRole("row").filter({ hasText: "Laguna Microdevices: Please follow up" }).first().click();
   await expect(page).toHaveURL(/\/field\/visits\/vis_/);
   // the customer's PO arrives -> worked deal

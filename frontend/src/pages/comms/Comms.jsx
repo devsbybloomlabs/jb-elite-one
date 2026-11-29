@@ -252,12 +252,14 @@ function Tasks() {
   const { can } = useAuth();
   const [mine, setMine] = useState(true);
   const [status, setStatus] = useState("open");
-  const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined });
+  const [q, setQ] = useState("");
+  const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
   const [run] = useAction();
   return (
     <>
       <PageHeader title="Tasks" sub="Work the AI assigned from email and messages (COM-05)." />
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input aria-label="Search tasks" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" />
         <Select aria-label="Task status" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "open", label: "Open" }, { value: "done", label: "Done" }, { value: "", label: "All" }]} />
         <label className="flex items-center gap-2 text-sm text-white/70">

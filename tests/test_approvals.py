@@ -80,7 +80,8 @@ def test_concurrent_decisions_on_one_step_only_one_wins(qa, salesmgr):
     with ThreadPoolExecutor(4) as pool:
         codes = sorted(pool.map(lambda _: requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=salesmgr,
                                                         json={"approve": True}).status_code, range(4)))
-    assert codes.count(200) == 1 and codes.count(409) == 3
+    # losers either lose the race (409) or arrive after the step moved on to another role (403)
+    assert codes.count(200) == 1 and all(c in (403, 409) for c in codes if c != 200)
     steps = requests.get(f"{BASE}/approvals/{apr['id']}", headers=salesmgr).json()["steps"]
     assert sum(1 for s in steps if s["status"] == "approved") == 1
 

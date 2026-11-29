@@ -222,8 +222,9 @@ async def close_message(mid: str, user: dict = Depends(require("comms", "edit"))
 
 @router.get("/tasks")
 async def list_tasks(user: dict = Depends(require("comms")), status: str | None = "open", mine: bool = True,
-                     department: str | None = None, limit: int = Query(200, ge=1, le=1000)):
-    f = scope_filter(user)
+                     department: str | None = None, q: str | None = None,
+                     limit: int = Query(200, ge=1, le=1000)):
+    f = {**scope_filter(user), **search(q, "title")}
     if status:
         f["status"] = status
     if mine:
