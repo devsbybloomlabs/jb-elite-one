@@ -4,6 +4,8 @@ from app.modules.support.matrix import DEFAULT_SUPPORT_MATRIX
 from app.modules.comms.routing import DEFAULT_ROUTING
 from app.modules.field.common import (DEFAULT_COMMISSION, DEFAULT_MATCH_WINDOW_DAYS, DEFAULT_MISSED, DEFAULT_RADIUS_M,
                                       DEFAULT_TARGETS)
+from app.modules.finance.common import (DEFAULT_BANK_MATCH, DEFAULT_FINANCE_ALERTS, DEFAULT_MILESTONES,
+                                        DEFAULT_REMINDERS)
 from app.rules import seed
 from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX
 
@@ -80,6 +82,23 @@ async def seed_rules(db):
     await seed(db, "commission_plan", DEFAULT_COMMISSION, category="sales", label="Commission plan",
                description="Commission % on POs, windfall multiplier and pipeline stage weights for the forecast "
                            "(SAL-12, KPI-04/05).", placeholder=True)
+    # P4 finance (placeholders until the client's finance data, input 2, and rulebook, input 3)
+    await seed(db, "billing_milestones", DEFAULT_MILESTONES, category="finance", label="Billing milestones",
+               description="How a sales order is invoiced: project items (handlers, kits) in milestones, other items on "
+                           "delivery. auto_issue posts invoices without a person issuing them (FIN-01).", placeholder=True)
+    await seed(db, "collection_reminders", DEFAULT_REMINDERS, category="finance", label="Collection reminders",
+               description="Days from the due date when customers get a payment reminder (negative = before), and when "
+                           "an overdue invoice is escalated (FIN-03).", placeholder=True)
+    await seed(db, "bank_match_tolerance", DEFAULT_BANK_MATCH, category="finance", label="Bank matching tolerance",
+               description="Amount difference (minor units) and days either side allowed when suggesting bank matches "
+                           "(FIN-04).", placeholder=True)
+    await seed(db, "finance_alerts", DEFAULT_FINANCE_ALERTS, category="finance", label="Financial analyst thresholds",
+               description="Budget variance %, cash floor (PHP minor units) and days overdue that the financial analyst "
+                           "flags (AI-05).", placeholder=True)
+    # authority matrix stored before P4 lacks the journal chain
+    auth = await db.rules.find_one({"_id": "authority_matrix"}, {"value": 1})
+    if auth and "journal" not in auth["value"]:
+        await db.rules.update_one({"_id": "authority_matrix"}, {"$set": {"value.journal": DEFAULT_MATRIX["journal"]}})
     # automation matrix stored before P2 lacks the new actions; add them without touching edited ones
     stored = await db.rules.find_one({"_id": "automation_matrix"}, {"value": 1})
     if stored:

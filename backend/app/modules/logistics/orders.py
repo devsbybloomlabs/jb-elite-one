@@ -77,6 +77,8 @@ async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | Non
     await notify(title=f"New sales order {so['number']}", body=f"{so['customer_name']} PO {customer_po}",
                  roles=["logistics_manager", "logistics_officer"], link=f"/logistics/orders/{so['_id']}",
                  entity="sales_order", entity_id=so["_id"])
+    from app.modules.finance import hooks  # FIN-01: billing plan + any 'on PO acceptance' invoice
+    await hooks.so_created(await db.sales_orders.find_one({"_id": so["_id"]}), by)
     return await db.sales_orders.find_one({"_id": so["_id"]})
 
 

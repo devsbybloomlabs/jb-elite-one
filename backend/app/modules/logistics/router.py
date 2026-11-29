@@ -307,6 +307,8 @@ async def proof_of_delivery(shid: str, file: UploadFile = File(...), received_by
     if not others and all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"]):
         await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"delivered_date": ddate, "delayed": False}})
         await _set_status(so["_id"], "delivered", f"Delivered, received by {received_by} (POD on file)", actor(user))
+        from app.modules.finance import hooks  # FIN-01 delivery milestone + cost of sales
+        await hooks.so_delivered(so["_id"], actor(user), ddate)
         if so.get("opportunity_id"):
             await db.opportunities.update_one({"_id": so["opportunity_id"]}, {"$set": {"delivered": True}})
     else:
@@ -371,6 +373,8 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
            "fx_rate_date": conv["rate_date"], "proof": ref, "recorded_by": actor(user), "created_at": now()}
     await db.payments.insert_one(pay)
     await db.sales_orders.update_one({"_id": sid}, {"$push": {"payment_ids": pay_id}})
+    from app.modules.finance import hooks  # FIN-02: apply the wire to the order's invoice
+    await hooks.payment_recorded(pay_id, actor(user))
     await add_event(sid, "payment", f"Payment {currency} {from_minor(minor, currency):,.2f} received ({bank_reference})", actor(user))
     await audit.log(user, "payment.recorded", "sales_order", sid, after={k: pay[k] for k in ("amount_minor", "currency", "invoice_no",
                                                                                               "bank_reference", "received_date")},

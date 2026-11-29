@@ -171,7 +171,37 @@ def visit_minutes(prompt: str) -> dict:
             "confidence": 0.86 if (opps or actions or forecast) else 0.5}
 
 
+def finance_insights(prompt: str) -> dict:
+    """Summary and actions from the analyst's precomputed flags (figures are copied, never invented)."""
+    m_over = re.search(r"Overdue invoices \((\d+)\): (PHP [\d,]+)", prompt)
+    m_var = re.search(r"Budget variances over threshold \((\d+)\)", prompt)
+    m_cash = re.search(r"Cash: (PHP [\d,-]+) now, lowest (PHP [\d,-]+).*first week below floor: (\S+)", prompt)
+    n_over, amt_over = (int(m_over.group(1)), m_over.group(2)) if m_over else (0, "PHP 0")
+    n_var = int(m_var.group(1)) if m_var else 0
+    parts, actions = [], []
+    if n_over:
+        parts.append(f"{n_over} invoices are past the overdue threshold, {amt_over} in total.")
+        top = re.findall(r"^- (\S+) (.+?): (PHP [\d,]+), (\d+) days overdue", prompt, flags=re.M)
+        for num, cust, amt, days in top[:3]:
+            actions.append(f"Call {cust} about {num} ({amt}, {days} days overdue)")
+    else:
+        parts.append("No invoices are seriously overdue.")
+    if n_var:
+        parts.append(f"{n_var} budget lines are over the variance threshold this month.")
+        actions.append("Review the flagged budget lines with each department head")
+    if m_cash:
+        if m_cash.group(3) != "none":
+            parts.append(f"Cash is projected to fall below the floor in the week of {m_cash.group(3)} "
+                         f"(lowest {m_cash.group(2)}).")
+            actions.append("Chase the largest receivables due before that week and review supplier payment timing")
+        else:
+            parts.append(f"Cash stays above the floor for the next 13 weeks (now {m_cash.group(1)}).")
+    return {"summary": " ".join(parts), "actions": actions[:5], "confidence": 0.9}
+
+
 def structured(task: str, prompt: str) -> dict:
+    if task == "finance_insights":
+        return finance_insights(prompt)
     if task == "categorize_message":
         return categorize(prompt)
     if task == "rfq_extract":
@@ -197,6 +227,14 @@ REPLY_TEMPLATES = {
 def complete(system: str, prompt: str) -> str:
     cat = _field(prompt, "Category") or "general"
     name = _field(prompt, "Sender name") or "there"
+    if cat == "collection_reminder":
+        days = int(_field(prompt, "Days overdue") or 0)
+        lead = (f"a friendly reminder that invoice {_field(prompt, 'Invoice')} for {_field(prompt, 'Amount')} is due on "
+                f"{_field(prompt, 'Due date')}" if days < 0 else
+                f"a reminder that invoice {_field(prompt, 'Invoice')} for {_field(prompt, 'Amount')} was due on "
+                f"{_field(prompt, 'Due date')} and is now {days} days overdue")
+        return (f"Dear {name},\n\nThis is {lead}. Could you let us know when we can expect payment? If there is a "
+                f"problem with the invoice, reply to this email and we will sort it out.\n\nBest regards,\nJB Elite Finance")
     ref = _field(prompt, "Reference") or "your order"
     status = _field(prompt, "Order status")
     ref_line = f"Order {ref} is currently {status}. " if status else ""

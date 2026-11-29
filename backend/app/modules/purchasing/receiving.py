@@ -77,6 +77,8 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
         upd["days_late"] = (date.fromisoformat(received_on) - date.fromisoformat(first)).days
     await db.goods_receipts.insert_one(gr)
     await db.purchase_orders.update_one({"_id": pid}, {"$set": upd, "$push": {"receipt_ids": gr["_id"]}})
+    from app.modules.finance import hooks  # FIN-05: inventory in, goods received not invoiced
+    await hooks.goods_received(gr["_id"])
     await audit.log(user, "goods.received", "purchase_order", pid, after={"receipt": gr["number"], "lines": gr["lines"]},
                     company_id=po["company_id"])
     for so_id in po.get("sales_order_ids", []):
@@ -148,6 +150,8 @@ async def _rematch(po_id: str):
         m = await three_way(po, inv)
         if m["status"] == "matched":
             await db.supplier_invoices.update_one({"_id": inv["_id"]}, {"$set": {"match": m, "status": "matched"}})
+            from app.modules.finance import hooks
+            await hooks.supplier_invoice_changed(inv["_id"])
 
 
 @router.post("/orders/{pid}/invoices")
@@ -166,6 +170,8 @@ async def add_invoice(pid: str, body: InvoiceIn, user: dict = Depends(require("p
     inv["status"] = inv["match"]["status"]
     await db.supplier_invoices.insert_one(inv)
     await db.purchase_orders.update_one({"_id": pid}, {"$push": {"invoice_ids": inv["_id"]}})
+    from app.modules.finance import hooks  # FIN-02: a matched invoice becomes a payable
+    await hooks.supplier_invoice_changed(inv["_id"])
     await audit.log(user, "supplier_invoice.recorded", "purchase_order", pid,
                     after={"invoice_no": body.invoice_no, "match": inv["status"], "issues": inv["match"]["issues"]},
                     company_id=po["company_id"])
@@ -189,6 +195,8 @@ async def accept_variance(iid: str, body: ResolveIn, user: dict = Depends(requir
         "reason": body.reason, "by": actor(user), "at": now()}}})
     await audit.log(user, "supplier_invoice.variance_accepted", "purchase_order", inv["po_id"], reason=body.reason,
                     company_id=inv["company_id"])
+    from app.modules.finance import hooks
+    await hooks.supplier_invoice_changed(iid)
     return out(await db.supplier_invoices.find_one({"_id": iid}))
 
 
