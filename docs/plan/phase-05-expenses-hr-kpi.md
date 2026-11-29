@@ -34,3 +34,4 @@
 
 | Date | Release label | Shown to | Notes |
 |---|---|---|---|
+| 2026-11-29 | local dev (no deploy yet) | internal | P5 built on placeholder rules (statutory tables, commission policy, expense rulebook): 256 API and 178 E2E tests green (full E2E 8.3 min; P0 MFA TOTP test flaked once, passed on rerun). Exit flow through the UI in `p5-flow.spec.js`. QA: two P5 agents + P0-P4 regression found 30+ issues (major: concurrent approvals/releases/returns/submits/payroll runs moving money more than once, payroll inputs counted twice, managers stuck on their own approval step, free-standing approvals bindable to real documents, stale responses in the shared data hook). Fixer agents closed all with regression tests; a re-verify confirmed them and found 7 more (duplicate approval chains on parallel submit, unvalidated payroll paid date, old advance release dates, self-edit of bank details), all fixed |
