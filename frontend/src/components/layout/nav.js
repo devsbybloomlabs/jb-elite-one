@@ -10,7 +10,7 @@ export const MODULE_META = {
   inventory: { icon: Boxes, path: "/inventory" },
   purchasing: { icon: ShoppingCart, path: "/purchasing" },
   logistics: { icon: Truck, path: "/logistics" },
-  finance: { icon: Coins, phase: "P4" },
+  finance: { icon: Coins, path: "/finance" },
   expenses: { icon: Receipt, phase: "P5" },
   hr: { icon: Users, phase: "P5" },
   kpi: { icon: Target, phase: "P5" },

@@ -48,6 +48,10 @@ const TONES = {
   // P3 field sales
   planned: "neutral", checked_in: "blue", completed: "green", confirmed: "green", confirming: "amber",
   worked: "green", windfall: "amber",
+  // P4 finance
+  issued: "blue", partially_paid: "amber", paid: "green", void: "neutral", posted: "green", reversed: "neutral",
+  scheduled: "blue", unmatched: "amber", ignored: "neutral", overdue: "red", watch: "amber", ok: "green",
+  unapplied: "amber", applied: "green", awaiting_review: "amber", no_email: "red", issuing: "amber",
 };
 
 export const label = (s) => (s || "").replace(/_/g, " ");

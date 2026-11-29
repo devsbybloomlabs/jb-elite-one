@@ -1,0 +1,135 @@
+import { useState } from "react";
+import { useApi } from "@/lib/useApi";
+import { Alert, Input, PageHeader, Select } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { CompanyPicker, Row, periodOptions, today, whole } from "./common";
+
+const KINDS = [["pnl", "Profit and loss"], ["balance-sheet", "Balance sheet"], ["cash-flow", "Cash flow"]];
+
+function Section({ title, rows, cur, compare }) {
+  if (!rows?.length) return null;
+  return (
+    <div className="mb-2">
+      <p className="pt-3 text-sm font-semibold text-white/70">{title}</p>
+      {rows.map((r) => (
+        <Row key={r.account} indent name={`${r.account} ${r.name}`}
+          amount={<>{whole(r.amount_minor, cur)}{compare && <span className="ml-4 inline-block w-28 text-white/45">{whole(compare[r.account] || 0, cur)}</span>}</>} />
+      ))}
+    </div>
+  );
+}
+
+function Pnl({ d }) {
+  const c = d.current;
+  const cur = d.currency;
+  const prior = Object.fromEntries([...d.prior.income, ...d.prior.cost_of_sales, ...d.prior.expenses].map((r) => [r.account, r.amount_minor]));
+  const both = (a, b) => <>{whole(a, cur)}<span className="ml-4 inline-block w-28 text-white/45">{whole(b, cur)}</span></>;
+  return (
+    <>
+      <div className="mb-2 flex justify-end text-xs text-white/50"><span>{d.start} to {d.end}</span><span className="ml-4 inline-block w-28 text-right">Prior period</span></div>
+      <Section title="Income" rows={c.income} cur={cur} compare={prior} />
+      <Row strong name="Total income" amount={both(c.total_income_minor, d.prior.total_income_minor)} />
+      <Section title="Cost of sales" rows={c.cost_of_sales} cur={cur} compare={prior} />
+      <Row strong name="Gross profit" amount={both(c.gross_profit_minor, d.prior.gross_profit_minor)} />
+      <Section title="Operating expenses" rows={c.expenses} cur={cur} compare={prior} />
+      <Row strong name="Total expenses" amount={both(c.total_expenses_minor, d.prior.total_expenses_minor)} />
+      <div className={cn("mt-4 flex items-baseline justify-between rounded-xl px-3 py-3", c.net_income_minor >= 0 ? "bg-jb/15" : "bg-red-500/15")}>
+        <span className="text-base font-semibold">Net income</span>
+        <span className="text-2xl font-bold tabular-nums">{whole(c.net_income_minor, cur)}</span>
+      </div>
+      {d.rates && (
+        <p className="mt-4 text-xs text-white/50">Translated at average BSP rates: {Object.entries(d.rates).map(([k, v]) => `${k} ${v}`).join(", ")}.
+          Intercompany income and expenses eliminated (net {whole(c.eliminated_intercompany_net_minor, cur)}).</p>
+      )}
+    </>
+  );
+}
+
+function BalanceSheet({ d }) {
+  const cur = d.currency;
+  return (
+    <>
+      <p className={cn("mb-3 text-sm", d.balanced ? "text-emerald-300" : "text-red-300")}>{d.balanced ? "Assets equal liabilities plus equity." : "Does not balance."} As of {d.as_of}.</p>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div>
+          <Section title="Assets" rows={d.assets} cur={cur} />
+          <Row strong name="Total assets" amount={whole(d.total_assets_minor, cur)} />
+        </div>
+        <div>
+          <Section title="Liabilities" rows={d.liabilities} cur={cur} />
+          <Row strong name="Total liabilities" amount={whole(d.total_liabilities_minor, cur)} />
+          <Section title="Equity" rows={d.equity} cur={cur} />
+          <Row indent name="Earnings to date" amount={whole(d.earnings_minor, cur)} />
+          {d.company_id === "consolidated" && <Row indent name="Translation reserve" amount={whole(d.translation_reserve_minor, cur)} />}
+          {d.company_id === "consolidated" && d.intercompany_difference_minor !== 0 && <Row indent name="Intercompany difference" amount={whole(d.intercompany_difference_minor, cur)} />}
+          <Row strong name="Total equity" amount={whole(d.total_equity_minor, cur)} />
+          <Row strong name="Liabilities and equity" amount={whole(d.total_liabilities_minor + d.total_equity_minor, cur)} />
+        </div>
+      </div>
+      {d.rates && (
+        <p className="mt-4 text-xs text-white/50">Balances at closing BSP rates, earnings at average rates: {Object.entries(d.rates).map(([k, v]) => `${k} ${v.closing}`).join(", ")}.
+          Intercompany receivable {whole(d.eliminated_intercompany.receivable_minor, cur)} and payable {whole(d.eliminated_intercompany.payable_minor, cur)} eliminated.</p>
+      )}
+    </>
+  );
+}
+
+function CashFlow({ d }) {
+  const cur = d.currency;
+  return (
+    <>
+      <Row name="Cash at start" amount={whole(d.cash_open_minor, cur)} muted />
+      <p className="pt-3 text-sm font-semibold text-white/70">Operating</p>
+      <Row indent name="Net income" amount={whole(d.net_income_minor, cur)} />
+      {d.operating.map((r) => <Row key={r.account} indent name={`Change in ${r.name.toLowerCase()}`} amount={whole(r.amount_minor, cur)} />)}
+      <Row strong name="Cash from operations" amount={whole(d.net_operating_minor, cur)} />
+      <Section title="Investing" rows={d.investing} cur={cur} />
+      <Row strong name="Cash from investing" amount={whole(d.net_investing_minor, cur)} />
+      <Section title="Financing" rows={d.financing} cur={cur} />
+      <Row strong name="Cash from financing" amount={whole(d.net_financing_minor, cur)} />
+      {d.fx_effect_minor != null && <Row name="Exchange rate effect on cash" amount={whole(d.fx_effect_minor, cur)} />}
+      <div className="mt-4 flex items-baseline justify-between rounded-xl bg-jb/15 px-3 py-3">
+        <span className="text-base font-semibold">Cash at end</span>
+        <span className="text-2xl font-bold tabular-nums">{whole(d.cash_close_minor, cur)}</span>
+      </div>
+      <p className="mt-3 text-xs text-white/50">Indirect method. {d.reconciles ? "Ties to the cash accounts in the ledger." : "Doesn't tie to the cash accounts: check unclassified accounts."}</p>
+    </>
+  );
+}
+
+export default function Statements() {
+  const [kind, setKind] = useState("pnl");
+  const [company, setCompany] = useState("consolidated");
+  const opts = periodOptions();
+  const [period, setPeriod] = useState(opts[3].value);
+  const [asOf, setAsOf] = useState(today());
+  const params = kind === "balance-sheet" ? { company_id: company, as_of: asOf } : { company_id: company, period };
+  const { data, error, loading } = useApi(`/finance/statements/${kind}`, params);
+  return (
+    <>
+      <PageHeader title="Financial statements" sub="Built straight from the ledger. Consolidated figures are in PHP at BSP rates." />
+      <div className="mb-5 flex flex-wrap items-end gap-3">
+        <div role="tablist" aria-label="Statement" className="flex flex-wrap gap-1">
+          {KINDS.map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
+              className={cn("rounded-xl px-3 py-2 text-sm font-semibold transition", kind === k ? "bg-white/10 text-white" : "text-white/55 hover:bg-white/5 hover:text-white")}>{l}</button>
+          ))}
+        </div>
+        <CompanyPicker group value={company} onChange={setCompany} />
+        {kind === "balance-sheet"
+          ? <Input label="As of" type="date" className="w-44" max={today()} value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+          : <Select label="Period" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} options={opts} />}
+      </div>
+      {error && <Alert>{error}</Alert>}
+      <section className="card max-w-4xl p-6" aria-busy={loading}>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xl font-semibold">{KINDS.find(([k]) => k === kind)[1]}</h2>
+          {data && <p className="text-sm text-white/55">{data.company_id === "consolidated" ? "JB Elite group" : data.company_id} · {data.currency}{data.period ? ` · ${data.period}` : ""}</p>}
+        </div>
+        {data && kind === "pnl" && data.current && <Pnl d={data} />}
+        {data && kind === "balance-sheet" && data.assets && <BalanceSheet d={data} />}
+        {data && kind === "cash-flow" && data.operating && <CashFlow d={data} />}
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,120 @@
+import { useEffect, useState } from "react";
+import { Upload, RefreshCw } from "lucide-react";
+import { api } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { FormDialog, Status, useAction } from "@/components/biz";
+import { money } from "./common";
+
+function Summary({ accountId, version }) {
+  const { data, reload } = useApi(`/finance/bank/accounts/${accountId}/reconciliation`);
+  useEffect(() => { reload(); }, [version, reload]);
+  if (!data) return null;
+  const cur = data.account.currency;
+  return (
+    <section className="card mb-5 grid grid-cols-2 gap-6 p-6 lg:grid-cols-4" aria-label="Reconciliation">
+      <div><p className="text-3xl font-bold tabular-nums">{data.unmatched.lines}</p><p className="text-sm text-white/70">Lines to match</p>
+        <p className="text-xs text-white/45">{money(data.unmatched.amount_minor, cur)} net</p></div>
+      <div><p className="text-3xl font-bold tabular-nums text-jb-soft">{data.matched.lines}</p><p className="text-sm text-white/70">Matched</p></div>
+      <div><p className="text-3xl font-bold tabular-nums">{data.statement_balance_minor != null ? money(data.statement_balance_minor, cur) : "–"}</p>
+        <p className="text-sm text-white/70">{data.statement_balance_minor != null ? "Statement closing balance" : "No balance on the last statement"}</p>
+        {data.statement_end && <p className="text-xs text-white/45">Statement to {data.statement_end}</p>}</div>
+      <div><p className="text-3xl font-bold tabular-nums">{data.book_receipts_not_on_statement}</p><p className="text-sm text-white/70">Receipts in the books, not yet on a statement</p></div>
+    </section>
+  );
+}
+
+export default function Bank() {
+  const { can } = useAuth();
+  const { data: accts, reload: reloadAccts } = useApi("/finance/bank/accounts");
+  const [aid, setAid] = useState("");
+  const [status, setStatus] = useState("unmatched");
+  const [version, setVersion] = useState(0);
+  const account = accts?.items?.find((a) => a.id === aid) || accts?.items?.[0];
+  const { data, error, loading, reload } = useApi(account ? `/finance/bank/accounts/${account.id}/lines` : null, { status: status || undefined });
+  const [run, busy] = useAction();
+  const [dialog, setDialog] = useState(null);
+  const [f, setF] = useState({});
+  const refresh = () => { reload(); reloadAccts(); setVersion((v) => v + 1); };
+  const edit = can("finance", "edit");
+
+  const upload = async (file) => {
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await run("up", () => api.post(`/finance/bank/accounts/${account.id}/import`, fd),
+      (res) => `${res.data.lines} lines imported${res.data.duplicates ? `, ${res.data.duplicates} already loaded` : ""}${res.data.auto_matched ? `, ${res.data.auto_matched} matched automatically` : ""}`);
+    if (r) refresh();
+  };
+  const match = async (line, s) => { if (await run(line.id, () => api.post(`/finance/bank/lines/${line.id}/match`, { type: s.type, id: s.id }), "Matched")) refresh(); };
+  const submit = async () => {
+    const { line, kind } = dialog;
+    const call = kind === "post" ? () => api.post(`/finance/bank/lines/${line.id}/post`, { account: f.account, memo: f.memo })
+      : () => api.post(`/finance/bank/lines/${line.id}/ignore`, { reason: f.reason });
+    if (await run("d", call, kind === "post" ? "Posted to the ledger" : "Line set aside")) { setDialog(null); setF({}); refresh(); }
+  };
+
+  return (
+    <>
+      <PageHeader title="Bank" sub="Load a statement, match each line to what the books hold, post bank-only items."
+        actions={account && edit && <>
+          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl bg-jb px-4 py-2 text-sm font-semibold text-black transition hover:bg-jb-soft ${busy === "up" ? "opacity-60" : ""}`}>
+            <Upload size={15} /> Import statement
+            <input type="file" className="sr-only" accept=".csv,.xlsx,.ofx,.qfx" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+          {account.api && <Button variant="ghost" busy={busy === "sync"} onClick={async () => { if (await run("sync", () => api.post(`/finance/bank/accounts/${account.id}/sync`), "Synced from the bank")) refresh(); }}><RefreshCw size={15} /> Sync from bank</Button>}
+        </>} />
+      {accts?.items?.length === 0 && <Alert kind="info">No bank accounts yet.</Alert>}
+      {account && (
+        <>
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+            <Select label="Account" className="w-80" value={account.id} onChange={(e) => setAid(e.target.value)}
+              options={accts.items.map((a) => ({ value: a.id, label: `${a.name} ${a.currency} ··${a.account_last4} (${a.company_id})${a.unmatched ? ` · ${a.unmatched} to match` : ""}` }))} />
+            <Select label="Show" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}
+              options={[{ value: "unmatched", label: "To match" }, { value: "matched", label: "Matched" }, { value: "ignored", label: "Set aside" }, { value: "", label: "All" }]} />
+          </div>
+          <p className="mb-4 text-xs text-white/50">Statement columns: date, description, reference, amount (money in positive) or debit and credit, and balance. CSV, Excel or OFX.</p>
+          <Summary accountId={account.id} version={version} />
+          {error && <Alert>{error}</Alert>}
+          <DataTable rows={data?.items} loading={loading} empty={status === "unmatched" ? "Everything on the statements is matched." : "No lines."}
+            columns={[
+              { key: "date", label: "Date" },
+              { key: "description", label: "Description", render: (l) => <><p className="text-white/90">{l.description}</p><p className="text-xs text-white/50">{l.reference}</p></> },
+              { key: "amount", label: "Amount", className: "text-right", render: (l) => <span className={l.amount_minor > 0 ? "text-emerald-300" : ""}>{money(l.amount_minor, l.currency)}</span> },
+              { key: "match", label: "Match", render: (l) => l.status !== "unmatched" ? (
+                <span className="text-sm text-white/75"><Status value={l.status} /> {l.match?.label || l.ignore_reason}{l.match?.auto ? " (automatic)" : ""}</span>
+              ) : (
+                <div className="space-y-1.5">
+                  {l.suggestions?.length ? l.suggestions.slice(0, 3).map((s) => (
+                    <div key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
+                      {edit && <Button variant="ghost" className="px-2.5 py-1 text-xs" busy={busy === l.id} onClick={() => match(l, s)}>Match</Button>}
+                      <span className="text-white/80">{s.label}</span>
+                      <span className="text-xs text-white/45">{money(s.amount_minor, l.currency)} · {Math.round(s.score * 100)}% sure</span>
+                    </div>
+                  )) : <p className="text-sm text-white/50">No match in the books.</p>}
+                  {edit && <div className="flex gap-2 pt-1">
+                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ account: l.amount_minor < 0 ? "6600" : "4100", memo: l.description }); setDialog({ line: l, kind: "post" }); }}>Post to account</Button>
+                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ reason: "" }); setDialog({ line: l, kind: "ignore" }); }}>Set aside</Button>
+                  </div>}
+                </div>
+              ) },
+            ]} />
+        </>
+      )}
+      <FormDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} busy={busy === "d"} onSubmit={submit}
+        title={dialog?.kind === "post" ? "Post bank line to an account" : "Set this line aside"}
+        submitLabel={dialog?.kind === "post" ? "Post" : "Set aside"}
+        description={dialog && `${dialog.line.description} · ${money(dialog.line.amount_minor, dialog.line.currency)}`}>
+        {dialog?.kind === "post" ? (
+          <>
+            <Select label="Account" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}
+              options={[{ value: "6600", label: "6600 Bank charges" }, { value: "4100", label: "4100 Service revenue" }, { value: "7100", label: "7100 Foreign exchange gain/loss" }, { value: "6200", label: "6200 Rent and utilities" }]} />
+            <Input label="Memo" required value={f.memo || ""} onChange={(e) => setF({ ...f, memo: e.target.value })} />
+          </>
+        ) : <Input label="Reason" required value={f.reason || ""} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Asked the bank to trace this deposit" />}
+      </FormDialog>
+    </>
+  );
+}
