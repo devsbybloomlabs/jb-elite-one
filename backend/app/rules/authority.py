@@ -60,7 +60,7 @@ DEFAULT_MATRIX = {
 
 DEFAULT_DEPT_HEADS = {
     "Sales": "sales_manager", "Service": "service_manager", "Purchasing": "purchasing_manager",
-    "Logistics": "logistics_manager", "Finance": "finance_manager",
+    "Logistics": "logistics_manager", "Finance": "finance_manager", "HR": "hr_officer",
 }
 
 
