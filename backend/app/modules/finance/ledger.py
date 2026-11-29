@@ -10,7 +10,7 @@ import datetime as dt
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, constr, field_validator
 from pymongo.errors import DuplicateKeyError
 
 from app.core import approvals, audit, jobs, seq
@@ -18,7 +18,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.notifications import notify
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.modules.common import actor, ensure_company, out
 from app.modules.finance.common import ACCOUNT_TYPES, CF_CLASSES, COA_TEMPLATE, DEFAULT_TAX, company, iso
 
@@ -28,6 +28,14 @@ register(Dataset("journal_entries", "Journal entries", "journal_entries", "finan
                   ("status", "Status")], scoped=True, sort=[("date", -1), ("number", -1)]))
 
 router = APIRouter(prefix="/finance", tags=["finance"])
+
+
+async def finance_manager(user: dict = Depends(require("finance", "approve"))) -> dict:
+    """Ledger control actions (reversals, periods, chart of accounts, company settings) need someone who
+    both works the books (edit) and signs off (approve): finance managers, not read-and-approve roles."""
+    if not await can(user, "finance", "edit"):
+        raise HTTPException(403, "Only finance managers can do this")
+    return user
 SYSTEM = {"id": "system", "name": "System"}
 
 
@@ -224,7 +232,7 @@ async def list_accounts(company_id: str, user: dict = Depends(require("finance")
 
 
 @router.post("/accounts")
-async def create_account(body: AccountIn, user: dict = Depends(require("finance", "approve"))):
+async def create_account(body: AccountIn, user: dict = Depends(finance_manager)):
     ensure_company(user, body.company_id)
     await company(body.company_id)
     await ensure_coa(body.company_id)
@@ -232,6 +240,10 @@ async def create_account(body: AccountIn, user: dict = Depends(require("finance"
         raise HTTPException(400, "Income and expense accounts have no cash-flow class")
     if body.type not in ("income", "expense") and not body.cf:
         raise HTTPException(400, "Balance sheet accounts need a cash-flow class")
+    import re as _re
+    if await db.accounts.find_one({"company_id": body.company_id,
+                                   "name": {"$regex": f"^{_re.escape(body.name.strip())}$", "$options": "i"}}):
+        raise HTTPException(409, f"An account named {body.name.strip()} already exists for {body.company_id}")
     doc = {"_id": f"{body.company_id}:{body.code}", **body.model_dump(), "intercompany": False, "control": None,
            "category": None, "active": True, "placeholder": False, "created_at": now()}
     try:
@@ -243,7 +255,7 @@ async def create_account(body: AccountIn, user: dict = Depends(require("finance"
 
 
 @router.patch("/accounts/{aid}")
-async def update_account(aid: str, body: AccountPatch, user: dict = Depends(require("finance", "approve"))):
+async def update_account(aid: str, body: AccountPatch, user: dict = Depends(finance_manager)):
     acc = await db.accounts.find_one({"_id": aid})
     if not acc:
         raise HTTPException(404, "Account not found")
@@ -302,9 +314,9 @@ class JLine(BaseModel):
 class ManualJournalIn(BaseModel):
     company_id: str
     date: dt.date
-    memo: str = Field(..., min_length=3, max_length=200)
+    memo: constr(strip_whitespace=True, min_length=3, max_length=200)
     lines: list[JLine] = Field(..., min_length=2, max_length=50)
-    reason: str = Field(..., min_length=5, max_length=500)
+    reason: constr(strip_whitespace=True, min_length=5, max_length=500)
 
 
 @router.post("/journals")
@@ -322,6 +334,11 @@ async def request_manual_journal(body: ManualJournalIn, user: dict = Depends(req
             raise HTTPException(400, f"Account {ln.account} doesn't exist or is inactive")
     if dr != cr:
         raise HTTPException(400, f"Entry doesn't balance: debits {dr / 100:,.2f} vs credits {cr / 100:,.2f}")
+    if body.date > date.today():
+        raise HTTPException(400, "A journal can't be dated in the future")
+    debited = {ln.account for ln in body.lines if ln.debit_minor}
+    if debited & {ln.account for ln in body.lines if ln.credit_minor}:
+        raise HTTPException(400, "The same account can't be both debited and credited in one journal")
     if await is_closed(body.company_id, body.date.isoformat()):
         raise HTTPException(409, f"Period {body.date.isoformat()[:7]} is closed")
     jr = {"_id": new_id("jrq"), "company_id": body.company_id, "currency": co["currency"], "date": body.date.isoformat(),
@@ -353,6 +370,9 @@ async def _post_request(jr_id: str):
                         by=jr["requested_by"], auto=False)
     except HTTPException as e:
         await db.journal_requests.update_one({"_id": jr_id}, {"$set": {"status": "failed", "error": e.detail}})
+        await notify(title=f"Journal not posted: {jr['memo']}", body=f"{e.detail}. Submit it again in an open period.",
+                     tier="urgent", user_ids=[jr["requested_by"]["id"]], roles=["finance_manager"],
+                     link="/finance/ledger", entity="journal_request", entity_id=jr_id)
         return
     await db.journal_requests.update_one({"_id": jr_id}, {"$set": {"status": "posted", "entry_id": je["_id"],
                                                                    "entry_number": je["number"]}})
@@ -370,16 +390,21 @@ async def _on_journal(apr: dict):
 
 
 class ReverseIn(BaseModel):
-    reason: str = Field(..., min_length=5, max_length=500)
+    reason: constr(strip_whitespace=True, min_length=5, max_length=500)
 
 
 @router.post("/journals/{jid}/reverse")
-async def reverse_journal(jid: str, body: ReverseIn, user: dict = Depends(require("finance", "approve"))):
+async def reverse_journal(jid: str, body: ReverseIn, user: dict = Depends(finance_manager)):
     je = await db.journal_entries.find_one({"_id": jid, **scope_filter(user)})
     if not je:
         raise HTTPException(404, "Journal entry not found")
-    if je["source"]["type"] not in ("manual", "opening", "bank"):
-        raise HTTPException(409, "Entries from documents are corrected on the document (void the invoice or payment)")
+    if je.get("reversal_of"):
+        raise HTTPException(409, "A reversal can't be reversed; post a new entry instead")
+    if je.get("reversed_by"):
+        raise HTTPException(409, "Already reversed")
+    if je["source"]["type"] != "manual":
+        raise HTTPException(409, "Only manual journals are reversed here. Entries from documents are corrected on the "
+                                 "document (void the invoice, unmatch the bank line); opening balances by a new journal")
     return out(await reverse(jid, reason=body.reason.strip(), by=actor(user)))
 
 
@@ -388,6 +413,8 @@ async def reverse_journal(jid: str, body: ReverseIn, user: dict = Depends(requir
 @router.get("/trial-balance")
 async def trial_balance(company_id: str, as_of: date | None = None, user: dict = Depends(require("finance"))):
     ensure_company(user, company_id)
+    if as_of and not 1900 <= as_of.year <= 2100:
+        raise HTTPException(400, "as_of must be a real date between 1900 and 2100")
     co = await company(company_id)
     end = ((as_of or date.today()) + timedelta(days=1)).isoformat()
     rows = await balances(company_id, end=end)
@@ -440,7 +467,7 @@ async def list_periods(company_id: str, user: dict = Depends(require("finance"))
 
 
 @router.post("/periods/close")
-async def close_period(body: PeriodIn, user: dict = Depends(require("finance", "approve"))):
+async def close_period(body: PeriodIn, user: dict = Depends(finance_manager)):
     ensure_company(user, body.company_id)
     if body.period >= date.today().isoformat()[:7]:
         raise HTTPException(409, "Only past months can be closed")
@@ -453,7 +480,7 @@ async def close_period(body: PeriodIn, user: dict = Depends(require("finance", "
 
 
 @router.post("/periods/reopen")
-async def reopen_period(body: PeriodIn, user: dict = Depends(require("finance", "approve"))):
+async def reopen_period(body: PeriodIn, user: dict = Depends(finance_manager)):
     ensure_company(user, body.company_id)
     if not body.reason or len(body.reason.strip()) < 5:
         raise HTTPException(400, "Say why the period is being reopened")
@@ -480,14 +507,14 @@ async def list_companies(user: dict = Depends(require("finance"))):
     items = []
     async for c in db.companies.find(f).sort("_id", 1):
         items.append(out(c) | {"tax_rate_pct": c.get("tax_rate_pct", DEFAULT_TAX.get(c.get("country"), 0.0)),
-                               "tax_name": c.get("tax_name", "GST" if c.get("country") == "SG" else "VAT"),
+                               "tax_name": c.get("tax_name", {"SG": "GST", "US": "Sales tax"}.get(c.get("country"), "VAT")),
                                "fiscal_year_start_month": c.get("fiscal_year_start_month", 1),
                                "accounts": await db.accounts.count_documents({"company_id": c["_id"]})})
     return {"items": items}
 
 
 @router.patch("/companies/{cid}")
-async def update_company(cid: str, body: CompanyPatch, user: dict = Depends(require("finance", "approve"))):
+async def update_company(cid: str, body: CompanyPatch, user: dict = Depends(finance_manager)):
     ensure_company(user, cid)
     co = await company(cid)
     upd = body.model_dump(exclude_none=True)

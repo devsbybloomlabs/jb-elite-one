@@ -336,10 +336,13 @@ def test_fin05_chart_of_accounts_per_company():
     assert a["currency"] == "THB" and any(x["code"] == "1100" for x in a["items"])
     code = str(80000 + int(uniq("")[-4:], 16) % 9999)
     new = ok(requests.post(f"{BASE}/finance/accounts", headers=h("finance"), json={
-        "company_id": "JBE-TH", "code": code, "name": "Petty cash Bangkok", "type": "asset", "cf": "cash"}))
+        "company_id": "JBE-TH", "code": code, "name": f"Petty cash {code}", "type": "asset", "cf": "cash"}))
     assert new["code"] == code
     assert requests.post(f"{BASE}/finance/accounts", headers=h("finance"), json={
         "company_id": "JBE-TH", "code": code, "name": "Dup", "type": "asset", "cf": "cash"}).status_code == 409
+    assert requests.post(f"{BASE}/finance/accounts", headers=h("finance"), json={  # same name, other code
+        "company_id": "JBE-TH", "code": str(int(code) + 1), "name": f"petty CASH {code}", "type": "asset",
+        "cf": "cash"}).status_code == 409
     assert requests.patch(f"{BASE}/finance/accounts/JBE-TH:1100", headers=h("finance"),
                           json={"active": False}).status_code == 409
 
@@ -543,3 +546,76 @@ def test_qa_fin03_paused_invoice_gets_no_manual_reminder_and_text_is_validated()
     assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/notes", headers=h("accountant"),
                          json={"text": "Promised", "promise_date": TODAY.isoformat(),
                                "promise_amount_minor": inv["balance_minor"] + 1}).status_code == 400
+
+
+def test_qa_ai05_analyst_run_is_never_shown_to_another_scope():
+    acct = ok(requests.get(f"{BASE}/finance/insights", headers=h("accountant")))
+    assert acct["scope_key"] == "JBE-PH"
+    fin = ok(requests.get(f"{BASE}/finance/insights", headers=h("finance")))
+    assert fin["scope_key"] == "*"
+
+
+def test_qa_fin09_consolidated_cash_flow_eliminates_intercompany_and_ties_to_pnl():
+    period = str(TODAY.year)
+    pnl = ok(requests.get(f"{BASE}/finance/statements/pnl", headers=h("finance"),
+                          params={"company_id": "consolidated", "period": period}))
+    cf = ok(requests.get(f"{BASE}/finance/statements/cash-flow", headers=h("finance"),
+                         params={"company_id": "consolidated", "period": period}))
+    assert cf["net_income_minor"] == pnl["current"]["net_income_minor"]
+    assert not any(x["account"] in ("1150", "2150") for x in cf["operating"]) and cf["reconciles"]
+
+
+def test_qa_fin05_ceo_reads_but_cannot_run_ledger_controls():
+    jr = ok(requests.get(f"{BASE}/finance/journals", headers=h("finance"), params={"company_id": "JBE-PH", "source": "opening"}))
+    opening = jr["items"][0]
+    assert requests.post(f"{BASE}/finance/journals/{opening['id']}/reverse", headers=h("finance"),
+                         json={"reason": "Opening balance"}).status_code == 409  # opening balances aren't reversed here
+    assert requests.post(f"{BASE}/finance/journals/{opening['id']}/reverse", headers=h("ceo"),
+                         json={"reason": "Opening balance"}).status_code == 403
+    assert requests.post(f"{BASE}/finance/periods/close", headers=h("ceo"),
+                         json={"company_id": "JBE-US", "period": LAST_MONTH.isoformat()[:7]}).status_code == 403
+    assert requests.post(f"{BASE}/finance/accounts", headers=h("ceo"), json={
+        "company_id": "JBE-US", "code": "99991", "name": "CEO account", "type": "asset", "cf": "cash"}).status_code == 403
+
+
+def test_qa_fin05_journal_dates_accounts_and_period_edges_validated():
+    base = {"company_id": "JBE-PH", "memo": "Edge check", "reason": "Validation check",
+            "lines": [{"account": "6200", "debit_minor": 100}, {"account": "2200", "credit_minor": 100}]}
+    future = (TODAY + timedelta(days=10)).isoformat()
+    assert requests.post(f"{BASE}/finance/journals", headers=h("accountant"), json={**base, "date": future}).status_code == 400
+    same = {**base, "date": TODAY.isoformat(), "lines": [{"account": "6200", "debit_minor": 100},
+                                                         {"account": "6200", "credit_minor": 100}]}
+    assert requests.post(f"{BASE}/finance/journals", headers=h("accountant"), json=same).status_code == 400
+    assert requests.post(f"{BASE}/finance/journals", headers=h("accountant"),
+                         json={**base, "date": TODAY.isoformat(), "memo": "   x"}).status_code == 422
+    for path, params in (("statements/pnl", {"company_id": "JBE-PH", "period": "0001"}),
+                         ("statements/balance-sheet", {"company_id": "JBE-PH", "as_of": "9999-12-31"}),
+                         ("trial-balance", {"company_id": "JBE-PH", "as_of": "9999-12-31"})):
+        assert requests.get(f"{BASE}/finance/{path}", headers=h("finance"), params=params).status_code == 400
+
+
+def test_qa_fin07_unbudgeted_spending_flagged_and_patterns_not_biased():
+    ok(requests.post(f"{BASE}/finance/journals", headers=h("accountant"), json={
+        "company_id": "JBE-PH", "date": TODAY.isoformat(), "memo": uniq("Unbudgeted"), "reason": "Unbudgeted spend test",
+        "lines": [{"account": "6500", "debit_minor": 100_000, "department": "Logistics"},
+                  {"account": "2200", "credit_minor": 100_000}]}))
+    reqs = ok(requests.get(f"{BASE}/finance/journal-requests", headers=h("accountant")))["items"]
+    approve_all(next(r for r in reqs if r["status"] == "pending_approval" and r["memo"].startswith("Unbudgeted"))["id"], ["finance"])
+    bva = ok(requests.get(f"{BASE}/finance/budget-vs-actual", headers=h("finance"), params={"company_id": "JBE-PH"}))
+    row = next(r for r in bva["items"] if r["account"] == "6500" and r["department"] == "Logistics")
+    assert row["budget_minor"] == 0 and row["flag"]
+    sugg = ok(requests.get(f"{BASE}/finance/budget-suggestions", headers=h("finance"), params={"company_id": "JBE-PH"}))
+    salaries = next(s for s in sugg["items"] if s["account"] == "6100" and s["department"] == "Finance")
+    assert salaries["trend"] == "steady" and 0 not in salaries["history"]
+
+
+def test_qa_fin07_budget_import_errors_are_readable():
+    url = f"{BASE}/finance/budgets/import"
+    r = requests.post(url, headers=h("accountant"), params={"company_id": "JBE-PH", "year": 2099},
+                      files={"file": ("b.csv", b"acct,jan\n6100,1\n", "text/csv")})
+    assert r.status_code == 400 and "Missing columns" in r.text
+    csv = "account,department," + ",".join(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])
+    csv += "\nabc,Sales," + ",".join(["1"] * 12) + "\n6100,Sales,x," + ",".join(["1"] * 11) + "\n"
+    res = ok(requests.post(url, headers=h("accountant"), params={"company_id": "JBE-PH", "year": 2099},
+                           files={"file": ("b.csv", csv.encode(), "text/csv")}))
+    assert res["saved"] == 0 and "4 to 6 digit" in res["errors"][0] and "isn't a number" in res["errors"][1]

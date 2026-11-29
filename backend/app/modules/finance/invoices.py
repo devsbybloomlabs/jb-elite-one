@@ -535,7 +535,7 @@ class ReasonIn(BaseModel):
 
 
 @router.post("/invoices/{iid}/void")
-async def void_invoice(iid: str, body: ReasonIn, user: dict = Depends(require("finance", "approve"))):
+async def void_invoice(iid: str, body: ReasonIn, user: dict = Depends(ledger.finance_manager)):
     """Void = credit note: a draft is cancelled; an issued invoice with no receipts is reversed in the ledger."""
     inv = await get_scoped("invoices", iid, user, "Invoice")
     if inv["status"] not in ("draft", "issued"):

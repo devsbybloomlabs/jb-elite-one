@@ -311,7 +311,7 @@ async def list_accounts(user: dict = Depends(require("finance"))):
 
 
 @router.post("/accounts")
-async def create_account(body: AccountIn, user: dict = Depends(require("finance", "approve"))):
+async def create_account(body: AccountIn, user: dict = Depends(ledger.finance_manager)):
     ensure_company(user, body.company_id)
     await company(body.company_id)
     if body.currency not in CURRENCIES:

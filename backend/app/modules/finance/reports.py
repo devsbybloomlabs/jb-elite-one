@@ -7,8 +7,9 @@ closing rate, earnings at the average rate since the first posting, and the diff
 translation reserve (CTA). Intercompany accounts are eliminated."""
 
 import math
+import re
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
@@ -32,9 +33,18 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 
 def _period(period: str | None) -> tuple[str, str, int, str]:
     try:
-        return period_range(period)
+        res = period_range(period)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    if not 1900 <= int(res[0][:4]) <= 2100:
+        raise HTTPException(400, "period must be between 1900 and 2100")
+    return res
+
+
+def _as_of(d: date | None) -> str:
+    if d and not 1900 <= d.year <= 2100:
+        raise HTTPException(400, "as_of must be a real date between 1900 and 2100")
+    return (d or date.today()).isoformat()
 
 
 def _prior(start: str, months: int) -> tuple[str, str]:
@@ -139,7 +149,7 @@ def _bs_shape(rows: list[dict], earnings: int, cta: int = 0, ic_diff: int = 0) -
 
 @router.get("/statements/balance-sheet")
 async def balance_sheet(company_id: str, as_of: date | None = None, user: dict = Depends(require("finance"))):
-    on = (as_of or date.today()).isoformat()
+    on = _as_of(as_of)
     cos = await companies_for(user, company_id)
     if company_id != GROUP:
         c = cos[0]
@@ -158,7 +168,7 @@ async def balance_sheet(company_id: str, as_of: date | None = None, user: dict =
         avg = await average_rate(c["currency"], first["date"], _next_day(on))
         rates[c["_id"]] = {"closing": str(rate.quantize(Decimal("0.0001"))), "average": str(avg.quantize(Decimal("0.0001")))}
         local_earn = sum(r["amount_minor"] * (1 if r["type"] == "income" else -1) for r in rows
-                         if r["type"] in ("income", "expense"))
+                         if r["type"] in ("income", "expense") and not r["ic"])  # intercompany P&L eliminated
         e_avg = translate(local_earn, c["currency"], avg)
         e_close = translate(local_earn, c["currency"], rate)
         earnings += e_avg
@@ -177,7 +187,7 @@ async def balance_sheet(company_id: str, as_of: date | None = None, user: dict =
     # intercompany balances is their mismatch, shown on its own line
     ic_diff = ic_l - ic_a
     # the translation reserve is the balancing figure by definition: rate differences on earnings
-    # (average vs closing) plus per-line rounding
+    # (average vs closing), the intercompany profit removed from earnings, and per-line rounding
     ta = sum(r["amount_minor"] for r in merged if r["type"] == "asset")
     tl = sum(r["amount_minor"] for r in merged if r["type"] == "liability")
     te = sum(r["amount_minor"] for r in merged if r["type"] == "equity")
@@ -187,16 +197,16 @@ async def balance_sheet(company_id: str, as_of: date | None = None, user: dict =
             "eliminated_intercompany": {"receivable_minor": ic_a, "payable_minor": ic_l}, **shaped}
 
 
-async def _cash_flow_company(c: dict, start: str, end: str) -> dict:
+async def _cash_flow_company(c: dict, start: str, end: str, eliminate_ic: bool = False) -> dict:
     before = {r["account"]: r for r in await bs_rows(c["_id"], (date.fromisoformat(start) - timedelta(days=1)).isoformat())}
     after = {r["account"]: r for r in await bs_rows(c["_id"], (date.fromisoformat(end) - timedelta(days=1)).isoformat())}
-    pnl = _pnl_shape(_merge(await pnl_rows(c["_id"], start, end)))
+    pnl = _pnl_shape(_merge([r for r in await pnl_rows(c["_id"], start, end) if not (eliminate_ic and r["ic"])]))
     sections = {"operating": [], "investing": [], "financing": []}
     cash_open = cash_close = 0
     for code in sorted(set(before) | set(after)):
         a, b = after.get(code), before.get(code)
         ref = a or b
-        if ref["type"] in ("income", "expense"):
+        if ref["type"] in ("income", "expense") or (eliminate_ic and ref.get("ic")):
             continue
         delta = (a["amount_minor"] if a else 0) - (b["amount_minor"] if b else 0)
         if ref.get("cf") == "cash":
@@ -228,24 +238,32 @@ async def cash_flow(company_id: str, period: str | None = None, user: dict = Dep
     total = {"net_income_minor": 0, "net_operating_minor": 0, "net_investing_minor": 0, "net_financing_minor": 0,
              "cash_open_minor": 0, "cash_close_minor": 0}
     lines: dict[str, dict] = {"operating": {}, "investing": {}, "financing": {}}
+    ties = True
     for c in cos:
-        cf = await _cash_flow_company(c, start, end)
+        # intercompany income and its receivable/payable leave together, so each company still ties to its cash
+        cf = await _cash_flow_company(c, start, end, eliminate_ic=True)
+        ties = ties and cf["reconciles"]
         avg = await average_rate(c["currency"], start, end)
         open_r = await closing_rate(c["currency"], (date.fromisoformat(start) - timedelta(days=1)).isoformat())
         close_r = await closing_rate(c["currency"], (date.fromisoformat(end) - timedelta(days=1)).isoformat())
-        for k in ("net_income_minor", "net_operating_minor", "net_investing_minor", "net_financing_minor"):
-            total[k] += translate(cf[k], c["currency"], avg)
+        # net income line by line, exactly as the consolidated P&L translates it (no rounding drift between them)
+        ni = sum(translate(r["amount_minor"], c["currency"], avg) * (1 if r["type"] == "income" else -1)
+                 for r in await pnl_rows(c["_id"], start, end) if not r["ic"])
+        total["net_income_minor"] += ni
+        total["net_operating_minor"] += ni
         total["cash_open_minor"] += translate(cf["cash_open_minor"], c["currency"], open_r)
         total["cash_close_minor"] += translate(cf["cash_close_minor"], c["currency"], close_r)
         for sec in lines:
             for x in cf[sec]:
                 y = lines[sec].setdefault(x["account"], {"account": x["account"], "name": x["name"], "amount_minor": 0})
-                y["amount_minor"] += translate(x["amount_minor"], c["currency"], avg)
+                t = translate(x["amount_minor"], c["currency"], avg)
+                y["amount_minor"] += t
+                total[f"net_{sec}_minor"] += t
     flows = total["net_operating_minor"] + total["net_investing_minor"] + total["net_financing_minor"]
     fx_effect = total["cash_close_minor"] - total["cash_open_minor"] - flows
     return {"company_id": GROUP, "currency": "PHP", "period": label, "start": start, "end": end, **total,
             **{sec: sorted(v.values(), key=lambda x: x["account"]) for sec, v in lines.items()},
-            "fx_effect_minor": fx_effect, "net_change_minor": flows + fx_effect, "reconciles": True}
+            "fx_effect_minor": fx_effect, "net_change_minor": flows + fx_effect, "reconciles": ties}
 
 
 # ---------- FIN-08 segments ----------
@@ -314,8 +332,10 @@ async def _save_budget(b: BudgetIn, user: dict) -> dict:
     acc = accs.get(b.account)
     if not acc or acc["type"] not in ("income", "expense"):
         raise HTTPException(400, f"Account {b.account} isn't an income or expense account")
-    if any(m < 0 or m > 10 ** 15 for m in b.months):
+    if any(m < 0 for m in b.months):
         raise HTTPException(400, "Budget amounts must be 0 or more")
+    if any(m > 10 ** 14 for m in b.months):
+        raise HTTPException(400, "Budget amounts must be under 1 trillion")
     doc = {"_id": _bid(b.company_id, b.year, b.account, b.department), "company_id": b.company_id, "year": b.year,
            "account": b.account, "account_name": acc["name"], "type": acc["type"], "department": b.department,
            "months": b.months, "currency": (await company(b.company_id))["currency"], "updated_by": {"id": user["_id"],
@@ -354,18 +374,42 @@ async def import_budgets(company_id: str, year: int, file: UploadFile = File(...
         rows = read_rows(file.filename or "budget.csv", await file.read())
     except Exception:
         raise HTTPException(400, "Couldn't read that file. Use CSV or Excel (.xlsx).")
+    if not 2020 <= year <= 2100:
+        raise HTTPException(400, "Year must be between 2020 and 2100")
+    if not rows:
+        raise HTTPException(400, "The file has no rows")
+    headers = {str(k).strip().lower()[:3] for k in rows[0] if k} | {str(k).strip().lower() for k in rows[0] if k}
+    missing = [h for h in ["account", *MONTHS] if h not in headers]
+    if missing:
+        raise HTTPException(400, f"Missing columns: {', '.join(missing)}. Use account, department, jan ... dec.")
     saved, errors = 0, []
     for i, raw in enumerate(rows, start=2):
         r = {str(k).strip().lower()[:3] if str(k).strip().lower()[:3] in MONTHS else str(k).strip().lower(): v
              for k, v in raw.items() if k}
+        acct = str(r.get("account") or "").strip()
         try:
-            months = [to_minor(str(r.get(m) or 0).replace(",", ""), cur) for m in MONTHS]
-            await _save_budget(BudgetIn(company_id=company_id, year=year, account=str(r.get("account") or "").strip(),
+            if not re.fullmatch(r"\d{4,6}", acct):
+                raise ValueError(f"account '{acct}' should be a 4 to 6 digit account code")
+            months = []
+            for m in MONTHS:
+                raw_v = str(r.get(m) if r.get(m) is not None else 0).replace(",", "").strip() or "0"
+                try:
+                    v = Decimal(raw_v)
+                except InvalidOperation:
+                    raise ValueError(f"{m}: '{raw_v}' isn't a number")
+                if not v.is_finite() or v < 0 or v >= Decimal("1e12"):
+                    raise ValueError(f"{m}: amounts must be between 0 and 1 trillion")
+                if v != v.quantize(Decimal("0.01")):
+                    raise ValueError(f"{m}: use at most 2 decimal places")
+                months.append(to_minor(v, cur))
+            await _save_budget(BudgetIn(company_id=company_id, year=year, account=acct,
                                         department=(str(r.get("department")).strip() or None) if r.get("department") else None,
                                         months=months), user)
             saved += 1
-        except (HTTPException, ValueError, ArithmeticError) as e:
-            errors.append(f"Row {i}: {getattr(e, 'detail', None) or e}")
+        except HTTPException as e:
+            errors.append(f"Row {i}: {e.detail}")
+        except ValueError as e:
+            errors.append(f"Row {i}: {e}")
     return {"saved": saved, "errors": errors[:50]}
 
 
@@ -406,8 +450,11 @@ async def budget_vs_actual_data(user: dict, company_id: str, period: str | None)
         # over budget on costs, or under budget on income, is unfavourable
         unfav = r["variance_minor"] > 0 if r["type"] == "expense" else r["variance_minor"] < 0
         r["favourable"] = not unfav
-        r["flag"] = bool(unfav and r["budget_minor"] and abs(r["variance_pct"] or 0) > threshold)
-        items.append(r)
+        # unbudgeted spending is flagged too (except exchange differences, which nobody budgets)
+        r["flag"] = bool(unfav and r["budget_minor"] and abs(r["variance_pct"] or 0) > threshold) or \
+            bool(unfav and not r["budget_minor"] and r["type"] == "expense" and r["account"] != "7100")
+        if r["budget_minor"] or r["actual_minor"]:
+            items.append(r)
     items.sort(key=lambda r: (r["type"] != "income", r["account"], r["department"] or ""))
     tot = lambda t, k: sum(r[k] for r in items if r["type"] == t)  # noqa: E731
     return {"company_id": company_id, "period": label, "start": start, "end": end,
@@ -440,12 +487,14 @@ async def spending_patterns(company_id: str, year: int) -> list[dict]:
             series.setdefault((a["account"], a.get("seg")), {})[cur.isoformat()[:7]] = ledger.natural(a)
         cur = nxt
     out_rows = []
-    keys = []
+    all_keys = []
     c = start
     while c < end:
-        keys.append(c.isoformat()[:7])
+        all_keys.append(c.isoformat()[:7])
         c = date(c.year + c.month // 12, c.month % 12 + 1, 1)
     for (acct, dept), vals in series.items():
+        # learn only from months since this line first appears; months before the books began aren't zero spend
+        keys = [k for k in all_keys if k >= min(vals)]
         xs = [vals.get(k, 0) for k in keys]
         mean = sum(xs) / len(xs)
         sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / len(xs))
@@ -458,7 +507,7 @@ async def spending_patterns(company_id: str, year: int) -> list[dict]:
         out_rows.append({"account": acct, "name": names.get(acct, acct), "department": dept, "history": xs, "months": keys,
                          "average_minor": int(mean), "suggested_months": suggestion, "suggested_total_minor": sum(suggestion),
                          "unusual": unusual,
-                         "trend": "rising" if sum(xs[-3:]) > sum(xs[:3]) * 1.15 else
+                         "trend": "steady" if len(xs) < 6 else "rising" if sum(xs[-3:]) > sum(xs[:3]) * 1.15 else
                                   "falling" if sum(xs[-3:]) < sum(xs[:3]) * 0.85 else "steady"})
     out_rows.sort(key=lambda r: -r["average_minor"])
     return out_rows

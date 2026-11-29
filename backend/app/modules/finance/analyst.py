@@ -5,7 +5,7 @@ The flags are computed from the books (deterministic, so they can be trusted and
 writes the narrative and suggested actions (`llm.structured("finance_insights")`, mock by default). Results
 are stored in `finance_insights`; urgent flags notify finance managers. Runs nightly and on demand."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 
@@ -117,6 +117,11 @@ def _facts(flags: dict) -> str:
     return "\n".join(lines)
 
 
+def scope_key(user: dict) -> str:
+    cos = user.get("company_ids") or []
+    return "*" if "*" in cos else ",".join(sorted(cos))
+
+
 async def run(user: dict | None = None) -> dict:
     user = user or AI_USER
     flags = await compute_flags(user)
@@ -127,7 +132,7 @@ async def run(user: dict | None = None) -> dict:
     doc = {"_id": new_id("fin"), "at": now(), "flags": flags, "severity": severity,
            "summary": (res or {}).get("summary") or "The analyst couldn't write a summary; the flags below are current.",
            "actions": (res or {}).get("actions") or [], "ai_ok": res is not None,
-           "scope": user.get("company_ids", ["*"])}
+           "scope": user.get("company_ids", ["*"]), "scope_key": scope_key(user)}
     await db.finance_insights.insert_one(doc)
     await audit.log({"id": "ai-gateway", "name": "JB Elite AI"}, "finance.insights", "finance_insights", doc["_id"],
                     after={"severity": severity, "overdue": flags["overdue_count"], "variances": len(flags["variances"])},
@@ -148,9 +153,11 @@ jobs.register("finance_analyst", nightly, description="Financial analyst flags (
 
 @router.get("/insights")
 async def latest(user: dict = Depends(require("finance"))):
-    """Latest analyst run, recomputed for this user's companies when it was made for a wider scope."""
-    doc = await db.finance_insights.find_one({}, sort=[("at", -1)])
-    if not doc or ("*" not in (user.get("company_ids") or []) and doc.get("scope") != user.get("company_ids")):
+    """Latest analyst run for exactly this user's companies (a run is never shown to a wider or narrower
+    scope); made on demand when none exists yet today."""
+    since = datetime.combine(date.today(), time.min, tzinfo=timezone.utc)
+    doc = await db.finance_insights.find_one({"scope_key": scope_key(user), "at": {"$gte": since}}, sort=[("at", -1)])
+    if not doc:
         doc = await run(user)
     return out(doc)
 

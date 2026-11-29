@@ -20,6 +20,7 @@ OPEX = [("6100", "Sales", 900_000, 0.0), ("6100", "Service", 650_000, 0.0), ("61
         ("6100", "Logistics", 320_000, 0.0), ("6100", "Finance", 300_000, 0.0), ("6200", "Finance", 420_000, 0.05),
         ("6300", "Sales", 180_000, 0.25), ("6400", "Logistics", 240_000, 0.2), ("6500", "Sales", 120_000, 0.4),
         ("6600", "Finance", 8_000, 0.1)]
+OPEX_SCALE = 0.3  # keeps the synthetic group near break-even against seeded sales
 SIZE = {"JBE-PH": 1.0, "JBE-TH": 0.45, "JBE-SG": 0.35, "JBE-US": 0.12}
 BANKS = [("JBE-PH", "BDO Peso current", "BDO Unibank", "PHP", "4417", None),
          ("JBE-PH", "BDO Dollar savings", "BDO Unibank", "USD", "8820", None),
@@ -53,7 +54,8 @@ async def seed_p4(db):
     for c in companies:
         await ledger.ensure_coa(c["_id"])
         await db.companies.update_one({"_id": c["_id"], "tax_rate_pct": {"$exists": False}}, {"$set": {
-            "tax_rate_pct": DEFAULT_TAX.get(c["country"], 0.0), "tax_name": "GST" if c["country"] == "SG" else "VAT",
+            "tax_rate_pct": DEFAULT_TAX.get(c["country"], 0.0),
+            "tax_name": {"SG": "GST", "US": "Sales tax"}.get(c["country"], "VAT"),
             "fiscal_year_start_month": 1, "finance_placeholder": True}})
         s, cur = SIZE.get(c["_id"], 0.2), c["currency"]
         bank, inv, eq = _local(60_000_000 * s, cur), _local(30_000_000 * s, cur), _local(12_000_000 * s, cur)
@@ -85,7 +87,7 @@ async def seed_p4(db):
                     factor = 1.7  # this month's travel spike for the analyst and the pattern view
                 if acct == "6500" and m.month in (3, 9):
                     factor += 0.6  # trade show months
-                amt = _local(base * s * factor, cur)
+                amt = _local(base * s * factor * OPEX_SCALE, cur)
                 if amt:
                     lines.append({"account": acct, "debit_minor": amt, "dims": {"department": dept}})
                     total += amt
@@ -179,7 +181,7 @@ async def seed_p4(db):
     for c in companies:
         s, cur = SIZE.get(c["_id"], 0.2), c["currency"]
         for acct, dept, base, _swing in OPEX:
-            monthly = _local(base * s, cur)
+            monthly = _local(base * s * OPEX_SCALE, cur)
             if monthly:
                 await db.budgets.insert_one({
                     "_id": f"{c['_id']}:{year}:{acct}:{dept}", "company_id": c["_id"], "year": year, "account": acct,
@@ -187,6 +189,10 @@ async def seed_p4(db):
                     "department": dept, "months": [monthly] * 12, "currency": cur, "placeholder": True,
                     "updated_by": SYSTEM, "updated_at": now()})
         rev = _local(4_000_000 * s, cur)
+        await db.budgets.insert_one({  # cost of sales budgeted at the placeholder 65% cost ratio
+            "_id": f"{c['_id']}:{year}:5000:-", "company_id": c["_id"], "year": year, "account": "5000",
+            "account_name": "Cost of goods sold", "type": "expense", "department": None,
+            "months": [int(rev * 0.65)] * 12, "currency": cur, "placeholder": True, "updated_by": SYSTEM, "updated_at": now()})
         for acct, share in (("4020", 0.55), ("4030", 0.25), ("4000", 0.2)):
             await db.budgets.insert_one({
                 "_id": f"{c['_id']}:{year}:{acct}:-", "company_id": c["_id"], "year": year, "account": acct,
