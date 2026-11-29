@@ -50,4 +50,4 @@ def test_branding_is_public_and_companies_seeded(admin):
     ids = [c["id"] for c in requests.get(f"{BASE}/meta/companies", headers=admin).json()["items"]]
     assert ids == ["JBE-PH", "JBE-SG", "JBE-TH", "JBE-US"]
     assert requests.get(f"{BASE}/meta/departments", headers=admin).json()["items"] == [
-        "Sales", "Service", "Purchasing", "Logistics", "Finance"]
+        "Sales", "Service", "Purchasing", "Logistics", "Finance", "HR"]
