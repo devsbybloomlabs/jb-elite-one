@@ -1,0 +1,51 @@
+import { Link } from "react-router-dom";
+import { useApi } from "@/lib/useApi";
+import { Alert, Badge, PageHeader } from "@/components/ui";
+import { Card } from "@/components/biz";
+import { ClaimList, money, useCategories, useRoles } from "./common";
+import { DecideButtons } from "./ClaimDetail";
+
+function Item({ it, onDone, catLabel }) {
+  const d = it.doc;
+  const claim = it.kind === "expense";
+  const to = claim ? `/expenses/claims/${d.id}` : `/expenses/advances/${d.id}`;
+  return (
+    <li className="py-4 first:pt-0 last:pb-0" data-testid="approval-item">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Link to={to} className="min-w-0 flex-1 hover:underline">
+          <p className="truncate font-semibold text-white">{claim ? `${d.merchant || "Claim"} · ${catLabel(d.category)}` : `Cash advance: ${d.purpose}`}</p>
+          <p className="text-xs text-white/50">{d.number} · {d.employee?.name}{d.department ? `, ${d.department}` : ""} · {d.company_id}</p>
+        </Link>
+        <p className="shrink-0 text-xl font-bold tabular-nums text-white">{money(claim ? d.original?.amount_minor : d.amount_minor, claim ? d.original?.currency : d.currency)}</p>
+      </div>
+      {claim && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {d.ai?.status === "unsure" && !d.ai?.verified_by ? <Badge tone="amber">AI unsure: {d.ai.checks?.map((c) => c.code.replace(/_/g, " ")).join(", ") || "low confidence"}</Badge> : <Badge tone="green">receipt OK</Badge>}
+          {d.budget?.over ? <Badge tone="red">over budget: {d.budget.over_on.join(", ")}</Badge> : d.budget && <Badge tone="neutral">within budget</Badge>}
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2"><DecideButtons approval={it.approval} onDone={onDone} /></div>
+    </li>
+  );
+}
+
+export default function Approvals() {
+  const { data, error, reload } = useApi("/expenses/approvals");
+  const { seesAll } = useRoles();
+  const cats = useCategories();
+  const team = useApi("/expenses/claims", { scope: seesAll ? "all" : "team", limit: 50 });
+  return (
+    <>
+      <PageHeader title="Approvals and team" sub="Claims and cash advances waiting on you, with the AI check and the budget position." />
+      {error && <Alert>{error}</Alert>}
+      <Card title={`Waiting on you${data ? ` (${data.items.length})` : ""}`} className="mb-5">
+        {data?.items?.length ? (
+          <ul className="divide-y divide-white/[0.06]">{data.items.map((it) => <Item key={it.approval.id} it={it} catLabel={cats.label} onDone={() => { reload(); team.reload(); }} />)}</ul>
+        ) : <p className="text-sm text-white/50">{data ? "Nothing waiting on you." : "Loading…"}</p>}
+      </Card>
+      <Card title={seesAll ? "Recent claims" : "Team claims"}>
+        <ClaimList items={team.data?.items} showWho empty={seesAll ? "No claims yet." : "No claims from your team yet."} />
+      </Card>
+    </>
+  );
+}

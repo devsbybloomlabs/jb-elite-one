@@ -1,0 +1,86 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { api } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Card, FileLink, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
+
+/** Approve or reject the step this person holds (the approval engine checks the role). */
+export function DecideButtons({ approval, onDone }) {
+  const { roles } = useRoles();
+  const [run, busy] = useAction();
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState("");
+  if (!approval || approval.status !== "pending") return null;
+  const step = approval.steps[approval.current];
+  if (!roles.includes(step.role) && !roles.includes("super_admin")) return null;
+  const decide = async (approve) => {
+    if (await run(approve ? "ok" : "no", () => api.post(`/approvals/${approval.id}/decide`, { approve, comment: approve ? null : why }),
+      approve ? "Approved" : "Rejected")) { setOpen(false); onDone?.(); }
+  };
+  return (
+    <>
+      <Button busy={busy === "ok"} onClick={() => decide(true)}>Approve</Button>
+      <Button variant="danger" onClick={() => setOpen(true)}>Reject</Button>
+      <FormDialog open={open} onOpenChange={setOpen} title="Reject" submitLabel="Reject" busy={busy === "no"} onSubmit={() => decide(false)}
+        description="The person sees your reason.">
+        <Input label="Reason" required value={why} onChange={(e) => setWhy(e.target.value)} />
+      </FormDialog>
+    </>
+  );
+}
+
+export default function ClaimDetail() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { user, finance } = useRoles();
+  const cats = useCategories();
+  const { data: c, error, reload } = useApi(`/expenses/claims/${id}`);
+  const [run, busy] = useAction();
+  const [vOpen, setVOpen] = useState(false);
+  const [v, setV] = useState({});
+  if (error) return <Alert>{error}</Alert>;
+  if (!c) return null;
+  const mine = c.employee?.id === user?.id;
+  const foreign = c.original && c.original.currency !== c.currency;
+  const act = async (key, fn, msg) => { if (await run(key, fn, msg)) reload(); };
+  return (
+    <>
+      <Link to={mine ? "/expenses" : "/expenses/approvals"} className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> {mine ? "My claims" : "Approvals"}</Link>
+      <PageHeader title={`${c.merchant || "Claim"} · ${c.number}`} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${c.company_id}`}
+        actions={<>
+          {mine && c.status === "draft" && <Button busy={busy === "submit"} onClick={() => act("submit", () => api.post(`/expenses/claims/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
+          {mine && c.status === "draft" && <Button variant="ghost" busy={busy === "del"} onClick={async () => { if (await run("del", () => api.delete(`/expenses/claims/${id}`), "Draft deleted")) nav("/expenses"); }}>Delete draft</Button>}
+          {finance && c.status === "submitted" && c.ai?.status === "unsure" && !c.ai?.verified_by &&
+            <Button variant="ghost" onClick={() => { setV({ category: c.category, note: "" }); setVOpen(true); }}>Mark receipt checked</Button>}
+          <DecideButtons approval={c.approval} onDone={reload} />
+        </>} />
+      <section className="card mb-5 p-6">
+        <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(c.original?.amount_minor, c.original?.currency)}</p>
+        <p className="mt-1 text-sm text-white/70">
+          {cats.label(c.category)}{foreign ? ` · booked as ${money(c.amount_minor, c.currency)} (rate ${c.fx_rate})` : ""}
+        </p>
+        <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", c.date], ["Paid with", settleLabel(c.settle_via)],
+          c.advance_number && ["Advance", <Link className="text-jb-soft" to={`/expenses/advances/${c.advance_id}`}>{c.advance_number}</Link>],
+          ["Receipt", c.receipt?.file ? <FileLink file={c.receipt.file} /> : "None attached"], c.approved_on && ["Approved on", c.approved_on],
+          ["What for", c.description]]} /></div>
+        {c.note && <p className="mt-4 text-sm text-white/60">{c.note}</p>}
+        {c.rejection && <div className="mt-4"><Alert>Rejected: {c.rejection}</Alert></div>}
+        {c.status === "approved" && c.settle_via === "reimbursement" && <p className="mt-4 text-sm text-jb-soft">Queued for the next payroll. Accounting has been notified.</p>}
+      </section>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <AiVerdict ai={c.ai} categoryLabel={cats.label} />
+        {c.budget ? <BudgetPanel budget={c.budget} /> : <Card title="Budget check"><p className="text-sm text-white/50">Checked against the budgets when you submit.</p></Card>}
+        <ApprovalChain approval={c.approval} />
+      </div>
+      <FormDialog open={vOpen} onOpenChange={setVOpen} title="Mark receipt checked" busy={busy === "v"} submitLabel="Confirm"
+        description="You looked at the receipt and it is genuine. Correct the category if needed."
+        onSubmit={async () => { if (await run("v", () => api.post(`/expenses/claims/${id}/verify`, v), "Receipt marked checked")) { setVOpen(false); reload(); } }}>
+        <Select label="Category" value={v.category || ""} onChange={(e) => setV({ ...v, category: e.target.value })} options={cats.items.map((x) => ({ value: x.key, label: x.label }))} />
+        <Input label="Note" value={v.note || ""} onChange={(e) => setV({ ...v, note: e.target.value })} />
+      </FormDialog>
+    </>
+  );
+}
