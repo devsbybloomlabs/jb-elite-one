@@ -32,6 +32,9 @@ async def ensure_indexes():
     await db.payslips.create_index([("employee_id", 1), ("period", -1)])
     await db.payslips.create_index([("company_id", 1), ("period", 1)])
     await db.payroll_inputs.create_index("run_id")
+    await db.payroll_coverage.create_index("run_id")  # _id is company:period:cycle:employee, unique by construction
+    from app.modules.hr.payroll import backfill_coverage
+    await backfill_coverage()
     await db.employee_skills.create_index([("employee_id", 1), ("skill", 1)], unique=True)
     await db.employee_skills.create_index("skill")
     await db.certifications.create_index([("expires_on", 1), ("alerted_at", 1)])

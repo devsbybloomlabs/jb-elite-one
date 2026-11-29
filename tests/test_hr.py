@@ -398,7 +398,7 @@ def test_hr07_asset_assign_return_and_admin_request_flow():
 
 def test_int06_parallel_run_csv_import_flags_differences():
     emp, _ = new_person(base=40_000_00)
-    period = "2031-01"  # a period of its own so the comparison holds only this test's rows
+    period = "2025-06"  # unseeded period inside the allowed window; rows are matched by this test's employee
     run = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
         "company_id": "JBE-PH", "period": period, "cycle": 1, "employee_ids": [emp["id"]]}))
     run = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
@@ -422,3 +422,173 @@ def test_int06_parallel_run_csv_import_flags_differences():
                         files={"file": ("x.csv", b"foo,bar\n1,2\n", "text/csv")})
     assert bad.status_code == 400
     ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
+
+
+# ---------- QA regressions (P5 HR fixes) ----------
+
+def _pool(fn, items, n=4):
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(n) as ex:
+        return list(ex.map(fn, items))
+
+
+def _body(emp, cycle=None, period=PERIOD):
+    return {"company_id": "JBE-PH", "period": period, "cycle": cycle or semi_cycle(), "employee_ids": [emp["id"]]}
+
+
+def test_qa_hr01_concurrent_runs_for_one_employee_create_exactly_one():
+    emp, _ = new_person()
+    res = _pool(lambda _: requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json=_body(emp)), range(5), 5)
+    codes = sorted(r.status_code for r in res)
+    assert codes == [200, 409, 409, 409, 409], codes
+    live = list(MONGO.payroll_runs.find({"employee_ids": emp["id"], "period": PERIOD, "cycle": semi_cycle(),
+                                         "status": {"$ne": "cancelled"}}))
+    assert len(live) == 1
+    cov = MONGO.payroll_coverage.find_one({"_id": f"JBE-PH:{PERIOD}:{semi_cycle()}:{emp['id']}"})
+    assert cov["run_id"] == live[0]["_id"]
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{live[0]['_id']}/cancel", headers=h("hr"), json={}))
+    assert MONGO.payroll_coverage.count_documents({"run_id": live[0]["_id"]}) == 0
+    again = _run_for(emp)  # cancelling released the slot
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{again['id']}/cancel", headers=h("hr"), json={}))
+
+
+def test_qa_hr02_concurrent_computes_book_each_input_once():
+    emp, _ = new_person()
+    r1 = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json=_body(emp, 1)))
+    r2 = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json=_body(emp, 2)))
+    pid = queue_input(emp, "commission", 7_777_00)
+    res = _pool(lambda rid: requests.post(f"{BASE}/hr/payroll/runs/{rid}/compute", headers=h("hr")), [r1["id"], r2["id"]], 2)
+    assert [r.status_code for r in res] == [200, 200]
+    runs = [ok(requests.get(f"{BASE}/hr/payroll/runs/{rid}", headers=h("hr"))) for rid in (r1["id"], r2["id"])]
+    assert sum(r["totals"]["commission_minor"] for r in runs) == 7_777_00
+    holder = MONGO.payroll_inputs.find_one({"_id": pid})
+    assert holder["status"] == "in_run"
+    assert [r["id"] for r in runs if r["totals"]["commission_minor"]] == [holder["run_id"]]
+    assert all((pid in r["input_ids"]) == (r["id"] == holder["run_id"]) for r in runs)
+    # the same run computed twice at once still ends with one payslip and the input once
+    res = _pool(lambda _: requests.post(f"{BASE}/hr/payroll/runs/{holder['run_id']}/compute", headers=h("hr")), range(3), 3)
+    assert 200 in [r.status_code for r in res] and all(r.status_code in (200, 409) for r in res)
+    assert MONGO.payslips.count_documents({"run_id": holder["run_id"]}) == 1
+    assert ok(requests.get(f"{BASE}/hr/payroll/runs/{holder['run_id']}", headers=h("hr")))["totals"]["commission_minor"] == 7_777_00
+    for r in runs:
+        ok(requests.post(f"{BASE}/hr/payroll/runs/{r['id']}/cancel", headers=h("hr"), json={}))
+    assert MONGO.payroll_inputs.find_one({"_id": pid})["status"] == "pending"
+    MONGO.payroll_inputs.update_one({"_id": pid}, {"$set": {"status": "cancelled"}})
+
+
+def test_qa_hr03_concurrent_mark_paid_runs_side_effects_once():
+    emp, _ = new_person()
+    pid = queue_input(emp, "reimbursement", 450_00)
+    run = _run_for(emp)
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))
+    approve_all(run["id"], ["finance"])
+    res = _pool(lambda _: requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/paid", headers=h("hr"), json={}), range(4))
+    assert sorted(r.status_code for r in res) == [200, 409, 409, 409]
+    detail = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))
+    assert detail["status"] == "paid" and len(detail["journals"]) == 2
+    assert MONGO.audit_log.count_documents({"action": "payroll.paid", "entity_id": run["id"]}) == 1
+    assert MONGO.notifications.count_documents({"entity_id": run["id"], "title": {"$regex": "^Your payslip"}}) == 1
+    assert MONGO.payroll_inputs.find_one({"_id": pid})["status"] == "paid"
+
+
+def test_qa_hr04_period_must_be_in_a_sensible_window():
+    emp, _ = new_person()
+    nxt = date(TODAY.year + (TODAY.month + 12) // 12, (TODAY.month + 12) % 12 + 1, 1).isoformat()[:7]  # 13 months on
+    for period in ("2152-01", "2164-08", "1999-12", "2026-13", nxt):
+        for body in ({"company_id": "JBE-PH", "period": period, "cycle": 1}, _body(emp, 1, period)):
+            r = requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json=body)
+            assert r.status_code in (400, 422) and r.status_code != 200, (period, r.text)
+    r = requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={**_body(emp), "employee_ids": []})
+    assert r.status_code == 400  # an empty off-cycle selection is not a regular run
+
+
+def test_qa_hr05_rejected_run_releases_inputs_and_coverage():
+    emp, _ = new_person()
+    pid = queue_input(emp, "reimbursement", 321_00)
+    run = _run_for(emp)
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    assert MONGO.payroll_inputs.find_one({"_id": pid})["status"] == "in_run"
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))
+    apr = next(a for a in ok(requests.get(f"{BASE}/approvals/inbox", headers=h("finance")))["items"] if a["doc_id"] == run["id"])
+    ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h("finance"), json={"approve": False, "comment": "Wrong"}))
+    r = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))
+    assert r["status"] == "rejected" and r["rejected_comment"] == "Wrong"
+    i = MONGO.payroll_inputs.find_one({"_id": pid})
+    assert i["status"] == "pending" and i["run_id"] is None
+    assert MONGO.payroll_coverage.count_documents({"run_id": run["id"]}) == 0
+    # the employee is free for another run; the rejected run can't take them back while it exists
+    other = _run_for(emp)
+    assert requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")).status_code == 409
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{other['id']}/cancel", headers=h("hr"), json={}))
+    # once it is free again, resubmitting recomputes and claims the employee and the input again
+    r = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))
+    assert r["status"] == "pending_approval"
+    assert MONGO.payroll_inputs.find_one({"_id": pid})["run_id"] == run["id"]
+    assert MONGO.payroll_coverage.count_documents({"run_id": run["id"]}) == 1
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
+    MONGO.payroll_inputs.update_one({"_id": pid}, {"$set": {"status": "cancelled"}})
+
+
+def test_qa_hr06_sensitive_fields_least_privilege():
+    emp, _ = new_person()
+    hr = ok(requests.get(f"{BASE}/hr/employees/{emp['id']}", headers=h("hr")))
+    assert hr["gov_ids"]["tin"] == "123-456-789-000" and hr["bank"]["account_no"] == "1234567890"
+    assert hr["sensitive_visible"] is True
+    fin = ok(requests.get(f"{BASE}/hr/employees/{emp['id']}", headers=h("finance")))  # has hr:edit, but isn't HR
+    assert fin["gov_ids"]["tin"].startswith("••••") and fin["gov_ids"]["sss"].startswith("••••")
+    assert fin["bank"]["account_no"] == "1234567890" and fin["bank_visible"] and not fin["sensitive_visible"]
+    ceo = ok(requests.get(f"{BASE}/hr/employees/{emp['id']}", headers=h("ceo")))
+    assert ceo["bank"]["account_no"].startswith("••••") and not ceo["bank_visible"]
+
+
+def test_qa_hr06_hr_officer_cannot_change_own_pay_or_position():
+    emp, me = new_person(roles=("hr_officer",))
+    for change in ({"pay": {"basis": "monthly", "base_minor": 999_999_00, "allowances": []}}, {"position": "HR Director"},
+                   {"status": "inactive"}, {"department": "Finance"}):
+        r = requests.patch(f"{BASE}/hr/employees/{emp['id']}", headers=me, json=change)
+        assert r.status_code == 403, (change, r.text)
+    assert MONGO.employees.find_one({"_id": emp["id"]})["pay"]["base_minor"] == 50_000_00
+    # the edit form resends unchanged pay and position with a contact change: allowed
+    ok(requests.patch(f"{BASE}/hr/employees/{emp['id']}", headers=me, json={
+        "phone": "+63 900 000 0000", "position": "Tester", "pay": {"basis": "monthly", "base_minor": 50_000_00, "allowances": []}}))
+    other, _ = new_person()
+    ok(requests.patch(f"{BASE}/hr/employees/{other['id']}", headers=me, json={"position": "Senior Tester"}))
+    r = requests.patch(f"{BASE}/hr/employees/{other['id']}", headers=me, json={"user_id": emp["user_id"]})
+    assert r.status_code == 403
+
+
+def test_qa_hr07_one_off_commission_taxed_at_marginal_rate():
+    from app.modules.hr.rules import DEFAULT_PAYROLL_CONFIG as C
+    from app.modules.hr.statutory import bracket_tax, payslip
+    ph = C["JBE-PH"]
+    emp = {"pay": {"basis": "monthly", "base_minor": 3_000_000}}
+    plain = payslip(cfg=ph, employee=emp, fraction=0.5, attendance={}, ot_hours={}, inputs=[])
+    lines = {ln["code"]: ln["amount_minor"] for ln in plain["lines"]}
+    # QA hand-checked values for 30,000/month semi-monthly with no one-offs stay as they were
+    assert (lines["ee_sss"], lines["ee_philhealth"], lines["ee_pagibig"], lines["withholding"]) == (75_000, 37_500, 10_000, 61_628)
+    comm = payslip(cfg=ph, employee=emp, fraction=0.5, attendance={}, ot_hours={},
+                   inputs=[{"id": "c", "kind": "commission", "amount_minor": 2_000_000, "label": "Deal"}])
+    regular = round((plain["taxable_minor"] - plain["employee_contrib_minor"]) / 0.5)
+    br = ph["statutory"]["withholding"]["brackets"]
+    assert comm["withholding_minor"] == 61_628 + bracket_tax(br, regular + 2_000_000) - bracket_tax(br, regular)
+    # TH 50,000/month plus a 100,000 commission: 591k regular a year -> 431k taxable (20,600 tax); with the commission
+    # 531k (32,150): the commission adds 11,550 on top of the regular 1,716.67 a month
+    th = {**C["JBE-TH"], "allowances": []}
+    emp = {"pay": {"basis": "monthly", "base_minor": 5_000_000}}
+    assert payslip(cfg=th, employee=emp, fraction=1.0, attendance={}, ot_hours={}, inputs=[])["withholding_minor"] == 171_667
+    assert payslip(cfg=th, employee=emp, fraction=1.0, attendance={}, ot_hours={}, inputs=[
+        {"id": "c", "kind": "commission", "amount_minor": 10_000_000, "label": "Deal"}])["withholding_minor"] == 171_667 + 1_155_000
+
+
+def test_qa_hr_finance_submitted_th_payroll_is_approved_by_the_ceo():
+    emp, _ = new_person(company="JBE-TH")
+    run = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("finance"), json={
+        "company_id": "JBE-TH", "period": PERIOD, "cycle": 0, "employee_ids": [emp["id"]]}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("finance")))
+    run = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("finance")))
+    assert run["status"] == "pending_approval"
+    apr = MONGO.approvals.find_one({"_id": run["approval_id"]})
+    assert [s["role"] for s in apr["steps"]] == ["ceo"]
+    approve_all(run["id"], ["ceo"])
+    assert ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("finance")))["status"] == "approved"

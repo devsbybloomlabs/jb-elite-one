@@ -214,8 +214,21 @@ async def get_one(eid: str, user: dict = Depends(require("hr"))):
 @router.post("/employees")
 async def add_employee(body: EmployeeIn, user: dict = Depends(require("hr", "create"))):
     ensure_company(user, body.company_id)
+    if body.user_id and body.user_id == user["_id"]:
+        raise HTTPException(403, "You can't create your own employee record; ask another HR officer")
     doc = await create_employee(body.model_dump(exclude_none=True), user)
     return await employee_out(doc, user)
+
+
+SELF_LOCKED = ("pay", "position", "status", "employment_type", "department", "manager_id", "hire_date", "user_id")
+
+
+def _differs(key: str, new, old) -> bool:
+    if key == "pay":
+        old = old or {}
+        return (new.get("basis"), int(new.get("base_minor") or 0), new.get("allowances") or []) != \
+            (old.get("basis") or "monthly", int(old.get("base_minor") or 0), old.get("allowances") or [])
+    return new != old
 
 
 @router.patch("/employees/{eid}")
@@ -224,6 +237,13 @@ async def update_employee(eid: str, body: EmployeePatch, user: dict = Depends(re
     upd = body.model_dump(exclude_none=True)
     if not upd:
         raise HTTPException(400, "Nothing to change")
+    if e.get("user_id") and e["user_id"] == user["_id"]:
+        changed = [k for k in SELF_LOCKED if k in upd and _differs(k, upd[k], e.get(k))]
+        if changed:
+            raise HTTPException(403, f"You can't change your own {', '.join(c.replace('_', ' ') for c in changed)}; "
+                                     "ask another HR officer")
+    if upd.get("user_id") == user["_id"] and e.get("user_id") != user["_id"]:
+        raise HTTPException(403, "You can't link your own login to an employee record; ask another HR officer")
     await _check(upd, e["company_id"], eid)
     for f in ("gov_ids", "bank"):
         if f in upd:  # merge: blank values clear a key, others replace it

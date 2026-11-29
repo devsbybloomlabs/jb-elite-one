@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from app.core import config
 from app.core.db import db
-from app.core.rbac import can, scope_filter
+from app.core.rbac import scope_filter
 from app.core.security import decrypt, encrypt
 from app.modules.common import out
 from app.modules.hr.rules import DEFAULT_ATTENDANCE, DEFAULT_LEAVE_POLICY, DEFAULT_PAYROLL_CONFIG
@@ -99,14 +99,26 @@ def reveal(enc: dict | None, show: bool) -> dict:
     return res
 
 
+# Least privilege (placeholder until the client confirms): only HR sees government IDs in full; finance managers also
+# see bank details because they release salaries. Everyone else, including other hr:edit holders, gets masked values.
+GOV_ID_ROLES = {"hr_officer", "super_admin"}
+BANK_ROLES = GOV_ID_ROLES | {"finance_manager"}
+
+
+def sensitive_access(user: dict | None) -> dict:
+    roles = set((user or {}).get("role_ids") or [])
+    return {"gov_ids": bool(roles & GOV_ID_ROLES), "bank": bool(roles & BANK_ROLES)}
+
+
 async def employee_out(emp: dict, user: dict | None, *, full: bool | None = None) -> dict:
-    """Employee for the API. Government IDs and bank details are masked unless the caller can edit HR."""
-    if full is None:
-        full = bool(user) and await can(user, "hr", "edit")
+    """Employee for the API. Government IDs are shown in full only to HR, bank details to HR and finance managers;
+    `full=False` masks both for everyone (lists, self-service)."""
+    acc = sensitive_access(user) if full is None else {"gov_ids": full, "bank": full}
     d = out({k: v for k, v in emp.items() if not k.endswith("_enc")})
     for f in SENSITIVE:
-        d[f] = reveal(emp.get(f"{f}_enc"), full)
-    d["sensitive_visible"] = full
+        d[f] = reveal(emp.get(f"{f}_enc"), acc[f])
+    d["sensitive_visible"] = acc["gov_ids"] and acc["bank"]
+    d["bank_visible"] = acc["bank"]
     return d
 
 

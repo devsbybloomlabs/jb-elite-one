@@ -2,7 +2,12 @@
 (no database) so they can be unit tested; amounts are integer minor units in the company currency.
 
 Contributions and tax are worked out on monthly equivalents and then scaled to the cycle (a semi-monthly cycle
-is half a month), so both halves of a PH month add up to the monthly table values."""
+is half a month), so both halves of a PH month add up to the monthly table values.
+
+Withholding (placeholder, standard approach): regular pay (basic, absences, allowances, overtime) is taxed at its
+monthly/annualised rate and scaled to the cycle; one-off earnings in the cycle (commissions, adjustments) are taxed
+at the marginal rate on top of regular pay, i.e. tax(regular + one-off) - tax(regular), withheld in full in the cycle
+they are paid. So a one-off commission doesn't get annualised into a higher bracket for the whole year."""
 
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -30,8 +35,14 @@ def bracket_tax(brackets: list[dict], income: int) -> int:
     return _r(b["base"] + (income - b["over"]) * b["rate_pct"] / 100)
 
 
+def _annual_tax(w: dict, annual: int) -> int:
+    """TH: annual income less the expense deduction and personal allowance, through the annual brackets."""
+    expense = min(_r(annual * w.get("expense_pct", 0) / 100), int(w.get("expense_cap_minor") or 0))
+    return bracket_tax(w["brackets"], annual - expense - int(w.get("personal_allowance_minor") or 0))
+
+
 def withholding(w: dict, monthly_taxable: int) -> int:
-    """Monthly tax withheld on taxable pay (after employee contributions)."""
+    """Monthly tax withheld on regular taxable pay (after employee contributions)."""
     method = (w or {}).get("method", "none")
     if monthly_taxable <= 0 or method == "none":
         return 0
@@ -40,11 +51,26 @@ def withholding(w: dict, monthly_taxable: int) -> int:
     if method == "brackets_monthly":
         return bracket_tax(w["brackets"], monthly_taxable)
     if method == "annual_progressive":  # TH: annualise, take the expense deduction and personal allowance
-        annual = monthly_taxable * 12
-        expense = min(_r(annual * w.get("expense_pct", 0) / 100), int(w.get("expense_cap_minor") or 0))
-        net = annual - expense - int(w.get("personal_allowance_minor") or 0)
-        return _r(bracket_tax(w["brackets"], net) / 12)
+        return _r(_annual_tax(w, monthly_taxable * 12) / 12)
     raise ValueError(f"Unknown withholding method {method}")
+
+
+def one_off_withholding(w: dict, monthly_regular: int, one_off: int) -> int:
+    """Extra tax on a one-off earning at the marginal rate on top of regular pay (not annualised)."""
+    method = (w or {}).get("method", "none")
+    if one_off <= 0 or method == "none":
+        return 0
+    base = max(int(monthly_regular), 0)
+    if method == "flat":
+        return _r(one_off * w["rate_pct"] / 100)
+    if method == "brackets_monthly":
+        return bracket_tax(w["brackets"], base + one_off) - bracket_tax(w["brackets"], base)
+    if method == "annual_progressive":
+        return _annual_tax(w, base * 12 + one_off) - _annual_tax(w, base * 12)
+    raise ValueError(f"Unknown withholding method {method}")
+
+
+ONE_OFF_CODES = ("commission", "adjustment")  # taxed at the marginal rate, not annualised
 
 
 def payslip(*, cfg: dict, employee: dict, fraction: float, attendance: dict, ot_hours: dict, inputs: list[dict]) -> dict:
@@ -112,6 +138,7 @@ def payslip(*, cfg: dict, employee: dict, fraction: float, attendance: dict, ot_
     earnings = [ln for ln in lines if ln["type"] == "earning"]
     gross = sum(ln["amount_minor"] for ln in earnings if ln["code"] not in ("commission", "reimbursement"))
     taxable = sum(ln["amount_minor"] for ln in earnings if ln.get("taxable"))
+    one_off = sum(ln["amount_minor"] for ln in earnings if ln.get("taxable") and ln["code"] in ONE_OFF_CODES)
 
     # statutory on the monthly basic salary, scaled to the cycle
     st = cfg.get("statutory") or {}
@@ -120,9 +147,10 @@ def payslip(*, cfg: dict, employee: dict, fraction: float, attendance: dict, ot_
         ee, er = contribution(c, int(monthly))
         ee_total += add(f"ee_{c['code']}", f"{c['label']} (employee)", "deduction", _r(ee * f))
         er_total += add(f"er_{c['code']}", f"{c['label']} (employer)", "employer", _r(er * f))
-    monthly_taxable = _r((Decimal(taxable) / f) - Decimal(ee_total) / f) if f else 0
-    wht = add("withholding", (st.get("withholding") or {}).get("label", "Withholding tax"), "deduction",
-              _r(withholding(st.get("withholding") or {}, monthly_taxable) * f))
+    w = st.get("withholding") or {}
+    monthly_regular = _r((Decimal(taxable - one_off) / f) - Decimal(ee_total) / f) if f else 0
+    wht = add("withholding", w.get("label", "Withholding tax"), "deduction",
+              _r(withholding(w, monthly_regular) * f) + one_off_withholding(w, monthly_regular, one_off))
     other = 0
     for d in list(cfg.get("deductions") or []) + list(pay.get("deductions") or []):
         other += add(f"ded_{d['code']}", d["label"], "deduction", _r(Decimal(int(d["amount_minor"])) * f))

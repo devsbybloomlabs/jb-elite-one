@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs } = require("../support/helpers");
+const { apiAs, loginAs, uid } = require("../support/helpers");
 
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
 
@@ -16,7 +16,7 @@ test.describe("HR and payroll", () => {
     await page.getByLabel("Search").fill("Arnel");
     await page.getByRole("cell", { name: /Arnel Torres/ }).click();
     await expect(page.getByRole("heading", { name: "Arnel Torres" })).toBeVisible();
-    await expect(page.getByText("Shown in full because you can edit HR records.")).toBeVisible();
+    await expect(page.getByText("Shown in full because you are in HR.")).toBeVisible();
     await page.getByRole("link", { name: "Org chart" }).click();
     await expect(page.getByRole("link", { name: "J. Briones Jr." })).toBeVisible();
   });
@@ -26,6 +26,37 @@ test.describe("HR and payroll", () => {
     const emp = (await hr.get("/hr/employees?q=Arnel")).body.items[0];
     await loginAs(page, request, "usr_ceo", `/hr/employees/${emp.id}`);
     await expect(page.getByText("Masked. Only HR can see the full values.")).toBeVisible();
+  });
+
+  test("HR-01 finance sees bank details for payment but government IDs stay masked", async ({ page, request }) => {
+    const fin = await apiAs(request, "usr_fin");
+    const emp = (await fin.get("/hr/employees?q=Arnel")).body.items[0];
+    await loginAs(page, request, "usr_fin", `/hr/employees/${emp.id}`);
+    await expect(page.getByText("Bank details shown for salary payment. Government IDs are masked; only HR can see them in full.")).toBeVisible();
+  });
+
+  test("HR-04 off-cycle payroll run for chosen employees", async ({ page, request }) => {
+    const hr = await apiAs(request, "usr_hr");
+    const name = `Offcycle ${uid()}`;
+    const emp = (await hr.post("/hr/employees", { name, company_id: "JBE-PH", department: "Sales", hire_date: "2024-01-15",
+      pay: { basis: "monthly", base_minor: 2500000, allowances: [] } })).body;
+    expect(emp.id).toBeTruthy();
+    await loginAs(page, request, "usr_hr", "/hr/payroll");
+    await page.getByRole("button", { name: "New payroll run" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Off-cycle: choose employees").click();
+    await dialog.getByLabel("Find employees").fill(name);
+    await dialog.getByRole("checkbox", { name }).click();
+    await expect(dialog.getByText("1 selected")).toBeVisible();
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await expect(page.getByText(/selected employees/)).toBeVisible();
+    await page.getByRole("button", { name: "Compute" }).click();
+    await expect(page.getByRole("cell", { name: new RegExp(name) })).toBeVisible();
+    const runId = page.url().split("/").pop();
+    const run = (await hr.get(`/hr/payroll/runs/${runId}`)).body;
+    expect(run.employee_count).toBe(1);
+    expect(run.kind).toBe("partial");
+    expect((await hr.post(`/hr/payroll/runs/${runId}/cancel`, { reason: "E2E" })).status).toBe(200);
   });
 
   test("HR-02 HR-08 staff file leave in self-service and HR sees it waiting for approval", async ({ page, request }) => {

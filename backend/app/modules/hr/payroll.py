@@ -3,13 +3,18 @@
 draft -> computed (attendance, unpaid leave, approved overtime and every pending payroll input of the company dated on
 or before the run's period) -> pending_approval (approvals doc type "payroll") -> approved (finance hooks post the
 payroll journal) -> paid (net pay leaves the bank; inputs marked paid). Cancelling a run that was not approved puts its
-inputs back to pending. A run covers the active employees not already in another live run of the same cycle, or a
-chosen subset (off-cycle or a new hire), so an employee is never paid twice for one cycle."""
+inputs back to pending; a rejected run releases them too. A run covers the active employees not already in another
+live run of the same cycle, or a chosen subset (off-cycle or a new hire), so an employee is never paid twice for one
+cycle: each (company, period, cycle, employee) is claimed in `payroll_coverage` (unique `_id`) before the run is
+inserted, and released when the run is cancelled or rejected. Compute only books inputs it moved pending -> in_run
+itself, and the approved -> paid step is a single conditional update, so concurrent requests can't double-pay."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from app.core import approvals, audit, fx, seq
 from app.core.db import db
@@ -25,7 +30,7 @@ from app.modules.hr.statutory import payslip as compute_slip
 from app.modules.hr.time import month_summary
 
 router = APIRouter()
-LIVE = ("draft", "computed", "pending_approval", "approved", "paid", "rejected")
+HOLDING = ("draft", "computed", "pending_approval", "approved", "paid")  # statuses that hold payroll coverage
 EDITABLE = ("draft", "computed", "rejected")
 FINANCE_ROLES = ["finance_manager", "accountant"]
 TOTAL_KEYS = ("gross_minor", "commission_minor", "reimbursement_minor", "employee_contrib_minor",
@@ -63,15 +68,63 @@ class RunIn(BaseModel):
     note: str | None = None
 
 
-async def _covered(company_id: str, period: str, cycle: int, exclude: str | None = None) -> set:
-    ids = set()
-    async for r in db.payroll_runs.find({"company_id": company_id, "period": period, "cycle": cycle,
-                                         "status": {"$in": list(LIVE)}, "_id": {"$ne": exclude}}, {"employee_ids": 1}):
-        ids.update(r.get("employee_ids") or [])
-    return ids
+EARLIEST_PERIOD = "2000-01"
+MONTHS_AHEAD = 12
+
+
+def check_period(period: str):
+    """Payroll periods from 2000-01 up to 12 months after the current month (placeholder window)."""
+    start, _ = month_bounds(period)
+    t = local_today()
+    latest = date(t.year + (t.month - 1 + MONTHS_AHEAD) // 12, (t.month - 1 + MONTHS_AHEAD) % 12 + 1, 1)
+    if period < EARLIEST_PERIOD or start > latest:
+        raise HTTPException(400, f"Pick a payroll period between {EARLIEST_PERIOD} and {latest.isoformat()[:7]}")
+
+
+def _cov_id(company_id: str, period: str, cycle: int, employee_id: str) -> str:
+    return f"{company_id}:{period}:{cycle}:{employee_id}"
+
+
+async def claim_coverage(run: dict, employee_ids: list[str]) -> list[str]:
+    """Claim each employee's (company, period, cycle) slot for this run. Returns the employees this run now holds
+    (newly claimed or already its own), in the given order; the rest belong to another run."""
+    got = []
+    for eid in employee_ids:
+        cid = _cov_id(run["company_id"], run["period"], run["cycle"], eid)
+        try:
+            await db.payroll_coverage.insert_one({"_id": cid, "run_id": run["_id"], "company_id": run["company_id"],
+                                                  "period": run["period"], "cycle": run["cycle"], "employee_id": eid,
+                                                  "created_at": now()})
+            got.append(eid)
+        except DuplicateKeyError:
+            held = await db.payroll_coverage.find_one({"_id": cid}, {"run_id": 1})
+            if held and held["run_id"] == run["_id"]:
+                got.append(eid)
+    return got
+
+
+async def release_coverage(run_id: str):
+    await db.payroll_coverage.delete_many({"run_id": run_id})
+
+
+async def backfill_coverage():
+    """Coverage rows for runs created before `payroll_coverage` existed (first one wins on old duplicates)."""
+    async for r in db.payroll_runs.find({"status": {"$in": list(HOLDING)}},
+                                        {"company_id": 1, "period": 1, "cycle": 1, "employee_ids": 1}):
+        for eid in r.get("employee_ids") or []:
+            cid = _cov_id(r["company_id"], r["period"], r["cycle"], eid)
+            try:
+                await db.payroll_coverage.update_one({"_id": cid}, {"$setOnInsert": {
+                    "run_id": r["_id"], "company_id": r["company_id"], "period": r["period"], "cycle": r["cycle"],
+                    "employee_id": eid, "created_at": now()}}, upsert=True)
+            except DuplicateKeyError:
+                pass
 
 
 async def create_run(body: RunIn, user: dict) -> dict:
+    check_period(body.period)
+    if body.employee_ids is not None and not body.employee_ids:
+        raise HTTPException(400, "Choose at least one employee, or leave employee_ids out for a regular run")
     cfg = await payroll_cfg(body.company_id)
     semi = cfg["frequency"] == "semi_monthly"
     cycle = body.cycle if body.cycle is not None else (1 if semi else 0)
@@ -80,7 +133,6 @@ async def create_run(body: RunIn, user: dict) -> dict:
     if not semi and cycle != 0:
         raise HTTPException(400, "This company is paid monthly: cycle must be 0")
     start, end, _ = cycle_bounds(body.period, cycle)
-    covered = await _covered(body.company_id, body.period, cycle)
     f = {"company_id": body.company_id, "status": "active",
          "$or": [{"hire_date": {"$lte": end.isoformat()}}, {"hire_date": None}, {"hire_date": {"$exists": False}}]}
     if body.employee_ids:
@@ -88,34 +140,43 @@ async def create_run(body: RunIn, user: dict) -> dict:
     emps = [e["_id"] async for e in db.employees.find(f, {"_id": 1}).sort("employee_no", 1)]
     if body.employee_ids and len(emps) != len(set(body.employee_ids)):
         raise HTTPException(400, "Some employees are not active in this company or start after the period")
-    dup = [e for e in emps if e in covered]
-    if body.employee_ids and dup:
-        raise HTTPException(409, f"{len(dup)} of these employees already have a payroll run for {body.period} "
-                                 f"cycle {cycle}")
-    emps = [e for e in emps if e not in covered]
+    run_id = new_id("pr")
+    claimed = await claim_coverage({"_id": run_id, "company_id": body.company_id, "period": body.period,
+                                    "cycle": cycle}, emps)
+    if body.employee_ids and len(claimed) != len(emps):
+        await release_coverage(run_id)
+        raise HTTPException(409, f"{len(emps) - len(claimed)} of these employees already have a payroll run for "
+                                 f"{body.period} cycle {cycle}")
+    emps = claimed
     if not emps:
         raise HTTPException(409, f"Every employee already has a payroll run for {body.period}"
                                  + (f" cycle {cycle}" if semi else ""))
-    doc = {"_id": new_id("pr"), "number": await seq.next_number("PAY", body.company_id), "company_id": body.company_id,
+    doc = {"_id": run_id, "number": await seq.next_number("PAY", body.company_id), "company_id": body.company_id,
            "currency": await company_currency(body.company_id), "period": body.period, "cycle": cycle,
            "frequency": cfg["frequency"], "start": start.isoformat(), "end": end.isoformat(),
            "pay_date": body.pay_date or end.isoformat(), "kind": "partial" if body.employee_ids else "regular",
            "employee_ids": emps, "employee_count": len(emps), "status": "draft", "note": body.note,
            "totals": {k: 0 for k in TOTAL_KEYS}, "by_department": {}, "warnings": [], "input_ids": [],
            "created_by": {"id": user["_id"], "name": user.get("name")}, "created_at": now(), "updated_at": now()}
-    await db.payroll_runs.insert_one(doc)
+    try:
+        await db.payroll_runs.insert_one(doc)
+    except Exception:
+        await release_coverage(run_id)
+        raise
     await audit.log(user, "payroll.created", "payroll_run", doc["_id"], after=doc, company_id=body.company_id)
     return doc
 
 
-async def _set_inputs(run: dict, keep: list[str]):
-    """Move inputs into this run (pending -> in_run) and release ones it no longer uses (in_run -> pending)."""
-    for iid in keep:
-        r = await db.payroll_inputs.update_one({"_id": iid, "status": "pending"},
-                                               {"$set": {"status": "in_run", "run_id": run["_id"], "updated_at": now()}})
-        if r.modified_count:
-            await pin.status_changed(await db.payroll_inputs.find_one({"_id": iid}), "in_run")
-    await release_inputs(run, keep)
+async def _claim_input(run_id: str, iid: str) -> bool:
+    """pending -> in_run for this run, atomically. True when this run holds the input (newly or already)."""
+    prev = await db.payroll_inputs.find_one_and_update(
+        {"_id": iid, "$or": [{"status": "pending"}, {"status": "in_run", "run_id": run_id}]},
+        {"$set": {"status": "in_run", "run_id": run_id, "updated_at": now()}})
+    if not prev:
+        return False  # another run claimed it (or it was cancelled) since we read it
+    if prev["status"] == "pending":
+        await pin.status_changed({**prev, "status": "in_run", "run_id": run_id}, "in_run")
+    return True
 
 
 async def release_inputs(run: dict, keep: list[str] | None = None):
@@ -126,11 +187,37 @@ async def release_inputs(run: dict, keep: list[str] | None = None):
 
 
 async def compute(run_id: str, user: dict) -> dict:
-    run = await db.payroll_runs.find_one({"_id": run_id})
+    """Compute under a short lease on the run so two computes of one run don't interleave their payslips."""
+    run = await db.payroll_runs.find_one_and_update(
+        {"_id": run_id, "status": {"$in": list(EDITABLE)},
+         "$or": [{"computing_at": None}, {"computing_at": {"$lt": now() - timedelta(minutes=2)}}]},
+        {"$set": {"computing_at": now()}}, return_document=ReturnDocument.AFTER)
     if not run:
-        raise HTTPException(404, "Payroll run not found")
-    if run["status"] not in EDITABLE:
-        raise HTTPException(409, f"A {run['status'].replace('_', ' ')} run can't be recomputed")
+        cur = await db.payroll_runs.find_one({"_id": run_id}, {"status": 1})
+        if not cur:
+            raise HTTPException(404, "Payroll run not found")
+        if cur["status"] not in EDITABLE:
+            raise HTTPException(409, f"A {cur['status'].replace('_', ' ')} run can't be recomputed")
+        raise HTTPException(409, "This run is being computed; try again in a moment")
+    try:
+        return await _compute(run, user)
+    finally:
+        await db.payroll_runs.update_one({"_id": run_id}, {"$unset": {"computing_at": ""}})
+
+
+async def _compute(run: dict, user: dict) -> dict:
+    run_id = run["_id"]
+    warnings = []
+    # a rejected run gave its coverage back; take it again (employees another run took meanwhile drop out)
+    held = await claim_coverage(run, run["employee_ids"])
+    if len(held) != len(run["employee_ids"]):
+        lost = len(run["employee_ids"]) - len(held)
+        if not held:
+            raise HTTPException(409, "Every employee of this run is now in another payroll run for the same cycle; "
+                                     "cancel this run")
+        warnings.append(f"{lost} employee(s) dropped: they are now in another payroll run for this cycle")
+        run["employee_ids"] = held
+        await db.payroll_runs.update_one({"_id": run_id}, {"$set": {"employee_ids": held}})
     cfg = await payroll_cfg(run["company_id"])
     start, end, fraction = cycle_bounds(run["period"], run["cycle"])
     emps = await db.employees.find({"_id": {"$in": run["employee_ids"]}}).to_list(5000)
@@ -149,7 +236,7 @@ async def compute(run_id: str, user: dict) -> dict:
         k = o.get("kind") or "regular"
         ot[o["employee_id"]][k] = round(ot[o["employee_id"]].get(k, 0) + float(o["hours"]), 2)
     # payroll inputs (reimbursements, commissions, advance deductions) queued up to this period
-    warnings, keep, per_emp = [], [], {e: [] for e in by_id}
+    keep, per_emp = [], {e: [] for e in by_id}
     q = {"company_id": run["company_id"], "period": {"$lte": run["period"]},
          "$or": [{"status": "pending"}, {"status": "in_run", "run_id": run_id}]}
     orphans = 0
@@ -167,12 +254,14 @@ async def compute(run_id: str, user: dict) -> dict:
             except LookupError:
                 warnings.append(f"No {cur} rate for {i['label']} ({emp['name']}); left for the next run")
                 continue
+        if not await _claim_input(run_id, i["_id"]):
+            continue  # only inputs this run holds go on its payslips
         per_emp[emp["_id"]].append({"id": i["_id"], "kind": i["kind"], "amount_minor": amt,
                                     "label": i["label"] + (f" ({cur} converted)" if cur != run["currency"] else "")})
         keep.append(i["_id"])
     if orphans:
         warnings.append(f"{orphans} queued payroll input(s) belong to people with no employee record")
-    await _set_inputs(run, keep)
+    await release_inputs(run, keep)
 
     totals = {k: 0 for k in TOTAL_KEYS}
     by_dept: dict = {}
@@ -199,12 +288,17 @@ async def compute(run_id: str, user: dict) -> dict:
                                    "position": emp.get("position")},
                       "department": dept, "attendance": {**a, "unpaid_leave_days": unpaid[eid], "ot": ot[eid]},
                       "status": "computed", "created_at": now(), **r})
+    upd = {"status": "computed", "totals": totals, "by_department": by_dept, "warnings": warnings, "input_ids": keep,
+           "employee_count": len(slips), "computed_at": now(), "updated_at": now()}
+    res = await db.payroll_runs.update_one({"_id": run_id, "status": {"$in": list(EDITABLE)}}, {"$set": upd})
+    if not res.modified_count:  # cancelled while computing: give back what this compute took
+        cur = await db.payroll_runs.find_one({"_id": run_id})
+        await release_inputs(cur)
+        await release_coverage(run_id)
+        raise HTTPException(409, f"The run was {cur['status']} while computing")
     await db.payslips.delete_many({"run_id": run_id})
     if slips:
         await db.payslips.insert_many(slips)
-    upd = {"status": "computed", "totals": totals, "by_department": by_dept, "warnings": warnings, "input_ids": keep,
-           "employee_count": len(slips), "computed_at": now(), "updated_at": now()}
-    await db.payroll_runs.update_one({"_id": run_id}, {"$set": upd})
     await audit.log(user, "payroll.computed", "payroll_run", run_id, after={"totals": totals, "inputs": len(keep)},
                     company_id=run["company_id"])
     return await db.payroll_runs.find_one({"_id": run_id})
@@ -251,8 +345,10 @@ async def _decided(apr: dict):
         return
     last = next((s["decided_by"] for s in reversed(apr.get("steps") or []) if s.get("decided_by")), None)
     if apr["status"] == "approved":
-        await db.payroll_runs.update_one({"_id": run["_id"]}, {"$set": {
+        res = await db.payroll_runs.update_one({"_id": run["_id"], "status": "pending_approval"}, {"$set": {
             "status": "approved", "approved_on": local_today().isoformat(), "approved_by": last, "updated_at": now()}})
+        if not res.modified_count:
+            return
         await db.payslips.update_many({"run_id": run["_id"]}, {"$set": {"status": "approved"}})
         await hooks.payroll_approved(run["_id"], by=last)
         await notify(title=f"Payroll {run['number']} approved and posted", roles=FINANCE_ROLES,
@@ -260,21 +356,27 @@ async def _decided(apr: dict):
                           f"{run['totals']['net_minor'] / 100:,.2f} is due on {run['pay_date']}.",
                      link=f"/hr/payroll/{run['_id']}", entity="payroll_run", entity_id=run["_id"])
     else:
-        await db.payroll_runs.update_one({"_id": run["_id"]}, {"$set": {"status": "rejected", "updated_at": now(),
-                                                                        "rejected_comment": next(
-                                                                            (s.get("comment") for s in apr["steps"]
-                                                                             if s["status"] == "rejected"), None)}})
+        res = await db.payroll_runs.update_one({"_id": run["_id"], "status": "pending_approval"}, {"$set": {
+            "status": "rejected", "updated_at": now(), "input_ids": [],
+            "rejected_comment": next((s.get("comment") for s in apr["steps"] if s["status"] == "rejected"), None)}})
+        if not res.modified_count:
+            return
+        # a rejected run holds nothing: its inputs go back to the queue and its employees can go in another run.
+        # Resubmitting recomputes it, which claims both again.
+        await release_inputs(run)
+        await release_coverage(run["_id"])
 
 
 async def mark_paid(run_id: str, user: dict, paid_on: str | None = None) -> dict:
-    run = await db.payroll_runs.find_one({"_id": run_id})
-    if not run:
-        raise HTTPException(404, "Payroll run not found")
-    if run["status"] != "approved":
-        raise HTTPException(409, "Only an approved run can be marked paid")
     on = paid_on or local_today().isoformat()
-    await db.payroll_runs.update_one({"_id": run_id}, {"$set": {"status": "paid", "paid_on": on, "paid_by": {
-        "id": user["_id"], "name": user.get("name")}, "updated_at": now()}})
+    run = await db.payroll_runs.find_one_and_update(  # approved -> paid exactly once
+        {"_id": run_id, "status": "approved"},
+        {"$set": {"status": "paid", "paid_on": on, "paid_by": {"id": user["_id"], "name": user.get("name")},
+                  "updated_at": now()}})
+    if not run:
+        if not await db.payroll_runs.find_one({"_id": run_id}, {"_id": 1}):
+            raise HTTPException(404, "Payroll run not found")
+        raise HTTPException(409, "Only an approved run can be marked paid")
     await db.payslips.update_many({"run_id": run_id}, {"$set": {"status": "paid", "paid_on": on}})
     await hooks.payroll_paid(run_id, by={"id": user["_id"], "name": user.get("name")}, on=on)
     async for i in db.payroll_inputs.find({"run_id": run_id, "status": "in_run"}):
@@ -292,16 +394,18 @@ async def mark_paid(run_id: str, user: dict, paid_on: str | None = None) -> dict
 
 
 async def cancel(run_id: str, user: dict, reason: str | None) -> dict:
-    run = await db.payroll_runs.find_one({"_id": run_id})
+    run = await db.payroll_runs.find_one_and_update(
+        {"_id": run_id, "status": {"$nin": ["approved", "paid", "cancelled"]}},
+        {"$set": {"status": "cancelled", "cancel_reason": reason, "input_ids": [], "updated_at": now()}})
     if not run:
-        raise HTTPException(404, "Payroll run not found")
-    if run["status"] in ("approved", "paid", "cancelled"):
-        raise HTTPException(409, f"A {run['status']} run can't be cancelled")
+        cur = await db.payroll_runs.find_one({"_id": run_id}, {"status": 1})
+        if not cur:
+            raise HTTPException(404, "Payroll run not found")
+        raise HTTPException(409, f"A {cur['status']} run can't be cancelled")
     await release_inputs(run)
+    await release_coverage(run_id)
     if run.get("approval_id"):
         await db.approvals.update_one({"_id": run["approval_id"], "status": "pending"}, {"$set": {"status": "cancelled"}})
-    await db.payroll_runs.update_one({"_id": run_id}, {"$set": {"status": "cancelled", "cancel_reason": reason,
-                                                                "input_ids": [], "updated_at": now()}})
     await db.payslips.update_many({"run_id": run_id}, {"$set": {"status": "cancelled"}})
     await audit.log(user, "payroll.cancelled", "payroll_run", run_id, before={"status": run["status"]},
                     after={"status": "cancelled"}, reason=reason, company_id=run["company_id"])

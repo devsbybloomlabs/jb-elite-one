@@ -7,6 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import { Checkbox } from "@/components/ui/shadcn/checkbox";
+import { toast } from "sonner";
 import { CompanySelect, Figure, Figures, Payslip, cycleLabel, money, thisMonth, todayIso, whole } from "./common";
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
@@ -115,6 +117,34 @@ function RunDetail({ id }) {
   );
 }
 
+/** Off-cycle runs: pick the employees to include (the API takes employee_ids). */
+function EmployeePicker({ companyId, value, onChange }) {
+  const [q, setQ] = useState("");
+  const { data } = useApi("/hr/employees", { company_id: companyId, status: "active", limit: 1000 });
+  const all = data?.items || [];
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? all.filter((e) => `${e.name} ${e.employee_no} ${e.department}`.toLowerCase().includes(needle)) : all;
+  const toggle = (id, on) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
+  return (
+    <div className="space-y-2">
+      <Input label="Find employees" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, number or department" />
+      <ul role="group" aria-label="Employees for this run" className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-white/10 p-2 text-sm">
+        {shown.map((e) => (
+          <li key={e.id}>
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 hover:bg-white/[0.04]">
+              <Checkbox checked={value.includes(e.id)} onCheckedChange={(v) => toggle(e.id, !!v)} aria-label={e.name} />
+              <span className="min-w-0 truncate text-white">{e.name}</span>
+              <span className="ml-auto shrink-0 text-xs text-white/45">{e.employee_no} · {e.department}</span>
+            </label>
+          </li>
+        ))}
+        {!shown.length && <li className="px-2 py-1 text-white/50">{data ? "No active employees match." : "Loading..."}</li>}
+      </ul>
+      <p className="text-xs text-white/50">{value.length} selected</p>
+    </div>
+  );
+}
+
 export default function Payroll() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -128,14 +158,19 @@ export default function Payroll() {
   if (id) return <RunDetail id={id} />;
   const semi = cfg.data?.frequency === "semi_monthly";
   const create = async () => {
-    const r = await run("n", () => api.post("/hr/payroll/runs", { company_id: f.company_id, period: f.period, cycle: semi ? Number(f.cycle || 1) : 0 }), "Run created");
+    const body = { company_id: f.company_id, period: f.period, cycle: semi ? Number(f.cycle || 1) : 0 };
+    if (f.offCycle) {
+      if (!f.employee_ids.length) { toast.error("Choose at least one employee for an off-cycle run"); return; }
+      body.employee_ids = f.employee_ids;
+    }
+    const r = await run("n", () => api.post("/hr/payroll/runs", body), "Run created");
     if (r) nav(`/hr/payroll/${r.data.id}`);
   };
   const queued = pending.data?.items || [];
   return (
     <>
       <PageHeader title="Payroll" sub="Runs per company and period: attendance, leave, overtime, reimbursements and commissions, then approval and the ledger."
-        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1" })}>New payroll run</Button>} />
+        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}>New payroll run</Button>} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
       {queued.length > 0 && (
         <p className="mb-3 text-sm text-white/70">{queued.length} payroll input{queued.length > 1 ? "s" : ""} waiting for the next run
@@ -153,13 +188,18 @@ export default function Payroll() {
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="New payroll run" busy={busy === "n"} onSubmit={create} submitLabel="Create"
-          description="Covers every active employee of the company who is not already in a run for this cycle.">
-          <CompanySelect value={f.company_id} onChange={(v) => setF({ ...f, company_id: v })} className="" />
+          description={f.offCycle ? "Covers only the employees you choose (off-cycle or a new hire); none of them may already be in a run for this cycle."
+            : "Covers every active employee of the company who is not already in a run for this cycle."}>
+          <CompanySelect value={f.company_id} onChange={(v) => setF({ ...f, company_id: v, employee_ids: [] })} className="" />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Period" type="month" required value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} />
             {semi && <Select label="Cycle" value={f.cycle} onChange={(e) => setF({ ...f, cycle: e.target.value })}
               options={[{ value: "1", label: "1st to 15th" }, { value: "2", label: "16th to end of month" }]} />}
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={f.offCycle} onCheckedChange={(v) => setF({ ...f, offCycle: !!v })} /> Off-cycle: choose employees
+          </label>
+          {f.offCycle && <EmployeePicker companyId={f.company_id} value={f.employee_ids} onChange={(ids) => setF({ ...f, employee_ids: ids })} />}
           {cfg.data && <p className="text-xs text-white/50">{cfg.data.frequency.replace("_", "-")} pay, {cfg.data.working_days_per_month} working days a month, statutory: {cfg.data.statutory.contributions.map((c) => c.label).join(", ")}; {cfg.data.statutory.withholding.label}.</p>}
         </FormDialog>
       )}
