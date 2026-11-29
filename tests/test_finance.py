@@ -605,8 +605,9 @@ def test_qa_fin07_unbudgeted_spending_flagged_and_patterns_not_biased():
     row = next(r for r in bva["items"] if r["account"] == "6500" and r["department"] == "Logistics")
     assert row["budget_minor"] == 0 and row["flag"]
     sugg = ok(requests.get(f"{BASE}/finance/budget-suggestions", headers=h("finance"), params={"company_id": "JBE-PH"}))
-    salaries = next(s for s in sugg["items"] if s["account"] == "6100" and s["department"] == "Finance")
-    assert salaries["trend"] == "steady" and 0 not in salaries["history"]
+    # rent is steady in the seed (salaries now also carry P5 payroll postings, so they rise this month)
+    rent = next(s for s in sugg["items"] if s["account"] == "6200" and s["department"] == "Finance")
+    assert rent["trend"] == "steady" and 0 not in rent["history"]
 
 
 def test_qa_fin07_budget_import_errors_are_readable():

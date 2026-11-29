@@ -22,6 +22,10 @@ const Comms = lazy(() => import("@/pages/comms/Comms"));
 const Support = lazy(() => import("@/pages/support/Support"));
 const Field = lazy(() => import("@/pages/field/Field"));
 const Finance = lazy(() => import("@/pages/finance/Finance"));
+const Expenses = lazy(() => import("@/pages/expenses/Expenses"));
+const Hr = lazy(() => import("@/pages/hr/Hr"));
+const MyHr = lazy(() => import("@/pages/hr/Me"));
+const Kpi = lazy(() => import("@/pages/kpi/Kpi"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -65,6 +69,10 @@ export default function App() {
               <Route path="support/*" element={<Guard module="support"><Support /></Guard>} />
               <Route path="field/*" element={<Guard module="field"><Field /></Guard>} />
               <Route path="finance/*" element={<Guard module="finance"><Finance /></Guard>} />
+              <Route path="expenses/*" element={<Guard module="expenses"><Expenses /></Guard>} />
+              <Route path="hr/*" element={<Guard module="hr"><Hr /></Guard>} />
+              <Route path="me/*" element={<MyHr />} />
+              <Route path="kpi/*" element={<Guard module="kpi"><Kpi /></Guard>} />
               <Route path="m/:key" element={<ModulePlaceholder />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />

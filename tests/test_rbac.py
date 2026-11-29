@@ -37,7 +37,7 @@ def test_every_role_has_a_demo_user(admin):
     roles = {r["id"] for r in requests.get(f"{BASE}/admin/roles", headers=admin).json()["items"] if not r["id"].startswith("tmp_")}
     covered = {rid for u in users for rid in u["role_ids"]}
     assert roles <= covered
-    assert all(u["department"] in (None, "Sales", "Service", "Purchasing", "Logistics", "Finance") for u in users)
+    assert all(u["department"] in (None, "Sales", "Service", "Purchasing", "Logistics", "Finance", "HR") for u in users)
 
 
 def test_security_headers():

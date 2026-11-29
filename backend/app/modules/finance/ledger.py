@@ -47,16 +47,19 @@ class LedgerError(HTTPException):
 # ---------- chart of accounts ----------
 
 async def ensure_coa(company_id: str) -> int:
-    """Create the placeholder chart for a company if it has none. Returns accounts created."""
-    if await db.accounts.find_one({"company_id": company_id}, {"_id": 1}):
+    """Create the placeholder chart for a company, and add template accounts a later phase introduced
+    (by code, never touching existing ones). Returns accounts created."""
+    have = {a["code"] async for a in db.accounts.find({"company_id": company_id}, {"code": 1})}
+    missing = [row for row in COA_TEMPLATE if row[0] not in have]
+    if not missing:
         return 0
     t = now()
-    await db.accounts.insert_many([
-        {"_id": f"{company_id}:{code}", "company_id": company_id, "code": code, "name": name, "type": typ, "cf": cf,
-         "intercompany": bool(flags.get("intercompany")), "control": flags.get("control"),
-         "category": flags.get("category"), "active": True, "placeholder": True, "created_at": t}
-        for code, name, typ, cf, flags in COA_TEMPLATE])
-    return len(COA_TEMPLATE)
+    for code, name, typ, cf, flags in missing:
+        await db.accounts.update_one({"_id": f"{company_id}:{code}"}, {"$setOnInsert": {
+            "company_id": company_id, "code": code, "name": name, "type": typ, "cf": cf,
+            "intercompany": bool(flags.get("intercompany")), "control": flags.get("control"),
+            "category": flags.get("category"), "active": True, "placeholder": True, "created_at": t}}, upsert=True)
+    return len(missing)
 
 
 async def accounts_map(company_id: str) -> dict[str, dict]:

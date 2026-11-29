@@ -1,4 +1,5 @@
-"""Authority matrix (EXP-08): who approves expenses, purchases, payments, discounts and journals, by amount.
+"""Authority matrix (EXP-08): who approves expenses, purchases, payments, discounts, journals and the P5 HR and
+commission documents (leave, overtime, cash advances, payroll, commissions, admin requests), by amount.
 
 Tiers are checked in order; the chain is every tier up to and including the first one whose
 limit covers the amount. Amounts are compared in PHP at BSP rates; discounts by percent.
@@ -10,7 +11,8 @@ from app.core import fx
 from app.core.money import CURRENCIES
 from app.rules import get, validator
 
-DOC_TYPES = ("expense", "purchase", "payment", "discount", "journal")
+DOC_TYPES = ("expense", "purchase", "payment", "discount", "journal",
+             "cash_advance", "leave", "overtime", "payroll", "commission", "admin_request")
 DEPT_MANAGER = "dept_manager"  # resolved to the requester's department head role
 
 DEFAULT_MATRIX = {
@@ -30,6 +32,23 @@ DEFAULT_MATRIX = {
     ],
     "journal": [  # manual journals and adjustments (FIN-05, AI-07)
         {"up_to": 250_000, "approver_role": "finance_manager"},
+        {"up_to": None, "approver_role": "ceo"},
+    ],
+    # P5 (PLACEHOLDER, rulebook input 3)
+    "cash_advance": [
+        {"up_to": 20_000, "approver_role": DEPT_MANAGER},
+        {"up_to": 100_000, "approver_role": "finance_manager"},
+        {"up_to": None, "approver_role": "ceo"},
+    ],
+    "leave": [{"up_to": None, "approver_role": DEPT_MANAGER}],
+    "overtime": [{"up_to": None, "approver_role": DEPT_MANAGER}],
+    "admin_request": [{"up_to": None, "approver_role": DEPT_MANAGER}],
+    "payroll": [
+        {"up_to": 1_000_000, "approver_role": "finance_manager"},
+        {"up_to": None, "approver_role": "ceo"},
+    ],
+    "commission": [
+        {"up_to": 200_000, "approver_role": "finance_manager"},
         {"up_to": None, "approver_role": "ceo"},
     ],
     "discount": [

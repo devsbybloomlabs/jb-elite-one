@@ -7,7 +7,7 @@ from app.modules.field.common import (DEFAULT_COMMISSION, DEFAULT_MATCH_WINDOW_D
 from app.modules.finance.common import (DEFAULT_BANK_MATCH, DEFAULT_FINANCE_ALERTS, DEFAULT_MILESTONES,
                                         DEFAULT_REMINDERS)
 from app.rules import seed
-from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX
+from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX, DOC_TYPES
 
 
 async def seed_rules(db):
@@ -96,9 +96,22 @@ async def seed_rules(db):
                description="Budget variance %, cash floor (PHP minor units) and days overdue that the financial analyst "
                            "flags (AI-05).", placeholder=True)
     # authority matrix stored before P4 lacks the journal chain
+    # P5 module rules (each module seeds its own, PLACEHOLDER until the rulebook, input 3)
+    from app.modules.hr.rules import seed_rules as hr_rules
+    from app.modules.expenses.rules import seed_rules as expense_rules
+    from app.modules.kpi.rules import seed_rules as kpi_rules
+    for fn in (hr_rules, expense_rules, kpi_rules):
+        await fn(db)
+    # authority matrix stored before P4/P5 lacks the newer doc types; add them without touching edited ones
     auth = await db.rules.find_one({"_id": "authority_matrix"}, {"value": 1})
-    if auth and "journal" not in auth["value"]:
-        await db.rules.update_one({"_id": "authority_matrix"}, {"$set": {"value.journal": DEFAULT_MATRIX["journal"]}})
+    if auth:
+        for doc_type in DOC_TYPES:
+            if doc_type not in auth["value"]:
+                await db.rules.update_one({"_id": "authority_matrix"},
+                                          {"$set": {f"value.{doc_type}": DEFAULT_MATRIX[doc_type]}})
+    heads = await db.rules.find_one({"_id": "department_heads"}, {"value": 1})
+    if heads and "HR" not in heads["value"]:
+        await db.rules.update_one({"_id": "department_heads"}, {"$set": {"value.HR": DEFAULT_DEPT_HEADS["HR"]}})
     # automation matrix stored before P2 lacks the new actions; add them without touching edited ones
     stored = await db.rules.find_one({"_id": "automation_matrix"}, {"value": 1})
     if stored:

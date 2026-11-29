@@ -1,6 +1,6 @@
 """Org constants. LOG-01: the department formerly called "Delivery" is "Logistics" everywhere."""
 
-DEPARTMENTS = ["Sales", "Service", "Purchasing", "Logistics", "Finance"]
+DEPARTMENTS = ["Sales", "Service", "Purchasing", "Logistics", "Finance", "HR"]
 
 COMPANIES = [
     # id, name, country, currency (tax and chart of accounts are configured in P4, PLT-04)

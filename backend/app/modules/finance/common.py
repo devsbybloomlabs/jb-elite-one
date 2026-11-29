@@ -19,9 +19,11 @@ from app.rules import validator
 COA_TEMPLATE = [
     ("1010", "Cash in bank", "asset", "cash", {}),
     ("1020", "Cash on hand", "asset", "cash", {}),
+    ("1030", "Petty cash fund", "asset", "cash", {}),
     ("1100", "Accounts receivable", "asset", "operating", {"control": "ar"}),
     ("1150", "Intercompany receivable", "asset", "operating", {"intercompany": True}),
     ("1200", "Input VAT", "asset", "operating", {}),
+    ("1250", "Employee advances", "asset", "operating", {}),
     ("1300", "Inventory", "asset", "operating", {}),
     ("1500", "Equipment and vehicles", "asset", "investing", {}),
     ("2000", "Accounts payable", "liability", "operating", {"control": "ap"}),
@@ -29,6 +31,11 @@ COA_TEMPLATE = [
     ("2100", "Output VAT", "liability", "operating", {}),
     ("2150", "Intercompany payable", "liability", "operating", {"intercompany": True}),
     ("2200", "Accrued expenses", "liability", "operating", {}),
+    ("2300", "Salaries payable", "liability", "operating", {}),
+    ("2310", "Statutory contributions payable", "liability", "operating", {}),
+    ("2320", "Withholding tax payable", "liability", "operating", {}),
+    ("2330", "Reimbursements payable", "liability", "operating", {}),
+    ("2340", "Commissions payable", "liability", "operating", {}),
     ("2500", "Bank loans", "liability", "financing", {}),
     ("3000", "Share capital", "equity", "financing", {}),
     ("3100", "Retained earnings", "equity", "financing", {}),
@@ -40,11 +47,15 @@ COA_TEMPLATE = [
     ("4900", "Intercompany revenue", "income", None, {"intercompany": True}),
     ("5000", "Cost of goods sold", "expense", None, {}),
     ("6100", "Salaries and wages", "expense", None, {}),
+    ("6110", "Employee benefits and contributions", "expense", None, {}),
+    ("6120", "Sales commissions", "expense", None, {}),
     ("6200", "Rent and utilities", "expense", None, {}),
     ("6300", "Travel and representation", "expense", None, {}),
     ("6400", "Freight and logistics", "expense", None, {}),
     ("6500", "Marketing", "expense", None, {}),
     ("6600", "Bank charges", "expense", None, {}),
+    ("6700", "Office, communication and supplies", "expense", None, {}),
+    ("6750", "Training and development", "expense", None, {}),
     ("6900", "Intercompany expense", "expense", None, {"intercompany": True}),
     ("7100", "Foreign exchange gain/loss", "expense", None, {}),
 ]
@@ -56,7 +67,23 @@ REVENUE_BY_CATEGORY = {code_flags["category"]: code for code, _, _, _, code_flag
 # Accounts the posting hooks use (codes from the template above)
 ACC = {"bank": "1010", "ar": "1100", "ic_ar": "1150", "vat_in": "1200", "inventory": "1300", "ap": "2000",
        "grni": "2050", "vat_out": "2100", "ic_ap": "2150", "retained": "3100", "service": "4100", "ic_rev": "4900",
-       "cogs": "5000", "bank_charges": "6600", "ic_exp": "6900", "fx": "7100"}
+       "cogs": "5000", "bank_charges": "6600", "ic_exp": "6900", "fx": "7100",
+       # P5 expenses, payroll and commissions
+       "petty_cash": "1030", "advances": "1250", "accrued": "2200", "salaries_payable": "2300", "statutory": "2310",
+       "wht": "2320", "reimb_payable": "2330", "comm_payable": "2340", "salaries": "6100", "benefits": "6110",
+       "commissions": "6120"}
+
+# Expense claim categories (PLACEHOLDER, input 3) -> expense account. Meals and representation accepted (EXP-02).
+EXPENSE_CATEGORIES = {
+    "meals_representation": {"label": "Meals and representation", "account": "6300"},
+    "travel": {"label": "Travel and lodging", "account": "6300"},
+    "transport": {"label": "Local transport and fuel", "account": "6300"},
+    "freight": {"label": "Freight and courier", "account": "6400"},
+    "office": {"label": "Office supplies and communication", "account": "6700"},
+    "training": {"label": "Training and seminars", "account": "6750"},
+    "marketing": {"label": "Marketing and events", "account": "6500"},
+    "other": {"label": "Other", "account": "6700"},
+}
 
 # ---------- company settings (PLT-04) ----------
 DEFAULT_TAX = {"PH": 12.0, "TH": 7.0, "SG": 9.0, "US": 0.0}  # VAT/GST %, PLACEHOLDER

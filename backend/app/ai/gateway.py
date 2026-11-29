@@ -47,6 +47,10 @@ DEFAULT_MATRIX = {
     # P4 finance
     "collection_reminder": {"label": "Payment reminders to customers", "mode": "auto", "route_to_role": "accountant"},
     "finance_insights": {"label": "Financial analyst flags", "mode": "auto", "route_to_role": "finance_manager"},
+    # P5 expenses
+    "receipt_ocr": {"label": "Read receipts (OCR)", "mode": "auto", "route_to_role": "accountant"},
+    "receipt_validation": {"label": "Validate receipts and pick the expense category", "mode": "auto",
+                           "route_to_role": "finance_manager"},
     # AI-07 locked
     **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
            "locked": True} for k, v in ALWAYS_HUMAN.items()},

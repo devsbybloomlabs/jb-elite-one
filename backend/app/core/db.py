@@ -46,6 +46,17 @@ async def ensure_indexes():
     await db.budgets.create_index([("company_id", 1), ("year", 1)])
     await db.finance_insights.create_index([("at", -1)])
     await db.payments.create_index("finance_status")
+    # P5 (each module owns its index function)
+    from app.modules.hr.inputs import ensure_indexes as p5_contract_indexes
+    await p5_contract_indexes()
+    # P5 HR indexes
+    from app.modules.hr.router import ensure_indexes as p5_hr_indexes
+    await p5_hr_indexes()
+    # P5 expenses indexes
+    from app.modules.expenses.router import ensure_indexes as p5_expense_indexes
+    await p5_expense_indexes()
+    # P5 KPI indexes
+    from app.modules.kpi.router import ensure_indexes as p5_kpi_indexes; await p5_kpi_indexes()  # noqa: E702
     await db.contacts.create_index("email")
     await db.installed_equipment.create_index("serial_no")
     await db.suppliers.create_index("code")
