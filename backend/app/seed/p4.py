@@ -167,6 +167,7 @@ async def seed_p4(db):
                    "pay_date": ap["due_date"], "bank_account_id": None, "note": "History", "status": "approved",
                    "requested_by": SYSTEM, "created_at": now(), "history": True}
             await db.ap_payments.insert_one(pmt)
+            await db.supplier_invoices.update_one({"_id": si["_id"]}, {"$inc": {"ap.scheduled_minor": pmt["amount_minor"]}})
             await inv_mod.settle_ap_payment(pmt, on=ap["due_date"], by=SYSTEM)
             await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"reconciled": ap["due_date"] < cutoff}})
 

@@ -8,7 +8,7 @@ the account owner's manager is told."""
 
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.ai import gateway, llm
 from app.core import audit, jobs
@@ -147,8 +147,9 @@ async def remind_now(iid: str, user: dict = Depends(require("finance", "edit")))
     """Send the next reminder now (a person asked, so it goes out once the gateway clears it)."""
     inv = await get_scoped("invoices", iid, user, "Invoice")
     if inv["status"] not in ("issued", "partially_paid"):
-        from fastapi import HTTPException
         raise HTTPException(409, "Only an unpaid issued invoice gets reminders")
+    if inv.get("hold"):
+        raise HTTPException(409, "Reminders are paused for this invoice; resume them first")
     days_rel = (date.today() - date.fromisoformat(inv["due_date"])).days
     stage = 1000 + len(inv.get("reminders", []))  # manual reminders never collide with scheduled stages
     return await remind(inv, stage, days_rel)

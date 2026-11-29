@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, constr
 
 from app.core import audit, files
 from app.core.db import db
@@ -46,7 +46,17 @@ def _num(v) -> Decimal | None:
         d = Decimal(s)
     except InvalidOperation:
         raise ValueError(f"'{v}' is not an amount")
+    if not d.is_finite():
+        raise ValueError(f"'{v}' is not an amount")
     return -d if neg else d
+
+
+MAX_AMOUNT = Decimal("1000000000000")  # 1 trillion in any currency; anything bigger is a bad file
+
+
+def _check_amount(d: Decimal):
+    if not d.is_finite() or abs(d) >= MAX_AMOUNT:
+        raise ValueError(f"'{d}' is not a sensible amount")
 
 
 def _date(v) -> str:
@@ -81,7 +91,15 @@ def parse_tabular(rows: list[dict], currency: str) -> list[dict]:
                     raise ValueError("needs an amount, or a debit or credit")
                 amt = cr - abs(dr)
             bal = _num(r.get("balance"))
-            out_rows.append({"date": _date(r["date"]), "description": str(r.get("description") or "").strip()[:200],
+            _check_amount(amt)
+            if bal is not None:
+                _check_amount(bal)
+            if amt == 0:
+                continue  # zero lines carry no money to match
+            d = _date(r["date"])
+            if d > date.today().isoformat():
+                raise ValueError(f"date {d} is in the future")
+            out_rows.append({"date": d, "description": str(r.get("description") or "").strip()[:200],
                              "reference": str(r.get("reference") or r.get("ref") or "").strip()[:80],
                              "amount_minor": to_minor(amt, currency),
                              "balance_minor": to_minor(bal, currency) if bal is not None else None})
@@ -99,10 +117,16 @@ def parse_ofx(text: str, currency: str) -> list[dict]:
         if not tag("TRNAMT"):
             continue
         try:
-            rows.append({"date": _date(tag("DTPOSTED")[:8]), "description": (tag("NAME") or tag("MEMO"))[:200],
+            amt, d = _num(tag("TRNAMT")), _date(tag("DTPOSTED")[:8])
+            _check_amount(amt)
+            if d > date.today().isoformat():
+                raise ValueError(f"date {d} is in the future")
+            if amt == 0:
+                continue
+            rows.append({"date": d, "description": (tag("NAME") or tag("MEMO"))[:200],
                          "reference": (tag("FITID") or tag("CHECKNUM"))[:80],
-                         "amount_minor": to_minor(_num(tag("TRNAMT")), currency), "balance_minor": None})
-        except ValueError as e:
+                         "amount_minor": to_minor(amt, currency), "balance_minor": None})
+        except (ValueError, InvalidOperation) as e:
             raise HTTPException(400, f"OFX transaction: {e}")
     if not rows:
         raise HTTPException(400, "No transactions found in the OFX file")
@@ -139,7 +163,7 @@ async def suggestions(line: dict, acct: dict) -> list[dict]:
         async for i in db.invoices.find({**base, "status": {"$in": list(inv_mod.OPEN)}}).limit(500):
             close = abs(i["balance_minor"] - amt) <= t
             hit = _ref_hit(line, i.get("number"), i.get("so_number"))
-            if (close or hit) and amt <= i["balance_minor"] + t:
+            if (close or hit) and amt <= i["balance_minor"]:
                 found.append({"type": "invoice", "id": i["_id"], "label": f"Invoice {i['number']} ({i['customer_name']})",
                               "amount_minor": i["balance_minor"], "date": i.get("due_date"),
                               "score": 0.9 if (close and hit) else 0.7 if close else 0.6})
@@ -171,8 +195,11 @@ async def _apply_match(line: dict, acct: dict, mtype: str, target_id: str, by: d
             raise HTTPException(404, "Invoice not found")
         if inv["currency"] != acct["currency"]:
             raise HTTPException(400, "The invoice is in a different currency from this bank account")
+        if line["amount_minor"] > inv["balance_minor"]:
+            raise HTTPException(400, f"This line is more than the {inv['currency']} {inv['balance_minor'] / 100:,.2f} "
+                                     f"still owed on {inv['number']}; record the payment against the right invoices instead")
         on = max(line["date"], inv.get("issue_date") or line["date"])
-        rcp = await inv_mod.apply_receipt(inv, amount_minor=min(line["amount_minor"], inv["balance_minor"]), on=on, by=by,
+        rcp = await inv_mod.apply_receipt(inv, amount_minor=line["amount_minor"], on=on, by=by,
                                           method="bank_transfer", reference=line.get("reference") or line["description"],
                                           bank_line_id=line["_id"])
         return {"type": "invoice", "id": target_id, "receipt_id": rcp["_id"], "label": f"Invoice {inv['number']}",
@@ -237,9 +264,9 @@ async def ingest(acct: dict, rows: list[dict], *, by: dict, source: str, filenam
                      "company_id": acct["company_id"], "currency": acct["currency"], **r, "status": "unmatched",
                      "match": None, "created_at": now()})
     stmt["lines"] = len(docs)
-    await db.bank_statements.insert_one(stmt)
-    if docs:
+    if docs:  # lines first: if they fail, no empty statement is left behind
         await db.bank_lines.insert_many(docs)
+    await db.bank_statements.insert_one(stmt)
     for ln in docs:  # exact, already-booked matches are applied straight away
         sugg = await suggestions(ln, acct)
         top = [s for s in sugg if s["score"] >= 0.95 and s["type"] in ("receipt", "ap_payment")]
@@ -252,10 +279,12 @@ async def ingest(acct: dict, rows: list[dict], *, by: dict, source: str, filenam
             await match_line(ln["_id"], target["type"], target["id"], {"id": "ai-gateway", "name": "JB Elite AI"}, auto=True)
             stmt["auto_matched"] += 1
     await db.bank_statements.update_one({"_id": stmt["_id"]}, {"$set": {"auto_matched": stmt["auto_matched"]}})
-    await db.bank_accounts.update_one({"_id": acct["_id"]}, {"$set": {"last_import_at": now(),
-                                                                      **({"statement_balance_minor": stmt["closing_balance_minor"],
-                                                                          "statement_date": stmt["end"]}
-                                                                         if stmt["closing_balance_minor"] is not None else {})}})
+    await db.bank_accounts.update_one({"_id": acct["_id"]}, {"$set": {"last_import_at": now()}})
+    if stmt["closing_balance_minor"] is not None:  # only a statement at least as recent moves the balance
+        await db.bank_accounts.update_one(
+            {"_id": acct["_id"], "$or": [{"statement_date": None}, {"statement_date": {"$exists": False}},
+                                         {"statement_date": {"$lte": stmt["end"]}}]},
+            {"$set": {"statement_balance_minor": stmt["closing_balance_minor"], "statement_date": stmt["end"]}})
     return out(stmt)
 
 
@@ -375,11 +404,12 @@ async def unmatch(lid: str, user: dict = Depends(require("finance", "edit"))):
 
 
 class IgnoreIn(BaseModel):
-    reason: str = Field(..., min_length=3, max_length=300)
+    reason: constr(strip_whitespace=True, min_length=3, max_length=300)
 
 
 @router.post("/lines/{lid}/ignore")
 async def ignore(lid: str, body: IgnoreIn, user: dict = Depends(require("finance", "edit"))):
+    await get_scoped("bank_lines", lid, user, "Bank line")
     line = await _claim(lid)
     await db.bank_lines.update_one({"_id": lid}, {"$set": {"status": "ignored", "ignore_reason": body.reason.strip(),
                                                            "matched_by": actor(user), "matched_at": now()}})
@@ -389,7 +419,7 @@ async def ignore(lid: str, body: IgnoreIn, user: dict = Depends(require("finance
 
 class PostIn(BaseModel):
     account: str = Field(..., pattern=r"^\d{4,6}$")
-    memo: str = Field(..., min_length=3, max_length=200)
+    memo: constr(strip_whitespace=True, min_length=3, max_length=200)
 
 
 @router.post("/lines/{lid}/post")
@@ -433,7 +463,7 @@ async def reconciliation(aid: str, user: dict = Depends(require("finance"))):
         gl = await ledger.account_balance(acct["company_id"], ACC["bank"], last["end"])
     unreconciled_receipts = await db.receipts.count_documents({"company_id": acct["company_id"],
                                                                "currency": acct["currency"], "reconciled": False})
-    return {"account": out(acct), "statement_end": last["end"] if last else None,
+    return {"account": out(acct), "statement_end": acct.get("statement_date") or (last["end"] if last else None),
             "statement_balance_minor": acct.get("statement_balance_minor"),
             "matched": {"lines": by.get("matched", {}).get("n", 0), "amount_minor": by.get("matched", {}).get("amount", 0)},
             "unmatched": {"lines": by.get("unmatched", {}).get("n", 0),

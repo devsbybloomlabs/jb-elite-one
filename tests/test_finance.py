@@ -443,3 +443,103 @@ def test_finance_rbac_and_company_scope():
     assert requests.post(f"{BASE}/finance/invoices", headers=h("ceo"), json={
         "company_id": "JBE-PH", "customer_code": "CUS-0003", "currency": "PHP",
         "lines": [{"description": "x", "unit_price_minor": 1}]}).status_code == 403
+
+
+# --- QA regressions (P4 QA pass) ---------------------------------------------------------------------------------
+
+def _matched_payable(qty=3, price=600_000) -> dict:
+    sku = uniq("FINQA")
+    po = ok(requests.post(f"{BASE}/purchasing/orders", headers=h("buyer"), json={
+        "supplier_code": "SUP-0006", "company_id": "JBE-PH", "currency": "PHP",
+        "lines": [{"sku": sku, "qty": qty, "unit_price_minor": price}]}))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/submit", headers=h("buyer")))
+    approve_all(po["id"], ["purchasing", "finance"] if qty * price > 5_000_000 else ["purchasing"])
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/send", headers=h("buyer")))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/receipts", headers=h("buyer"), json={"lines": [{"sku": sku, "qty": qty}]}))
+    return ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/invoices", headers=h("buyer"), json={
+        "invoice_no": uniq("SI"), "currency": "PHP", "lines": [{"sku": sku, "qty": qty, "unit_price_minor": price}]}))
+
+
+def test_qa_fin02_concurrent_payment_scheduling_cannot_overpay():
+    from concurrent.futures import ThreadPoolExecutor
+    si = _matched_payable()  # balance 1,800,000
+    url = f"{BASE}/finance/payables/{si['id']}/payments"
+    with ThreadPoolExecutor(3) as ex:
+        codes = list(ex.map(lambda _: requests.post(url, headers=h("accountant"), json={"amount_minor": 1_000_000}).status_code,
+                            range(3)))
+    assert codes.count(200) == 1 and codes.count(400) == 2
+    p = ok(requests.get(f"{BASE}/finance/payables/{si['id']}", headers=h("accountant")))
+    pmt = next(x for x in p["payments"] if x["status"] == "pending_approval")
+    approve_all(pmt["id"], ["finance"])
+    with ThreadPoolExecutor(2) as ex:
+        codes = list(ex.map(lambda _: requests.post(f"{BASE}/finance/ap-payments/{pmt['id']}/paid", headers=h("accountant"),
+                                                    json={}).status_code, range(2)))
+    assert codes.count(200) == 1
+    p = ok(requests.get(f"{BASE}/finance/payables/{si['id']}", headers=h("accountant")))
+    assert p["ap"]["balance_minor"] == 800_000 and p["ap"]["paid_minor"] == 1_000_000
+    assert p["ap"]["functional"]["relieved_minor"] <= p["ap"]["functional"]["total_minor"]
+
+
+def test_qa_fin02_unapplied_wire_applies_once():
+    from concurrent.futures import ThreadPoolExecutor
+    a, b = issued_invoice(500_000), issued_invoice(500_000)
+    sku = "SPR-SUCTION"
+    add_stock(sku, 1)
+    so = accepted_order(sku, 1)
+    pay = ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=h("finance"),
+                           files={"file": ("wire.pdf", PDF, "application/pdf")},
+                           data={"amount": "100.00", "currency": "PHP", "bank_reference": uniq("FT"), "invoice_no": "NOPE"}))
+    un = ok(requests.get(f"{BASE}/finance/unapplied", headers=h("finance")))["items"]
+    assert any(p["id"] == pay["id"] for p in un)
+    with ThreadPoolExecutor(2) as ex:
+        codes = list(ex.map(lambda iid: requests.post(f"{BASE}/finance/unapplied/{pay['id']}/apply", headers=h("finance"),
+                                                      json={"invoice_id": iid}).status_code, [a["id"], b["id"]]))
+    assert sorted(codes) == [200, 409]
+
+
+def test_qa_fin04_bank_line_over_balance_future_and_absurd_amounts_refused():
+    inv = issued_invoice(100_000)
+    acct = php_bank()
+    url = f"{BASE}/finance/bank/accounts/{acct['id']}/import"
+    big = (f"date,description,reference,amount\n{TODAY.isoformat()},OVERPAY,{uniq('O')} {inv['number']},"
+           f"{inv['total_minor'] / 100 + 500:.2f}\n")
+    ok(requests.post(url, headers=h("accountant"), files={"file": ("a.csv", big.encode(), "text/csv")}))
+    line = next(ln for ln in ok(requests.get(f"{BASE}/finance/bank/accounts/{acct['id']}/lines", headers=h("accountant"),
+                                             params={"status": "unmatched"}))["items"] if ln["description"] == "OVERPAY")
+    r = requests.post(f"{BASE}/finance/bank/lines/{line['id']}/match", headers=h("accountant"), json={"type": "invoice", "id": inv["id"]})
+    assert r.status_code == 400
+    assert ok(requests.get(f"{BASE}/finance/invoices/{inv['id']}", headers=h("accountant")))["paid_minor"] == 0
+    future = (TODAY + timedelta(days=30)).isoformat()
+    for body in (f"date,description,amount\n{future},X,10\n", f"date,description,amount\n{TODAY},X,Infinity\n",
+                 f"date,description,amount\n{TODAY},X,100000000000000000000\n"):
+        before = requests.get(f"{BASE}/finance/bank/accounts", headers=h("accountant")).json()
+        assert requests.post(url, headers=h("accountant"), files={"file": ("b.csv", body.encode(), "text/csv")}).status_code == 400
+    zero = f"date,description,reference,amount\n{TODAY},ZERO,{uniq('Z')},0.00\n{TODAY},REAL,{uniq('R')},1.00\n"
+    st = ok(requests.post(url, headers=h("accountant"), files={"file": ("z.csv", zero.encode(), "text/csv")}))
+    assert st["lines"] == 1
+
+
+def test_qa_fin04_accountant_cannot_touch_other_company_lines():
+    sg = next(a for a in ok(requests.get(f"{BASE}/finance/bank/accounts", headers=h("finance")))["items"] if a["company_id"] == "JBE-SG")
+    csv = f"date,description,reference,amount\n{TODAY},SG LINE,{uniq('SG')},5.00\n"
+    ok(requests.post(f"{BASE}/finance/bank/accounts/{sg['id']}/import", headers=h("finance"),
+                     files={"file": ("s.csv", csv.encode(), "text/csv")}))
+    line = next(ln for ln in ok(requests.get(f"{BASE}/finance/bank/accounts/{sg['id']}/lines", headers=h("finance"),
+                                             params={"status": "unmatched"}))["items"] if ln["description"] == "SG LINE")
+    assert requests.post(f"{BASE}/finance/bank/lines/{line['id']}/ignore", headers=h("accountant"),
+                         json={"reason": "not mine"}).status_code == 404
+
+
+def test_qa_fin03_paused_invoice_gets_no_manual_reminder_and_text_is_validated():
+    inv = issued_invoice(150_000)
+    ok(requests.post(f"{BASE}/finance/invoices/{inv['id']}/hold", headers=h("accountant"), json={"hold": True, "reason": "Dispute"}))
+    assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/remind", headers=h("accountant")).status_code == 409
+    assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/receipts", headers=h("accountant"),
+                         json={"amount_minor": 100, "reference": "   "}).status_code == 422
+    assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/void", headers=h("finance"),
+                         json={"reason": "      "}).status_code == 422
+    assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/notes", headers=h("accountant"),
+                         json={"text": "Promised", "promise_date": "2020-01-01"}).status_code == 400
+    assert requests.post(f"{BASE}/finance/invoices/{inv['id']}/notes", headers=h("accountant"),
+                         json={"text": "Promised", "promise_date": TODAY.isoformat(),
+                               "promise_amount_minor": inv["balance_minor"] + 1}).status_code == 400
