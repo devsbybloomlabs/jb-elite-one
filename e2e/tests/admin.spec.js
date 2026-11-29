@@ -32,7 +32,7 @@ test.describe("PLT-03 super admin", () => {
     await loginAs(page, request, "usr_admin", "/admin/users");
     await page.getByRole("button", { name: "Add user" }).click();
     await page.getByLabel("Department").click();
-    await expect(page.getByRole("option")).toHaveText(["None (management)", "Sales", "Service", "Purchasing", "Logistics", "Finance"]);
+    await expect(page.getByRole("option")).toHaveText(["None (management)", "Sales", "Service", "Purchasing", "Logistics", "Finance", "HR"]);
     await expect(page.getByRole("option", { name: "Delivery" })).toHaveCount(0);
   });
 

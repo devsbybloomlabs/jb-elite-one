@@ -7,7 +7,8 @@ import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
-const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : fmtMoney(a.amount_minor, a.currency));
+const NO_AMOUNT = ["leave", "overtime", "admin_request"];
+const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : NO_AMOUNT.includes(a.doc_type) ? "" : fmtMoney(a.amount_minor, a.currency));
 
 function Steps({ a }) {
   return (
@@ -48,7 +49,7 @@ function Detail({ id }) {
     <div className="card space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge>
-        <Badge>{a.doc_type}</Badge>
+        <Badge>{a.doc_type.replace(/_/g, " ")}</Badge>
         <h2 className="text-lg font-semibold">{a.title}</h2>
         <span className="ml-auto text-lg font-bold">{amount(a)}</span>
       </div>
@@ -78,7 +79,7 @@ export default function Approvals() {
   const { data, loading, error } = useApi(`/approvals/${tab}`);
   return (
     <>
-      <PageHeader title="Approvals" sub="Expenses, purchases, payments and discounts routed by the authority matrix."
+      <PageHeader title="Approvals" sub="Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and requests routed by the authority matrix."
         actions={<>
           <Button variant={tab === "inbox" ? "primary" : "ghost"} onClick={() => setTab("inbox")}>Waiting on me</Button>
           <Button variant={tab === "mine" ? "primary" : "ghost"} onClick={() => setTab("mine")}>My requests</Button>
@@ -89,7 +90,7 @@ export default function Approvals() {
         onRowClick={(a) => nav(`/approvals/${a.id}`)}
         columns={[
           { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
-          { key: "doc_type", label: "Type" },
+          { key: "doc_type", label: "Type", render: (a) => a.doc_type.replace(/_/g, " ") },
           { key: "title", label: "Title" },
           { key: "amount", label: "Amount", className: "text-right", render: amount },
           { key: "step", label: "Waiting on", render: (a) => (a.status === "pending" ? roleLabel(a.steps[a.current].role) : "") },

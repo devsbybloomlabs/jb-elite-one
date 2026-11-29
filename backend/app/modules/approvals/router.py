@@ -47,6 +47,10 @@ class RequestIn(BaseModel):
 
 @router.post("")
 async def create(body: RequestIn, user: dict = Depends(current_user)):
+    # Documents with a decision handler (POs, payments, journals, payroll, claims...) ask for their own approval from
+    # their module; binding a free-standing request to one of them would let a smaller chain approve it.
+    if body.doc_id and body.doc_type in approvals.ON_DECIDED:
+        raise HTTPException(400, f"A {body.doc_type.replace('_', ' ')} approval is requested from its own page")
     try:
         doc = await approvals.request(doc_type=body.doc_type, doc_id=body.doc_id or new_id("doc"), title=body.title,
                                       requester=user, amount_minor=body.amount_minor, currency=body.currency,

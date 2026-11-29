@@ -139,7 +139,7 @@ async def list_matches(user: dict = Depends(require("field")), type: str | None 
             s["count"] += r["n"]
             s["php_minor"] += await php(r["v"], r["_id"]["cur"])
     items = [{**out(so), "php_minor": await php(so.get("total_minor"), so.get("currency"))}
-             async for so in db.sales_orders.find(f, SO_FIELDS).sort("po_date", -1).limit(limit)]
+             async for so in db.sales_orders.find(f, SO_FIELDS).sort([("po_date", -1), ("created_at", -1)]).limit(limit)]
     total = await db.sales_orders.count_documents(f)
     unmatched = await db.sales_orders.count_documents({**scope_filter(user), "status": {"$ne": "cancelled"}, "deal": None})
     return {"items": items, "total": total, "summary": summary, "unclassified": unmatched, "since": f["po_date"]["$gte"]}

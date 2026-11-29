@@ -92,3 +92,9 @@ def test_managers_own_request_skips_their_own_step(salesmgr):
     ceo = headers_for("ceo@jbelite.demo")
     apr = _pending_for(c["id"], ceo)
     assert "sales_manager" not in roles(apr) and roles(apr)[-1] == "ceo"
+
+
+def test_free_standing_request_cannot_bind_to_a_handled_document(qa):
+    r = requests.post(f"{BASE}/approvals", headers=qa, json={"doc_type": "payroll", "doc_id": "pay_anything",
+                                                             "amount_minor": 100, "title": "sneaky"})
+    assert r.status_code == 400

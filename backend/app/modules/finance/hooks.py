@@ -188,8 +188,10 @@ def payroll_lines(run: dict) -> list[dict]:
 
 
 async def _post_payroll(run: dict, by: dict | None):
+    # accrue on the pay date, or today when the run is approved early, so pay never precedes its accrual
+    on = min(run.get("pay_date") or date.today().isoformat(), date.today().isoformat())
     return await ledger.post(
-        company_id=run["company_id"], on=run.get("pay_date") or date.today().isoformat(), by=by,
+        company_id=run["company_id"], on=on, by=by,
         memo=f"Payroll {run.get('period')} ({run.get('number', run['_id'])})",
         source={"type": "payroll_run", "id": run["_id"], "number": run.get("number")},
         idempotency_key=f"pay:{run['_id']}", lines=payroll_lines(run))

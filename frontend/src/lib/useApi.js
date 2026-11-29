@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/api";
 
-/** GET a resource; returns { data, error, loading, reload }. A null path skips the request. */
+/** GET a resource; returns { data, error, loading, reload }. A null path skips the request.
+ * Only the latest request may set state: a slow response for an older path or filter is dropped, so switching tabs
+ * or filters quickly never shows the previous selection's data. */
 export function useApi(path, params) {
   const key = JSON.stringify(params || {});
   const [state, setState] = useState({ data: null, error: null, loading: true });
+  const latest = useRef(0);
   const reload = useCallback(async () => {
+    const ticket = ++latest.current;
     if (!path) { setState({ data: null, error: null, loading: false }); return; }
     setState((s) => ({ ...s, loading: true }));
     try {
       const r = await api.get(path, { params: JSON.parse(key) });
-      setState({ data: r.data, error: null, loading: false });
+      if (ticket === latest.current) setState({ data: r.data, error: null, loading: false });
     } catch (e) {
-      setState({ data: null, error: errorText(e), loading: false });
+      if (ticket === latest.current) setState({ data: null, error: errorText(e), loading: false });
     }
   }, [path, key]);
   useEffect(() => { reload(); }, [reload]);

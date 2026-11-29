@@ -217,7 +217,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
 
   test("FIN-07 FIN-08 budget against actual flags overspending; patterns and segments", async ({ page, request }) => {
     await loginAs(page, request, "usr_fin", "/finance/budget");
-    await expect(page.getByRole("row").filter({ hasText: "6300 Travel and representation" }).getByText("watch")).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "6300 Travel and representation" }).filter({ hasText: "Sales" }).getByText("watch")).toBeVisible();
     await page.getByLabel("Company").click();
     await page.getByRole("option", { name: "JB Elite Philippines (PHP)" }).click();
     await expect(page.getByRole("heading", { name: "Spending patterns" })).toBeVisible();

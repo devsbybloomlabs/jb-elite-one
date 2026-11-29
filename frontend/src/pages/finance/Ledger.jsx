@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { CompanyPicker, money, today } from "./common";
 
 const VIEWS = [["journal", "Journal"], ["tb", "Trial balance"], ["coa", "Chart of accounts"], ["adjust", "Adjustments"], ["periods", "Periods"]];
-const SOURCES = ["", "invoice", "receipt", "delivery", "goods_receipt", "supplier_invoice", "ap_payment", "bank", "manual", "reversal", "import", "intercompany", "opening"];
+const SOURCES = ["", "invoice", "receipt", "delivery", "goods_receipt", "supplier_invoice", "ap_payment", "bank", "manual", "reversal", "import", "intercompany", "opening",
+  "expense_claim", "cash_advance", "petty_cash_fund", "payroll_run", "commission_run"];
 
 function EntryDialog({ entry, onClose, onReversed }) {
   const { can } = useAuth();
@@ -49,7 +50,7 @@ function EntryDialog({ entry, onClose, onReversed }) {
 
 function Journal({ company }) {
   const [source, setSource] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [open, setOpen] = useState(null);
   const { data, loading, error, reload } = useApi("/finance/journals", { company_id: company, source: source || undefined, q: q || undefined });
   return (

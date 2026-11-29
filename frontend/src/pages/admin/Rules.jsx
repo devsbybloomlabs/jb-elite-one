@@ -7,7 +7,11 @@ import { toast } from "sonner";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import { Switch } from "@/components/ui/shadcn/switch";
 
-const DOC_LABEL = { expense: "Expenses", purchase: "Purchases", payment: "Payments", discount: "Discounts" };
+const DOC_LABEL = {
+  expense: "Expenses", purchase: "Purchases", payment: "Payments", discount: "Discounts", journal: "Manual journals",
+  cash_advance: "Cash advances", leave: "Leave", overtime: "Overtime", payroll: "Payroll runs", commission: "Commission runs",
+  admin_request: "Admin requests",
+};
 
 function AuthorityEditor({ value, onChange, roles }) {
   const roleOpts = [{ value: "dept_manager", label: "Requester's department head" }, ...roles.map((r) => ({ value: r.id, label: r.name }))];
@@ -35,7 +39,7 @@ function AuthorityEditor({ value, onChange, roles }) {
                   <div key={i} className="flex flex-wrap items-end gap-2">
                     <span className="w-6 pb-2.5 text-xs text-white/40">{i + 1}.</span>
                     {last ? (
-                      <p className="w-44 pb-2.5 text-sm text-white/60">Anything above</p>
+                      <p className="w-44 pb-2.5 text-sm text-white/60">{(value[doc] || []).length > 1 ? "Anything above" : "Every amount"}</p>
                     ) : (
                       <Input className="w-44" type="number" min="0" step="any" label={doc === "discount" ? "Up to %" : "Up to (PHP)"}
                              value={t[key] ?? ""} onChange={(e) => setTier(doc, i, { [key]: e.target.value === "" ? null : Number(e.target.value) })} />

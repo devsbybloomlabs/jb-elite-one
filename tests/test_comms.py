@@ -32,8 +32,8 @@ def test_com02_03_04_05_rfq_email_to_draft_quote_and_reply():
     assert qt["status"] == "draft" and qt["source"]["message_id"] == msg["id"]
     assert {(ln["sku"], ln["qty"]) for ln in qt["lines"]} == {("SKT-QFN-55", 10), ("CON-KLV-0457", 4)}
     assert all("reserved_qty" in ln for ln in qt["lines"])  # INV-03 reservation on draft
-    tasks = ok(requests.get(f"{BASE}/comms/tasks", headers=h("rep.ph")))["items"]
-    assert any(t.get("message_id") == msg["id"] for t in tasks)
+    detail = ok(requests.get(f"{BASE}/comms/messages/{msg['id']}", headers=h("rep.ph")))
+    assert detail["task"] and detail["task"]["assigned_to"]["id"] == "usr_rep_ph"  # task for the account owner
     assert msg["draft_reply"]["status"] == "ready" and qt["number"] in msg["draft_reply"]["text"]
     sent = ok(requests.post(f"{BASE}/comms/messages/{msg['id']}/reply/send", headers=h("rep.ph")))
     assert sent["status"] == "replied" and sent["draft_reply"]["status"] == "sent"

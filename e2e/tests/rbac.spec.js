@@ -8,7 +8,7 @@ const EXPECTED = {
   usr_admin: ALL,
   usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Inbox & Tasks", "Client Support", "AI Assistant"],
   usr_qa: ["Expenses"],
-  usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions"],
+  usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
   usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",
     "Inbox & Tasks", "AI Assistant", "Approvals"],
 };
