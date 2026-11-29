@@ -34,7 +34,7 @@ function Matrix({ company, onEdit }) {
       <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Skills matrix">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
-            <tr className="border-b border-white/[0.06] text-xs text-white/40">
+            <tr className="border-b border-white/[0.06] text-xs text-white/60">
               <th className="sticky left-0 bg-ink-800 px-4 py-3 text-left font-semibold">Employee</th>
               {skills.map((s) => <th key={s} className="px-2 py-3 text-center font-semibold">{s}</th>)}
             </tr>
