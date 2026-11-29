@@ -99,9 +99,9 @@ function Segments({ company, period }) {
   const [by, setBy] = useState("product_line");
   const { data, error } = useApi("/finance/segments", { by, period, company_id: company });
   return (
-    <section>
+    <section aria-labelledby="segments-h">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-xl font-semibold">Segments</h2>
+        <h2 id="segments-h" className="text-xl font-semibold">Segments</h2>
         <Select label="By" className="w-48" value={by} onChange={(e) => setBy(e.target.value)} options={DIMS.map(([v, l]) => ({ value: v, label: l }))} />
       </div>
       {error && <Alert>{error}</Alert>}

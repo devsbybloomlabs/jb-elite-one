@@ -89,7 +89,7 @@ export default function Bank() {
                 <div className="space-y-1.5">
                   {l.suggestions?.length ? l.suggestions.slice(0, 3).map((s) => (
                     <div key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
-                      {edit && <Button variant="ghost" className="px-2.5 py-1 text-xs" busy={busy === l.id} onClick={() => match(l, s)}>Match</Button>}
+                      {edit && <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Match to ${s.label}`} busy={busy === l.id} onClick={() => match(l, s)}>Match</Button>}
                       <span className="text-white/80">{s.label}</span>
                       <span className="text-xs text-white/45">{money(s.amount_minor, l.currency)} · {Math.round(s.score * 100)}% sure</span>
                     </div>
