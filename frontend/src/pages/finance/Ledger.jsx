@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -17,10 +18,10 @@ function EntryDialog({ entry, onClose, onReversed }) {
   const [reason, setReason] = useState("");
   const [run, busy] = useAction();
   if (!entry) return null;
-  const reversible = ["manual", "opening", "bank"].includes(entry.source?.type) && !entry.reversed_by && !entry.reversal_of && can("finance", "approve");
+  const reversible = entry.source?.type === "manual" && !entry.reversed_by && !entry.reversal_of && can("finance", "approve") && can("finance", "edit");
   return (
     <FormDialog open onOpenChange={(o) => !o && onClose()} wide title={`${entry.number} · ${entry.date}`} description={entry.memo}
-      submitLabel="Post reversal" busy={busy === "r"}
+      submitLabel={reversible ? "Post reversal" : "Close"} busy={busy === "r"}
       onSubmit={async () => { if (!reversible) { onClose(); return; } if (await run("r", () => api.post(`/finance/journals/${entry.id}/reverse`, { reason }), "Reversal posted")) onReversed(); }}>
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Entry lines">
         <table className="w-full min-w-[520px] text-sm">
@@ -108,7 +109,7 @@ function Accounts({ company }) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-white/55">Placeholder chart, shared across companies until JB Elite's chart of accounts arrives.</p>
-        {can("finance", "approve") && <Button variant="ghost" onClick={() => setOpen(true)}><Plus size={14} /> Add account</Button>}
+        {can("finance", "approve") && can("finance", "edit") && <Button variant="ghost" onClick={() => setOpen(true)}><Plus size={14} /> Add account</Button>}
       </div>
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} columns={[
@@ -141,6 +142,11 @@ function Adjustments({ company }) {
   const cr = f.lines.reduce((s, l) => s + (toMinor(l.credit || 0) || 0), 0);
   const setLine = (i, k, v) => setF({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) });
   const save = async () => {
+    const bad = f.lines.find((l) => !l.account && (l.debit || l.credit));
+    if (bad) { toast.error("Choose an account for every line that has an amount"); return; }
+    if (f.lines.some((l) => toMinor(l.debit || 0) < 0 || toMinor(l.credit || 0) < 0)) { toast.error("Amounts can't be negative"); return; }
+    if (f.lines.filter((l) => l.account).length < 2) { toast.error("A journal needs at least two lines with an account"); return; }
+    if (dr !== cr || dr === 0) { toast.error("Debits and credits must be equal and more than zero"); return; }
     const body = { company_id: company, date: f.date, memo: f.memo, reason: f.reason,
       lines: f.lines.filter((l) => l.account).map((l) => ({ account: l.account, debit_minor: toMinor(l.debit || 0) || 0, credit_minor: toMinor(l.credit || 0) || 0, department: l.department || null })) };
     if (await run("j", () => api.post("/finance/journals", body), "Sent for approval")) { setOpen(false); setF({ date: today(), memo: "", reason: "", lines: [blank, blank] }); reload(); }
@@ -199,7 +205,7 @@ function Periods({ company }) {
   return (
     <>
       <p className="mb-4 text-sm text-white/55">A closed month accepts no manual postings. Automatic postings dated in it move to the next open month.</p>
-      {can("finance", "approve") && (
+      {can("finance", "approve") && can("finance", "edit") && (
         <div className="mb-5 flex flex-wrap items-end gap-3">
           <Input label="Month" type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
           <Input label="Reason (needed to reopen)" className="w-72" value={reason} onChange={(e) => setReason(e.target.value)} />

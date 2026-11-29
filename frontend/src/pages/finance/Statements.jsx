@@ -13,7 +13,7 @@ function Section({ title, rows, cur, compare }) {
       <p className="pt-3 text-sm font-semibold text-white/70">{title}</p>
       {rows.map((r) => (
         <Row key={r.account} indent name={`${r.account} ${r.name}`}
-          amount={<>{whole(r.amount_minor, cur)}{compare && <span className="ml-4 inline-block w-28 text-white/45">{whole(compare[r.account] || 0, cur)}</span>}</>} />
+          amount={<>{whole(r.amount_minor, cur)}{compare && <span className="ml-4 hidden w-28 text-white/45 sm:inline-block">{whole(compare[r.account] || 0, cur)}</span>}</>} />
       ))}
     </div>
   );
@@ -23,19 +23,24 @@ function Pnl({ d }) {
   const c = d.current;
   const cur = d.currency;
   const prior = Object.fromEntries([...d.prior.income, ...d.prior.cost_of_sales, ...d.prior.expenses].map((r) => [r.account, r.amount_minor]));
-  const both = (a, b) => <>{whole(a, cur)}<span className="ml-4 inline-block w-28 text-white/45">{whole(b, cur)}</span></>;
+  const both = (a, b) => <>{whole(a, cur)}<span className="ml-4 hidden w-28 text-white/45 sm:inline-block">{whole(b, cur)}</span></>;
+  // accounts that only moved in the prior period still get a row
+  const withPrior = (curRows, priorRows) => [...curRows, ...priorRows.filter((p) => !curRows.some((r) => r.account === p.account)).map((p) => ({ ...p, amount_minor: 0 }))]
+    .sort((a, b) => a.account.localeCompare(b.account));
+  const lastDay = new Date(new Date(d.end).getTime() - 86400000).toISOString().slice(0, 10);
   return (
     <>
-      <div className="mb-2 flex justify-end text-xs text-white/50"><span>{d.start} to {d.end}</span><span className="ml-4 inline-block w-28 text-right">Prior period</span></div>
-      <Section title="Income" rows={c.income} cur={cur} compare={prior} />
+      <div className="mb-2 flex justify-end text-xs text-white/50"><span>{d.start} to {lastDay}</span><span className="ml-4 hidden w-28 text-right sm:inline-block">Prior period</span></div>
+      <Section title="Income" rows={withPrior(c.income, d.prior.income)} cur={cur} compare={prior} />
       <Row strong name="Total income" amount={both(c.total_income_minor, d.prior.total_income_minor)} />
-      <Section title="Cost of sales" rows={c.cost_of_sales} cur={cur} compare={prior} />
+      <Section title="Cost of sales" rows={withPrior(c.cost_of_sales, d.prior.cost_of_sales)} cur={cur} compare={prior} />
       <Row strong name="Gross profit" amount={both(c.gross_profit_minor, d.prior.gross_profit_minor)} />
-      <Section title="Operating expenses" rows={c.expenses} cur={cur} compare={prior} />
+      <Section title="Operating expenses" rows={withPrior(c.expenses, d.prior.expenses)} cur={cur} compare={prior} />
       <Row strong name="Total expenses" amount={both(c.total_expenses_minor, d.prior.total_expenses_minor)} />
       <div className={cn("mt-4 flex items-baseline justify-between rounded-xl px-3 py-3", c.net_income_minor >= 0 ? "bg-jb/15" : "bg-red-500/15")}>
         <span className="text-base font-semibold">Net income</span>
-        <span className="text-2xl font-bold tabular-nums">{whole(c.net_income_minor, cur)}</span>
+        <span className="text-right"><span className="block text-2xl font-bold tabular-nums">{whole(c.net_income_minor, cur)}</span>
+          <span className="text-xs text-white/55">Prior period {whole(d.prior.net_income_minor, cur)}</span></span>
       </div>
       {d.rates && (
         <p className="mt-4 text-xs text-white/50">Translated at average BSP rates: {Object.entries(d.rates).map(([k, v]) => `${k} ${v}`).join(", ")}.
@@ -67,7 +72,7 @@ function BalanceSheet({ d }) {
         </div>
       </div>
       {d.rates && (
-        <p className="mt-4 text-xs text-white/50">Balances at closing BSP rates, earnings at average rates: {Object.entries(d.rates).map(([k, v]) => `${k} ${v.closing}`).join(", ")}.
+        <p className="mt-4 text-xs text-white/50">Balances at closing BSP rates, earnings at average rates since the books began: {Object.entries(d.rates).map(([k, v]) => `${k} ${v.closing} closing, ${v.average} average`).join("; ")}. Intercompany profit is eliminated from earnings.
           Intercompany receivable {whole(d.eliminated_intercompany.receivable_minor, cur)} and payable {whole(d.eliminated_intercompany.payable_minor, cur)} eliminated.</p>
       )}
     </>
@@ -81,7 +86,7 @@ function CashFlow({ d }) {
       <Row name="Cash at start" amount={whole(d.cash_open_minor, cur)} muted />
       <p className="pt-3 text-sm font-semibold text-white/70">Operating</p>
       <Row indent name="Net income" amount={whole(d.net_income_minor, cur)} />
-      {d.operating.map((r) => <Row key={r.account} indent name={`Change in ${r.name.toLowerCase()}`} amount={whole(r.amount_minor, cur)} />)}
+      {d.operating.map((r) => <Row key={r.account} indent name={`Change in ${r.name}`} amount={whole(r.amount_minor, cur)} />)}
       <Row strong name="Cash from operations" amount={whole(d.net_operating_minor, cur)} />
       <Section title="Investing" rows={d.investing} cur={cur} />
       <Row strong name="Cash from investing" amount={whole(d.net_investing_minor, cur)} />

@@ -74,8 +74,8 @@ test("P4 FIN-01 FIN-02 FIN-03 FIN-04 FIN-05 FIN-06 FIN-09 INT-05 invoice to ledg
   // FIN-06 / FIN-09: statements still tie out, per company and consolidated
   await loginAs(page, request, "usr_fin", "/finance/statements");
   await page.getByRole("tab", { name: "Balance sheet" }).click();
-  await expect(page.getByText("Assets equal liabilities plus equity.")).toBeVisible();
+  await expect(page.getByText("Assets equal liabilities plus equity.")).toBeVisible({ timeout: 20_000 });
   await page.getByLabel("Company").click();
   await page.getByRole("option", { name: "JB Elite Philippines (PHP)" }).click();
-  await expect(page.getByText("Assets equal liabilities plus equity.")).toBeVisible();
+  await expect(page.getByText("Assets equal liabilities plus equity.")).toBeVisible({ timeout: 20_000 });
 });

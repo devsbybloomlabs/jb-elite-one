@@ -60,7 +60,7 @@ export default function InvoiceDetail() {
           {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
-          {["draft", "issued"].includes(inv.status) && !inv.paid_minor && can("finance", "approve") && <Button variant="danger" onClick={() => { setF({ reason: "" }); setDialog("void"); }}>Void</Button>}
+          {["draft", "issued"].includes(inv.status) && !inv.paid_minor && can("finance", "approve") && can("finance", "edit") && <Button variant="danger" onClick={() => { setF({ reason: "" }); setDialog("void"); }}>Void</Button>}
         </>} />
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-5">

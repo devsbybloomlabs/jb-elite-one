@@ -1,4 +1,5 @@
 /** Shared pieces for the Finance pages (P4): company picker, periods, figures and money formats. */
+import { useEffect } from "react";
 import { fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Select } from "@/components/ui";
@@ -28,6 +29,9 @@ export function CompanyPicker({ value, onChange, group, label = "Company", class
     ...(group && cos.length > 1 ? [{ value: "consolidated", label: "Consolidated (PHP)" }] : []),
     ...cos.map((c) => ({ value: c.id, label: `${c.name} (${c.currency})` })),
   ];
+  // a value this user can't see (e.g. "consolidated" for a one-company accountant) falls back to the first option
+  const valid = opts.some((o) => o.value === value);
+  useEffect(() => { if (opts.length && !valid) onChange(opts[0].value); }, [opts.length, valid]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!opts.length) return null;
   return <Select label={label} className={className} value={value} onChange={(e) => onChange(e.target.value)} options={opts} />;
 }
@@ -65,7 +69,7 @@ export function Row({ name, amount, strong, indent, muted }) {
     <div className={cn("flex items-baseline justify-between gap-4 py-1.5 text-sm",
       strong && "mt-1 rounded-lg bg-white/[0.04] px-2 py-2 font-semibold text-white", indent && "pl-4",
       muted ? "text-white/50" : "text-white/85")}>
-      <span className="min-w-0 truncate">{name}</span>
+      <span className="min-w-0 break-words">{name}</span>
       <span className="shrink-0 tabular-nums">{amount}</span>
     </div>
   );
