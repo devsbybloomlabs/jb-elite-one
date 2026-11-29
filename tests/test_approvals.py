@@ -63,3 +63,32 @@ def test_rule_validation_and_versioning(admin):
     assert r.status_code == 200 and r.json()["version"] == rule["version"] + 1
     hist = requests.get(f"{BASE}/admin/rules/authority_matrix", headers=admin).json()["history"]
     assert hist[0]["version"] == rule["version"]
+
+
+def _pending_for(doc_id: str, who: dict) -> dict:
+    items = requests.get(f"{BASE}/approvals/inbox", headers=who).json()["items"]
+    return next(a for a in items if a["doc_id"] == doc_id)
+
+
+def test_concurrent_decisions_on_one_step_only_one_wins(qa, salesmgr):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from test_expenses import new_claim, submit, tag
+    c = new_claim("qa", f"Race {tag()}", 15_000)
+    submit("qa", c["id"])
+    apr = _pending_for(c["id"], salesmgr)
+    with ThreadPoolExecutor(4) as pool:
+        codes = sorted(pool.map(lambda _: requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=salesmgr,
+                                                        json={"approve": True}).status_code, range(4)))
+    assert codes.count(200) == 1 and codes.count(409) == 3
+    steps = requests.get(f"{BASE}/approvals/{apr['id']}", headers=salesmgr).json()["steps"]
+    assert sum(1 for s in steps if s["status"] == "approved") == 1
+
+
+def test_managers_own_request_skips_their_own_step(salesmgr):
+    from test_expenses import new_claim, submit, tag
+    c = new_claim("salesmgr", f"Own {tag()}", 15_000)
+    submit("salesmgr", c["id"])
+    ceo = headers_for("ceo@jbelite.demo")
+    apr = _pending_for(c["id"], ceo)
+    assert "sales_manager" not in roles(apr) and roles(apr)[-1] == "ceo"

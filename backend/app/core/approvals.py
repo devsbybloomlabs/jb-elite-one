@@ -30,7 +30,7 @@ def on_decided(doc_type: str):
 async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,
                   currency: str = "PHP", pct: float | None = None, company_id: str | None = None,
                   reason: str | None = None, link: str | None = None, extra_roles: list[str] | None = None,
-                  department: str | None = None, skip_own_role: bool = False) -> dict:
+                  department: str | None = None, skip_own_role: bool = True) -> dict:
     """extra_roles are appended after the matrix chain (skipping roles already in it), e.g. an over-budget
     expense adding management, or the President's final sign-off (EXP-05)."""
     plan = await chain(doc_type, amount_minor=amount_minor, currency=currency, pct=pct,
@@ -38,7 +38,9 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     for role in extra_roles or []:
         if role and role not in [s["role"] for s in plan["steps"]]:
             plan["steps"].append({"role": role})
-    if skip_own_role:  # the requester can't approve their own step, so it goes to the next tier (CEO at the top)
+    # The requester can't approve their own step, so by default it goes to the next tier (CEO at the top); a manager's
+    # own claim, leave or payroll run would otherwise wait on a step only they hold.
+    if skip_own_role:
         own = set(requester.get("role_ids") or [])
         plan["steps"] = [s for s in plan["steps"] if s["role"] not in own] or [{"role": "ceo"}]
     if not company_id:
@@ -86,7 +88,11 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
         doc["step_started_at"], doc["reminded_at"], doc["escalated_at"] = t, None, None
     else:
         doc["status"] = "approved"
-    await db.approvals.replace_one({"_id": approval_id}, doc)
+    # only the request that finds the step still pending wins; a concurrent second decision gets 409
+    res = await db.approvals.replace_one({"_id": approval_id, "status": "pending", "current": before["current"],
+                                          f"steps.{before['current']}.status": "pending"}, doc)
+    if res.matched_count == 0:
+        raise HTTPException(409, "This step was already decided")
     await audit.log(user, f"approval.{'approved' if approve else 'rejected'}", doc["doc_type"], doc["doc_id"],
                     before=before, after={"status": doc["status"], "current": doc["current"]}, reason=comment,
                     company_id=doc.get("company_id"))
