@@ -22,3 +22,4 @@
 
 | Date | Release label | Shown to | Notes |
 |---|---|---|---|
+| 2026-11-29 | local dev (no deploy yet) | internal | P4 built on placeholder chart of accounts, rules and bank layout: 175 API and 116 E2E tests green (full E2E 4.4 min). Two P4 QA agents and a P0-P3 regression ran: no regressions; 29 P4 issues (major: AP over-scheduling and lost updates, a wire applied twice, bank matches above balance losing the excess, future/huge statement lines, cross-company set-aside, analyst run shown to the wrong scope, consolidated cash flow not eliminating intercompany, CEO able to reverse and close periods, spending patterns biased by empty months, unbudgeted spend not flagged). Re-verify confirmed all fixed and found concurrent settlements over-clearing the booked payable; fixed with a regression test |
