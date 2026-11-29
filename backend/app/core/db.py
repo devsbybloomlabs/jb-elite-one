@@ -47,6 +47,8 @@ async def ensure_indexes():
     await db.finance_insights.create_index([("at", -1)])
     await db.payments.create_index("finance_status")
     # P5 (each module owns its index function)
+    from app.core.approvals import ensure_indexes as approval_indexes
+    await approval_indexes()
     from app.modules.hr.inputs import ensure_indexes as p5_contract_indexes
     await p5_contract_indexes()
     # P5 HR indexes

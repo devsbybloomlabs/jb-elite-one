@@ -419,3 +419,19 @@ def test_qa_kpi_non_sales_adjustment_has_no_attainment():
         assert rep["attainment_pct"] is not None
     adj = next(a for a in r["adjustments"] if a["employee"]["id"] == "usr_fin")
     ok(requests.delete(f"{url}/{adj['id']}", headers=h("finance")))
+
+
+def test_qa_kpi_parallel_submit_makes_one_chain_and_freezes_adjustments():
+    from concurrent.futures import ThreadPoolExecutor
+    windfall_and_worked()
+    r = draft()
+    with ThreadPoolExecutor(5) as pool:
+        codes = sorted(pool.map(lambda _: requests.post(f"{BASE}/kpi/commissions/runs/{r['id']}/submit",
+                                                        headers=h("admin")).status_code, range(5)))
+    assert codes.count(200) == 1 and 500 not in codes
+    apr = run(r["id"])["approval"]
+    assert apr["status"] == "pending"
+    adj = requests.post(f"{BASE}/kpi/commissions/runs/{r['id']}/adjustments", headers=h("finance"),
+                        json={"user_id": "usr_rep_ph", "amount_minor": 1000, "reason": "Late spiff"})
+    assert adj.status_code == 409
+    decide(r["id"], approve=False, comment="test cleanup")

@@ -304,6 +304,8 @@ async def release(adv: dict, body: ReleaseIn, user: dict) -> dict:
         raise HTTPException(409, f"Advance is {adv['status']}, not approved")
     if body.released_on and body.released_on > date.today():
         raise HTTPException(400, "The release date can't be in the future")
+    if body.released_on and body.released_on < date.today() - timedelta(days=365):
+        raise HTTPException(400, "The release date can't be more than a year back")
     on = (body.released_on or date.today()).isoformat()
     fund = None
     if body.source == "petty_cash":

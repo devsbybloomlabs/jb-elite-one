@@ -45,7 +45,7 @@ export function CompanySelect({ value, onChange, all, className = "w-56", label 
 export function Figure({ label, value, note, tone }) {
   return (
     <div className="min-w-0">
-      <p className={cn("break-words text-2xl font-bold tracking-tight tabular-nums sm:text-3xl lg:text-4xl",
+      <p className={cn("break-words text-xl font-bold tracking-tight tabular-nums sm:text-2xl xl:text-3xl",
         tone === "red" ? "text-red-300" : tone === "blue" ? "text-jb-soft" : "text-white")}>{value}</p>
       <p className="mt-1 text-sm text-white/70">{label}</p>
       {note && <p className="text-xs text-white/45">{note}</p>}

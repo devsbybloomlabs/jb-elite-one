@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Awaitable, Callable
 
 from fastapi import HTTPException
+from pymongo.errors import DuplicateKeyError
 
 from app.core import audit
 from app.core.db import db
@@ -55,7 +56,10 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
         "steps": steps, "current": 0, "status": "pending" if steps else "approved",
         "created_at": t, "step_started_at": t, "reminded_at": None, "escalated_at": None,
     }
-    await db.approvals.insert_one(doc)
+    try:
+        await db.approvals.insert_one(doc)
+    except DuplicateKeyError:  # one pending chain per document (a parallel submit lost the race)
+        raise HTTPException(409, "This document is already waiting for approval")
     await audit.log(requester, "approval.requested", doc_type, doc_id, after={"approval_id": doc["_id"], "steps": steps},
                     reason=reason, company_id=company_id)
     if steps:
@@ -128,3 +132,17 @@ async def sweep() -> dict:
             await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"reminded_at": t}})
             reminded += 1
     return {"reminded": reminded, "escalated": escalated}
+
+
+async def ensure_indexes():
+    """One pending approval per document. Older duplicate pending chains (from before this index) are superseded."""
+    dupes = db.approvals.aggregate([
+        {"$match": {"status": "pending"}},
+        {"$group": {"_id": {"t": "$doc_type", "d": "$doc_id"}, "ids": {"$push": "$_id"}, "n": {"$sum": 1}}},
+        {"$match": {"n": {"$gt": 1}}}])
+    async for g in dupes:
+        keep = await db.approvals.find_one({"_id": {"$in": g["ids"]}}, sort=[("created_at", 1)])
+        await db.approvals.update_many({"_id": {"$in": [i for i in g["ids"] if i != keep["_id"]]}},
+                                       {"$set": {"status": "superseded"}})
+    await db.approvals.create_index([("doc_type", 1), ("doc_id", 1)], unique=True, name="one_pending_per_doc",
+                                    partialFilterExpression={"status": "pending"})

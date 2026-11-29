@@ -592,3 +592,24 @@ def test_qa_hr_finance_submitted_th_payroll_is_approved_by_the_ceo():
     assert [s["role"] for s in apr["steps"]] == ["ceo"]
     approve_all(run["id"], ["ceo"])
     assert ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("finance")))["status"] == "approved"
+
+
+def test_qa_hr09_parallel_submits_create_one_chain_and_paid_on_is_validated():
+    emp, _ = new_person()
+    queue_input(emp, "reimbursement", 300_00)
+    run = _run_for(emp)
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    res = _pool(lambda _: requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")), range(5))
+    assert sorted(r.status_code for r in res).count(200) == 1
+    assert MONGO.approvals.count_documents({"doc_type": "payroll", "doc_id": run["id"], "status": "pending"}) == 1
+    approve_all(run["id"], ["finance"])
+    url = f"{BASE}/hr/payroll/runs/{run['id']}/paid"
+    for bad in ("garbage", "1990-01-01", (TODAY + timedelta(days=3)).isoformat()):
+        assert requests.post(url, headers=h("hr"), json={"paid_on": bad}).status_code == 400, bad
+    assert ok(requests.post(url, headers=h("hr"), json={}))["status"] == "paid"
+
+
+def test_qa_hr10_hr_officer_cannot_change_own_bank_details():
+    me = MONGO.employees.find_one({"user_id": "usr_hr"})
+    r = requests.patch(f"{BASE}/hr/employees/{me['_id']}", headers=h("hr"), json={"bank": {"account_no": "999000111"}})
+    assert r.status_code == 403 and "bank" in r.text

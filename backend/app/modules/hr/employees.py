@@ -12,7 +12,7 @@ from app.core.ids import new_id, now
 from app.core.org import COMPANIES, DEPARTMENTS
 from app.core.rbac import require, scope_filter
 from app.modules.common import ensure_company, out, search
-from app.modules.hr.common import COUNTRY_OF, company_currency, employee_out, encrypt_fields, get_employee
+from app.modules.hr.common import COUNTRY_OF, company_currency, employee_out, encrypt_fields, get_employee, reveal
 
 router = APIRouter()
 
@@ -220,7 +220,8 @@ async def add_employee(body: EmployeeIn, user: dict = Depends(require("hr", "cre
     return await employee_out(doc, user)
 
 
-SELF_LOCKED = ("pay", "position", "status", "employment_type", "department", "manager_id", "hire_date", "user_id")
+SELF_LOCKED = ("pay", "position", "status", "employment_type", "department", "manager_id", "hire_date", "user_id",
+               "bank")  # nobody redirects their own salary without a second person
 
 
 def _differs(key: str, new, old) -> bool:
@@ -228,6 +229,8 @@ def _differs(key: str, new, old) -> bool:
         old = old or {}
         return (new.get("basis"), int(new.get("base_minor") or 0), new.get("allowances") or []) != \
             (old.get("basis") or "monthly", int(old.get("base_minor") or 0), old.get("allowances") or [])
+    if key == "bank":  # compare against the decrypted values; masked echoes from the form are not changes
+        return any(v and "\u2022" not in str(v) and (old or {}).get(k) != v for k, v in (new or {}).items())
     return new != old
 
 
@@ -238,7 +241,8 @@ async def update_employee(eid: str, body: EmployeePatch, user: dict = Depends(re
     if not upd:
         raise HTTPException(400, "Nothing to change")
     if e.get("user_id") and e["user_id"] == user["_id"]:
-        changed = [k for k in SELF_LOCKED if k in upd and _differs(k, upd[k], e.get(k))]
+        current = {**e, "bank": reveal(e.get("bank_enc"), True)}
+        changed = [k for k in SELF_LOCKED if k in upd and _differs(k, upd[k], current.get(k))]
         if changed:
             raise HTTPException(403, f"You can't change your own {', '.join(c.replace('_', ' ') for c in changed)}; "
                                      "ask another HR officer")

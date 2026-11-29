@@ -22,12 +22,12 @@ const tag = () => Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Mat
 async function offCycleRun(hr, emp) {
   // The run must cover this month's reimbursement (inputs are paid by runs for their period or later) and stay within
   // the API's bounds (12 months ahead). Each paid run uses up one (period, cycle) slot for this employee for good, so
-  // try the free slots at random; after ~39 flow runs on one dev DB, reset P5 data (backend/scripts/reset_p5.py).
+  // try the free slots at random; after ~26 flow runs on one dev DB (PH pays semi-monthly), reset P5 data (backend/scripts/reset_p5.py).
   const now = new Date();
   const slots = [];
   for (let m = 0; m <= 12; m++) {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + m, 1));
-    for (const cycle of [0, 1, 2]) slots.push({ period: d.toISOString().slice(0, 7), cycle });
+    for (const cycle of [1, 2]) slots.push({ period: d.toISOString().slice(0, 7), cycle });
   }
   slots.sort(() => Math.random() - 0.5);
   for (const { period, cycle } of slots) {
@@ -177,7 +177,8 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   await loginAs(page, request, "usr_qa", `/expenses/claims/${claimId}`);
   await expect(page.getByText("reimbursed", { exact: true }).first()).toBeVisible();
   await page.goto("/me/payslips");
-  await page.getByRole("cell", { name: new RegExp(run.period) }).click();
+  const cycle = run.cycle === 1 ? "1st to 15th" : run.cycle === 2 ? "16th to end" : "Monthly";
+  await page.getByRole("row").filter({ hasText: run.period }).filter({ hasText: cycle }).first().click();
   const mine = page.getByRole("dialog");
   await expect(mine.getByText("Net pay", { exact: true })).toBeVisible();
   await expect(mine.getByText(`Expense ${number}: Meals and representation`)).toBeVisible();

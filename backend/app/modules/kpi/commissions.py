@@ -234,7 +234,6 @@ async def compute(run: dict) -> dict:
 
 async def sync_lines(run: dict):
     """Flat per-rep rows behind the incentive report export (KPI-07)."""
-    await db.commission_lines.delete_many({"run_id": run["_id"]})
     rows = [{"_id": f"{run['_id']}:{ln['employee']['id']}", "run_id": run["_id"], "number": run["number"],
              "company_id": run["company_id"], "period": run["period"], "status": run["status"],
              "currency": run["currency"], "employee": ln["employee"], "department": ln.get("department"),
@@ -243,8 +242,11 @@ async def sync_lines(run: dict):
                  "adjustments_minor", "amount_minor")},
              "attainment_pct": ln.get("attainment_pct"), "accelerated": ln.get("accelerated", False)}
             for ln in run.get("lines") or []]
-    if rows and run["status"] not in FREED:
-        await db.commission_lines.insert_many(rows)
+    # upsert by id, then drop rows no longer in the run (a parallel delete+insert raised duplicate keys)
+    keep = [r["_id"] for r in rows] if run["status"] not in FREED else []
+    for r in rows if keep else []:
+        await db.commission_lines.replace_one({"_id": r["_id"]}, r, upsert=True)
+    await db.commission_lines.delete_many({"run_id": run["_id"], "_id": {"$nin": keep}})
 
 
 def _dup_draft(company_id: str, period: str) -> HTTPException:
@@ -292,7 +294,7 @@ async def _event(run_id: str, kind: str, by: str | None, note: str | None = None
 @approvals.on_decided("commission")
 async def _decided(apr: dict):
     run = await db.commission_runs.find_one({"_id": apr["doc_id"]})
-    if not run or run["status"] != "submitted":
+    if not run or run["status"] != "submitted" or run.get("approval_id") not in (None, apr["_id"]):
         return
     last = next((s.get("decided_by") for s in reversed(apr["steps"]) if s.get("decided_by")), None) or SYSTEM
     if apr["status"] != "approved":
@@ -436,7 +438,9 @@ async def add_adjustment(run_id: str, body: AdjustmentIn, user: dict = Depends(r
         raise HTTPException(400, f"That person isn't in {run['company_id']}")
     adj = {"id": new_id("cma"), "employee": actor(who), "amount_minor": body.amount_minor, "reason": body.reason.strip(),
            "by": actor(user), "at": now()}
-    await db.commission_runs.update_one({"_id": run_id}, {"$push": {"adjustments": adj}})
+    res = await db.commission_runs.update_one({"_id": run_id, "status": "draft"}, {"$push": {"adjustments": adj}})
+    if not res.matched_count:
+        raise HTTPException(409, "Adjustments can only be made on a draft run")
     run = await compute(await db.commission_runs.find_one({"_id": run_id}))
     await audit.log(user, "commission_run.adjusted", "commission_run", run_id, after=adj, reason=body.reason,
                     company_id=run["company_id"])
@@ -451,7 +455,9 @@ async def remove_adjustment(run_id: str, adj_id: str, user: dict = Depends(requi
     adj = next((a for a in run.get("adjustments") or [] if a["id"] == adj_id), None)
     if not adj:
         raise HTTPException(404, "Adjustment not found")
-    await db.commission_runs.update_one({"_id": run_id}, {"$pull": {"adjustments": {"id": adj_id}}})
+    res = await db.commission_runs.update_one({"_id": run_id, "status": "draft"}, {"$pull": {"adjustments": {"id": adj_id}}})
+    if not res.matched_count:
+        raise HTTPException(409, "Adjustments can only be changed on a draft run")
     run = await compute(await db.commission_runs.find_one({"_id": run_id}))
     await audit.log(user, "commission_run.adjustment_removed", "commission_run", run_id, before=adj,
                     company_id=run["company_id"])
@@ -463,17 +469,25 @@ async def submit(run_id: str, user: dict = Depends(require("kpi", "edit"))):
     run = await _run(run_id, user)
     if run["status"] != "draft":
         raise HTTPException(409, f"This run is already {run['status']}")
-    run = await compute(run)  # submit what the rules say now
-    if not run["lines"] or run["total_minor"] <= 0:
-        raise HTTPException(400, "Nothing to pay in this run")
-    neg = [ln["employee"]["name"] for ln in run["lines"] if ln["amount_minor"] < 0]
-    if neg:
-        raise HTTPException(400, f"Commission can't be negative for {', '.join(neg)}; fix the adjustments")
-    apr = await approvals.request(doc_type="commission", doc_id=run_id,
-                                  title=f"Commission run {run['number']} ({run['company_id']}, {run['period']})",
-                                  requester=user, amount_minor=run["total_minor"], currency=run["currency"],
-                                  company_id=run["company_id"], link=f"/kpi/commissions/{run_id}", department="Sales",
-                                  skip_own_role=True)
+    # draft -> submitting exactly once: adjustments and parallel submits are refused from here on
+    if not await db.commission_runs.find_one_and_update({"_id": run_id, "status": "draft"},
+                                                        {"$set": {"status": "submitting", "updated_at": now()}}):
+        raise HTTPException(409, "This run is already being submitted")
+    try:
+        run = await compute(await db.commission_runs.find_one({"_id": run_id}))  # submit what the rules say now
+        if not run["lines"] or run["total_minor"] <= 0:
+            raise HTTPException(400, "Nothing to pay in this run")
+        neg = [ln["employee"]["name"] for ln in run["lines"] if ln["amount_minor"] < 0]
+        if neg:
+            raise HTTPException(400, f"Commission can't be negative for {', '.join(neg)}; fix the adjustments")
+        apr = await approvals.request(doc_type="commission", doc_id=run_id,
+                                      title=f"Commission run {run['number']} ({run['company_id']}, {run['period']})",
+                                      requester=user, amount_minor=run["total_minor"], currency=run["currency"],
+                                      company_id=run["company_id"], link=f"/kpi/commissions/{run_id}",
+                                      department="Sales", skip_own_role=True)
+    except Exception:
+        await db.commission_runs.update_one({"_id": run_id, "status": "submitting"}, {"$set": {"status": "draft"}})
+        raise
     await _event(run_id, "submitted", user.get("name"), status="submitted", approval_id=apr["_id"], submitted_by=actor(user))
     await sync_lines(await db.commission_runs.find_one({"_id": run_id}))
     await audit.log(user, "commission_run.submitted", "commission_run", run_id,

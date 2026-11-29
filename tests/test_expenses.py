@@ -495,3 +495,15 @@ def test_qa_exp_rejected_claim_on_overdue_advance_requeues_the_deduction():
     # the cash comes back: the deduction is withdrawn and the buyer unblocked
     a = ok(requests.post(f"{BASE}/expenses/advances/{a['id']}/return", headers=h("accountant"), json={"amount_minor": 300_000}))
     assert a["status"] == "closed"
+
+
+def test_qa_exp_release_date_more_than_a_year_back_refused():
+    from datetime import timedelta as _td
+    adv = ok(requests.post(f"{BASE}/expenses/advances", headers=h("qa"),
+                           json={"purpose": f"Old release {tag()}", "amount_minor": 10_000, "currency": "PHP",
+                                 "needed_by": date.today().isoformat()}))
+    approve_chain(adv["id"], "cash_advance")
+    old = (date.today() - _td(days=400)).isoformat()
+    r = requests.post(f"{BASE}/expenses/advances/{adv['id']}/release", headers=h("finance"),
+                      json={"source": "bank", "released_on": old})
+    assert r.status_code == 400

@@ -341,7 +341,7 @@ async def submit(run_id: str, user: dict) -> dict:
 @approvals.on_decided("payroll")
 async def _decided(apr: dict):
     run = await db.payroll_runs.find_one({"_id": apr["doc_id"]})
-    if not run or run["status"] != "pending_approval":
+    if not run or run["status"] != "pending_approval" or run.get("approval_id") not in (None, apr["_id"]):
         return
     last = next((s["decided_by"] for s in reversed(apr.get("steps") or []) if s.get("decided_by")), None)
     if apr["status"] == "approved":
@@ -369,6 +369,15 @@ async def _decided(apr: dict):
 
 async def mark_paid(run_id: str, user: dict, paid_on: str | None = None) -> dict:
     on = paid_on or local_today().isoformat()
+    try:
+        day = date.fromisoformat(on)
+    except ValueError:
+        raise HTTPException(400, "Paid on must be a date (YYYY-MM-DD)")
+    if day > local_today():
+        raise HTTPException(400, "The payment date can't be in the future")
+    accrual = await db.journal_entries.find_one({"idempotency_key": f"pay:{run_id}"}, {"date": 1})
+    if accrual and on < accrual["date"]:
+        raise HTTPException(400, f"The payment date can't be before the payroll was booked ({accrual['date']})")
     run = await db.payroll_runs.find_one_and_update(  # approved -> paid exactly once
         {"_id": run_id, "status": "approved"},
         {"$set": {"status": "paid", "paid_on": on, "paid_by": {"id": user["_id"], "name": user.get("name")},
