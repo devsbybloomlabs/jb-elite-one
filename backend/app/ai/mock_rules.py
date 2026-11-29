@@ -199,6 +199,68 @@ def finance_insights(prompt: str) -> dict:
     return {"summary": " ".join(parts), "actions": actions[:5], "confidence": 0.9}
 
 
+# ---------- P5 expenses: receipt OCR and validation ----------
+RECEIPT_MERCHANTS = {  # known merchant -> category hint
+    "jollibee": "meals_representation", "mcdonald": "meals_representation", "starbucks": "meals_representation",
+    "chowking": "meals_representation", "max's": "meals_representation", "restaurant": "meals_representation",
+    "cafe": "meals_representation", "grill": "meals_representation", "grab": "transport", "shell": "transport",
+    "petron": "transport", "caltex": "transport", "toll": "transport", "taxi": "transport", "bts": "transport",
+    "hotel": "travel", "cebu pacific": "travel", "philippine airlines": "travel", "airasia": "travel",
+    "lbc": "freight", "dhl": "freight", "fedex": "freight", "national bookstore": "office", "globe": "office",
+    "smart": "office", "office warehouse": "office", "seminar": "training", "training": "training",
+    "printing": "marketing", "expo": "marketing",
+}
+CATEGORY_HINTS = [("meals_representation", r"meal|lunch|dinner|breakfast|food|coffee|client entertainment"),
+                  ("transport", r"fuel|gasoline|diesel|parking|fare"), ("travel", r"flight|airfare|lodging|room"),
+                  ("freight", r"courier|shipping|delivery"), ("office", r"paper|ink|load|internet|supplies"),
+                  ("training", r"course|certification|workshop"), ("marketing", r"brochure|banner|booth")]
+AMOUNT_RX = re.compile(r"(?<![\d.])(\d{1,3}(?:,\d{3})+(?:\.\d{2})|\d+\.\d{2})(?![\d])")
+CURRENCY_RX = [("PHP", r"\bPHP\b|₱|\bPhp\b"), ("THB", r"\bTHB\b|฿|\bBaht\b"), ("SGD", r"\bSGD\b|S\$"),
+               ("USD", r"\bUSD\b|US\$")]
+
+
+def _merchant(text: str) -> str | None:
+    low = text.lower()
+    for key in sorted(RECEIPT_MERCHANTS, key=len, reverse=True):
+        i = low.find(key)
+        if i >= 0:
+            m = re.match(r"[\w'&. -]+", text[i:])
+            name = re.split(r"\s{2,}|\d", m.group(0))[0]
+            return re.sub(r"\s+(PHP|THB|SGD|USD|Php|Baht)\b.*$", "", name).strip(" .-_") or key.title()
+    m = re.search(r"\b([A-Z][A-Za-z'&]+(?: [A-Z][A-Za-z'&]+)*)\b", text)
+    return m.group(1) if m else None
+
+
+def receipt_ocr(prompt: str) -> dict:
+    """Reads the filename and any text the receipt carries, e.g. "Jollibee 1,250.00 2026-11-20"."""
+    text = _transcript(prompt).replace("_", " ")
+    amounts = [float(a.replace(",", "")) for a in AMOUNT_RX.findall(text)]
+    total = max(amounts) if amounts else None
+    when = _find_date(text)
+    merchant = _merchant(text) if total is not None else None
+    cur = next((c for c, rx in CURRENCY_RX if re.search(rx, text)), None)
+    m_tax = re.search(r"VAT[^\d]{0,12}(\d{1,3}(?:,\d{3})*\.\d{2})", text, re.I)
+    tax = float(m_tax.group(1).replace(",", "")) if m_tax else None
+    conf = 0.93 if (total and when and merchant) else 0.62 if total else 0.15
+    if re.search(r"blurry|faded|handwritten|torn", text, re.I):
+        conf = min(conf, 0.45)
+    lines = [{"description": merchant or "Item", "amount": total}] if total else []
+    return {"merchant": merchant, "date": when, "total": total, "currency": cur, "tax": tax, "line_items": lines,
+            "confidence": conf, "notes": "" if total else "No amount could be read from the receipt"}
+
+
+def receipt_validation(prompt: str) -> dict:
+    merchant = _field(prompt, "Merchant").lower()
+    desc = _field(prompt, "Description").lower()
+    flags = [f for f in _field(prompt, "Flags").split(",") if f.strip() and f.strip() != "none"]
+    cat = next((c for k, c in sorted(RECEIPT_MERCHANTS.items(), key=lambda kv: -len(kv[0])) if k in merchant), None)
+    if not cat:
+        cat = next((c for c, rx in CATEGORY_HINTS if re.search(rx, f"{merchant} {desc}")), "other")
+    conf = 0.5 if flags else (0.9 if cat != "other" else 0.82)
+    reasons = [f"Check raised: {f.strip().replace('_', ' ')}" for f in flags] or ["Receipt details are consistent"]
+    return {"genuine": not flags, "category": cat, "confidence": conf, "reasons": reasons}
+
+
 def structured(task: str, prompt: str) -> dict:
     if task == "finance_insights":
         return finance_insights(prompt)
@@ -210,6 +272,10 @@ def structured(task: str, prompt: str) -> dict:
         return supplier_update(prompt)
     if task == "visit_minutes":
         return visit_minutes(prompt)
+    if task == "receipt_ocr":
+        return receipt_ocr(prompt)
+    if task == "receipt_validation":
+        return receipt_validation(prompt)
     raise ValueError(f"mock has no rule for task {task}")
 
 

@@ -35,7 +35,8 @@ class Provider(Protocol):
 
     async def complete(self, system: str, prompt: str, *, fast: bool = False) -> dict: ...
 
-    async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False) -> dict: ...
+    async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False,
+                         images: list[dict] | None = None) -> dict: ...
 
     async def tool_call(self, task: str, system: str, messages: list[dict], tools: list[dict], *,
                         fast: bool = False) -> dict: ...
@@ -53,7 +54,8 @@ class MockProvider:
     async def complete(self, system: str, prompt: str, *, fast: bool = False) -> dict:
         return {"text": mock_rules.complete(system, prompt), "usage": dict(_NO_USAGE), "model": self.model}
 
-    async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False) -> dict:
+    async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False,
+                         images: list[dict] | None = None) -> dict:
         return {"data": mock_rules.structured(task, prompt), "usage": dict(_NO_USAGE), "model": self.model}
 
     async def tool_call(self, task: str, system: str, messages: list[dict], tools: list[dict], *,
@@ -110,9 +112,24 @@ class ClaudeProvider:
                                         messages=[{"role": "user", "content": prompt}])
         return {"text": self._text(msg), "usage": usage, "model": msg.model}
 
-    async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False) -> dict:
+    @staticmethod
+    def _content(prompt: str, images: list[dict] | None):
+        """Plain prompt, or image/PDF blocks followed by the prompt (vision)."""
+        if not images:
+            return prompt
+        import base64
+
+        blocks = []
+        for im in images:
+            data = base64.b64encode(im["data"]).decode()
+            kind = "document" if im["media_type"] == "application/pdf" else "image"
+            blocks.append({"type": kind, "source": {"type": "base64", "media_type": im["media_type"], "data": data}})
+        return [*blocks, {"type": "text", "text": prompt}]
+
+    async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False,
+                         images: list[dict] | None = None) -> dict:
         msg, usage = await self._create(fast=fast, max_tokens=4000, system=system,
-                                        messages=[{"role": "user", "content": prompt}],
+                                        messages=[{"role": "user", "content": self._content(prompt, images)}],
                                         output_config={"format": {"type": "json_schema", "schema": schema}})
         try:
             data = json.loads(self._text(msg))

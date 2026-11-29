@@ -35,9 +35,12 @@ async def record_failure(source: str, error: str, context: dict | None = None):
 
 
 async def structured(task: str, system: str, prompt: str, schema: dict, *, fast: bool = False,
-                     company_id: str | None = None, ref: str | None = None) -> dict | None:
+                     company_id: str | None = None, ref: str | None = None,
+                     images: list[dict] | None = None) -> dict | None:
+    """images: optional [{"media_type", "data" (bytes)}] the model should look at (e.g. a receipt photo or PDF)."""
     try:
-        res = await get_provider().structured(task, system, prompt, schema, fast=fast)
+        extra = {"images": images} if images else {}
+        res = await get_provider().structured(task, system, prompt, schema, fast=fast, **extra)
     except ProviderError as e:
         await _record(task, None, company_id=company_id, ref=ref, error=str(e))
         await record_failure("model", str(e), {"task": task, "ref": ref})
