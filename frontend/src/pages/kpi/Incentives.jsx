@@ -4,7 +4,9 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, PageHeader } from "@/components/ui";
 import { Status, useAction } from "@/components/biz";
-import { Figure, Filters, Loading, compact, money, pct, php, useFilters } from "./common";
+import { Figure, Filters, Loading, money, pct, useFilters } from "./common";
+
+const peso = (m) => money(m, "PHP");
 
 /** KPI-07 management report: commission earned per rep, worked vs windfall, attainment and incentives. Printable. */
 export default function Incentives() {
@@ -24,7 +26,7 @@ export default function Incentives() {
   const t = data?.totals;
   return (
     <>
-      <PageHeader title="Incentive report" sub="Commission earned per rep from the runs of the period, computed automatically each night. PHP at today's BSP rate."
+      <PageHeader title="Incentive report" sub="Commission earned per rep from the approved runs of the period; drafts and submitted runs show as awaiting approval. PHP at today's BSP rate."
         actions={(
           <div className="flex gap-2 print:hidden">
             {can("kpi", "export") && <Button variant="ghost" busy={busy === "csv"} onClick={download}><Download size={15} /> CSV</Button>}
@@ -36,12 +38,12 @@ export default function Incentives() {
       {data && (
         <div className="space-y-5">
           <p className="hidden text-sm print:block">Period {data.period.label} ({data.period.start} to {data.period.last_day})</p>
-          <section className="card grid grid-cols-2 gap-6 p-6 lg:grid-cols-4">
-            <Figure label="Commission earned" value={compact(t.earned_php_minor)} title={php(t.earned_php_minor)} tone="blue"
-              note={t.pending_php_minor ? `${compact(t.pending_php_minor)} still awaiting approval` : null} />
-            <Figure label="From worked deals" value={compact(t.worked_php_minor)} title={php(t.worked_php_minor)} />
-            <Figure label="From windfall deals" value={compact(t.windfall_php_minor)} title={php(t.windfall_php_minor)} />
-            <Figure label="Accelerators and adjustments" value={compact(t.accelerator_php_minor + t.incentives_php_minor)} note={`${t.deals} deals`} />
+          <section className="card grid gap-6 p-6 sm:grid-cols-2 lg:grid-cols-4">
+            <Figure small label="Commission earned" value={peso(t.earned_php_minor)} tone="blue"
+              note={t.pending_php_minor ? `${peso(t.pending_php_minor)} awaiting approval` : null} />
+            <Figure small label="From worked deals" value={peso(t.worked_php_minor)} />
+            <Figure small label="From windfall deals" value={peso(t.windfall_php_minor)} />
+            <Figure small label="Accelerators and adjustments" value={peso(t.accelerator_php_minor + t.incentives_php_minor)} note={`${t.deals} deals`} />
           </section>
           <section className="card overflow-hidden">
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Commission per rep">
@@ -54,7 +56,7 @@ export default function Incentives() {
                     <th className="px-4 py-3 text-right font-semibold">Windfall</th>
                     <th className="px-4 py-3 text-right font-semibold">Worked share</th>
                     <th className="px-4 py-3 text-right font-semibold">Accel. / adj.</th>
-                    <th className="px-4 py-3 text-right font-semibold">Target</th>
+                    <th className="px-4 py-3 text-right font-semibold">Attainment</th>
                     <th className="px-4 py-3 text-right font-semibold">Earned</th>
                   </tr>
                 </thead>
@@ -63,12 +65,13 @@ export default function Incentives() {
                     <tr key={r.employee.id} className="border-b border-white/[0.04] last:border-0">
                       <td className="px-4 py-3"><p className="font-medium text-white">{r.employee.name}</p><p className="text-xs text-white/45">{r.department}</p></td>
                       <td className="px-4 py-3 text-right tabular-nums">{r.deals}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{php(r.worked_php_minor)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{php(r.windfall_php_minor)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{peso(r.worked_php_minor)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{peso(r.windfall_php_minor)}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{pct(r.worked_share_pct)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{php(r.accelerator_php_minor + r.incentives_php_minor)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{pct(r.attainment_pct)}</td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-white">{php(r.earned_php_minor)}
+                      <td className="px-4 py-3 text-right tabular-nums">{peso(r.accelerator_php_minor + r.incentives_php_minor)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{r.attainment_pct == null ? <span className="text-white/40">n/a</span> : pct(r.attainment_pct)}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-white">{peso(r.earned_php_minor)}
+                        {r.pending_php_minor ? <span className="block text-xs font-normal text-white/45">+{peso(r.pending_php_minor)} awaiting</span> : null}
                         {Object.keys(r.by_currency).some((c) => c !== "PHP") && (
                           <span className="block text-xs font-normal text-white/45">{Object.entries(r.by_currency).map(([c, v]) => money(v, c)).join(", ")}</span>)}
                       </td>
@@ -85,8 +88,11 @@ export default function Incentives() {
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {data.runs.map((r) => (
                   <li key={r.id} className="card flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <span className="min-w-0"><span className="font-medium text-white">{r.number}</span><span className="block text-xs text-white/50">{r.company_id} · {r.period}</span></span>
-                    <span className="flex shrink-0 items-center gap-2 tabular-nums">{money(r.total_minor, r.currency)} <Status value={r.status} /></span>
+                    <span className="min-w-0"><span className="whitespace-nowrap font-medium text-white">{r.number}</span><span className="block text-xs text-white/50">{r.company_id} · {r.period}</span></span>
+                    <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                      <span className="text-right">{peso(r.total_php_minor ?? r.total_minor)}
+                        {r.currency !== "PHP" && <span className="block text-xs text-white/45">{money(r.total_minor, r.currency)}</span>}</span>
+                      <Status value={r.status} /></span>
                   </li>
                 ))}
               </ul>

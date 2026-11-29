@@ -313,3 +313,109 @@ def test_kpi04_finance_manager_submits_and_the_next_tier_approves():
     steps = ok(requests.get(f"{BASE}/approvals/{apr['approval_id']}", headers=h("ceo")))["steps"]
     assert [s["role"] for s in steps] == ["ceo"]
     assert decide(r["id"])["status"] == "approved"
+
+
+# --- QA fixes ------------------------------------------------------------------------------------------------------
+
+def test_qa_kpi_concurrent_creates_leave_one_draft_per_company_and_month():
+    from concurrent.futures import ThreadPoolExecutor
+    period = "2001-07"  # no orders: the runs stay empty, and sort below real months
+    for r in ok(requests.get(f"{BASE}/kpi/commissions/runs", headers=h("finance"),
+                             params={"company_id": "JBE-PH", "period": period, "status": "draft"}))["items"]:
+        ok(requests.post(f"{BASE}/kpi/commissions/runs/{r['id']}/cancel", headers=h("finance"), json={}))
+    body = {"company_id": "JBE-PH", "period": period}
+    with ThreadPoolExecutor(4) as ex:
+        res = list(ex.map(lambda _: requests.post(f"{BASE}/kpi/commissions/runs", headers=h("finance"), json=body),
+                          range(4)))
+    codes = sorted(r.status_code for r in res)
+    assert codes == [200, 409, 409, 409], codes
+    drafts = ok(requests.get(f"{BASE}/kpi/commissions/runs", headers=h("finance"),
+                             params={"company_id": "JBE-PH", "period": period, "status": "draft"}))["items"]
+    assert len(drafts) == 1 and drafts[0]["number"]
+    # once the draft is gone a new one can be opened again
+    ok(requests.post(f"{BASE}/kpi/commissions/runs/{drafts[0]['id']}/cancel", headers=h("finance"), json={}))
+    again = ok(requests.post(f"{BASE}/kpi/commissions/runs", headers=h("finance"), json=body))
+    ok(requests.post(f"{BASE}/kpi/commissions/runs/{again['id']}/cancel", headers=h("finance"), json={}))
+
+
+def test_qa_kpi_adjustment_amount_bound_and_visible_reason():
+    r = draft()
+    url = f"{BASE}/kpi/commissions/runs/{r['id']}/adjustments"
+    for amt in (1e20, 10 ** 20, -(10 ** 13)):
+        res = requests.post(url, headers=h("finance"), json={"user_id": "usr_rep_ph", "amount_minor": amt,
+                                                             "reason": "Huge bonus test"})
+        assert res.status_code in (400, 422), (amt, res.status_code)
+    assert requests.post(url, headers=h("finance"), json={"user_id": "usr_rep_ph", "amount_minor": 100,
+                                                          "reason": "  ab        "}).status_code == 422
+    r = ok(requests.post(url, headers=h("finance"), json={"user_id": "usr_rep_ph", "amount_minor": 100,
+                                                          "reason": "   Spiff   "}))
+    adj = next(a for a in r["adjustments"] if a["reason"] == "Spiff")
+    ok(requests.delete(f"{url}/{adj['id']}", headers=h("finance")))
+
+
+def test_qa_kpi_commission_policy_validator_types_and_categories():
+    pol = rule("commission_policy")
+    url = f"{BASE}/admin/rules/commission_policy"
+    bad = [
+        {**pol, "accelerator": {**pol["accelerator"], "enabled": "yes"}},
+        {**pol, "accelerator": {**pol["accelerator"], "enabled": 1}},
+        {**pol, "accelerator": {**pol["accelerator"], "multiplier": True}},
+        {**pol, "category_rates": {"kit": True}},
+        {**pol, "category_rates": {"gadget": 5}},
+        {**pol, "category_rates": ["kit"]},
+        {**pol, "surprise": 1},
+    ]
+    try:
+        for v in bad:
+            assert requests.put(url, headers=h("admin"), json={"value": v}).status_code in (400, 422), v
+        good = {**pol, "category_rates": {c: 4.0 for c in ("handler", "kit", "part", "consumable")}}
+        ok(requests.put(url, headers=h("admin"), json={"value": good}))
+    finally:
+        put_rule("commission_policy", pol)
+
+
+def test_qa_kpi_period_out_of_range_is_a_readable_400():
+    for period in ("9999-12", "1999-01", "2101"):
+        res = requests.get(f"{BASE}/kpi/me", headers=h("rep.ph"), params={"period": period})
+        assert res.status_code == 400 and "between 2000 and 2100" in res.json()["detail"], res.text
+    assert requests.get(f"{BASE}/kpi/dashboard", headers=h("finance"), params={"period": "9999-Q4"}).status_code == 400
+    assert requests.post(f"{BASE}/kpi/commissions/runs", headers=h("finance"),
+                         json={"company_id": "JBE-PH", "period": "9999-12"}).status_code == 400
+
+
+def test_qa_kpi_earned_counts_approved_runs_only_and_csv_headers():
+    worked, _ = windfall_and_worked()
+    r = draft()
+    y = str(date.today().year)
+    before = ok(requests.get(f"{BASE}/kpi/incentives", headers=h("finance"), params={"period": y}))
+    me = ok(requests.get(f"{BASE}/kpi/me", headers=h("rep.ph")))
+    assert set(me["commission"]) >= {"earned", "pending", "lines"}
+    drafted = sum(ln["amount_minor"] for ln in me["commission"]["lines"] if ln["status"] in ("draft", "submitted")
+                  and ln["currency"] == "PHP")
+    assert me["commission"]["pending"].get("PHP", 0) == drafted
+    ok(requests.post(f"{BASE}/kpi/commissions/runs/{r['id']}/submit", headers=h("admin")))
+    mid = ok(requests.get(f"{BASE}/kpi/incentives", headers=h("finance"), params={"period": y}))
+    assert mid["totals"]["earned_php_minor"] == before["totals"]["earned_php_minor"]
+    assert decide(r["id"])["status"] == "approved"
+    after = ok(requests.get(f"{BASE}/kpi/incentives", headers=h("finance"), params={"period": y}))
+    assert after["totals"]["earned_php_minor"] >= before["totals"]["earned_php_minor"] + run(r["id"])["total_minor"] - 1
+    ran = next(x for x in after["runs"] if x["id"] == r["id"])
+    assert ran["total_php_minor"] == ran["total_minor"]  # PHP company
+    th = [x for x in after["runs"] if x["currency"] != "PHP"]
+    assert all("total_php_minor" in x for x in th)
+    head = requests.get(f"{BASE}/kpi/incentives/export", headers=h("finance"), params={"period": y}).text.splitlines()[0]
+    assert "Worked commission (PHP)" in head and "Windfall commission (PHP)" in head and "deals (PHP)" not in head
+
+
+def test_qa_kpi_non_sales_adjustment_has_no_attainment():
+    r = draft()
+    url = f"{BASE}/kpi/commissions/runs/{r['id']}/adjustments"
+    r = ok(requests.post(url, headers=h("finance"), json={"user_id": "usr_fin", "amount_minor": 1000,
+                                                          "reason": "Month-end help"}))
+    line = next(ln for ln in r["lines"] if ln["employee"]["id"] == "usr_fin")
+    assert line["attainment_pct"] is None
+    rep = next((ln for ln in r["lines"] if ln["employee"]["id"] == "usr_rep_ph"), None)
+    if rep:
+        assert rep["attainment_pct"] is not None
+    adj = next(a for a in r["adjustments"] if a["employee"]["id"] == "usr_fin")
+    ok(requests.delete(f"{url}/{adj['id']}", headers=h("finance")))

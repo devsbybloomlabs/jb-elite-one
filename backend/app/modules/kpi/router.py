@@ -15,7 +15,7 @@ from app.modules.auth.deps import current_user
 from app.modules.common import ensure_company
 from app.modules.field.common import PhpConverter
 from app.modules.kpi import metrics as m
-from app.modules.kpi.commissions import FREED
+from app.modules.kpi.commissions import EARNED, FREED, PENDING
 from app.modules.kpi.commissions import router as commissions_router
 
 router = APIRouter()
@@ -24,7 +24,7 @@ api = APIRouter(prefix="/kpi", tags=["kpi"])
 
 def _period(period: str | None) -> dict:
     try:
-        return m.parse_period(period)
+        return m.check_period(period)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -162,11 +162,19 @@ async def individual(person: dict, p: dict) -> dict:
     lines = [ln async for ln in db.commission_lines.find(
         {"employee.id": uid, "period": {"$gte": first["start"][:7], "$lte": p["last_day"][:7]},
          "status": {"$nin": list(FREED)}}).sort("period", 1)]
+    in_period = [ln for ln in lines if p["start"][:7] <= ln["period"] <= p["last_day"][:7]]
+    earned, pending = defaultdict(int), defaultdict(int)
+    for ln in in_period:
+        bucket = earned if ln["status"] in EARNED else pending if ln["status"] in PENDING else None
+        if bucket is not None:
+            bucket[ln["currency"]] += ln.get("amount_minor") or 0
     out["commission"] = {
+        # earned counts approved runs only (approved, in payroll, paid); drafts and submitted runs await approval
+        "earned": dict(earned), "pending": dict(pending),
         "lines": [{k: ln.get(k) for k in ("number", "period", "status", "currency", "company_id", "deals",
                                           "worked_minor", "windfall_minor", "accelerator_minor", "adjustments_minor",
                                           "amount_minor", "attainment_pct", "run_id")}
-                  for ln in lines if p["start"][:7] <= ln["period"] <= p["last_day"][:7]]}
+                  for ln in in_period]}
     trend = []
     for mo in months:
         mp = m.parse_period(mo)
@@ -183,7 +191,7 @@ async def individual(person: dict, p: dict) -> dict:
                         if k in ("tickets", "response_minutes", "resolution_hours")})
         row["commission"] = {}
         for ln in lines:
-            if ln["period"] == mo:
+            if ln["period"] == mo and ln["status"] in EARNED:
                 row["commission"][ln["currency"]] = row["commission"].get(ln["currency"], 0) + ln["amount_minor"]
         trend.append(row)
     out["trend"] = trend
@@ -319,21 +327,25 @@ async def incentive_rows(user: dict, p: dict, company_id: str | None) -> dict:
         cur = ln["currency"]
         conv = {k: await php(ln.get(k) or 0, cur) for k in ("amount_minor", "worked_minor", "windfall_minor",
                                                            "accelerator_minor", "adjustments_minor")}
-        r["deals"] += ln.get("deals") or 0
-        r["earned_php_minor"] += conv["amount_minor"]
-        r["worked_php_minor"] += conv["worked_minor"]
-        r["windfall_php_minor"] += conv["windfall_minor"]
-        r["accelerator_php_minor"] += conv["accelerator_minor"]
-        r["incentives_php_minor"] += conv["adjustments_minor"]
-        if ln["status"] in ("draft", "submitted"):
+        if ln["status"] in PENDING:
+            # computed but not approved: shown apart, never counted as earned
             r["pending_php_minor"] += conv["amount_minor"]
-        r["by_currency"][cur] = r["by_currency"].get(cur, 0) + (ln.get("amount_minor") or 0)
+        else:
+            r["deals"] += ln.get("deals") or 0
+            r["earned_php_minor"] += conv["amount_minor"]
+            r["worked_php_minor"] += conv["worked_minor"]
+            r["windfall_php_minor"] += conv["windfall_minor"]
+            r["accelerator_php_minor"] += conv["accelerator_minor"]
+            r["incentives_php_minor"] += conv["adjustments_minor"]
+            r["by_currency"][cur] = r["by_currency"].get(cur, 0) + (ln.get("amount_minor") or 0)
         if ln.get("attainment_pct") is not None:
             r["attainment"].append({"period": ln["period"], "pct": ln["attainment_pct"]})
         runs.setdefault(ln["run_id"], {"id": ln["run_id"], "number": ln["number"], "company_id": ln["company_id"],
-                                       "period": ln["period"], "status": ln["status"], "currency": cur, "total_minor": 0})
+                                       "period": ln["period"], "status": ln["status"], "currency": cur, "total_minor": 0,
+                                       "total_php_minor": 0})
         runs[ln["run_id"]]["total_minor"] += ln.get("amount_minor") or 0
-    rows = sorted(reps.values(), key=lambda r: -r["earned_php_minor"])
+        runs[ln["run_id"]]["total_php_minor"] += conv["amount_minor"]
+    rows = sorted(reps.values(), key=lambda r: (-r["earned_php_minor"], -r["pending_php_minor"]))
     for r in rows:
         r["worked_share_pct"] = m._pct(r["worked_php_minor"], r["worked_php_minor"] + r["windfall_php_minor"])
         best = {}
@@ -357,14 +369,16 @@ async def incentives_export(user: dict = Depends(require("kpi", "export")), peri
     p = _period(period)
     data = await incentive_rows(user, p, company_id)
     cols = [("employee.name", "Rep"), ("department", "Department"), ("deals", "Deals"),
-            ("earned_php_minor", "Earned (PHP)", "money"), ("worked_php_minor", "Worked deals (PHP)", "money"),
-            ("windfall_php_minor", "Windfall deals (PHP)", "money"),
+            ("earned_php_minor", "Earned (PHP)", "money"), ("worked_php_minor", "Worked commission (PHP)", "money"),
+            ("windfall_php_minor", "Windfall commission (PHP)", "money"),
             ("accelerator_php_minor", "Accelerator (PHP)", "money"),
             ("incentives_php_minor", "Adjustments (PHP)", "money"),
             ("pending_php_minor", "Awaiting approval (PHP)", "money"),
             ("worked_share_pct", "Worked share %"), ("attainment_pct", "Target attainment %")]
     for r in data["rows"]:
         r["currency"] = "PHP"
+        if r["attainment_pct"] is None:
+            r["attainment_pct"] = "n/a"  # no sales target (non-sales staff with an adjustment)
     body = to_csv(data["rows"], cols)
     return Response(body, media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="incentives-{p["label"]}.csv"'})

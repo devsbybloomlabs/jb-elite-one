@@ -8,8 +8,14 @@ import { Alert, Select } from "@/components/ui";
 import { Card, label as human } from "@/components/biz";
 import { cn } from "@/lib/utils";
 
-export const php = (m) => fmtMoney(m, "PHP").replace(/\.\d\d$/, "");
-export const money = (m, c) => fmtMoney(m, c).replace(/\.\d\d$/, "");
+const whole = {};
+/** Whole units, rounded (not truncated): for big dashboard figures. */
+export const php = (m, cur = "PHP") => {
+  whole[cur] ||= new Intl.NumberFormat("en-US", { style: "currency", currency: cur, currencyDisplay: "code", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return whole[cur].format((m || 0) / 100);
+};
+/** Exact to the centavo: commission amounts. */
+export const money = (m, c = "PHP") => fmtMoney(m, c);
 /** PHP 103.4M / PHP 845K for headline figures; the exact amount goes in the title. */
 export const compact = (m, cur = "PHP") => {
   const v = (m || 0) / 100;
@@ -82,10 +88,11 @@ export function Filters({ department = true, company = true, periods }) {
 }
 
 /** A large figure with its name underneath. */
-export function Figure({ label, value, note, tone, title }) {
+export function Figure({ label, value, note, tone, title, small }) {
   return (
     <div className="min-w-0" title={title}>
-      <p className={cn("truncate text-[1.65rem] font-bold leading-tight tracking-tight tabular-nums sm:text-4xl",
+      <p className={cn("font-bold leading-tight tracking-tight tabular-nums",
+        small ? "text-xl sm:text-2xl" : "truncate text-[1.65rem] sm:text-4xl",
         tone === "red" ? "text-red-300" : tone === "blue" ? "text-jb-soft" : tone === "green" ? "text-emerald-300" : "text-white")}>{value}</p>
       <p className="mt-1 text-sm text-white/70">{label}</p>
       {note && <p className="text-xs text-white/45">{note}</p>}
@@ -164,9 +171,10 @@ export function PersonKpis({ data, commissionLink }) {
   const a = data.attendance;
   const t = data.tasks;
   const trend = data.trend || [];
-  const curTotals = {};
-  (data.commission?.lines || []).forEach((ln) => { curTotals[ln.currency] = (curTotals[ln.currency] || 0) + ln.amount_minor; });
-  const earned = Object.entries(curTotals);
+  // earned = approved runs only; drafts and submitted runs are shown apart as awaiting approval
+  const earned = Object.entries(data.commission?.earned || {});
+  const pending = Object.entries(data.commission?.pending || {});
+  const anyCommission = earned.length > 0 || pending.length > 0;
   return (
     <div className="space-y-5">
       {s && (
@@ -208,10 +216,14 @@ export function PersonKpis({ data, commissionLink }) {
           <Checks checks={data.checks || []} />
           {data.score_pct != null && <p className="mt-3 text-sm text-white/60">{data.score_pct}% of measured targets met.</p>}
         </Card>
-        {(s || earned.length > 0) && (
+        {(s || anyCommission) && (
           <Card title="Commission">
-            {earned.length === 0 && <p className="text-sm text-white/55">No commission in this period yet.</p>}
+            {!anyCommission && <p className="text-sm text-white/55">No commission in this period yet.</p>}
+            {anyCommission && earned.length === 0 && <p className="text-sm text-white/55">Nothing approved yet in this period.</p>}
             {earned.map(([cur, v]) => <p key={cur} className="text-3xl font-bold tabular-nums">{money(v, cur)}</p>)}
+            {earned.length > 0 && <p className="text-xs text-white/50">Earned (approved runs)</p>}
+            {pending.length > 0 && (
+              <p className="mt-2 text-sm text-white/60">{pending.map(([cur, v]) => money(v, cur)).join(", ")} awaiting approval</p>)}
             <ul className="mt-3 space-y-1 text-sm">
               {(data.commission?.lines || []).map((ln) => (
                 <li key={`${ln.run_id}`} className="flex justify-between gap-3">

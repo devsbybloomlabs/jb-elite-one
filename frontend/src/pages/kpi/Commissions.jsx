@@ -72,7 +72,7 @@ export default function Commissions() {
           options={[{ value: "", label: "All" }, ...["draft", "submitted", "approved", "in_payroll", "paid", "rejected", "cancelled"].map((s) => ({ value: s, label: human(s) }))]} />
       </div>
       {error && <Alert>{error}</Alert>}
-      <DataTable rows={data?.items} loading={loading} exportDataset="commission_runs" onRowClick={(r) => nav(`/kpi/commissions/${r.id}`)}
+      <DataTable rows={data?.items} loading={loading} exportDataset={can("kpi", "export") ? "commission_runs" : undefined} onRowClick={(r) => nav(`/kpi/commissions/${r.id}`)}
         empty="No commission runs yet."
         columns={[
           { key: "number", label: "Run", render: (r) => <span className="font-medium text-white">{r.number}{r.supplementary ? <span className="ml-1 text-xs text-white/45">supplementary</span> : null}</span> },
@@ -115,7 +115,7 @@ function RepLine({ ln, run, canEdit, onRemove, busy }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link to={`/kpi/people/${ln.employee.id}`} className="text-lg font-semibold text-white hover:underline">{ln.employee.name}</Link>
-          <p className="text-sm text-white/55">{ln.department} · {ln.deals.length} deals · target {pct(ln.attainment_pct)}{ln.accelerated ? " · accelerator applied" : ""}</p>
+          <p className="text-sm text-white/55">{ln.department} · {ln.deals.length} deals · attainment {ln.attainment_pct == null ? "n/a" : pct(ln.attainment_pct)}{ln.accelerated ? " · accelerator applied" : ""}</p>
         </div>
         <p className="text-2xl font-bold tabular-nums">{money(ln.amount_minor, cur)}</p>
       </div>
@@ -143,7 +143,7 @@ function RepLine({ ln, run, canEdit, onRemove, busy }) {
           <ul className="mt-2 divide-y divide-white/[0.05]">
             {ln.deals.map((d) => (
               <li key={d.so_id} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
-                <span className="min-w-0 truncate"><span className="font-medium text-white">{d.number}</span> <span className="text-white/50">{d.customer_name}</span></span>
+                <span className="min-w-0 break-words"><span className="whitespace-nowrap font-medium text-white">{d.number}</span> <span className="text-white/50">{d.customer_name}</span></span>
                 <span className="text-right font-semibold tabular-nums sm:order-last">{money(d.commission_minor, cur)}</span>
                 <span className="flex items-center gap-2 text-white/60"><Status value={d.type} />{d.override && <span className="text-xs text-white/40">manual</span>}<span className="text-xs">{d.po_date}</span></span>
                 <span className="text-xs text-white/55 sm:text-sm">{money(d.base_minor, cur)} · {d.treatment}</span>

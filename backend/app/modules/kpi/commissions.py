@@ -9,10 +9,11 @@ A deal (sales order) is commissioned once: `commission_deals` holds one lock per
 owns it, so a second run for the same month (a supplementary run for late deals) only picks up what is left."""
 
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
-from pymongo.errors import BulkWriteError
+from pydantic import BaseModel, Field, StringConstraints
+from pymongo.errors import BulkWriteError, DuplicateKeyError, OperationFailure
 
 from app.core import approvals, audit, fx, jobs, seq
 from app.core.db import db
@@ -31,6 +32,9 @@ router = APIRouter(prefix="/kpi/commissions", tags=["kpi"])
 SYSTEM = {"type": "system", "id": "system", "name": "System"}
 ACTIVE = ("draft", "submitted", "approved", "in_payroll", "paid")
 FREED = ("cancelled", "rejected")
+PENDING = ("draft", "submitted")  # computed but not approved yet: "awaiting approval", not earned
+EARNED = ("approved", "in_payroll", "paid")
+MAX_ADJUSTMENT_MINOR = 10 ** 12  # 10 billion in major units: far above any real incentive, far below int64
 
 register(Dataset("commission_runs", "Commission runs", "commission_runs", "kpi",
                  [("number", "Run"), ("company_id", "Company"), ("period", "Month"), ("status", "Status"),
@@ -137,7 +141,10 @@ async def _department(uid: str) -> str:
 
 
 async def _attainment(uid: str, period: str) -> float | None:
-    """Rep's PO value in the month (every company, PHP) against their sales target."""
+    """Rep's PO value in the month (every company, PHP) against their sales target; None for people without one."""
+    u = await db.users.find_one({"_id": uid}, {"role_ids": 1})
+    if "sales_rep" not in ((u or {}).get("role_ids") or []):
+        return None
     p = metrics.parse_period(period)
     php = PhpConverter()
     total = 0
@@ -240,14 +247,23 @@ async def sync_lines(run: dict):
         await db.commission_lines.insert_many(rows)
 
 
+def _dup_draft(company_id: str, period: str) -> HTTPException:
+    return HTTPException(409, f"{company_id} already has a draft run for {period}; recompute it instead")
+
+
 async def create_run(company_id: str, period: str, by: dict) -> dict:
-    metrics.parse_period(period)
+    """One live draft per company and month: the unique partial index on commission_runs (status draft) makes the
+    insert itself the claim, so concurrent creates get one run and 409s. Runs after an approved one are supplementary."""
+    try:
+        metrics.check_period(period)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     if len(period) != 7:
         raise HTTPException(400, "A commission run covers one month, e.g. 2026-11")
     if await db.commission_runs.find_one({"company_id": company_id, "period": period, "status": "draft"}, {"_id": 1}):
-        raise HTTPException(409, f"{company_id} already has a draft run for {period}; recompute it instead")
+        raise _dup_draft(company_id, period)
     t = now()
-    run = {"_id": new_id("cmr"), "number": await seq.next_number("CR", company_id), "company_id": company_id,
+    run = {"_id": new_id("cmr"), "number": None, "company_id": company_id,
            "currency": await company_currency(company_id), "period": period, "status": "draft", "lines": [],
            "adjustments": [], "total_minor": 0, "approval_id": None, "approved_on": None,
            "created_by": by if "type" in by else actor(by), "created_at": t, "updated_at": t,
@@ -255,7 +271,13 @@ async def create_run(company_id: str, period: str, by: dict) -> dict:
     supplementary = await db.commission_runs.count_documents(
         {"company_id": company_id, "period": period, "status": {"$in": list(ACTIVE)}})
     run["supplementary"] = supplementary > 0
-    await db.commission_runs.insert_one(run)
+    try:
+        await db.commission_runs.insert_one(run)
+    except DuplicateKeyError:
+        raise _dup_draft(company_id, period)
+    # numbered only once the claim is won, so losing races leave no gaps in the CR sequence
+    run["number"] = await seq.next_number("CR", company_id)
+    await db.commission_runs.update_one({"_id": run["_id"]}, {"$set": {"number": run["number"]}})
     return await compute(run)
 
 
@@ -324,8 +346,9 @@ class RunIn(BaseModel):
 
 class AdjustmentIn(BaseModel):
     user_id: str
-    amount_minor: int
-    reason: str = Field(..., min_length=5, max_length=500)
+    amount_minor: int = Field(..., ge=-MAX_ADJUSTMENT_MINOR, le=MAX_ADJUSTMENT_MINOR)
+    # stripped first, so the 5 characters are visible ones
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
 
 
 class ReasonIn(BaseModel):
@@ -489,7 +512,10 @@ async def draft_current_month() -> dict:
         orders = await candidate_orders(co["_id"], period, pol["basis"])
         held = {d["_id"] async for d in db.commission_deals.find({"_id": {"$in": [o["_id"] for o in orders]}}, {"_id": 1})}
         if any(o["_id"] not in held for o in orders):
-            run = await create_run(co["_id"], period, SYSTEM)
+            try:
+                run = await create_run(co["_id"], period, SYSTEM)
+            except HTTPException:  # someone opened the draft meanwhile
+                continue
             await audit.log(SYSTEM, "commission_run.created", "commission_run", run["_id"],
                             after={"number": run["number"], "period": period, "by": "nightly job"},
                             company_id=co["_id"])
@@ -501,8 +527,27 @@ jobs.register("kpi_commission_draft", draft_current_month,
               description="Draft this month's commission run per company from the rules (KPI-04/07)", hour=2, minute=15)
 
 
+async def _cancel_duplicate_drafts():
+    """Before the one-draft index existed, racing creates could leave several drafts for a month: keep the oldest."""
+    dups = db.commission_runs.aggregate([
+        {"$match": {"status": "draft"}}, {"$sort": {"created_at": 1}},
+        {"$group": {"_id": {"c": "$company_id", "p": "$period"}, "ids": {"$push": "$_id"}, "n": {"$sum": 1}}},
+        {"$match": {"n": {"$gt": 1}}}])
+    async for g in dups:
+        for rid in g["ids"][1:]:
+            await release_deals(rid)
+            await _event(rid, "cancelled", "System", "duplicate draft for the month", status="cancelled")
+            await sync_lines(await db.commission_runs.find_one({"_id": rid}))
+
+
 async def ensure_indexes():
     await db.commission_runs.create_index([("company_id", 1), ("period", -1), ("status", 1)])
+    await _cancel_duplicate_drafts()
+    try:
+        await db.commission_runs.create_index([("company_id", 1), ("period", 1)], name="one_draft_per_period",
+                                              unique=True, partialFilterExpression={"status": "draft"})
+    except OperationFailure:  # a duplicate slipped in between the sweep and the build; next start retries
+        pass
     await db.commission_deals.create_index("run_id")
     await db.commission_lines.create_index([("employee.id", 1), ("period", -1)])
     await db.commission_lines.create_index("run_id")

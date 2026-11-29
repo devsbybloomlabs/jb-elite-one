@@ -81,7 +81,7 @@ test.describe("KPI & Commissions", () => {
     await expect(rep.locator("li", { hasText: worked.number }).getByText(/Worked: \d/)).toBeVisible();
     await expect(rep.locator("li", { hasText: windfall.number }).getByText(/Windfall: .* x /)).toBeVisible();
     await page.getByRole("button", { name: "Add adjustment" }).click();
-    await page.getByLabel("Person").click();
+    await page.getByLabel("Person", { exact: true }).click();
     await page.getByRole("option", { name: /Paolo Garcia/ }).click();
     await page.getByLabel("Amount (PHP)").fill("250");
     await page.getByLabel("Reason").fill("E2E trade show incentive");
@@ -131,6 +131,39 @@ test.describe("KPI & Commissions", () => {
     const rep = await apiAs(request, "usr_rep_ph");
     expect((await rep.get("/kpi/commissions/runs")).status).toBe(403);
     expect((await rep.get("/kpi/me")).status).toBe(200);
+  });
+
+  test("KPI-04 run list export buttons only for roles with export; People shows target and attainment", async ({ page, request }) => {
+    await loginAs(page, request, "usr_salesmgr", "/kpi/commissions");
+    await expect(page.getByRole("heading", { name: "Commission runs" })).toBeVisible();
+    await expect(page.locator("th", { hasText: /^Run$/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "CSV" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Excel" })).toHaveCount(0);
+    await page.goto("/kpi/people");
+    await expect(page.locator("th", { hasText: /^Attainment$/ })).toBeVisible();
+    await expect(page.locator("th", { hasText: /^Target$/ })).toBeVisible();
+    await loginAs(page, request, "usr_fin", "/kpi/commissions");
+    await expect(page.getByRole("link", { name: "CSV" })).toBeVisible();
+  });
+
+  test("KPI-04 deal breakdown shows whole SO numbers and exact amounts at 390 px @mobile", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const so = await deal(request, "worked");
+    const run = await draftRun(request);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginAs(page, request, "usr_fin", `/kpi/commissions/${run.id}`);
+    const rep = page.locator("section", { has: page.getByRole("link", { name: "Paolo Garcia" }) });
+    const summary = rep.locator("details summary");
+    await expect(summary).toBeVisible();
+    if (!(await rep.locator("details").evaluate((d) => d.open))) await summary.click();
+    const num = rep.locator("li", { hasText: so.number }).getByText(so.number, { exact: true });
+    await expect(num).toBeVisible();
+    const box = await num.boundingBox();
+    const li = await rep.locator("li", { hasText: so.number }).boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(li.x + li.width + 1);
+    // commission amounts keep their centavos
+    await expect(rep.locator("p.text-2xl")).toHaveText(/^PHP\s[\d,]+\.\d\d$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false);
   });
 
   test("KPI-01 dashboard and run list fit a phone @mobile", async ({ page, request }) => {

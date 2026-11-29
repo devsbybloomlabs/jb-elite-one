@@ -34,6 +34,19 @@ def parse_period(period: str | None) -> dict:
             "last_day": (date.fromisoformat(end) - timedelta(days=1)).isoformat()}
 
 
+MIN_YEAR, MAX_YEAR = 2000, 2100
+
+
+def check_period(period: str | None) -> dict:
+    """parse_period for a period a caller asked for: also keeps the year in a sane range, with readable errors."""
+    if period and period.strip()[:4].isdigit() and not MIN_YEAR <= int(period.strip()[:4]) <= MAX_YEAR:
+        raise ValueError(f"period must be between {MIN_YEAR} and {MAX_YEAR}")
+    try:
+        return parse_period(period)
+    except (ValueError, OverflowError):
+        raise ValueError("period must look like 2026-11, 2026-Q4 or 2026")
+
+
 def month_periods(label: str, n: int = 6) -> list[str]:
     """The n months ending with the period's last month (trend lines)."""
     p = parse_period(label)

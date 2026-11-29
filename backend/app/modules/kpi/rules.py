@@ -37,19 +37,47 @@ async def seed_rules(db):
                placeholder=True)
 
 
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _categories() -> set[str]:
+    from app.modules.finance.common import REVENUE_BY_CATEGORY  # the item categories the books know
+    return set(REVENUE_BY_CATEGORY)
+
+
 @validator("commission_policy")
 def _v_policy(value):
     if not isinstance(value, dict):
         raise ValueError("commission_policy must be an object")
+    unknown = set(value) - set(DEFAULT_POLICY)
+    if unknown:
+        raise ValueError(f"unknown commission_policy keys: {', '.join(sorted(unknown))}")
     if value.get("basis", "po_value") not in BASES:
         raise ValueError(f"basis must be one of {', '.join(BASES)}")
-    for cat, r in (value.get("category_rates") or {}).items():
-        if not isinstance(r, (int, float)) or not 0 <= float(r) <= 100:
+    rates = value.get("category_rates") or {}
+    if not isinstance(rates, dict):
+        raise ValueError("category_rates must be an object of category -> rate")
+    cats = _categories()
+    for cat, r in rates.items():
+        if cat not in cats:
+            raise ValueError(f"unknown category {cat}; use one of {', '.join(sorted(cats))}")
+        if not _number(r) or not 0 <= float(r) <= 100:
             raise ValueError(f"rate for {cat} must be a percentage between 0 and 100")
     acc = value.get("accelerator") or {}
+    if not isinstance(acc, dict):
+        raise ValueError("accelerator must be an object")
     if acc:
+        unknown = set(acc) - set(DEFAULT_POLICY["accelerator"])
+        if unknown:
+            raise ValueError(f"unknown accelerator keys: {', '.join(sorted(unknown))}")
+        if "enabled" in acc and not isinstance(acc["enabled"], bool):
+            raise ValueError("accelerator enabled must be true or false")
+        for k in ("threshold_pct", "multiplier"):
+            if k in acc and not _number(acc[k]):
+                raise ValueError(f"accelerator {k} must be a number")
         if not 0 < float(acc.get("threshold_pct", 0)) <= 1000:
-            raise ValueError("accelerator threshold_pct must be above 0")
+            raise ValueError("accelerator threshold_pct must be above 0 and at most 1000")
         if not 1 <= float(acc.get("multiplier", 0)) <= 5:
             raise ValueError("accelerator multiplier must be between 1 and 5")
 
