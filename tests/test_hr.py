@@ -1,0 +1,424 @@
+"""P5 HR and payroll: HR-01 employee records, HR-02 attendance/leave/overtime, HR-03 configurable payroll, HR-04 payroll
+sync (inputs, approvals, GL), HR-05 skills and training, HR-06 recruitment and onboarding, HR-07 assets and admin
+requests, HR-08 self-service, INT-06 parallel run. Each test makes its own employee so it doesn't depend on seed counts."""
+
+import io
+import os
+import uuid
+from datetime import date, timedelta
+
+import pytest
+import requests
+from pymongo import MongoClient
+
+from conftest import BASE, headers_for
+from p1_helpers import approve_all, h, ok, run_job
+
+TODAY = date.today()
+PERIOD = TODAY.isoformat()[:7]
+MONGO = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))[os.environ.get("DB_NAME", "jb_elite")]
+
+
+def admin():
+    return h("admin")
+
+
+def new_person(company="JBE-PH", dept="Sales", base=50_000_00, roles=("staff",)):
+    """A fresh platform user plus their employee record. Returns (employee, headers)."""
+    email = f"hr-{uuid.uuid4().hex[:8]}@jbelite.demo"
+    r = ok(requests.post(f"{BASE}/admin/users", headers=admin(), json={
+        "email": email, "name": f"Test {email[3:9].upper()}", "role_ids": list(roles), "company_ids": [company],
+        "department": dept}))
+    emp = ok(requests.post(f"{BASE}/hr/employees", headers=h("finance"), json={
+        "name": r["user"]["name"], "email": email, "company_id": company, "department": dept, "position": "Tester",
+        "hire_date": "2024-01-15", "user_id": r["user"]["id"],
+        "pay": {"basis": "monthly", "base_minor": base, "allowances": []},
+        "gov_ids": {"tin": "123-456-789-000", "sss": "34-1234567-8"}, "bank": {"bank_name": "BPI", "account_no": "1234567890"}}))
+    return emp, headers_for(email, r["temporary_password"])
+
+
+def queue_input(emp, kind, amount_minor, currency="PHP", period=PERIOD, company="JBE-PH"):
+    """Test-only path into the payroll inputs contract (normally expenses/KPI call inputs.queue)."""
+    doc = {"_id": f"pin_test_{uuid.uuid4().hex[:12]}", "company_id": company, "currency": currency,
+           "employee": {"id": emp["user_id"], "name": emp["name"]}, "employee_id": emp["id"], "kind": kind,
+           "amount_minor": amount_minor, "label": f"Test {kind}", "period": period,
+           "source": {"type": "test_hr", "id": uuid.uuid4().hex, "number": "T"}, "status": "pending", "run_id": None}
+    MONGO.payroll_inputs.insert_one(doc)
+    return doc["_id"]
+
+
+def next_weekday(d: date) -> date:
+    while d.weekday() > 4:
+        d += timedelta(days=1)
+    return d
+
+
+def semi_cycle():
+    return 1 if TODAY.day <= 15 else 2
+
+
+# ---------- HR-03 statutory arithmetic (unit) ----------
+
+def test_hr03_ph_statutory_and_bir_withholding():
+    from app.modules.hr.rules import DEFAULT_PAYROLL_CONFIG
+    from app.modules.hr.statutory import contribution, payslip, withholding
+    ph = DEFAULT_PAYROLL_CONFIG["JBE-PH"]
+    sss, phic, hdmf = ph["statutory"]["contributions"]
+    assert contribution(sss, 3_500_000) == (175_000, 350_000)       # MSC capped at 35,000
+    assert contribution(sss, 300_000) == (25_000, 50_000)           # floor MSC 5,000
+    assert contribution(phic, 3_500_000) == (87_500, 87_500)        # 5% split
+    assert contribution(hdmf, 3_500_000) == (20_000, 20_000)        # capped at 200
+    assert withholding(ph["statutory"]["withholding"], 2_000_000) == 0
+    assert withholding(ph["statutory"]["withholding"], 3_217_500) == 170_130   # 15% over 20,833
+    cfg = {**ph, "allowances": []}
+    full = payslip(cfg=cfg, employee={"pay": {"basis": "monthly", "base_minor": 3_500_000}}, fraction=1.0,
+                   attendance={}, ot_hours={}, inputs=[])
+    half = payslip(cfg=cfg, employee={"pay": {"basis": "monthly", "base_minor": 3_500_000}}, fraction=0.5,
+                   attendance={}, ot_hours={}, inputs=[])
+    assert full["employee_contrib_minor"] == 282_500 and full["withholding_minor"] == 170_130
+    assert half["net_minor"] * 2 == full["net_minor"]
+
+
+def test_hr03_th_sg_us_tables():
+    from app.modules.hr.rules import DEFAULT_PAYROLL_CONFIG as C
+    from app.modules.hr.statutory import contribution, withholding
+    assert contribution(C["JBE-TH"]["statutory"]["contributions"][0], 5_000_000) == (75_000, 75_000)  # SSO cap 750
+    # 50,000 THB/month: 600k a year - 100k expenses - 60k allowance = 440k -> 7,500 + 14,000 = 21,500 / 12
+    assert withholding(C["JBE-TH"]["statutory"]["withholding"], 5_000_000) == 179_167
+    assert contribution(C["JBE-SG"]["statutory"]["contributions"][0], 1_000_000) == (160_000, 136_000)  # OW ceiling 8,000
+    assert withholding(C["JBE-SG"]["statutory"]["withholding"], 1_000_000) == 0
+    assert withholding(C["JBE-US"]["statutory"]["withholding"], 500_000) == 75_000
+
+
+def test_hr03_payroll_config_validator_rejects_bad_tables():
+    cur = ok(requests.get(f"{BASE}/admin/rules/payroll_config", headers=admin()))["value"]
+    bad = {**cur, "JBE-PH": {**cur["JBE-PH"], "frequency": "weekly"}}
+    r = requests.put(f"{BASE}/admin/rules/payroll_config", headers=admin(), json={"value": bad})
+    assert r.status_code == 400 and "frequency" in r.text
+    bad = {**cur, "JBE-PH": {**cur["JBE-PH"], "statutory": {**cur["JBE-PH"]["statutory"], "contributions": [
+        {"code": "sss", "label": "SSS", "ee_pct": 120, "er_pct": 10}]}}}
+    assert requests.put(f"{BASE}/admin/rules/payroll_config", headers=admin(), json={"value": bad}).status_code == 400
+    r = requests.put(f"{BASE}/admin/rules/leave_policy", headers=admin(), json={"value": {"PH": {"vacation": {"days": 5}}}})
+    assert r.status_code == 400
+
+
+# ---------- HR-01 ----------
+
+def test_hr01_employee_sensitive_fields_encrypted_and_masked():
+    emp, _ = new_person()
+    full = ok(requests.get(f"{BASE}/hr/employees/{emp['id']}", headers=h("hr")))
+    assert full["gov_ids"]["tin"] == "123-456-789-000" and full["bank"]["account_no"] == "1234567890"
+    masked = ok(requests.get(f"{BASE}/hr/employees/{emp['id']}", headers=h("ceo")))  # view-only role
+    assert masked["gov_ids"]["tin"] == "•••• -000" and masked["bank"]["account_no"].endswith("7890")
+    raw = MONGO.employees.find_one({"_id": emp["id"]})
+    assert "123-456-789-000" not in str(raw) and raw["gov_ids_enc"]["tin"].startswith("gAAAA")
+
+
+def test_hr01_org_chart_and_manager_loop_rejected():
+    boss, _ = new_person()
+    emp, _ = new_person()
+    ok(requests.patch(f"{BASE}/hr/employees/{emp['id']}", headers=h("hr"), json={"manager_id": boss["id"]}))
+    r = requests.patch(f"{BASE}/hr/employees/{boss['id']}", headers=h("hr"), json={"manager_id": emp["id"]})
+    assert r.status_code == 400 and "loop" in r.text
+    chart = ok(requests.get(f"{BASE}/hr/org/chart?company_id=JBE-PH", headers=h("hr")))
+
+    def find(nodes, eid):
+        for n in nodes:
+            if n["id"] == eid:
+                return n
+            got = find(n["reports"], eid)
+            if got:
+                return got
+    assert any(r["id"] == emp["id"] for r in find(chart["roots"], boss["id"])["reports"])
+    deps = ok(requests.get(f"{BASE}/hr/departments?company_id=JBE-PH", headers=h("hr")))["items"]
+    assert {"Sales", "HR"} <= {d["name"] for d in deps}
+    r = requests.post(f"{BASE}/hr/employees", headers=h("hr"), json={"name": "Nobody", "company_id": "JBE-PH",
+                                                                   "department": "Astrology"})
+    assert r.status_code == 400
+
+
+def test_hr01_rbac_staff_and_view_only():
+    assert requests.get(f"{BASE}/hr/employees", headers=h("qa")).status_code == 403
+    assert requests.post(f"{BASE}/hr/payroll/runs", headers=h("qa"), json={"company_id": "JBE-PH", "period": PERIOD}).status_code == 403
+    assert requests.get(f"{BASE}/hr/employees", headers=h("ceo")).status_code == 200
+    assert requests.post(f"{BASE}/hr/employees", headers=h("ceo"), json={"name": "X Y", "company_id": "JBE-PH",
+                                                                       "department": "Sales"}).status_code == 403
+    # hr@ is scoped to JBE-PH
+    th = ok(requests.get(f"{BASE}/hr/employees?company_id=JBE-TH", headers=h("finance")))["items"]
+    if th:
+        assert requests.get(f"{BASE}/hr/employees/{th[0]['id']}", headers=h("hr")).status_code == 404
+
+
+# ---------- HR-02 ----------
+
+def test_hr02_hr08_clock_in_and_out_from_self_service():
+    emp, me = new_person()
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in"}))
+    assert r["status"] in ("present", "late") and r["time_in"]
+    assert requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in"}).status_code == 409
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "out"}))
+    assert r["time_out"] and r["employee_id"] == emp["id"]
+    att = ok(requests.get(f"{BASE}/hr/me/attendance", headers=me))
+    assert att["today"]["time_out"]
+    board = ok(requests.get(f"{BASE}/hr/attendance/board?company_id=JBE-PH", headers=h("hr")))
+    assert next(i for i in board["items"] if i["employee_id"] == emp["id"])["status"] in ("present", "late")
+
+
+def test_hr02_attendance_csv_import_and_monthly_summary():
+    emp, _ = new_person()
+    d1 = next_weekday(TODAY.replace(day=1))
+    d2 = next_weekday(d1 + timedelta(days=1))
+    csv = (f"employee_no,date,time_in,time_out\n{emp['employee_no']},{d1},08:05,17:10\n"
+           f"{emp['employee_no']},{d2},09:15,18:00\nEMP-NOPE,{d1},08:00,17:00\n")
+    r = ok(requests.post(f"{BASE}/hr/attendance/import", headers=h("hr"),
+                         files={"file": ("bio.csv", csv.encode(), "text/csv")}))
+    assert r["imported"] == 2 and len(r["errors"]) == 1
+    s = ok(requests.get(f"{BASE}/hr/attendance/summary?company_id=JBE-PH&month={PERIOD}", headers=h("hr")))
+    row = next(i for i in s["items"] if i["employee_id"] == emp["id"])
+    assert row["present"] >= 1 and row["late"] >= 1 and row["late_minutes"] == 45
+    a = MONGO.attendance.find_one({"employee_id": emp["id"], "date": d2.isoformat()})
+    assert a["status"] == "late" and a["hours"] == 8.75 and a["user_id"] == emp["user_id"]
+
+
+def test_hr02_hr08_leave_filing_approval_writes_attendance():
+    emp, me = new_person()
+    start = next_weekday(TODAY + timedelta(days=20))
+    bal = ok(requests.get(f"{BASE}/hr/me/leave", headers=me))["balances"]
+    assert next(b for b in bal if b["type"] == "vacation")["balance"] == 15
+    req = ok(requests.post(f"{BASE}/hr/me/leave", headers=me, json={"type": "vacation", "start": start.isoformat(),
+                                                                    "end": start.isoformat(), "reason": "Errand"}))
+    assert req["status"] == "pending" and req["days"] == 1
+    r = requests.post(f"{BASE}/hr/me/leave", headers=me, json={"type": "vacation", "start": start.isoformat(),
+                                                               "end": start.isoformat()})
+    assert r.status_code == 409  # overlapping
+    too_many = requests.post(f"{BASE}/hr/me/leave", headers=me, json={
+        "type": "sick", "start": (start + timedelta(days=7)).isoformat(), "end": (start + timedelta(days=40)).isoformat()})
+    assert too_many.status_code == 400 and "Not enough" in too_many.text
+    mine = ok(requests.get(f"{BASE}/hr/me/requests", headers=me))["items"]
+    item = next(i for i in mine if i["id"] == req["id"])
+    assert item["approval"]["waiting_on"] == "sales_manager" and item["approval"]["link"].startswith("/approvals/")
+    approve_all(req["id"], ["salesmgr"])
+    assert ok(requests.get(f"{BASE}/hr/me/leave", headers=me))["items"][0]["status"] == "approved"
+    a = MONGO.attendance.find_one({"employee_id": emp["id"], "date": start.isoformat()})
+    assert a["status"] == "leave"
+    assert requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in"}).status_code in (200, 409)
+
+
+def test_hr02_overtime_and_cancel():
+    emp, me = new_person()
+    d = next_weekday(TODAY - timedelta(days=3))
+    ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d.isoformat(), "hours": 2.5, "reason": "Shipment"}))
+    assert ok(requests.post(f"{BASE}/hr/me/overtime/{ot['id']}/cancel", headers=me))["status"] == "cancelled"
+    apr = MONGO.approvals.find_one({"doc_id": ot["id"]})
+    assert apr["status"] == "cancelled"
+    ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d.isoformat(), "hours": 2.5}))
+    approve_all(ot["id"], ["salesmgr"])
+    items = ok(requests.get(f"{BASE}/hr/overtime?employee_id={emp['id']}", headers=h("hr")))["items"]
+    assert any(i["id"] == ot["id"] and i["status"] == "approved" for i in items)
+
+
+# ---------- HR-04 payroll sync ----------
+
+def _run_for(emp, period=PERIOD):
+    return ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
+        "company_id": "JBE-PH", "period": period, "cycle": semi_cycle(), "employee_ids": [emp["id"]]}))
+
+
+def test_hr04_payroll_run_with_reimbursement_and_commission_posts_balanced_journal():
+    emp, me = new_person(base=60_000_00)
+    reimb = queue_input(emp, "reimbursement", 1_500_00)
+    comm = queue_input(emp, "commission", 3_000_00)
+    usd = queue_input(emp, "reimbursement", 100_00, currency="USD")
+    adv = queue_input(emp, "advance_deduction", 500_00)
+    run = _run_for(emp)
+    assert run["status"] == "draft" and run["employee_count"] == 1
+    run = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    t = run["totals"]
+    assert t["commission_minor"] == 3_000_00 and t["reimbursement_minor"] > 1_500_00 + 100_00  # USD converted to PHP
+    assert t["advance_deductions_minor"] == 500_00 and t["employee_contrib_minor"] > 0
+    for i in (reimb, comm, usd, adv):
+        assert MONGO.payroll_inputs.find_one({"_id": i})["status"] == "in_run"
+    detail = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))
+    assert detail["balance"]["balanced"] and len(detail["payslips"]) == 1
+    slip = ok(requests.get(f"{BASE}/hr/payslips/{detail['payslips'][0]['id']}", headers=h("hr")))
+    codes = {ln["code"] for ln in slip["lines"]}
+    assert {"basic", "commission", "reimbursement", "advance", "ee_sss", "er_sss", "withholding"} <= codes
+    # employee can't see it before approval
+    assert ok(requests.get(f"{BASE}/hr/me/payslips", headers=me))["items"] == []
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))
+    approve_all(run["id"], ["finance"])
+    run = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))
+    assert run["status"] == "approved" and len(run["journals"]) == 1
+    je = ok(requests.get(f"{BASE}/finance/journals/{run['journals'][0]['id']}", headers=h("finance")))
+    dr = sum(ln["debit_minor"] for ln in je["lines"])
+    assert dr == sum(ln["credit_minor"] for ln in je["lines"]) > 0
+    by = {ln["account"]: ln for ln in je["lines"] if ln.get("debit_minor") or ln.get("credit_minor")}
+    assert by["2340"]["debit_minor"] == 3_000_00 and by["2330"]["debit_minor"] == t["reimbursement_minor"]
+    assert by["1250"]["credit_minor"] == 500_00 and by["2300"]["credit_minor"] == t["net_minor"]
+    notes = ok(requests.get(f"{BASE}/notifications", headers=h("accountant")))
+    assert any(run["number"] in n["title"] for n in notes["items"])
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/paid", headers=h("hr"), json={}))
+    run = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))
+    assert run["status"] == "paid" and len(run["journals"]) == 2
+    assert all(MONGO.payroll_inputs.find_one({"_id": i})["status"] == "paid" for i in (reimb, comm, usd, adv))
+    mine = ok(requests.get(f"{BASE}/hr/me/payslips", headers=me))["items"]
+    assert len(mine) == 1 and mine[0]["net_minor"] == t["net_minor"]
+
+
+def test_hr04_one_run_per_employee_per_cycle_and_cancel_releases_inputs():
+    emp, _ = new_person()
+    pid = queue_input(emp, "reimbursement", 999_00)
+    run = _run_for(emp)
+    assert requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
+        "company_id": "JBE-PH", "period": PERIOD, "cycle": semi_cycle(), "employee_ids": [emp["id"]]}).status_code == 409
+    assert requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
+        "company_id": "JBE-PH", "period": PERIOD, "cycle": 0}).status_code == 400  # PH is semi-monthly
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    assert MONGO.payroll_inputs.find_one({"_id": pid})["status"] == "in_run"
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={"reason": "test"}))
+    i = MONGO.payroll_inputs.find_one({"_id": pid})
+    assert i["status"] == "pending" and i["run_id"] is None
+    assert MONGO.approvals.find_one({"doc_id": run["id"]})["status"] == "cancelled"
+    MONGO.payroll_inputs.update_one({"_id": pid}, {"$set": {"status": "cancelled"}})  # keep the dev DB tidy
+
+
+def test_hr04_absence_and_overtime_flow_into_pay():
+    emp, me = new_person(base=44_000_00)
+    start = TODAY.replace(day=1) if semi_cycle() == 1 else TODAY.replace(day=16)
+    d1 = next_weekday(start)
+    MONGO.attendance.update_one({"employee_id": emp["id"], "date": d1.isoformat()}, {"$set": {
+        "company_id": "JBE-PH", "employee_id": emp["id"], "user_id": emp["user_id"], "date": d1.isoformat(),
+        "status": "absent", "hours": 0, "late_minutes": 0, "source": "test"}, "$setOnInsert": {"_id": uuid.uuid4().hex}},
+        upsert=True)
+    d2 = next_weekday(d1 + timedelta(days=1))
+    ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d2.isoformat(), "hours": 2}))
+    approve_all(ot["id"], ["salesmgr"])
+    run = _run_for(emp)
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    slip = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))["payslips"][0]
+    full = ok(requests.get(f"{BASE}/hr/payslips/{slip['id']}", headers=h("hr")))
+    lines = {ln["code"]: ln["amount_minor"] for ln in full["lines"]}
+    assert lines["absences"] == -200_000      # 44,000 / 22 days
+    assert lines["ot_regular"] == 62_500      # 2 h x 250/h x 1.25
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
+
+
+def test_hr08_staff_cannot_see_other_payslips():
+    seeded = MONGO.payslips.find_one({"status": "paid", "user_id": {"$nin": [None, "usr_qa"]}})
+    if not seeded:
+        pytest.skip("no paid payslips seeded")
+    assert requests.get(f"{BASE}/hr/payslips/{seeded['_id']}", headers=h("qa")).status_code == 403
+    assert requests.get(f"{BASE}/hr/me/payslips/{seeded['_id']}", headers=h("qa")).status_code == 404
+    mine = ok(requests.get(f"{BASE}/hr/me/payslips", headers=h("qa")))["items"]
+    assert all(s["user_id"] == "usr_qa" for s in mine)
+    prof = ok(requests.get(f"{BASE}/hr/me", headers=h("qa")))
+    assert prof["user_id"] == "usr_qa" and "pay" not in prof
+    assert all(v.startswith("••••") for v in prof["gov_ids"].values())
+
+
+def test_hr08_admin_without_employee_record_gets_clear_404():
+    r = requests.get(f"{BASE}/hr/me", headers=admin())
+    assert r.status_code in (200, 404)
+    if r.status_code == 404:
+        assert "employee record" in r.text
+
+
+# ---------- HR-05 ----------
+
+def test_hr05_skills_matrix_for_dispatch_and_cert_expiry_alert():
+    emp, _ = new_person(dept="Service")
+    skill = f"Handler model {uuid.uuid4().hex[:5]}"
+    ok(requests.put(f"{BASE}/hr/skills", headers=h("hr"), json={"employee_id": emp["id"], "skill": skill, "level": 4}))
+    cert = ok(requests.post(f"{BASE}/hr/certifications", headers=h("hr"), json={
+        "employee_id": emp["id"], "name": f"{skill} certified", "expires_on": (TODAY + timedelta(days=5)).isoformat()}))
+    m = ok(requests.get(f"{BASE}/hr/skills/matrix", headers=h("hr"), params={"skill": skill.lower()}))
+    assert m["items"][0]["employee_id"] == emp["id"] and m["items"][0]["level"] == 4
+    assert m["items"][0]["user_id"] == emp["user_id"] and f"{skill} certified" in m["items"][0]["certifications"]
+    run_job("hr_cert_expiry")
+    c = next(c for c in ok(requests.get(f"{BASE}/hr/certifications?employee_id={emp['id']}", headers=h("hr")))["items"]
+             if c["id"] == cert["id"])
+    assert c["alerted_at"] and c["state"] == "expiring"
+    notes = ok(requests.get(f"{BASE}/notifications", headers=h("hr")))["items"]
+    assert any(skill in n["title"] for n in notes)
+    t = ok(requests.post(f"{BASE}/hr/trainings", headers=h("hr"), json={
+        "title": "Calibration", "company_id": "JBE-PH", "date": TODAY.isoformat(), "hours": 4, "skill": skill + " B",
+        "skill_level": 3, "attendee_ids": [emp["id"]]}))
+    ok(requests.post(f"{BASE}/hr/trainings/{t['id']}/attendance", headers=h("hr"), json={"employee_id": emp["id"],
+                                                                                       "status": "completed"}))
+    m = ok(requests.get(f"{BASE}/hr/skills/matrix", headers=h("hr"), params={"skill": skill + " B"}))
+    assert m["items"][0]["level"] == 3
+
+
+# ---------- HR-06 ----------
+
+def test_hr06_requisition_to_hire_creates_employee_and_onboarding():
+    req = ok(requests.post(f"{BASE}/hr/requisitions", headers=h("hr"), json={
+        "company_id": "JBE-PH", "department": "Service", "position": "Service Technician", "headcount": 1}))
+    c = ok(requests.post(f"{BASE}/hr/candidates", headers=h("hr"), json={"requisition_id": req["id"], "name": "Test Hire"}))
+    assert requests.post(f"{BASE}/hr/candidates/{c['id']}/hire", headers=h("hr"), json={
+        "hire_date": TODAY.isoformat(), "base_minor": 30_000_00}).status_code == 409
+    for st in ("screening", "interview", "offer"):
+        ok(requests.post(f"{BASE}/hr/candidates/{c['id']}/stage", headers=h("hr"), json={"stage": st}))
+    r = ok(requests.post(f"{BASE}/hr/candidates/{c['id']}/hire", headers=h("hr"), json={
+        "hire_date": TODAY.isoformat(), "base_minor": 30_000_00}))
+    emp = ok(requests.get(f"{BASE}/hr/employees/{r['employee_id']}", headers=h("hr")))
+    assert emp["position"] == "Service Technician" and emp["employment_type"] == "probationary"
+    onb = next(o for o in ok(requests.get(f"{BASE}/hr/onboarding", headers=h("hr")))["items"] if o["id"] == r["onboarding_id"])
+    assert len(onb["items"]) >= 3 and not any(i["done"] for i in onb["items"])
+    key = onb["items"][0]["key"]
+    onb = ok(requests.post(f"{BASE}/hr/onboarding/{onb['id']}/items/{key}", headers=h("hr"), json={"done": True}))
+    assert onb["items"][0]["done"] and onb["items"][0]["done_by"]
+    reqs = ok(requests.get(f"{BASE}/hr/requisitions?status=all", headers=h("hr")))["items"]
+    assert next(x for x in reqs if x["id"] == req["id"])["status"] == "filled"
+
+
+# ---------- HR-07 ----------
+
+def test_hr07_asset_assign_return_and_admin_request_flow():
+    emp, me = new_person()
+    a = ok(requests.post(f"{BASE}/hr/assets", headers=h("hr"), json={"company_id": "JBE-PH", "name": "Test laptop"}))
+    a = ok(requests.post(f"{BASE}/hr/assets/{a['id']}/assign", headers=h("hr"), json={"employee_id": emp["id"]}))
+    assert a["status"] == "assigned"
+    assert any(x["tag"] == a["tag"] for x in ok(requests.get(f"{BASE}/hr/me", headers=me))["assets"])
+    assert requests.post(f"{BASE}/hr/assets/{a['id']}/assign", headers=h("hr"), json={"employee_id": emp["id"]}).status_code == 409
+    a = ok(requests.post(f"{BASE}/hr/assets/{a['id']}/return", headers=h("hr"), json={"condition": "damaged"}))
+    assert a["status"] == "repair" and a["assigned_to"] is None
+    r = ok(requests.post(f"{BASE}/hr/me/requests", headers=me, json={"type": "coe", "details": "For a bank loan"}))
+    assert r["status"] == "pending"
+    assert requests.post(f"{BASE}/hr/admin-requests/{r['id']}/done", headers=h("hr"), json={}).status_code == 409
+    approve_all(r["id"], ["salesmgr"])
+    done = ok(requests.post(f"{BASE}/hr/admin-requests/{r['id']}/done", headers=h("hr"), json={"note": "Released"}))
+    assert done["status"] == "done"
+    mine = ok(requests.get(f"{BASE}/hr/me/requests", headers=me))["items"]
+    assert next(i for i in mine if i["id"] == r["id"])["approval"]["status"] == "approved"
+
+
+# ---------- INT-06 ----------
+
+def test_int06_parallel_run_csv_import_flags_differences():
+    emp, _ = new_person(base=40_000_00)
+    period = "2031-01"  # a period of its own so the comparison holds only this test's rows
+    run = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
+        "company_id": "JBE-PH", "period": period, "cycle": 1, "employee_ids": [emp["id"]]}))
+    run = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    net = run["totals"]["net_minor"]
+    csv = f"employee_no,name,gross,deductions,net\n{emp['employee_no']},{emp['name']},0,0,{net / 100:.2f}\nLEG-999,Ghost,100,0,100\n"
+    ok(requests.post(f"{BASE}/hr/parallel/import", headers=h("hr"), data={"company_id": "JBE-PH", "period": period},
+                     files={"file": ("register.csv", csv.encode(), "text/csv")}))
+    cmp = ok(requests.get(f"{BASE}/hr/parallel/compare", headers=h("hr"), params={"company_id": "JBE-PH", "period": period}))
+    rows = {r["employee_no"]: r for r in cmp["items"]}
+    assert rows[emp["employee_no"]]["status"] == "match" and not rows[emp["employee_no"]]["flagged"]
+    assert rows["LEG-999"]["status"] == "missing_in_platform"
+    csv2 = f"employee_no,net\n{emp['employee_no']},{net / 100 + 25:.2f}\n"
+    ok(requests.post(f"{BASE}/hr/parallel/import", headers=h("hr"), data={"company_id": "JBE-PH", "period": period},
+                     files={"file": ("register.csv", csv2.encode(), "text/csv")}))
+    cmp = ok(requests.get(f"{BASE}/hr/parallel/compare", headers=h("hr"), params={"company_id": "JBE-PH", "period": period}))
+    row = next(r for r in cmp["items"] if r["employee_no"] == emp["employee_no"])
+    assert row["status"] == "difference" and row["diff_minor"] == -2500
+    pulled = ok(requests.post(f"{BASE}/hr/parallel/pull", headers=h("hr"), json={"company_id": "JBE-PH", "period": period}))
+    assert pulled["rows"] >= 1
+    bad = requests.post(f"{BASE}/hr/parallel/import", headers=h("hr"), data={"company_id": "JBE-PH", "period": period},
+                        files={"file": ("x.csv", b"foo,bar\n1,2\n", "text/csv")})
+    assert bad.status_code == 400
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
