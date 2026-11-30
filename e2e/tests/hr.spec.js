@@ -92,8 +92,8 @@ test.describe("HR and payroll", () => {
     const fin = await apiAs(request, "usr_fin");
     const run = (await fin.get("/hr/payroll/runs?company_id=JBE-PH")).body.items.find((r) => r.status === "paid" && r.kind === "regular");
     expect(run, "seeded paid run").toBeTruthy();
-    await loginAs(page, request, "usr_fin", "/hr/payroll");
-    await page.getByRole("cell", { name: new RegExp(run.number) }).click();
+    // open it by link: test runs pile up in the dev DB, so the list may not show the seeded run on screen
+    await loginAs(page, request, "usr_fin", `/hr/payroll/${run.id}`);
     await expect(page.getByRole("heading", { name: new RegExp(run.number) })).toBeVisible();
     await expect(page.getByText(/^Totals balance/)).toBeVisible();
     await expect(page.getByText(/Payroll .* paid/).first()).toBeVisible();
