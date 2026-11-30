@@ -263,6 +263,9 @@ async def cancel_contract(cid: str, body: ReasonIn, user: dict = Depends(require
         raise HTTPException(409, f"A {c['status']} contract can't be cancelled")
     await audit.log(user, "service_contract.cancelled", "service_contract", cid, reason=body.reason,
                     company_id=c["company_id"])
+    if c.get("renewed_from"):  # an early renewal was cancelled: the original can be renewed (and flagged) again
+        await db.service_contracts.update_one({"_id": c["renewed_from"], "status": "active", "renewed_to": cid},
+                                              {"$set": {"renewed_to": None, "updated_at": t}})
     await pm.contract_ended(c, user, f"Contract {c['number']} cancelled: {body.reason}")
     return await _detail(await db.service_contracts.find_one({"_id": cid}))
 

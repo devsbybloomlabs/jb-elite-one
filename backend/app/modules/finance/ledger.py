@@ -352,6 +352,8 @@ async def request_manual_journal(body: ManualJournalIn, user: dict = Depends(req
         raise HTTPException(400, f"Entry doesn't balance: debits {dr / 100:,.2f} vs credits {cr / 100:,.2f}")
     if body.date > date.today():
         raise HTTPException(400, "A journal can't be dated in the future")
+    if body.date < date(2000, 1, 1):
+        raise HTTPException(400, "A journal can't be dated before 2000-01-01")
     debited = {ln.account for ln in body.lines if ln.debit_minor}
     if debited & {ln.account for ln in body.lines if ln.credit_minor}:
         raise HTTPException(400, "The same account can't be both debited and credited in one journal")

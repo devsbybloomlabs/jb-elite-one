@@ -347,9 +347,9 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("ser
         await db.tickets.update_one({"_id": tid, "first_response_at": None}, {"$set": {"first_response_at": n}})
     await audit.log(user, "ticket.reopened" if reopen else "ticket.status", "ticket", tid, before={"status": cur},
                     after={"status": to}, reason=body.note, company_id=t["company_id"])
-    if to == "cancelled":
+    if to in ("cancelled", "closed") or (to == "resolved" and not reopen):
         from app.modules.service.workorders import cancel_for_ticket
-        await cancel_for_ticket(t, user, f"Ticket {t.get('number')} cancelled" + (f": {body.note.strip()}"
+        await cancel_for_ticket(t, user, f"Ticket {t.get('number')} {to}" + (f": {body.note.strip()}"
                                                                                   if body.note and body.note.strip() else ""))
     eng = (t.get("assigned_to") or {}).get("id")
     if reopen and eng and eng != user["_id"]:

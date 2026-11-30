@@ -730,3 +730,30 @@ def test_svc06_dashboard_counts_all_reports_filed_today():
     assert d["service_reports_today_count"] >= 1 and d["service_reports_today_count"] >= len(d["service_reports_today"])
     assert abs(d["service_reports_today_count"] - today["total"]) <= 1  # another test may file one meanwhile
     assert isinstance(d["service_sla_breached"], int)
+
+
+def test_svc11_quote_for_a_paused_or_moved_pm_is_never_sent():
+    for change in ({"status": "paused"}, {"next_due": _day(160)}):
+        p = _pm_due_in(18)
+        old = set_rule("pm_parts_quote_mode", "staff_approval")
+        try:
+            run_job("service_pm_schedule")
+        finally:
+            set_rule("pm_parts_quote_mode", old)
+        qid = MONGO.pm_schedules.find_one({"_id": p["_id"]})["quote"]["id"]
+        ok(requests.patch(f"{BASE}{S}/pm/{p['_id']}", headers=mgr(), json=change))
+        apr = next(a for a in ok(requests.get(f"{BASE}/approvals/inbox", headers=mgr()))["items"] if a["doc_id"] == qid)
+        ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=mgr(), json={"approve": True}))
+        assert MONGO.quotations.find_one({"_id": qid})["status"] == "cancelled", change
+
+
+def test_svc10_cancelling_an_early_renewal_frees_the_original():
+    m = new_machine(fresh_customer())
+    c = ok(_contract(m, start=TODAY - timedelta(days=300), end=TODAY + timedelta(days=20)))
+    new = ok(requests.post(f"{BASE}{S}/contracts/{c['id']}/renew", headers=mgr(),
+                           json={"end": _day(400), "value_minor": 60_000_000}))
+    ok(requests.post(f"{BASE}{S}/contracts/{new['id']}/cancel", headers=mgr(), json={"reason": "Client changed mind"}))
+    assert MONGO.service_contracts.find_one({"_id": c["id"]})["renewed_to"] is None
+    exp = ok(requests.get(f"{BASE}{S}/contracts", headers=mgr(), params={"expiring_within": 30}))
+    assert c["id"] in [x["id"] for x in exp["items"]]
+    ok(requests.post(f"{BASE}{S}/contracts/{c['id']}/renew", headers=mgr(), json={"end": _day(450), "value_minor": 1}))

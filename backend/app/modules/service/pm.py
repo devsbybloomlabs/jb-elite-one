@@ -222,6 +222,8 @@ async def _send(qid: str, p: dict) -> str:
 async def _on_decided(apr: dict):
     qid = apr["doc_id"]
     p = await db.pm_schedules.find_one({"quote.id": qid})
+    if p and (p.get("status", "active") != "active" or (p.get("quote") or {}).get("cycle") != p.get("next_due")):
+        p = None  # paused, or its due date moved since the quote was prepared: the quote is for a visit not happening
     if not p:
         # the PM schedule moved on (new cycle, edited or removed) since this quote was prepared: never send it
         await db.quotations.update_one({"_id": qid, "status": "pending_approval"},

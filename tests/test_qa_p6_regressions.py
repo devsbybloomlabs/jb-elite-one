@@ -87,3 +87,10 @@ def test_exp08_approval_says_whether_the_viewer_can_decide():
         return
     assert ok(requests.get(f"{BASE}/approvals/{pm['id']}", headers=h("service")))["can_decide"] is True
     assert ok(requests.get(f"{BASE}/approvals/{pm['id']}", headers=h("finance")))["can_decide"] is False
+
+
+def test_fin05_manual_journal_before_2000_is_refused_at_request():
+    r = requests.post(f"{BASE}/finance/journals", headers=h("finance"), json={
+        "company_id": "JBE-PH", "date": "1990-01-01", "memo": "QA old date", "reason": "QA probe",
+        "lines": [{"account": "6700", "debit_minor": 100}, {"account": "1010", "credit_minor": 100}]})
+    assert r.status_code == 400, r.text

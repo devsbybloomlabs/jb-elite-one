@@ -377,8 +377,8 @@ async def _on_technical_review(review: dict, approved: bool, final, user: dict):
     if not approved:
         await post(conv, "One of our service engineers will follow up with you here about your question.", author=staff)
         return {"outcome": "rejected"}
-    answer = final.get("answer") if isinstance(final, dict) else final if isinstance(final, str) and final.strip() \
-        else (review.get("proposed") or {}).get("answer")
+    edited = final.get("answer") if isinstance(final, dict) else final
+    answer = edited.strip() if isinstance(edited, str) and edited.strip() else (review.get("proposed") or {}).get("answer")
     await post(conv, f"{answer}\nIf this doesn't solve it, reply \"open a ticket\" and I'll open a service ticket for "
                      "an engineer.", author=staff)
     await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_client"}})

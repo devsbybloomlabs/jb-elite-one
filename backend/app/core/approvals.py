@@ -76,7 +76,8 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
         raise HTTPException(409, f"Already {doc['status']}")
     step = doc["steps"][doc["current"]]
     if step["role"] not in user.get("role_ids", []) and "super_admin" not in user.get("role_ids", []):
-        raise HTTPException(403, f"This step needs a {step['role'].replace('_', ' ')}")
+        role = {"ceo": "the CEO", "hr_officer": "an HR officer"}.get(step["role"], "a " + step["role"].replace("_", " "))
+        raise HTTPException(403, f"This step needs {role}")
     if doc["requester"]["id"] == user["_id"]:
         raise HTTPException(403, "You can't approve your own request")
     if approve is False and not comment:
