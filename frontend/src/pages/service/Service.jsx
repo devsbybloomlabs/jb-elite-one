@@ -1,0 +1,52 @@
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { SectionTabs } from "@/components/biz";
+import Tickets from "./Tickets";
+import TicketDetail from "./TicketDetail";
+import WorkOrders from "./WorkOrders";
+import PmContracts from "./PmContracts";
+import Metrics from "./Metrics";
+import Assistant from "./Assistant";
+import MyJobs from "./MyJobs";
+import { useIsManager } from "./common";
+
+// the pages with a map pull in Leaflet, so the ticket list loads without it
+const DispatchMap = lazy(() => import("./DispatchMap"));
+const WorkOrderDetail = lazy(() => import("./WorkOrderDetail"));
+
+export default function Service() {
+  const manager = useIsManager();
+  const tabs = manager ? [
+    { to: "/service", label: "Tickets", end: true },
+    { to: "/service/map", label: "Dispatch and map" },
+    { to: "/service/work-orders", label: "Work orders" },
+    { to: "/service/pm", label: "PM and contracts" },
+    { to: "/service/metrics", label: "Metrics" },
+    { to: "/service/assistant", label: "Assistant" },
+  ] : [
+    { to: "/service/my", label: "My jobs" },
+    { to: "/service/tickets", label: "Tickets", end: true },
+    { to: "/service/work-orders", label: "Work orders" },
+    { to: "/service/assistant", label: "Assistant" },
+  ];
+  return (
+    <>
+      <SectionTabs tabs={tabs} />
+      <Suspense fallback={null}>
+        <Routes>
+          <Route index element={manager ? <Tickets /> : <Navigate to="/service/my" replace />} />
+          <Route path="tickets" element={<Tickets />} />
+          <Route path="tickets/:id" element={<TicketDetail />} />
+          <Route path="my" element={<MyJobs />} />
+          <Route path="map" element={manager ? <DispatchMap /> : <Navigate to="/service/my" replace />} />
+          <Route path="work-orders" element={<WorkOrders />} />
+          <Route path="work-orders/:id" element={<WorkOrderDetail />} />
+          <Route path="pm" element={manager ? <PmContracts /> : <Navigate to="/service/my" replace />} />
+          <Route path="metrics" element={manager ? <Metrics /> : <Navigate to="/service/my" replace />} />
+          <Route path="assistant" element={<Assistant />} />
+          <Route path="*" element={<Navigate to="/service" replace />} />
+        </Routes>
+      </Suspense>
+    </>
+  );
+}

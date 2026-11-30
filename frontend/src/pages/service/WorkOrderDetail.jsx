@@ -1,0 +1,277 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Camera, Check, ClipboardCheck, LocateFixed, Navigation, Plus, Trash2 } from "lucide-react";
+import { API, api, getToken } from "@/lib/api";
+import { fmtDateTime } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, label, useAction } from "@/components/biz";
+import MapView from "@/pages/field/MapView";
+import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
+
+const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
+
+function locate() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error("This device has no location service.")); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy || 0) }),
+      (e) => reject(new Error(e.code === 1 ? "Location permission is off. Allow location for this site to check in." : "Could not get your location. Try again outside or near a window.")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+    setTimeout(() => reject(new Error("Still waiting for location. Allow location for this site, then try again.")), 25000);
+  });
+}
+
+/** SVC-05: on-site check-in with device GPS and an arrival photo; starts the repair clock. */
+function CheckIn({ wo, reload }) {
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [pos, setPos] = useState(null);
+  const [err, setErr] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [run, busy] = useAction();
+  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+  const pick = (f) => { setPhoto(f); setPreview(f ? URL.createObjectURL(f) : null); };
+  const getPos = async () => {
+    setErr(null); setLocating(true);
+    try { setPos(await locate()); } catch (e) { setErr(e.message); } finally { setLocating(false); }
+  };
+  useEffect(() => { getPos(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = async () => {
+    const fd = new FormData();
+    fd.append("photo", photo);
+    fd.append("lat", pos.lat); fd.append("lng", pos.lng); fd.append("accuracy_m", pos.accuracy_m);
+    const r = await run("in", () => api.post(`/service/work-orders/${wo.id}/check-in`, fd), "Checked in, repair clock started");
+    if (r) reload();
+  };
+  return (
+    <Card title="Check in on site">
+      <div className="space-y-4">
+        <div>
+          <p className="mb-1.5 text-xs font-semibold text-white/60">1. Location</p>
+          {pos ? (
+            <p className="text-sm text-white/80">Got your position (accuracy about {pos.accuracy_m} m).{" "}
+              <button type="button" className="text-jb-soft underline" onClick={getPos}>Refresh</button></p>
+          ) : (
+            <Button variant="ghost" onClick={getPos} busy={locating}><LocateFixed size={15} /> Get my location</Button>
+          )}
+          {err && <p role="alert" className="mt-2 text-sm text-red-300">{err}</p>}
+        </div>
+        <div>
+          <label htmlFor="wo-photo" className="mb-1.5 block text-xs font-semibold text-white/60">2. Arrival photo</label>
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-4 py-5 text-sm text-white/70 hover:bg-white/[0.04]">
+            <Camera size={18} /> {photo ? "Retake photo" : "Take or choose a photo"}
+            <input id="wo-photo" type="file" accept="image/*" capture="environment" className="sr-only"
+              onChange={(e) => pick(e.target.files?.[0] || null)} />
+          </label>
+          {preview && <img src={preview} alt="Arrival preview" className="mt-3 max-h-48 rounded-xl object-cover" />}
+        </div>
+        <Button className="w-full sm:w-auto" disabled={!photo || !pos} busy={busy === "in"} onClick={submit}>
+          <Check size={15} /> Check in
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+const SEVERITIES = [{ value: "minor", label: "Minor" }, { value: "major", label: "Major" }, { value: "critical", label: "Critical" }];
+
+/** SVC-06: the after-work report; filing it completes the work order and resolves a fixed ticket. */
+function ReportForm({ wo, reload }) {
+  const [f, setF] = useState({ findings: "", actions: "", root_cause: "", severity: "minor", fixed: true, follow_up: "", customer_signoff_name: "", repair_end: "" });
+  const [parts, setParts] = useState([]);
+  const [photos, setPhotos] = useState([]);
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setPart = (i, patch) => setParts(parts.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const submit = async () => {
+    const body = {
+      ...f, root_cause: f.root_cause || null, follow_up: f.follow_up || null,
+      repair_end: f.repair_end ? new Date(f.repair_end).toISOString() : null,
+      parts_used: parts.filter((p) => p.sku).map((p) => ({ sku: p.sku, qty: Number(p.qty) || 0 })),
+    };
+    const r = await run("rep", () => api.post(`/service/work-orders/${wo.id}/report`, body), (res) => `Report ${res.data.number || ""} filed`.replace("  ", " "));
+    if (!r) return;
+    for (const p of photos) {
+      const fd = new FormData();
+      fd.append("photo", p);
+      // eslint-disable-next-line no-await-in-loop
+      await run("ph", () => api.post(`/service/work-orders/${wo.id}/report/photos`, fd));
+    }
+    reload();
+  };
+  return (
+    <Card title={<span className="flex items-center gap-2"><ClipboardCheck size={18} className="text-jb" /> After-work report</span>}>
+      <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
+        <TextArea label="Findings" required rows={3} value={f.findings} onChange={set("findings")} placeholder="What you found on arrival" />
+        <TextArea label="Actions taken" required rows={3} value={f.actions} onChange={set("actions")} placeholder="What you did to fix it" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Root cause" value={f.root_cause} onChange={set("root_cause")} placeholder="e.g. Worn vacuum pad" />
+          <Select label="Severity" value={f.severity} onChange={set("severity")} options={SEVERITIES} />
+        </div>
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-semibold text-white/60">Parts used</legend>
+          <div className="space-y-2">
+            {parts.map((p, i) => (
+              <div key={i} className="flex items-end gap-2">
+                <div className="min-w-0 flex-1"><SkuPicker label={`Part ${i + 1}`} value={p.sku} companyId={wo.company_id} onChange={(it) => setPart(i, { sku: it.sku })} /></div>
+                <Input aria-label={`Quantity for part ${i + 1}`} type="number" min={1} className="w-20" value={p.qty} onChange={(e) => setPart(i, { qty: e.target.value })} />
+                <Button type="button" variant="ghost" aria-label={`Remove part ${i + 1}`} onClick={() => setParts(parts.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
+              </div>
+            ))}
+            <Button type="button" variant="ghost" onClick={() => setParts([...parts, { sku: "", qty: 1 }])}><Plus size={14} /> Add part</Button>
+          </div>
+        </fieldset>
+        <label className="flex items-center gap-2 text-sm text-white/85">
+          <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={f.fixed} onChange={(e) => setF({ ...f, fixed: e.target.checked })} />
+          The machine is fixed (resolves the ticket)
+        </label>
+        {!f.fixed && <TextArea label="Follow-up needed" rows={2} value={f.follow_up} onChange={set("follow_up")} placeholder="Parts to order, second visit, escalation" />}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Customer sign-off name" required minLength={2} value={f.customer_signoff_name} onChange={set("customer_signoff_name")} />
+          <Input label="Repair finished" type="datetime-local" hint="Leave empty if you finished just now." value={f.repair_end} onChange={set("repair_end")} />
+        </div>
+        <label className="block text-xs font-medium text-white/60">
+          Photos (optional)
+          <input type="file" multiple accept="image/*" onChange={(e) => setPhotos([...(e.target.files || [])])}
+            className="mt-1.5 block w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
+        </label>
+        <Button type="submit" className="w-full sm:w-auto" busy={busy === "rep" || busy === "ph"}><Check size={15} /> File report</Button>
+      </form>
+    </Card>
+  );
+}
+
+function ReportView({ r }) {
+  return (
+    <Card title={<span className="flex items-center gap-2"><ClipboardCheck size={18} className="text-jb" /> After-work report {r.number}</span>}
+      actions={<Badge tone={r.fixed ? "green" : "amber"}>{r.fixed ? "fixed" : "follow up needed"}</Badge>}>
+      <div className="space-y-4 text-sm">
+        <div><h3 className="text-xs text-white/55">Findings</h3><p className="mt-0.5 whitespace-pre-wrap text-white/85">{r.findings}</p></div>
+        <div><h3 className="text-xs text-white/55">Actions taken</h3><p className="mt-0.5 whitespace-pre-wrap text-white/85">{r.actions}</p></div>
+        {r.follow_up && <div><h3 className="text-xs text-white/55">Follow-up</h3><p className="mt-0.5 whitespace-pre-wrap text-amber-200">{r.follow_up}</p></div>}
+        <KeyVals items={[
+          ["Root cause", r.root_cause], ["Severity", r.severity && <Status value={r.severity} />],
+          ["Repair start", fmtDateTime(r.repair_start)], ["Repair end", fmtDateTime(r.repair_end)],
+          ["Duration", r.duration_minutes != null ? `${Math.floor(r.duration_minutes / 60)}h ${r.duration_minutes % 60}m` : null],
+          ["Signed off by", r.customer_signoff_name], ["Engineer", r.engineer?.name], ["Filed", fmtDateTime(r.created_at)],
+        ]} />
+        {r.parts_used?.length > 0 && (
+          <div><h3 className="mb-1 text-xs text-white/55">Parts used</h3>
+            <ul className="space-y-1">{r.parts_used.map((p) => <li key={p.sku} className="font-mono text-xs text-white/80">{p.sku} x {p.qty}{p.description ? <span className="font-sans text-white/55"> {p.description}</span> : null}</li>)}</ul>
+          </div>
+        )}
+        {r.photos?.length > 0 && <div className="flex flex-wrap gap-3">{r.photos.map((p) => <FileLink key={p.id} file={p} />)}</div>}
+      </div>
+    </Card>
+  );
+}
+
+function Reschedule({ open, onOpenChange, wo, onDone }) {
+  const { data: engs } = useApi(open ? "/service/engineers" : null);
+  const [f, setF] = useState({});
+  useEffect(() => {
+    if (open) setF({ engineer_id: wo.engineer?.id, scheduled_start: localInput(new Date(wo.scheduled_start)), scheduled_end: localInput(new Date(wo.scheduled_end || wo.scheduled_start)) });
+  }, [open, wo]);
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const r = await run("re", () => api.patch(`/service/work-orders/${wo.id}`, {
+      engineer_id: f.engineer_id, scheduled_start: new Date(f.scheduled_start).toISOString(), scheduled_end: new Date(f.scheduled_end).toISOString(),
+    }), "Work order rescheduled");
+    if (r) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange} title={`Reschedule ${wo.number}`} busy={busy === "re"} onSubmit={submit}>
+      <Select label="Engineer" value={f.engineer_id} onChange={set("engineer_id")}
+        options={listOf(engs).filter((e) => e.company_id === wo.company_id).map((e) => ({ value: e.user_id, label: e.name }))} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input label="Start" type="datetime-local" required value={f.scheduled_start || ""} onChange={set("scheduled_start")} />
+        <Input label="End" type="datetime-local" required value={f.scheduled_end || ""} onChange={set("scheduled_end")} />
+      </div>
+    </FormDialog>
+  );
+}
+
+export default function WorkOrderDetail() {
+  const { id } = useParams();
+  const { user, can } = useAuth();
+  const manager = useIsManager();
+  const { data: w, error, reload } = useApi(`/service/work-orders/${id}`);
+  const rid = w && !w.report && w.report_id ? w.report_id : null;
+  const { data: fetched } = useApi(rid ? `/service/reports/${rid}` : null);
+  const [run, busy] = useAction();
+  const [resched, setResched] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState("");
+  if (error) return <><Alert>{error}</Alert><Link to="/service/work-orders" className="mt-3 inline-block text-sm text-jb-soft hover:underline">Back to work orders</Link></>;
+  if (!w) return null;
+  const mine = w.engineer?.id === user?.id;
+  const report = w.report || fetched;
+  const ci = w.checkin;
+  const cust = w.customer || {};
+  const cancel = async () => {
+    const r = await run("cancel", () => api.post(`/service/work-orders/${w.id}/cancel`, { reason }), "Work order cancelled");
+    if (r) { setCancelling(false); reload(); }
+  };
+  const enRoute = () => run("go", () => api.post(`/service/work-orders/${w.id}/en-route`), "Marked on the way").then((r) => r && reload());
+  const markers = [
+    cust.lat != null && { key: "cust", lat: cust.lat, lng: cust.lng, color: "#1F99DD", radius: 8, popup: w.customer_name },
+    ci?.lat != null && { key: "in", lat: ci.lat, lng: ci.lng, color: ci.in_radius === false ? "#F31260" : "#17C964", radius: 6, popup: "Check-in" },
+  ].filter(Boolean);
+  return (
+    <>
+      <PageHeader title={<span><span className="font-mono text-lg text-white/50">{w.number}</span> {w.customer_name}</span>}
+        sub={`${{ repair: "Repair", pm: "Preventive maintenance", install: "Installation" }[w.type] || label(w.type)} · ${w.engineer?.name} · ${fmtDateTime(w.scheduled_start)}`}
+        actions={<>
+          <Link to={manager ? "/service/work-orders" : "/service/my"}><Button variant="ghost">Back</Button></Link>
+          {w.ticket_id && <Link to={`/service/tickets/${w.ticket_id}`}><Button variant="ghost">Open ticket</Button></Link>}
+          {mine && w.status === "scheduled" && <Button variant="ghost" busy={busy === "go"} onClick={enRoute}><Navigation size={14} /> On my way</Button>}
+          {manager && w.status === "scheduled" && <Button variant="ghost" onClick={() => setResched(true)}>Reschedule</Button>}
+          {manager && WO_OPEN.includes(w.status) && <Button variant="danger" onClick={() => setCancelling(true)}>Cancel</Button>}
+        </>} />
+      <div className="-mt-2 mb-5 flex flex-wrap items-center gap-2"><Status value={w.status} /></div>
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+        <div className="min-w-0 space-y-5">
+          {["scheduled", "en_route"].includes(w.status) && mine && can("service", "edit") && <CheckIn wo={w} reload={reload} />}
+          {["scheduled", "en_route"].includes(w.status) && !mine && <Alert kind="info">Waiting for {w.engineer?.name} to check in on site.</Alert>}
+          {w.status === "on_site" && !report && (mine || manager) && <ReportForm wo={w} reload={reload} />}
+          {w.status === "on_site" && !report && !mine && !manager && <Alert kind="info">{w.engineer?.name} is on site.</Alert>}
+          {report && <ReportView r={report} />}
+          {w.notes && <Card title="Notes for the engineer"><p className="whitespace-pre-wrap text-sm text-white/80">{w.notes}</p></Card>}
+        </div>
+        <div className="min-w-0 space-y-5">
+          <Card title="Work order">
+            <KeyVals narrow items={[
+              ["Type", label(w.type)], ["Engineer", w.engineer?.name],
+              ["Scheduled", fmtDateTime(w.scheduled_start)], ["Until", fmtDateTime(w.scheduled_end)],
+              ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
+              ["Ticket", w.ticket_number || w.ticket?.number || null],
+              ["Checked in", ci ? fmtDateTime(ci.at) : null],
+              ["Distance", ci?.distance_m != null ? `${Math.round(ci.distance_m)} m from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
+              ["Repair start", w.repair_start ? fmtDateTime(w.repair_start) : null],
+              ["Address", cust.address],
+            ]} />
+            {w.cancel_reason && <p className="mt-3 text-xs text-white/50">Cancelled: {w.cancel_reason}</p>}
+          </Card>
+          {ci?.photo?.id && (
+            <Card title="Arrival photo">
+              <img src={fileUrl(ci.photo.id)} alt={`Arrival at ${w.customer_name}`} className="w-full rounded-xl object-cover" />
+            </Card>
+          )}
+          {markers.length > 0 && (
+            <MapView label="Work order location" height={240} markers={markers}
+              circles={cust.lat != null ? [{ lat: cust.lat, lng: cust.lng, radius: ci?.radius_m || 500 }] : []} />
+          )}
+        </div>
+      </div>
+      <Reschedule open={resched} onOpenChange={setResched} wo={w} onDone={reload} />
+      <FormDialog open={cancelling} onOpenChange={setCancelling} title={`Cancel ${w.number}?`} submitLabel="Cancel work order"
+        busy={busy === "cancel"} onSubmit={cancel} description="The engineer is told. The ticket stays open.">
+        <Input label="Reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </FormDialog>
+    </>
+  );
+}

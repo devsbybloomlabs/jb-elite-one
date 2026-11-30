@@ -11,6 +11,8 @@ const EXPECTED = {
   usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
   usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",
     "Inbox & Tasks", "AI Assistant", "Approvals"],
+  usr_svcmgr: ["Inventory", "Expenses", "Service", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals"],
+  usr_fse_ph: ["Inventory", "Expenses", "Service", "Inbox & Tasks", "Client Support", "AI Assistant"],
 };
 
 test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
@@ -26,6 +28,22 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
     await expect(page).not.toHaveURL(/\/admin/);
     const rep = await apiAs(request, "usr_rep_ph");
     expect((await rep.get("/admin/users")).status).toBe(403);
+  });
+
+  test("SVC service manager sees every service tab; an engineer lands on My jobs without manager pages", async ({ page, request }) => {
+    await loginAs(page, request, "usr_svcmgr", "/service");
+    const mgrTabs = page.getByRole("navigation", { name: "Section" }).getByRole("link");
+    await expect(mgrTabs).toHaveText(["Tickets", "Dispatch and map", "Work orders", "PM and contracts", "Metrics", "Assistant"]);
+    await loginAs(page, request, "usr_fse_ph", "/service");
+    await expect(page).toHaveURL(/\/service\/my$/);
+    await expect(page.getByRole("navigation", { name: "Section" }).getByRole("link")).toHaveText(["My jobs", "Tickets", "Work orders", "Assistant"]);
+    await page.goto("/service/metrics");
+    await expect(page).toHaveURL(/\/service\/my$/);
+    const fse = await apiAs(request, "usr_fse_ph");
+    expect((await fse.post("/service/contracts", { customer_code: "CUS-0002", start: "2026-01-01", end: "2026-12-31", value_minor: 1 })).status).toBe(403);
+    // engineers only see tickets assigned to them
+    const mine = (await fse.get("/service/tickets?limit=200")).body.items;
+    expect(mine.every((t) => t.assigned_to?.id === "usr_fse_ph")).toBeTruthy();
   });
 
   test("a feature flag hides a module tab", async ({ page, request }) => {

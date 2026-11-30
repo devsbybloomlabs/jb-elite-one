@@ -1,0 +1,105 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Plus } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { FormDialog, Status, TextArea, useAction } from "@/components/biz";
+import { PRIORITIES, Priority, SlaChip, STATUSES, listOf, slaOf, useIsManager } from "./common";
+
+/** SVC-01: open a ticket for a customer's machine (staff, email or phone). */
+export function NewTicket({ open, onOpenChange, onDone }) {
+  const [q, setQ] = useState("");
+  const [deb, setDeb] = useState("");
+  useEffect(() => { const t = setTimeout(() => setDeb(q), 250); return () => clearTimeout(t); }, [q]);
+  const { data: customers } = useApi(open ? "/service/customers" : null, { q: deb || undefined });
+  const empty = { customer_code: "", serial_no: "", subject: "", description: "", priority: "normal", source: "staff" };
+  const [f, setF] = useState(empty);
+  const { data: machines } = useApi(open && f.customer_code ? `/service/customers/${encodeURIComponent(f.customer_code)}/machines` : null);
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => { if (!open) { setF(empty); setQ(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const custs = listOf(customers);
+  const submit = async () => {
+    if (!f.customer_code) { await run("v", () => Promise.reject(new Error("Choose a customer first."))); return; }
+    const r = await run("save", () => api.post("/service/tickets", { ...f, serial_no: f.serial_no || null }),
+      (res) => `Ticket ${res.data.number} opened`);
+    if (r) { onOpenChange(false); onDone(r.data); }
+  };
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange} title="New service ticket" busy={busy === "save"} onSubmit={submit}
+      submitLabel="Open ticket" description="The SLA clock starts now. The AI suggests troubleshooting steps once it is open.">
+      <Input label="Find customer" placeholder="Name or code" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Select label="Customer" value={f.customer_code} placeholder={custs.length ? "Choose a customer" : "No customers found"}
+        onChange={(e) => setF({ ...f, customer_code: e.target.value, serial_no: "" })}
+        options={custs.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
+      <Select label="Machine" value={f.serial_no} onChange={set("serial_no")} disabled={!f.customer_code}
+        placeholder={f.customer_code ? (listOf(machines).length ? "Choose a machine" : "No machines on record") : "Choose a customer first"}
+        options={[{ value: "", label: "Not machine specific" }, ...listOf(machines).map((m) => ({ value: m.serial_no, label: `${m.serial_no} · ${m.model}` }))]} />
+      <Input label="Subject" required minLength={3} value={f.subject} onChange={set("subject")} placeholder="e.g. Handler jams on pick and place" />
+      <TextArea label="Description" rows={4} value={f.description} onChange={set("description")} placeholder="What the customer reported, error codes, when it started." />
+      <div className="grid grid-cols-2 gap-3">
+        <Select label="Priority" value={f.priority} onChange={set("priority")} options={PRIORITIES} />
+        <Select label="Received by" value={f.source} onChange={set("source")}
+          options={[{ value: "staff", label: "Phone or walk-in" }, { value: "email", label: "Email" }, { value: "portal", label: "Client portal" }]} />
+      </div>
+    </FormDialog>
+  );
+}
+
+const FILTERS = [{ value: "active", label: "All open" }, { value: "", label: "All" }, ...STATUSES.map((s) => ({ value: s, label: s.replace("_", " ") }))];
+
+export default function Tickets() {
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const manager = useIsManager();
+  const [status, setStatus] = useState("active");
+  const [priority, setPriority] = useState("");
+  const [sp] = useSearchParams();
+  const serial = sp.get("serial") || "";
+  const [q, setQ] = useState("");
+  const [creating, setCreating] = useState(false);
+  const params = {
+    q: q || undefined, priority: priority || undefined, serial_no: serial || undefined,
+    ...(status === "active" ? { open: true } : { status: status || undefined }),
+    limit: 200,
+  };
+  const { data, error, loading } = useApi("/service/tickets", params);
+  const open = (t) => nav(`/service/tickets/${t.id}`);
+  const rows = data?.items;
+  const breached = (rows || []).filter((t) => slaOf(t)?.state === "breached").length;
+  return (
+    <>
+      <PageHeader title="Service tickets" sub={manager ? "Every machine problem from Teams, email, phone and the client portal, with its SLA clock (SVC-01, SVC-08)." : "Tickets assigned to you (SVC-01)."}
+        actions={can("service", "create") && <Button onClick={() => setCreating(true)}><Plus size={15} /> New ticket</Button>} />
+      <Alert>{error}</Alert>
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <Input aria-label="Search tickets" placeholder="Search number, subject, customer or serial" className="w-full sm:w-80"
+          value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select aria-label="Status" className="w-full sm:w-44" value={status} onChange={(e) => setStatus(e.target.value)} options={FILTERS} />
+        <Select aria-label="Priority" className="w-full sm:w-40" value={priority} onChange={(e) => setPriority(e.target.value)}
+          options={[{ value: "", label: "Any priority" }, ...PRIORITIES]} />
+        {serial && <p className="pb-2 text-xs text-jb-soft">Machine {serial}</p>}
+        {data && <p className="pb-2 text-xs text-white/55" role="status">{data.total ?? rows?.length} ticket(s){breached ? `, ${breached} past SLA` : ""}</p>}
+      </div>
+      <DataTable rows={rows} loading={loading} exportDataset={can("service", "export") ? "service_tickets" : undefined} onRowClick={open}
+        empty={status === "active" ? "No open tickets." : "No tickets match."}
+        columns={[
+          { key: "number", label: "No.", render: (t) => <span className="whitespace-nowrap font-mono text-xs text-white">{t.number}</span> },
+          { key: "subject", label: "Subject", render: (t) => (
+            <><span className="text-white">{t.subject}</span>
+              <span className="block text-xs text-white/55">{t.customer_name}{t.serial_no ? ` · ${t.serial_no}` : ""}</span></>
+          ) },
+          { key: "priority", label: "Priority", render: (t) => <Priority value={t.priority} /> },
+          { key: "status", label: "Status", render: (t) => <Status value={t.status} /> },
+          { key: "sla", label: "SLA", render: (t) => <SlaChip ticket={t} /> },
+          { key: "assigned_to", label: "Engineer", render: (t) => t.assigned_to?.name || <span className="text-white/55">Unassigned</span> },
+          { key: "created_at", label: "Opened", render: (t) => <span className="whitespace-nowrap">{fmtDateTime(t.created_at)}</span> },
+        ]} />
+      <NewTicket open={creating} onOpenChange={setCreating} onDone={open} />
+    </>
+  );
+}

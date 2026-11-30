@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { loginAs } = require("../support/helpers");
+const { apiAs, loginAs } = require("../support/helpers");
 
 const blocking = (r) => r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
 const describe = (vs) => vs.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target}`).join("\n");
@@ -20,7 +20,8 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     "/finance/statements", "/finance/budget", "/expenses", "/expenses/new", "/expenses/approvals", "/expenses/advances",
     "/expenses/review", "/expenses/liquidation", "/kpi", "/kpi/people", "/kpi/targets", "/kpi/funnel", "/kpi/commissions",
     "/kpi/performance", "/kpi/incentives", "/hr", "/hr/org", "/hr/attendance", "/hr/leave", "/hr/payroll", "/hr/skills",
-    "/hr/recruitment", "/hr/assets", "/hr/parallel"]) {
+    "/hr/recruitment", "/hr/assets", "/hr/parallel", "/service", "/service/map", "/service/work-orders", "/service/pm",
+    "/service/metrics", "/service/assistant"]) {
     test(`app page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_admin", path);
       await page.waitForLoadState("networkidle");
@@ -28,6 +29,22 @@ test.describe("Accessibility (axe, serious/critical)", () => {
       expect(v, describe(v)).toEqual([]);
     });
   }
+
+  // service engineers get their own default tab and the job pages
+  test("service engineer page /service/my and a ticket and work order", async ({ page, request }) => {
+    const fse = await apiAs(request, "usr_fse_ph");
+    const jobs = (await fse.get("/service/me/jobs")).body;
+    const paths = ["/service/my", "/service/assistant"];
+    if (jobs.tickets?.[0]) paths.push(`/service/tickets/${jobs.tickets[0].id}`);
+    if (jobs.work_orders?.[0]) paths.push(`/service/work-orders/${jobs.work_orders[0].id}`);
+    await loginAs(page, request, "usr_fse_ph", paths[0]);
+    for (const p of paths) {
+      await page.goto(p);
+      await page.waitForLoadState("networkidle");
+      const v = blocking(await new AxeBuilder({ page }).analyze());
+      expect(v, `${p}\n${describe(v)}`).toEqual([]);
+    }
+  });
 
   // My HR needs an employee record, which the admin account doesn't have, so these sign in as a staff member
   for (const path of ["/me", "/me/attendance", "/me/leave", "/me/overtime", "/me/payslips", "/me/requests", "/me/kpis"]) {

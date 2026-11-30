@@ -14,7 +14,7 @@ export const MODULE_META = {
   expenses: { icon: Receipt, path: "/expenses" },
   hr: { icon: Users, path: "/hr" },
   kpi: { icon: Target, path: "/kpi" },
-  service: { icon: Wrench, phase: "P6" },
+  service: { icon: Wrench, path: "/service" },
   marketing: { icon: Megaphone, phase: "P8a" },
   comms: { icon: Inbox, path: "/comms" },
   support: { icon: Headset, path: "/support" },

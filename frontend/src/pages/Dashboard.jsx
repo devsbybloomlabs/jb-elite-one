@@ -60,6 +60,46 @@ function Ask() {
   );
 }
 
+/** P6 SVC-06: today's after-work reports and the service counts, when the API sends them. */
+function ServiceToday({ d }) {
+  const { can } = useAuth();
+  const reports = d.service_reports_today;
+  if (reports == null && d.service_open_tickets == null) return null;
+  const link = can("service");
+  const counts = [
+    d.service_open_tickets != null && `${d.service_open_tickets} open tickets`,
+    d.service_sla_at_risk != null && `${d.service_sla_at_risk} at risk of missing SLA`,
+  ].filter(Boolean).join(" · ");
+  return (
+    <section className="card p-5" aria-label="After-work reports today">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="card-title">After-work reports today</h2>
+          <p className="card-sub">{(reports || []).length} filed{counts ? ` · ${counts}` : ""}</p>
+        </div>
+        {link && <Link to="/service" className="text-xs font-semibold text-jb-soft hover:underline">Open service</Link>}
+      </div>
+      <ul className="mt-3 divide-y divide-white/[0.05] text-sm">
+        {(reports || []).slice(0, 10).map((r) => {
+          const row = (
+            <>
+              <span className="shrink-0 whitespace-nowrap font-mono text-xs text-white/50">{r.number}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{r.customer_name}{r.serial_no ? <span className="text-white/45"> · {r.serial_no}</span> : null}</span>
+                <span className="block truncate text-xs text-white/50">{typeof r.engineer === "string" ? r.engineer : r.engineer?.name}{r.summary ? `: ${r.summary}` : ""}</span>
+              </span>
+              <Badge tone={r.fixed ? "green" : "amber"}>{r.fixed ? "fixed" : "follow up"}</Badge>
+            </>
+          );
+          const to = r.work_order_id ? `/service/work-orders/${r.work_order_id}` : r.ticket_id ? `/service/tickets/${r.ticket_id}` : null;
+          return <li key={r.id}>{link && to ? <Link to={to} className="flex items-center gap-2 py-2 hover:text-white">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
+        })}
+        {reports && !reports.length && <li className="py-4 text-white/40">No reports filed yet today.</li>}
+      </ul>
+    </section>
+  );
+}
+
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
   return <div className="rounded-full bg-ink-600 px-3 py-1 text-xs font-semibold shadow-lg">{fmtMoney(payload[0].value, "PHP")}</div>;
@@ -138,6 +178,7 @@ export default function Dashboard() {
           </ul>
         </section>
       </div>
+      <ServiceToday d={d} />
     </div>
   );
 }

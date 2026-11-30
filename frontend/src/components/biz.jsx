@@ -57,6 +57,10 @@ const TONES = {
   over_budget: "red", computed: "blue", in_run: "blue", active: "green", inactive: "neutral", present: "green",
   late: "amber", absent: "red", leave: "blue", holiday: "neutral", rest_day: "neutral", hired: "green",
   onboarding: "blue", returned: "neutral",
+  // P6 service
+  triaged: "blue", in_progress: "blue", on_hold: "amber", en_route: "blue", on_site: "amber", at_risk: "amber",
+  breached: "red", available: "green", on_job: "blue", on_leave: "neutral", renewed: "neutral", minor: "neutral",
+  major: "amber", critical: "red", low: "neutral", repair: "neutral", pm: "blue", install: "neutral",
 };
 
 export const label = (s) => (s || "").replace(/_/g, " ");
