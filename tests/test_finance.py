@@ -557,10 +557,14 @@ def test_qa_ai05_analyst_run_is_never_shown_to_another_scope():
 
 def test_qa_fin09_consolidated_cash_flow_eliminates_intercompany_and_ties_to_pnl():
     period = str(TODAY.year)
-    pnl = ok(requests.get(f"{BASE}/finance/statements/pnl", headers=h("finance"),
-                          params={"company_id": "consolidated", "period": period}))
-    cf = ok(requests.get(f"{BASE}/finance/statements/cash-flow", headers=h("finance"),
-                         params={"company_id": "consolidated", "period": period}))
+    # the two statements are separate reads; other tests posting in between move the year's figures, so retry
+    for _ in range(3):
+        pnl = ok(requests.get(f"{BASE}/finance/statements/pnl", headers=h("finance"),
+                              params={"company_id": "consolidated", "period": period}))
+        cf = ok(requests.get(f"{BASE}/finance/statements/cash-flow", headers=h("finance"),
+                             params={"company_id": "consolidated", "period": period}))
+        if cf["net_income_minor"] == pnl["current"]["net_income_minor"]:
+            break
     assert cf["net_income_minor"] == pnl["current"]["net_income_minor"]
     assert not any(x["account"] in ("1150", "2150") for x in cf["operating"]) and cf["reconciles"]
 

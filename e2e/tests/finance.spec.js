@@ -250,7 +250,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
 
 test("@mobile FIN-02 AI-05 finance overview and receivables on a phone", async ({ page, request }) => {
   await loginAs(page, request, "usr_fin", "/finance");
-  await expect(page.getByText("Owed to us")).toBeVisible();
+  await expect(page.getByText("Owed to us")).toBeVisible({ timeout: 20_000 });  // cold overview call under load
   await expect(page.getByText("Cash in the books")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBeFalsy();
