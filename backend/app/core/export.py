@@ -6,6 +6,7 @@ is "money" (needs a sibling currency field) or "date".
 
 import csv
 import io
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -24,6 +25,8 @@ class Dataset:
     scoped: bool = False
     sort: list[tuple] = field(default_factory=lambda: [("_id", 1)])
     base_filter: dict = field(default_factory=dict)
+    # optional per-user narrowing on top of company scope, e.g. engineers export only their own tickets
+    user_filter: Callable[[dict], dict] | None = None
 
 
 DATASETS: dict[str, Dataset] = {}

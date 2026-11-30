@@ -42,7 +42,7 @@ async def export(name: str, format: str = "csv", user: dict = Depends(current_us
         raise HTTPException(403, f"You don't have export access to {ds.module}")
     if format not in ("csv", "xlsx"):
         raise HTTPException(400, "format must be csv or xlsx")
-    q = {**ds.base_filter, **(scope_filter(user) if ds.scoped else {})}
+    q = {**ds.base_filter, **(scope_filter(user) if ds.scoped else {}), **(ds.user_filter(user) if ds.user_filter else {})}
     rows = await db[ds.collection].find(q).sort(ds.sort).limit(MAX_ROWS).to_list(MAX_ROWS)
     await audit.log(user, "data.exported", "export", name, meta={"format": format, "rows": len(rows)})
     fname = f"jbelite-{name}-{date.today().isoformat()}.{format}"
