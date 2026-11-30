@@ -261,6 +261,88 @@ def receipt_validation(prompt: str) -> dict:
     return {"genuine": not flags, "category": cat, "confidence": conf, "reasons": reasons}
 
 
+# ---------- P6 service: troubleshooting (SVC-02) and the technical assistant (AI-03) ----------
+SYMPTOMS = [  # (pattern, likely cause, [(step, why)])
+    (r"jam|stuck|pick|place|suction|vacuum|drop", "Device jam in the pick-and-place path", [
+        ("Clear the jammed units and inspect the lane and shuttle for debris or bent devices",
+         "Debris and damaged units are the most common jam cause"),
+        ("Inspect the suction cups and vacuum pads; replace SPR-SUCTION / SPR-VAC-PAD if cracked or hardened",
+         "Worn pads lose vacuum and drop units"),
+        ("Measure vacuum at the pick head against the spec", "Low vacuum points to a leak or a failing generator")]),
+    (r"temp|thermal|chuck|heat|cold|soak|chiller", "Thermal chuck out of tolerance", [
+        ("Compare the chuck set point with a reference probe reading", "Confirms whether the drift is real or a sensor fault"),
+        ("Check chiller flow, coolant level and the heater element resistance", "Flow and heater faults cause slow ramps"),
+        ("Recalibrate the temperature controller offsets", "Offsets drift after maintenance or power events")]),
+    (r"vision|camera|align|offset|orientation", "Vision alignment drift", [
+        ("Clean the camera lens and lighting ring", "Dirt changes the image and the measured offsets"),
+        ("Run the vision calibration with the golden unit", "Restores the pixel-to-mm mapping"),
+        ("Check the camera mount for looseness", "A loose mount shifts every measurement")]),
+    (r"home|homing|power|reset|boot|won't start|will not start", "Axis lost its home position after a power event", [
+        ("Power-cycle in the documented order and run the homing routine", "Restores the reference positions"),
+        ("Check the home sensors and their cabling", "A failed sensor stops homing"),
+        ("Check the UPS and the main breaker log", "Repeated power dips point to a supply problem")]),
+    (r"contact|yield|pogo|socket|continuity|open.?short", "Worn contactor pins or socket", [
+        ("Inspect and clean the contactor; replace PIN-POGO-38 pins that are bent or worn", "Worn pins cause opens and yield loss"),
+        ("Check the plunger force and planarity", "Uneven force gives intermittent contact"),
+        ("Run a correlation lot against a known-good site", "Separates handler faults from tester faults")]),
+    (r"\bplc\b|communicat|tester|interface|gpib|timeout|handshake", "Handler to tester communication fault", [
+        ("Check the GPIB/TTL cable and connectors at both ends", "Loose cables cause timeouts"),
+        ("Confirm the handler and tester driver settings match", "Mismatched settings break the handshake"),
+        ("Review the PLC error log for the first fault", "The first fault usually names the cause")]),
+    (r"belt|motor|noise|vibration|grind", "Worn drive belt or motor bearing", [
+        ("Inspect the drive belt tension and wear; replace SPR-BELT-TH if frayed", "A slipping belt loses position"),
+        ("Listen to each axis motor in manual jog", "Locates a failing bearing")]),
+    (r"alarm|error|code|fault", "Handler fault alarm", [
+        ("Note the alarm code and look it up in the handler alarm list", "The code narrows the subsystem"),
+        ("Reset the alarm once and watch whether it returns", "A recurring alarm needs a site visit")]),
+]
+GENERIC_STEPS = [("Collect the alarm history and a description of when the problem started", "Narrows the cause"),
+                 ("Check for recent changes: kit changeover, maintenance, power events", "Most faults follow a change")]
+PAST_FIX_RX = re.compile(r"^- Past fix: (\S+): (.*?) -> (.*)$", re.M)
+KB_RX = re.compile(r"^- KB: (.*?) :: (.*)$", re.M)
+
+
+def _symptoms(text: str) -> list[tuple]:
+    low = text.lower()
+    return [s for s in SYMPTOMS if re.search(s[0], low)]
+
+
+def _service_steps(prompt: str, problem: str) -> tuple[list[str], list[dict], float]:
+    hits = _symptoms(problem)
+    causes = [c for _, c, _ in hits]
+    steps = [{"step": f"Try the fix that worked before ({num}): {fix}", "why": f"Same kind of problem: {subj}"}
+             for num, subj, fix in PAST_FIX_RX.findall(prompt)[:2]]
+    for _, _, ss in hits[:2]:
+        steps += [{"step": s, "why": w} for s, w in ss]
+    if not hits:
+        steps += [{"step": s, "why": w} for s, w in GENERIC_STEPS]
+    specific = [h for h in hits if h[1] != "Handler fault alarm"]
+    conf = 0.88 if specific else 0.72 if hits else 0.55
+    return causes or ["Not clear from the description; an engineer should inspect on site"], steps[:8], conf
+
+
+def ticket_triage(prompt: str) -> dict:
+    problem = f"{_field(prompt, 'Subject')} {_transcript(prompt)}"
+    causes, steps, conf = _service_steps(prompt, problem)
+    return {"likely_causes": causes, "steps": steps, "confidence": conf}
+
+
+def technical_assist(prompt: str) -> dict:
+    question = _transcript(prompt)
+    causes, steps, conf = _service_steps(prompt, question)
+    kb = KB_RX.findall(prompt)
+    parts = [f"Most likely: {causes[0].rstrip('.')}." if _symptoms(question) else
+             "I couldn't pin this down from the description alone."]
+    if kb:
+        parts.append(f"From {kb[0][0]}: {kb[0][1][:240].strip()}")
+        conf = min(0.95, conf + 0.05)
+    if steps:
+        parts.append(f"Start with: {steps[0]['step'][0].lower()}{steps[0]['step'][1:]}.")
+    if not _symptoms(question) and not kb:
+        parts.append("An engineer should check it on site.")
+    return {"answer": " ".join(parts), "steps": steps, "confidence": conf}
+
+
 def structured(task: str, prompt: str) -> dict:
     if task == "finance_insights":
         return finance_insights(prompt)
@@ -276,6 +358,10 @@ def structured(task: str, prompt: str) -> dict:
         return receipt_ocr(prompt)
     if task == "receipt_validation":
         return receipt_validation(prompt)
+    if task == "ticket_triage":
+        return ticket_triage(prompt)
+    if task in ("technical_assist", "technical_query"):
+        return technical_assist(prompt)
     raise ValueError(f"mock has no rule for task {task}")
 
 
@@ -322,6 +408,11 @@ def _last_user_text(messages: list[dict]) -> str:
     return ""
 
 
+TECH_Q = (r"^\s*(how|what|why|is there a way|can you (tell|explain))\b|\bhow (do|can|should) (i|we)\b"
+          r"|troubleshoot|what does .{0,40} mean")
+SERIAL_RX = re.compile(r"\b([A-Z]{2,4}-(?:\d{3,5}-\d{4,}|(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}))\b")
+
+
 def tool_call(task: str, messages: list[dict], tool_names: list[str]) -> dict:
     """Support agent turn: pick one narrow platform function from the client's words."""
     text = _last_user_text(messages)
@@ -340,7 +431,12 @@ def tool_call(task: str, messages: list[dict], tool_names: list[str]) -> dict:
     if re.search(r"reschedul|move (the|our) (visit|delivery|appointment)|change (the )?(visit|delivery) date", low):
         return pick("request_reschedule", {"reference": (ents["so_numbers"] or [""])[0],
                                            "requested_date": _find_date(said) or "", "reason": said[:300]})
-    if re.search(r"not working|broken|problem|issue|error|jam|alarm|fault|down", low):
+    if re.search(TECH_Q, low) and not re.search(r"open a (service )?ticket|send (an |a )?(engineer|technician)|"
+                                                 r"\border|deliver|shipment|\bquot|\bprice|invoice|\bstatus\b|\beta\b",
+                                                 low):
+        serial = SERIAL_RX.search(said)
+        return pick("technical_query", {"question": said[:1000], "serial_no": serial.group(1) if serial else ""})
+    if re.search(r"not working|broken|problem|issue|error|jam|alarm|fault|down|open a (service )?ticket", low):
         return pick("create_ticket", {"subject": said[:80], "description": said[:1000],
                                       "priority": "high" if re.search(r"down|urgent|stopp", low) else "normal"})
     if re.search(r"\bquot|\bprice", low) and (ents["qt_numbers"] or "status" in low or "quote" in low):

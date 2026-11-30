@@ -14,6 +14,7 @@ DEFAULT_SUPPORT_MATRIX = {
     "order_status": {"mode": "auto", "label": "Order and delivery status"},
     "quote_status": {"mode": "auto", "label": "Quotation status"},
     "create_ticket": {"mode": "confirm", "label": "Open a service ticket"},
+    "technical_query": {"mode": "auto", "label": "Answer technical questions about the client's equipment"},
     "request_reschedule": {"mode": "staff_approval", "label": "Reschedule a delivery or visit"},
     "cancel_order": {"mode": "refuse", "label": "Cancel an order"},
 }

@@ -31,7 +31,7 @@ NO = re.compile(r"^\s*(no|nope|cancel|don'?t|do not|stop)\b", re.I)
 HANDOFF = "I've passed this to a colleague at JB Elite, who will reply here shortly."
 ACTION_TEXT = {"order_status": "check your order status", "quote_status": "check your quotation",
                "create_ticket": "open a service ticket", "request_reschedule": "reschedule this delivery",
-               "cancel_order": "cancel an order"}
+               "cancel_order": "cancel an order", "technical_query": "answer your technical question"}
 
 
 # ---------- intake (TMS-02) ----------
@@ -380,7 +380,8 @@ async def _system(conv: dict) -> str:
         "test handlers and spare parts in Asia.",
         f"You are speaking with {client['name']} of {client['customer_name']} (verified). Only discuss this "
         "client's own records, which are listed below; you have no access to other clients.",
-        "Use a tool for order status, quotation status, service tickets, reschedules or cancellations; the system "
+        "Use a tool for order status, quotation status, technical questions about the client's own equipment, "
+        "service tickets, reschedules or cancellations; the system "
         "decides whether the action runs, needs confirmation or needs staff approval. Never say something is done "
         "unless a tool result confirmed it. Answer other questions only from the approved knowledge below; if it "
         "does not cover the question, say a colleague will follow up. Keep replies short and plain.",

@@ -30,6 +30,13 @@ TOOLS = [
          "subject": {"type": "string"}, "description": {"type": "string"},
          "priority": {"type": "string", "enum": ["normal", "high"]}},
          "required": ["subject", "description", "priority"], "additionalProperties": False}},
+    {"name": "technical_query",
+     "description": "Answer a technical question about the client's own equipment (how to fix or check something, "
+                    "what an alarm means). Pass the question and the machine serial number if the client gave one, "
+                    "otherwise an empty string. Use create_ticket instead when they want an engineer or a ticket.",
+     "input_schema": {"type": "object", "properties": {
+         "question": {"type": "string"}, "serial_no": {"type": "string"}},
+         "required": ["question", "serial_no"], "additionalProperties": False}},
     {"name": "request_reschedule",
      "description": "Ask to move a delivery for one of the client's sales orders to a new date (YYYY-MM-DD).",
      "input_schema": {"type": "object", "properties": {
@@ -101,7 +108,10 @@ async def create_ticket(client: dict, subject: str = "", description: str = "", 
         "contact_id": client.get("contact_id"), "company_id": client["company_id"], "subject": subject[:200] or "Support request",
         "description": description[:4000], "priority": priority if priority in ("normal", "high") else "normal",
         "status": "open", "source": "teams", "conversation_id": conversation_id, "created_at": t})
-    saved = await db.tickets.find_one({"_id": tid}, {"number": 1})
+    saved = await db.tickets.find_one({"_id": tid})
+    if saved:  # P6: SLA clocks, AI troubleshooting suggestions and the false-urgency check
+        from app.modules.service.tickets import after_create
+        await after_create(saved)
     await notify(title=f"New service ticket {number} from {client.get('customer_name')}", body=subject[:200],
                  tier="urgent" if priority == "high" else "standard", roles=["service_manager"],
                  link=f"/service/tickets/{tid}", entity="ticket", entity_id=tid)
@@ -109,6 +119,51 @@ async def create_ticket(client: dict, subject: str = "", description: str = "", 
                     company_id=client["company_id"])
     return _r(bool(saved), f"Ticket {number} is open and our service team has been notified.", done=bool(saved),
               verified=bool(saved), data={"ticket_id": tid, "number": number})
+
+
+async def technical_query(client: dict, question: str = "", serial_no: str = "", conversation_id: str | None = None,
+                          **_) -> dict:
+    """CSX-05: answer from the service troubleshooting helper, using only this client's machines and tickets."""
+    from app.ai import gateway
+    from app.modules.service import ai as service_ai
+    question = (question or "").strip()
+    if not question:
+        return _r(False, "What would you like to know about your equipment?", verified=True)
+    machines = [e async for e in db.installed_equipment.find({"customer_code": client["customer_code"]},
+                                                             {"serial_no": 1, "model": 1})]
+    serial = (serial_no or "").strip().upper()
+    machine = None
+    if serial:
+        machine = next((m for m in machines if m["serial_no"].upper() == serial), None)
+        if not machine:
+            return _r(False, f"I couldn't find machine {serial} on your account. Could you check the serial number "
+                             "on the handler's nameplate?", verified=True)
+    elif len(machines) == 1:
+        machine = machines[0]
+    res = await service_ai.assist(question, serial_no=machine and machine["serial_no"],
+                                  model=machine and machine.get("model"), customer_code=client["customer_code"],
+                                  company_q={"company_id": client["company_id"]}, company_id=client["company_id"],
+                                  task="technical_query", ref=conversation_id)
+    dec = await gateway.decide("technical_query", confidence=res["confidence"],
+                               proposed={"question": question[:500], "answer": res["answer"][:1000]},
+                               context={"conversation_id": conversation_id, "serial_no": machine and machine["serial_no"]},
+                               company_id=client["company_id"],
+                               summary=f"{client.get('customer_name')}: {question[:150]}")
+    if dec["outcome"] != "auto":
+        return _r(False, "That's a good question for our service engineers. I've passed it to them and they will "
+                         "reply here shortly. If the machine is down, reply \"open a ticket\" and I'll open a service "
+                         "ticket now.", verified=True, data={"review_id": dec.get("review_id")})
+    steps = [s["step"] for s in res["steps"][:3]]
+    text = res["answer"]
+    if steps:
+        text += "\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+    text += "\nIf this doesn't solve it, reply \"open a ticket\" and I'll open a service ticket for an engineer."
+    await audit.log(AI_USER, "support.technical_answer", "support_conversation", conversation_id,
+                    after={"question": question[:300], "serial_no": machine and machine["serial_no"],
+                           "sources": [s.get("number") or s.get("title") for s in res["sources"]]},
+                    company_id=client["company_id"])
+    return _r(True, text, done=True, verified=True,
+              data={"serial_no": machine and machine["serial_no"], "sources": res["sources"]})
 
 
 async def _reschedule_target(client: dict, reference: str, requested_date: str):
@@ -167,4 +222,4 @@ async def request_reschedule(client: dict, reference: str = "", requested_date: 
 
 PRECHECKS = {"request_reschedule": precheck_reschedule}
 RUNNERS = {"order_status": order_status, "quote_status": quote_status, "create_ticket": create_ticket,
-           "request_reschedule": request_reschedule}
+           "technical_query": technical_query, "request_reschedule": request_reschedule}
