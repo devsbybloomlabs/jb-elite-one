@@ -113,6 +113,12 @@ async def seed_rules(db):
     heads = await db.rules.find_one({"_id": "department_heads"}, {"value": 1})
     if heads and "HR" not in heads["value"]:
         await db.rules.update_one({"_id": "department_heads"}, {"$set": {"value.HR": DEFAULT_DEPT_HEADS["HR"]}})
+    # Teams support matrix stored before P6 lacks technical_query; add new tools without touching edited ones
+    sup = await db.rules.find_one({"_id": "support_matrix"}, {"value": 1})
+    if sup:
+        for key, cfg in DEFAULT_SUPPORT_MATRIX.items():
+            if key not in (sup.get("value") or {}):
+                await db.rules.update_one({"_id": "support_matrix"}, {"$set": {f"value.{key}": cfg}})
     # automation matrix stored before P2 lacks the new actions; add them without touching edited ones
     stored = await db.rules.find_one({"_id": "automation_matrix"}, {"value": 1})
     if stored:

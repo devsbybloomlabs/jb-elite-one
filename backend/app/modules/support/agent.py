@@ -342,6 +342,9 @@ async def run_tool(conv: dict, tool: str, args: dict, *, confirmed: bool = False
         await resolve(conv, approved_by, f"{tool} completed")
     elif not res["ok"] and not res.get("verified"):
         await escalate(conv, f"{tool} failed", reply=None, context={"tool": tool, "input": args})
+    elif isinstance(res.get("data"), dict) and res["data"].get("review_id"):
+        # handed to staff for review (e.g. a technical answer the AI was unsure of): staff owe the client a reply
+        await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_staff"}})
     else:
         await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_client"}})
     return {"outcome": "done" if res["done"] else "partial", "tool": tool, "result": res}
@@ -362,6 +365,24 @@ async def _on_review(review: dict, approved: bool, final, user: dict):
         return {"outcome": "rejected"}
     return await run_tool(conv, proposed["tool"], tools.clean_args(proposed["tool"], proposed.get("input") or {}),
                           approved_by={"id": user["_id"], "name": user.get("name")})
+
+
+@gateway.on_resolved("technical_query")
+async def _on_technical_review(review: dict, approved: bool, final, user: dict):
+    """CSX-05: staff reviewed an answer the AI was unsure of; the client gets the approved (or edited) answer."""
+    conv = await db.support_conversations.find_one({"_id": (review.get("context") or {}).get("conversation_id")})
+    if not conv:
+        return None
+    staff = {"type": "staff", "id": user["_id"], "name": user.get("name")}
+    if not approved:
+        await post(conv, "One of our service engineers will follow up with you here about your question.", author=staff)
+        return {"outcome": "rejected"}
+    answer = final.get("answer") if isinstance(final, dict) else final if isinstance(final, str) and final.strip() \
+        else (review.get("proposed") or {}).get("answer")
+    await post(conv, f"{answer}\nIf this doesn't solve it, reply \"open a ticket\" and I'll open a service ticket for "
+                     "an engineer.", author=staff)
+    await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"status": "waiting_client"}})
+    return {"outcome": "answered"}
 
 
 # ---------- context (TMS-04) ----------

@@ -334,10 +334,11 @@ def technical_assist(prompt: str) -> dict:
     parts = [f"Most likely: {causes[0].rstrip('.')}." if _symptoms(question) else
              "I couldn't pin this down from the description alone."]
     if kb:
-        parts.append(f"From {kb[0][0]}: {kb[0][1][:240].strip()}")
+        parts.append(f"From {kb[0][0]}: {kb[0][1][:240].strip().rstrip('.')}.")
         conf = min(0.95, conf + 0.05)
     if steps:
-        parts.append(f"Start with: {steps[0]['step'][0].lower()}{steps[0]['step'][1:]}.")
+        first = steps[0]["step"].rstrip(". ")
+        parts.append(f"Start with: {first[0].lower()}{first[1:]}.")
     if not _symptoms(question) and not kb:
         parts.append("An engineer should check it on site.")
     return {"answer": " ".join(parts), "steps": steps, "confidence": conf}
@@ -410,7 +411,14 @@ def _last_user_text(messages: list[dict]) -> str:
 
 TECH_Q = (r"^\s*(how|what|why|is there a way|can you (tell|explain))\b|\bhow (do|can|should) (i|we)\b"
           r"|troubleshoot|what does .{0,40} mean")
-SERIAL_RX = re.compile(r"\b([A-Z]{2,4}-(?:\d{3,5}-\d{4,}|(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}))\b")
+# a technical query must be about equipment; ordinary questions ("office hours", "track my parcel") are not
+TECH_TOPIC = (r"handler|machine|equipment|alarm|error|\be-?\d{2,4}\b|jam|vacuum|suction|calibrat|contactor|socket|"
+              r"pogo|\bkit\b|chuck|thermal|temperature|pick.?up|pick and place|belt|sensor|plc|vision|uph|yield|"
+              r"maintenance|\bpm\b|nozzle|motor|firmware")
+NOT_TECH = (r"open a (service )?ticket|send (an |a )?(engineer|technician)|get (an |a )?(engineer|technician)|"
+            r"\border|deliver|ship|arriv|track|parcel|\bquot|\bprice|invoice|\bstatus\b|\beta\b|\b(so|qt)-")
+# serials like TH-5800-0100979; never the tail of an order or quote number (SO-PH-2026-0832)
+SERIAL_RX = re.compile(r"(?<![A-Z0-9-])([A-Z]{2,4}-(?:\d{3,5}-\d{4,}|(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}))\b")
 
 
 def tool_call(task: str, messages: list[dict], tool_names: list[str]) -> dict:
@@ -431,17 +439,16 @@ def tool_call(task: str, messages: list[dict], tool_names: list[str]) -> dict:
     if re.search(r"reschedul|move (the|our) (visit|delivery|appointment)|change (the )?(visit|delivery) date", low):
         return pick("request_reschedule", {"reference": (ents["so_numbers"] or [""])[0],
                                            "requested_date": _find_date(said) or "", "reason": said[:300]})
-    if re.search(TECH_Q, low) and not re.search(r"open a (service )?ticket|send (an |a )?(engineer|technician)|"
-                                                 r"\border|deliver|shipment|\bquot|\bprice|invoice|\bstatus\b|\beta\b",
-                                                 low):
+    if re.search(TECH_Q, low) and re.search(TECH_TOPIC, low) and not re.search(NOT_TECH, low):
         serial = SERIAL_RX.search(said)
         return pick("technical_query", {"question": said[:1000], "serial_no": serial.group(1) if serial else ""})
-    if re.search(r"not working|broken|problem|issue|error|jam|alarm|fault|down|open a (service )?ticket", low):
+    if re.search(r"not working|broken|problem|issue|error|jam|alarm|fault|down|open a (service )?ticket|"
+                 r"(send|get) (an |a )?(engineer|technician)", low):
         return pick("create_ticket", {"subject": said[:80], "description": said[:1000],
                                       "priority": "high" if re.search(r"down|urgent|stopp", low) else "normal"})
     if re.search(r"\bquot|\bprice", low) and (ents["qt_numbers"] or "status" in low or "quote" in low):
         return pick("quote_status", {"reference": (ents["qt_numbers"] or [""])[0]})
-    if re.search(r"order|deliver|ship|status|eta|where", low):
+    if re.search(r"order|deliver|ship|status|eta|where|arriv|track", low) or ents["so_numbers"]:
         return pick("order_status", {"reference": (ents["so_numbers"] or [""])[0]})
     return {"tool": None, "input": {}, "text": "Thanks for reaching out. Could you tell me which order or quotation "
                                                "this is about, or describe the issue with your equipment?"}

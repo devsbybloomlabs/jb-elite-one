@@ -211,11 +211,12 @@ function ConversationDetail() {
 }
 
 function Tickets() {
+  const { can } = useAuth();
   const [status, setStatus] = useState("open");
   const { data, loading, error } = useApi("/support/tickets", { status: status || undefined });
   return (
     <>
-      <PageHeader title="Service tickets" sub="Tickets the Teams agent opened for clients (TMS-05). Full service desk arrives in P6." />
+      <PageHeader title="Service tickets" sub="Tickets the Teams agent opened for clients (TMS-05). Dispatch, work orders and reports are in Service." />
       <Select aria-label="Ticket status" className="mb-4 w-40" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "open", label: "Open" }, { value: "", label: "All" }]} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No tickets."
@@ -226,7 +227,11 @@ function Tickets() {
           { key: "priority", label: "Priority", render: (t) => <Status value={t.priority} /> },
           { key: "status", label: "Status", render: (t) => <Status value={t.status} /> },
           { key: "created_at", label: "Opened", render: (t) => fmtDateTime(t.created_at) },
-          { key: "conv", label: "", render: (t) => t.conversation_id && <Link className="text-xs text-jb-soft underline" to={`/support/${t.conversation_id}`}>Conversation</Link> },
+          { key: "conv", label: "", render: (t) => (
+            <span className="flex gap-3 text-xs">
+              {t.conversation_id && <Link className="text-jb-soft underline" to={`/support/${t.conversation_id}`}>Conversation</Link>}
+              {can("service") && <Link className="text-jb-soft underline" to={`/service/tickets/${t.id}`}>Service ticket</Link>}
+            </span>) },
         ]} />
     </>
   );
