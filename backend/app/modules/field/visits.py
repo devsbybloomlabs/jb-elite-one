@@ -2,7 +2,7 @@
 (SAL-08, AI-01 visit summary and next-best actions), and confirmed minutes becoming opportunities, tasks and
 forecast signals (SAL-09). The AI only drafts minutes; nothing is created until the rep confirms them."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, field_validator
@@ -25,7 +25,7 @@ register(Dataset("visits", "Customer visits", "visits", "field",
                   ("planned_at", "Planned", "date"), ("checkin.at", "Checked in", "date"),
                   ("checkin.distance_m", "Distance (m)"), ("checkin.in_radius", "At site"),
                   ("minutes.summary", "Summary")],
-                 scoped=True, sort=[("planned_at", -1)]))
+                 scoped=True, sort=[("planned_at", -1)], user_filter=visit_filter))  # reps export only their own
 
 router = APIRouter(prefix="/field/visits", tags=["field"])
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
@@ -209,6 +209,10 @@ async def plan_visit(body: VisitIn, user: dict = Depends(require("field", "creat
             raise HTTPException(400, "That person doesn't cover this customer's company")
         rep = actor(u)
     t = now()
+    if body.planned_at:
+        at = body.planned_at if body.planned_at.tzinfo else body.planned_at.replace(tzinfo=timezone.utc)
+        if not (t - timedelta(days=366) <= at <= t + timedelta(days=366)):
+            raise HTTPException(400, "A visit must be planned within a year of today")
     doc = {"_id": new_id("vis"), "number": await seq.next_number("VIS", cust["company_id"]),
            "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
            "country": cust.get("country"), "rep": rep, "purpose": body.purpose, "planned_at": body.planned_at or t,

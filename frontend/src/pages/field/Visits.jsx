@@ -19,7 +19,9 @@ const localInput = (d) => {
 function PlanVisit({ open, onOpenChange, onDone, startNow }) {
   const { can } = useAuth();
   const manager = can("field", "approve");
-  const { data: customers } = useApi(open ? "/customers" : null, { limit: 500 });
+  const [q, setQ] = useState("");
+  // searched server-side: a fixed first page hides customers further down the alphabet
+  const { data: customers } = useApi(open ? "/customers" : null, { q: q || undefined, limit: 100 });
   const { data: reps } = useApi(open && manager ? "/field/visits/reps" : null);
   const [f, setF] = useState({ customer_code: "", planned_at: localInput(new Date()), purpose: "", rep_id: "" });
   const [run, busy] = useAction();
@@ -36,6 +38,7 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
     <FormDialog open={open} onOpenChange={onOpenChange} busy={busy === "save"} onSubmit={submit}
       title={startNow ? "Start a visit now" : "Plan a visit"} submitLabel={startNow ? "Start" : "Plan visit"}
       description={startNow ? "For a walk-in visit. You check in with a photo on the next screen." : "Schedule a customer visit."}>
+      <Input label="Find customer" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or code" />
       <Select label="Customer" value={f.customer_code} onChange={set("customer_code")} placeholder="Choose a customer"
         options={(customers?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
       {!startNow && <Input label="When" type="datetime-local" required value={f.planned_at} onChange={set("planned_at")} />}
