@@ -28,7 +28,7 @@ ROLES = [
                                                 "support": LEAD}, False),
     ("logistics_officer", "Logistics Officer", {"logistics": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK,
                                                 "comms": WORK, "support": WORK}, False),
-    ("service_manager", "Service Manager", {"service": LEAD, "inventory": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK,
+    ("service_manager", "Service Manager", {"service": LEAD, "kpi": VIEW, "inventory": VIEW, "expenses": WORK, "approvals": LEAD, "ai": WORK,
                                             "comms": LEAD, "support": LEAD}, False),
     ("service_engineer", "Field Service Engineer", {"service": WORK, "inventory": VIEW, "expenses": WORK, "ai": WORK,
                                                   "comms": WORK, "support": WORK}, False),
@@ -39,6 +39,7 @@ ROLES = [
 
 NEW_MODULES = ("comms", "support", "field")  # added in P2/P3; granted to existing seeded roles that lack them
 P5_GRANTS = {"hr_officer": {"hr": LEAD, "approvals": LEAD}}  # HR approves leave/overtime/admin requests (HR dept head)
+P6_GRANTS = {"service_manager": {"kpi": VIEW}}  # the Service head reads engineer KPIs (KPI-06), scoped to Service
 
 
 async def seed_roles(db):
@@ -52,6 +53,11 @@ async def seed_roles(db):
             if role:
                 await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
                                                                   "p5_grants": True}})
+        for rid, grants in P6_GRANTS.items():
+            role = await db.roles.find_one({"_id": rid, "p6_grants": {"$exists": False}})
+            if role:
+                await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
+                                                                  "p6_grants": True}})
         return
     await db.roles.insert_many([
         {"_id": rid, "name": name, "permissions": perms, "mfa_required": mfa, "system": rid == "super_admin",

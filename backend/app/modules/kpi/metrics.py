@@ -28,6 +28,13 @@ def _dt(d: str) -> datetime:
     return datetime.combine(date.fromisoformat(d), time.min, tzinfo=timezone.utc)
 
 
+def _local(d: str) -> datetime:
+    """Midnight of `d` in the company timezone (service tickets are counted on local days, as /service/metrics does)."""
+    from zoneinfo import ZoneInfo
+    from app.core import config
+    return datetime.combine(date.fromisoformat(d), time.min, tzinfo=ZoneInfo(config.TIMEZONE)).astimezone(timezone.utc)
+
+
 def parse_period(period: str | None) -> dict:
     start, end, months, label = period_range(period)
     return {"start": start, "end": end, "months": months, "label": label,
@@ -252,7 +259,8 @@ async def ticket_rows(uids: list[str], start: str, end: str) -> list[dict]:
     clock in `first_response_at` / `resolved_at`; P6 service tickets should be added here in the same shape."""
     rows = []
     async for t in db.tickets.find({"$or": [{"assigned_to.id": {"$in": uids}}, {"engineer.id": {"$in": uids}}],
-                                    "created_at": {"$gte": _dt(start), "$lt": _dt(end)}},
+                                    "status": {"$ne": "cancelled"},  # same population as /service/metrics
+                                    "created_at": {"$gte": _local(start), "$lt": _local(end)}},
                                    {"assigned_to": 1, "engineer": 1, "created_at": 1, "first_response_at": 1,
                                     "resolved_at": 1, "status": 1, "company_id": 1}):
         who = (t.get("assigned_to") or t.get("engineer") or {}).get("id")

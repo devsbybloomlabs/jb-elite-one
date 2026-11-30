@@ -99,13 +99,17 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
     days = _workdays(start_d, min(end_d, date.today()) if start_d <= date.today() else end_d)
     total, by_eng = _bucket(), {}
     breaches = met = closed = 0
-    async for t in db.tickets.find({**scope, "created_at": {"$gte": start, "$lt": end}, "source": {"$ne": "history"},
+    # same population as KPI-06 (kpi/metrics.ticket_rows): every non-cancelled ticket, imported history included;
+    # history tickets predate the SLA clocks, so they count for response and resolution but not for SLA figures
+    async for t in db.tickets.find({**scope, "created_at": {"$gte": start, "$lt": end},
                                     "status": {"$ne": "cancelled"}}, {"events": 0, "notes": 0, "ai": 0}):
         eng = t.get("assigned_to") or None
         buckets = [total] + ([by_eng.setdefault(eng["id"], {"name": eng.get("name"), **_bucket()})] if eng else [])
-        state = clock(t, await ensure_sla(t), datetime.now(TZ), warn)
-        breached = state["state"] == "breached" or bool((t.get("sla") or {}).get("breached"))
-        breaches += breached
+        history = t.get("source") == "history"
+        if not history:
+            state = clock(t, await ensure_sla(t), datetime.now(TZ), warn)
+            breached = state["state"] == "breached" or bool((t.get("sla") or {}).get("breached"))
+            breaches += breached
         for b in buckets:
             b["tickets"] += 1
             if t.get("first_response_at"):
@@ -115,7 +119,7 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
                 b["resolution"].append((t["resolved_at"] - t["created_at"]).total_seconds() / 3600)
             if t.get("first_time_fix") is not None and t.get("resolved_at"):
                 b["ftf"].append(bool(t["first_time_fix"]))
-        if t.get("resolved_at"):
+        if t.get("resolved_at") and not history:
             # a resolved ticket met its SLA when both clocks were beaten (the live clock stops at resolution)
             sla = await ensure_sla(t)
             late = (sla.get("resolution_due_at") and t["resolved_at"] > sla["resolution_due_at"]) or \
