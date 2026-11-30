@@ -90,7 +90,7 @@ test.describe("HR and payroll", () => {
 
   test("HR-03 HR-04 seeded payroll run is paid and its journal balances", async ({ page, request }) => {
     const fin = await apiAs(request, "usr_fin");
-    const run = (await fin.get("/hr/payroll/runs?company_id=JBE-PH")).body.items.find((r) => r.status === "paid" && r.kind === "regular");
+    const run = (await fin.get("/hr/payroll/runs?company_id=JBE-PH&status=paid&limit=1000")).body.items.find((r) => r.status === "paid" && r.kind === "regular");
     expect(run, "seeded paid run").toBeTruthy();
     // open it by link: test runs pile up in the dev DB, so the list may not show the seeded run on screen
     await loginAs(page, request, "usr_fin", `/hr/payroll/${run.id}`);

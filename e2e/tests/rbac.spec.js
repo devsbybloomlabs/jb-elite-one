@@ -11,7 +11,7 @@ const EXPECTED = {
   usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
   usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",
     "Inbox & Tasks", "AI Assistant", "Approvals"],
-  usr_svcmgr: ["Inventory", "Expenses", "Service", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals"],
+  usr_svcmgr: ["Inventory", "Expenses", "KPI & Commissions", "Service", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals"],
   usr_fse_ph: ["Inventory", "Expenses", "Service", "Inbox & Tasks", "Client Support", "AI Assistant"],
 };
 

@@ -13,6 +13,7 @@ test("P3 SAL-07 SAL-08 SAL-09 SAL-10 SAL-11 visit to minutes to follow-ups to wo
   // plan the visit
   await page.getByRole("button", { name: "Plan visit" }).click();
   const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("Search by name or code").fill("Laguna");
   await dlg.getByLabel("Customer").click();
   await page.getByRole("option", { name: /Laguna Microdevices/ }).click();
   await dlg.getByLabel("Purpose").fill(purpose);

@@ -77,6 +77,7 @@ test.describe("AI comms inbox", () => {
     const subject = `Order status ${uid()}`;
     await inbound(request, { from_email: con.email, subject, body: "What is the status of our order? Delivery date please." });
     await loginAs(page, request, "usr_logofc", "/comms/tasks");
+    await page.getByLabel("Search tasks").fill(subject);  // test rows pile up in the dev DB
     const row = page.getByRole("row", { name: new RegExp(subject) });
     await expect(row).toBeVisible();
     await row.getByRole("button", { name: "Done" }).click();

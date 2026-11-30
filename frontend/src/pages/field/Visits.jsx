@@ -38,7 +38,7 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
     <FormDialog open={open} onOpenChange={onOpenChange} busy={busy === "save"} onSubmit={submit}
       title={startNow ? "Start a visit now" : "Plan a visit"} submitLabel={startNow ? "Start" : "Plan visit"}
       description={startNow ? "For a walk-in visit. You check in with a photo on the next screen." : "Schedule a customer visit."}>
-      <Input label="Find customer" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or code" />
+      <Input label="Search by name or code" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Pacific or CUS-0001" />
       <Select label="Customer" value={f.customer_code} onChange={set("customer_code")} placeholder="Choose a customer"
         options={(customers?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
       {!startNow && <Input label="When" type="datetime-local" required value={f.planned_at} onChange={set("planned_at")} />}
