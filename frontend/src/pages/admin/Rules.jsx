@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/shadcn/switch";
 const DOC_LABEL = {
   expense: "Expenses", purchase: "Purchases", payment: "Payments", discount: "Discounts", journal: "Manual journals",
   cash_advance: "Cash advances", leave: "Leave", overtime: "Overtime", payroll: "Payroll runs", commission: "Commission runs",
-  admin_request: "Admin requests",
+  admin_request: "Admin requests", pm_parts_quote: "PM parts quotations",
 };
 
 function AuthorityEditor({ value, onChange, roles }) {

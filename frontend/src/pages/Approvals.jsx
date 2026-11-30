@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -58,7 +58,11 @@ function Detail({ id }) {
         <p className="text-xs text-white/40">Checked against limits as {fmtMoney(a.basis.php_amount_minor, "PHP")} at the BSP rate of {a.basis.rate_date}</p>
       )}
       <Steps a={a} />
-      {a.status === "pending" && (
+      {a.link && <Link className="text-sm text-jb-soft underline" to={a.link}>Open the document</Link>}
+      {a.status === "pending" && a.can_decide === false && (
+        <p className="border-t border-white/[0.06] pt-4 text-sm text-white/60">Waiting for {roleLabel(a.steps[a.current]?.role || "")} to decide this step.</p>
+      )}
+      {a.status === "pending" && a.can_decide !== false && (
         <div className="space-y-3 border-t border-white/[0.06] pt-4">
           <Input label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Alert>{err}</Alert>

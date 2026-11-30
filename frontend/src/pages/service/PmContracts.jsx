@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FileSignature, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
@@ -168,8 +168,10 @@ function EditPm({ pm, onOpenChange, onDone }) {
 /** SVC-09 / SVC-11: PM calendar, the work order it opens and the parts quotation prepared ahead of it. */
 function Pm() {
   const manager = useIsManager();
-  const [within, setWithin] = useState("60");
-  const { data, error, loading, reload } = useApi("/service/pm", { due_within: within || undefined });
+  const [params] = useSearchParams();
+  const q = params.get("q") || "";  // approvals link here with the machine's serial
+  const [within, setWithin] = useState(q ? "" : "60");
+  const { data, error, loading, reload } = useApi("/service/pm", { due_within: within || undefined, q: q || undefined });
   const [editing, setEditing] = useState(null);
   const [run, busy] = useAction();
   const openWo = (p) => run(`wo-${p.id}`, () => api.post(`/service/pm/${p.id}/work-order`), (r) => `PM work order ${r.data?.number || ""} opened`).then((r) => r && reload());

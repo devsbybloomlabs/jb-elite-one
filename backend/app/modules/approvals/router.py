@@ -83,7 +83,13 @@ async def get_one(aid: str, user: dict = Depends(current_user)):
     d = await db.approvals.find_one({"_id": aid, **scope_filter(user)})
     if not d:
         raise HTTPException(404, "Not found")
-    return _out(d)
+    res = _out(d)
+    roles = user.get("role_ids") or []
+    step = d["steps"][d["current"]] if d["status"] == "pending" and d.get("steps") else None
+    # the UI only offers Approve/Reject to whoever can decide the current step (the server still checks)
+    res["can_decide"] = bool(step and (step["role"] in roles or "super_admin" in roles)
+                             and d["requester"]["id"] != user["_id"])
+    return res
 
 
 class DecideIn(BaseModel):

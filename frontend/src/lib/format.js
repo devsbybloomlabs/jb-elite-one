@@ -14,4 +14,5 @@ export const timeAgo = (iso) => {
   return `${Math.floor(s / 86400)}d ago`;
 };
 
-export const roleLabel = (id) => id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const ROLE_NAMES = { ceo: "CEO", hr_officer: "HR Officer", super_admin: "Super Admin" };
+export const roleLabel = (id) => ROLE_NAMES[id] || id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

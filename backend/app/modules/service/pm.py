@@ -167,7 +167,9 @@ async def prepare_quote(p: dict, by: dict) -> dict:
         apr = await approvals.request(doc_type="pm_parts_quote", doc_id=qt["_id"], requester=PM_BOT,
                                       title=f"PM parts {qt['number']} {p['customer_name']} ({p['serial_no']})",
                                       amount_minor=qt["total_minor"], currency=qt["currency"], company_id=p["company_id"],
-                                      reason=f"Parts kit for the PM visit due {cycle}", link=f"/sales/quotations/{qt['_id']}")
+                                      reason=f"Parts kit for the PM visit due {cycle} on {p['serial_no']}: " + ", ".join(
+                                          f"{ln['qty']} x {ln['sku']}" for ln in qt.get("lines", []))[:400],
+                                      link=f"/service/pm?q={p['serial_no']}")
         quote["approval_id"] = apr["_id"]
         if apr["status"] == "pending":
             quote["status"] = "pending_approval"
@@ -197,6 +199,14 @@ async def _send(qid: str, p: dict) -> str:
 async def _on_decided(apr: dict):
     qid = apr["doc_id"]
     p = await db.pm_schedules.find_one({"quote.id": qid})
+    if not p:
+        # the PM schedule moved on (new cycle, edited or removed) since this quote was prepared: never send it
+        await db.quotations.update_one({"_id": qid, "status": "pending_approval"},
+                                       {"$set": {"status": "cancelled", "approval_note": "PM visit no longer scheduled",
+                                                 "updated_at": now()}})
+        from app.modules.inventory import stock
+        await stock.release(qid, by=None, reason="pm_superseded")
+        return
     if apr["status"] == "approved":
         res = await db.quotations.update_one({"_id": qid, "status": "pending_approval"},
                                              {"$set": {"status": "approved", "updated_at": now()}})
@@ -206,6 +216,9 @@ async def _on_decided(apr: dict):
         res = await db.quotations.update_one({"_id": qid, "status": "pending_approval"},
                                              {"$set": {"status": "rejected", "approval_note": note, "updated_at": now()}})
         status = "rejected" if res.modified_count else None
+        if status:
+            from app.modules.inventory import stock
+            await stock.release(qid, by=None, reason="pm_quote_rejected")
     if p and status:
         await db.pm_schedules.update_one({"_id": p["_id"], "quote.id": qid},
                                          {"$set": {"quote.status": status, "updated_at": now()}})
