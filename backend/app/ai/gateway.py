@@ -51,6 +51,13 @@ DEFAULT_MATRIX = {
     "receipt_ocr": {"label": "Read receipts (OCR)", "mode": "auto", "route_to_role": "accountant"},
     "receipt_validation": {"label": "Validate receipts and pick the expense category", "mode": "auto",
                            "route_to_role": "finance_manager"},
+    # P6 service
+    "ticket_triage": {"label": "Triage service tickets and suggest fixes", "mode": "auto",
+                      "route_to_role": "service_manager"},
+    "false_urgency": {"label": "Flag false urgency on tickets", "mode": "human_required",
+                      "route_to_role": "service_manager"},
+    "technical_query": {"label": "Answer clients' technical queries", "mode": "auto",
+                        "route_to_role": "service_manager"},
     # AI-07 locked
     **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
            "locked": True} for k, v in ALWAYS_HUMAN.items()},

@@ -18,6 +18,7 @@ from app.modules.finance.router import router as finance_router
 from app.modules.hr.router import router as hr_router
 from app.modules.expenses.router import router as expenses_router
 from app.modules.kpi.router import router as kpi_router
+from app.modules.service.router import router as service_router
 from app.modules.meta.router import router as meta_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.dashboard.router import router as dashboard_router
@@ -73,7 +74,7 @@ def create_app() -> FastAPI:
     api.include_router(files_router)
     for r in (customers_router, pipeline_router, quotations_router, inventory_router, purchasing_router, receiving_router,
               logistics_router, comms_router, support_router, field_router, finance_router, hr_router, expenses_router,
-              kpi_router):
+              kpi_router, service_router):
         api.include_router(r)
     app.include_router(api)
     app.middleware("http")(audit.request_middleware)

@@ -104,7 +104,7 @@ async def create_ticket(client: dict, subject: str = "", description: str = "", 
     saved = await db.tickets.find_one({"_id": tid}, {"number": 1})
     await notify(title=f"New service ticket {number} from {client.get('customer_name')}", body=subject[:200],
                  tier="urgent" if priority == "high" else "standard", roles=["service_manager"],
-                 link=f"/support/tickets/{tid}", entity="ticket", entity_id=tid)
+                 link=f"/service/tickets/{tid}", entity="ticket", entity_id=tid)
     await audit.log(AI_USER, "ticket.created", "ticket", tid, after={"number": number, "subject": subject[:200]},
                     company_id=client["company_id"])
     return _r(bool(saved), f"Ticket {number} is open and our service team has been notified.", done=bool(saved),

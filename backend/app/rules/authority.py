@@ -12,7 +12,7 @@ from app.core.money import CURRENCIES
 from app.rules import get, validator
 
 DOC_TYPES = ("expense", "purchase", "payment", "discount", "journal",
-             "cash_advance", "leave", "overtime", "payroll", "commission", "admin_request")
+             "cash_advance", "leave", "overtime", "payroll", "commission", "admin_request", "pm_parts_quote")
 DEPT_MANAGER = "dept_manager"  # resolved to the requester's department head role
 
 DEFAULT_MATRIX = {
@@ -50,6 +50,11 @@ DEFAULT_MATRIX = {
     "commission": [
         {"up_to": 200_000, "approver_role": "finance_manager"},
         {"up_to": None, "approver_role": "ceo"},
+    ],
+    # P6 (PLACEHOLDER): PM parts quotation reviewed before it goes to the client (SVC-11)
+    "pm_parts_quote": [
+        {"up_to": 250_000, "approver_role": "service_manager"},
+        {"up_to": None, "approver_role": "sales_manager"},
     ],
     "discount": [
         {"up_to_pct": 5, "approver_role": "sales_manager"},
