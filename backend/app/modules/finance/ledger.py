@@ -106,6 +106,13 @@ async def post(*, company_id: str, on: str, lines: list[dict], memo: str, source
     co = await company(company_id)
     accs = await accounts_map(company_id)
     on = iso(on)
+    try:
+        day = date.fromisoformat(str(on)[:10])
+    except ValueError:
+        raise LedgerError(f"Entry date must be YYYY-MM-DD, got {on!r}", 400)
+    on = day.isoformat()
+    if not (date(2000, 1, 1) <= day <= date.today() + timedelta(days=366)):
+        raise LedgerError(f"Entry date {on} is outside the allowed range (2000-01-01 to a year ahead)", 400)
     if await is_closed(company_id, on):
         if not auto:
             raise LedgerError(f"Period {period_of(on)} is closed for {company_id}", 409)
