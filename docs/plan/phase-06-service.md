@@ -5,19 +5,19 @@
 
 ## Features
 
-- [ ] **SVC-01** Ticketing
-- [ ] **SVC-02** AI troubleshooting
-- [ ] **SVC-03** Engineer dispatch
-- [ ] **SVC-04** Engineer heat map and availability
-- [ ] **SVC-05** Work orders and scheduling
-- [ ] **SVC-06** After-work reports
-- [ ] **SVC-07** Repair KPIs
-- [ ] **SVC-08** SLA monitoring
-- [ ] **SVC-09** Preventive maintenance
-- [ ] **SVC-10** Contract renewals
-- [ ] **SVC-11** Parts quotation before PM
-- [ ] **AI-03** Technical Support Assistant
-- [ ] **CSX-05** Technical queries
+- [x] **SVC-01** Ticketing
+- [x] **SVC-02** AI troubleshooting
+- [x] **SVC-03** Engineer dispatch
+- [x] **SVC-04** Engineer heat map and availability
+- [x] **SVC-05** Work orders and scheduling
+- [x] **SVC-06** After-work reports
+- [x] **SVC-07** Repair KPIs
+- [x] **SVC-08** SLA monitoring
+- [x] **SVC-09** Preventive maintenance
+- [x] **SVC-10** Contract renewals
+- [x] **SVC-11** Parts quotation before PM
+- [x] **AI-03** Technical Support Assistant
+- [x] **CSX-05** Technical queries
 
 ## Demo / acceptance log
 
