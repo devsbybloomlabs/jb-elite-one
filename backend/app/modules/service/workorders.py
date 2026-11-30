@@ -16,6 +16,7 @@ from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.field.common import distance_m
 from app.modules.service.common import OPEN_STATUSES, WO_OPEN, WO_STATUSES, engineers, is_manager
 from app.modules.service.rules import DEFAULT_CHECKIN_RADIUS_M
+from app.modules.service.text import invalid, stripped
 from app.rules import get
 
 router = APIRouter()
@@ -24,6 +25,8 @@ TYPES = ("repair", "pm", "install")
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
 MAX_ACCURACY_SLACK_M = 100  # most a poor GPS fix can add to the check-in radius
 MAX_DAYS = 62
+MAX_SPAN_DAYS = 14   # longest a single work order may run
+MAX_REACH_DAYS = 365  # how far back or ahead a work order may be scheduled
 
 
 def utc(v: datetime) -> datetime:
@@ -49,9 +52,9 @@ class WorkOrderIn(BaseModel):
     @model_validator(mode="after")
     def _check(self):
         if not (self.ticket_id or self.pm_schedule_id or (self.type == "install" and self.customer_code)):
-            raise ValueError("Give a ticket, a PM schedule or (for an install) a customer")
+            raise invalid("Give a ticket, a PM schedule or (for an install) a customer")
         if self.type == "pm" and not (self.pm_schedule_id or self.ticket_id):
-            raise ValueError("A PM work order needs a PM schedule")
+            raise invalid("A PM work order needs a PM schedule")
         return self
 
 
@@ -68,7 +71,7 @@ class ReasonIn(BaseModel):
     @field_validator("reason", mode="before")
     @classmethod
     def _strip(cls, v):
-        return v.strip() if isinstance(v, str) else v
+        return stripped(v, name="Reason", min_len=3)
 
 
 def wo_filter(user: dict) -> dict:
@@ -97,8 +100,11 @@ def _window(start: datetime, end: datetime | None, hours: int = 4) -> tuple[date
     e = utc(end) if end else s + timedelta(hours=hours)
     if e <= s:
         raise HTTPException(400, "The end must be after the start")
-    if e - s > timedelta(days=14):
-        raise HTTPException(400, "A work order can span at most 14 days")
+    if e - s > timedelta(days=MAX_SPAN_DAYS):
+        raise HTTPException(400, f"A work order can span at most {MAX_SPAN_DAYS} days")
+    n = now()
+    if s < n - timedelta(days=MAX_REACH_DAYS) or s > n + timedelta(days=MAX_REACH_DAYS):
+        raise HTTPException(400, "Schedule the work order within a year of today")
     return s, e
 
 
@@ -274,6 +280,21 @@ async def update_work_order(wid: str, body: WorkOrderPatch, user: dict = Depends
     before = {k: wo.get(k) for k in upd if k != "updated_at"}
     await audit.log(user, "work_order.updated", "work_order", wid, before=before,
                     after={k: v for k, v in upd.items() if k != "updated_at"}, company_id=wo["company_id"])
+    if "engineer" in upd and wo.get("ticket_id"):
+        # the ticket follows its job to the new engineer, unless someone else already owns the ticket
+        tr = await db.tickets.update_one(
+            {"_id": wo["ticket_id"], "assigned_to.id": wo["engineer"]["id"], "status": {"$in": list(OPEN_STATUSES)}},
+            {"$set": {"assigned_to": upd["engineer"], "assigned_at": upd["updated_at"], "updated_at": upd["updated_at"]},
+             "$push": {"events": {"at": upd["updated_at"], "by": actor(user), "type": "assigned",
+                                  "engineer": upd["engineer"], "previous": wo["engineer"]["id"],
+                                  "via": wo["number"]}}})
+        if tr.modified_count:
+            await audit.log(user, "ticket.assigned", "ticket", wo["ticket_id"], before={"assigned_to": wo["engineer"]},
+                            after={"assigned_to": upd["engineer"], "via": wo["number"]}, company_id=wo["company_id"])
+    if "engineer" in upd:
+        await notify(title=f"Job {wo['number']} moved to {upd['engineer']['name']}", user_ids=[wo["engineer"]["id"]],
+                     body=f"{wo['customer_name']}: {wo.get('subject') or ''}"[:300],
+                     link=f"/service/work-orders/{wid}", entity="work_order", entity_id=wid)
     if "engineer" in upd or "scheduled_start" in upd:
         eng = upd.get("engineer") or wo["engineer"]
         start = upd.get("scheduled_start") or wo["scheduled_start"]
@@ -316,6 +337,38 @@ async def cancel_work_order(wid: str, body: ReasonIn, user: dict = Depends(requi
     return await detail(await db.work_orders.find_one({"_id": wid}))
 
 
+async def cancel_for_ticket(ticket: dict, by: dict, reason: str, keep: str | None = None) -> list[str]:
+    """Cancel a ticket's open work orders (each one conditional on still being open) and tell their engineers."""
+    t = now()
+    done = []
+    async for wo in db.work_orders.find({"ticket_id": ticket["_id"], "status": {"$in": list(WO_OPEN)},
+                                         **({"_id": {"$ne": keep}} if keep else {})}):
+        res = await db.work_orders.update_one(
+            {"_id": wo["_id"], "status": {"$in": list(WO_OPEN)}, "report_id": None},
+            {"$set": {"status": "cancelled", "updated_at": t,
+                      "cancelled": {"at": t, "by": actor(by), "reason": reason}}})
+        if not res.modified_count:
+            continue
+        done.append(wo["number"])
+        if wo.get("pm_schedule_id"):
+            await db.pm_schedules.update_one({"_id": wo["pm_schedule_id"], "work_order_id": wo["_id"]},
+                                             {"$set": {"work_order_id": None, "updated_at": t}})
+        await audit.log(by, "work_order.cancelled", "work_order", wo["_id"], reason=reason, company_id=wo["company_id"])
+        if wo["engineer"]["id"] != by.get("_id"):
+            await notify(title=f"Job {wo['number']} cancelled", user_ids=[wo["engineer"]["id"]], body=reason,
+                         link=f"/service/work-orders/{wo['_id']}", entity="work_order", entity_id=wo["_id"])
+    return done
+
+
+async def ticket_still_open(wo: dict):
+    """A job on a cancelled or closed ticket can't go on (check-in, report)."""
+    if not wo.get("ticket_id"):
+        return
+    tk = await db.tickets.find_one({"_id": wo["ticket_id"]}, {"status": 1})
+    if tk and tk.get("status") in ("cancelled", "closed"):
+        raise HTTPException(409, f"Ticket {wo.get('ticket_number') or ''} is {tk['status']}".replace("  ", " "))
+
+
 @router.post("/work-orders/{wid}/check-in")
 async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..., ge=-90, le=90),
                    lng: float = Form(..., ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
@@ -326,6 +379,7 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
         raise HTTPException(403, f"Only {wo['engineer']['name']} can check in on this job")
     if wo["status"] not in ("scheduled", "en_route"):
         raise HTTPException(409, "Already checked in" if wo.get("checkin") else f"Work order is {wo['status']}")
+    await ticket_still_open(wo)
     cust = await db.customers.find_one({"code": wo["customer_code"]}, {"lat": 1, "lng": 1})
     radius = int(await get("service_checkin_radius_m", DEFAULT_CHECKIN_RADIUS_M) or DEFAULT_CHECKIN_RADIUS_M)
     slack = min(accuracy_m or 0, MAX_ACCURACY_SLACK_M)

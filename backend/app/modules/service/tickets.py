@@ -9,7 +9,7 @@ and computed lazily on old documents."""
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core import audit, seq
 from app.core.db import db
@@ -18,6 +18,7 @@ from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, out, search
 from app.modules.service import ai, common
+from app.modules.service.text import stripped
 from app.modules.service.rules import DEFAULT_SLA
 from app.rules import get
 
@@ -117,6 +118,16 @@ class TicketIn(BaseModel):
     source: Literal["staff", "portal", "email"] = "staff"
     contact_id: str | None = None
 
+    @field_validator("subject", mode="before")
+    @classmethod
+    def _subject(cls, v):
+        return stripped(v, name="Subject", min_len=3)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description(cls, v):
+        return stripped(v, name="Description", required=False)
+
 
 async def _machine(customer_code: str, serial_no: str | None) -> dict | None:
     if not serial_no:
@@ -213,6 +224,21 @@ class TicketPatch(BaseModel):
     description: str | None = Field(None, max_length=4000)
     serial_no: str | None = None
 
+    @field_validator("subject", mode="before")
+    @classmethod
+    def _subject(cls, v):
+        return stripped(v, name="Subject", min_len=3)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description(cls, v):
+        return stripped(v, name="Description", required=False)
+
+    @field_validator("serial_no", mode="before")
+    @classmethod
+    def _serial(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
 
 @router.patch("/tickets/{tid}")
 async def update_ticket(tid: str, body: TicketPatch, user: dict = Depends(require("service", "edit"))):
@@ -229,10 +255,11 @@ async def update_ticket(tid: str, body: TicketPatch, user: dict = Depends(requir
         upd["subject"] = changes["subject"].strip()
     if "description" in changes:
         upd["description"] = changes["description"].strip()
-    if "serial_no" in changes and changes["serial_no"] != t.get("serial_no"):
-        eq = await _machine(t["customer_code"], changes["serial_no"])
-        contract = await common.active_contract(t["customer_code"], eq["serial_no"])
-        upd.update({"serial_no": eq["serial_no"], "machine": {"serial_no": eq["serial_no"], "model": eq.get("model")},
+    if "serial_no" in changes and (changes["serial_no"] or None) != t.get("serial_no"):
+        eq = await _machine(t["customer_code"], changes["serial_no"])  # "" clears the machine
+        contract = await common.active_contract(t["customer_code"], eq and eq["serial_no"])
+        upd.update({"serial_no": eq and eq["serial_no"],
+                    "machine": {"serial_no": eq["serial_no"], "model": eq.get("model")} if eq else None,
                     "contract_id": contract and contract["_id"]})
         t_tier = {**t, "contract_id": upd["contract_id"], "sla": {"tier": contract and contract.get("tier")}}
         upd["sla"] = await ai.new_sla(t_tier, changes.get("priority") or t.get("priority") or "normal")
@@ -320,6 +347,10 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("ser
         await db.tickets.update_one({"_id": tid, "first_response_at": None}, {"$set": {"first_response_at": n}})
     await audit.log(user, "ticket.reopened" if reopen else "ticket.status", "ticket", tid, before={"status": cur},
                     after={"status": to}, reason=body.note, company_id=t["company_id"])
+    if to == "cancelled":
+        from app.modules.service.workorders import cancel_for_ticket
+        await cancel_for_ticket(t, user, f"Ticket {t.get('number')} cancelled" + (f": {body.note.strip()}"
+                                                                                  if body.note and body.note.strip() else ""))
     eng = (t.get("assigned_to") or {}).get("id")
     if reopen and eng and eng != user["_id"]:
         await notify(title=f"Ticket {t.get('number')} reopened", body=body.note or t.get("subject", ""),
@@ -332,6 +363,11 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("ser
 
 class NoteIn(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return stripped(v, name="Note", min_len=1)
 
 
 @router.post("/tickets/{tid}/notes")

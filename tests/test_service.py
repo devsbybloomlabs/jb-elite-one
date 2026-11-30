@@ -219,7 +219,7 @@ def test_svc08_sla_state_lazily_computed_for_old_tickets():
 def test_svc02_troubleshoot_uses_past_fix_on_same_machine():
     code, serial = new_customer()
     past = new_ticket(code, serial, subject="Vacuum jam at pick head", description="Vacuum alarm, units dropping")
-    assign(past["id"], "usr_fse_ph", reason="Test")
+    assign(past["id"], "usr_fse_ph", reason="Test setup")
     status(past["id"], "in_progress")
     status(past["id"], "resolved", note="Replaced SPR-VAC-PAD and re-taught the pick height")
     t = new_ticket(code, serial, subject="Vacuum jam again", description="Vacuum alarm at the pick head")
@@ -236,7 +236,7 @@ def test_svc02_troubleshoot_uses_past_fix_on_same_machine():
 def _urgent_history(code, serial, n=3):
     for i in range(n):
         p = new_ticket(code, serial, priority="high", subject=f"Line down {i}", description="Handler stopped")
-        assign(p["id"], "usr_fse_ph", reason="Test")
+        assign(p["id"], "usr_fse_ph", reason="Test setup")
         status(p["id"], "in_progress")
         status(p["id"], "resolved", note="Reset the door interlock")
 
@@ -461,3 +461,50 @@ def test_csx05_teams_ticket_gets_sla_and_ai_triage():
     tid = r2["result"]["result"]["data"]["ticket_id"]
     d = ok(requests.get(f"{BASE}/service/tickets/{tid}", headers=svc()))
     assert d["source"] == "teams" and d["sla"]["response_due_at"] and d["ai"]["likely_causes"]
+
+
+# ---------- QA fixes (P6 round 6) ----------
+
+def test_svc01_patch_empty_serial_clears_the_machine():
+    code, serial = new_customer()
+    t = new_ticket(code, serial)
+    r = requests.patch(f"{BASE}/service/tickets/{t['id']}", headers=svc(), json={"serial_no": ""})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["serial_no"] is None and not MONGO.tickets.find_one({"_id": t["id"]})["machine"]
+    # and back again
+    d = ok(requests.patch(f"{BASE}/service/tickets/{t['id']}", headers=svc(), json={"serial_no": serial}))
+    assert d["serial_no"] == serial
+    status(t["id"], "cancelled")
+
+
+def test_svc01_ai03_whitespace_only_text_is_rejected_with_a_plain_message():
+    code, serial = new_customer()
+    r = requests.post(f"{BASE}/service/tickets", headers=svc(), json={
+        "customer_code": code, "subject": "     ", "description": "x", "priority": "normal", "source": "staff"})
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"] == "Subject is required"
+    r = requests.post(f"{BASE}/service/tickets", headers=svc(), json={
+        "customer_code": code, "subject": "  ab  ", "priority": "normal", "source": "staff"})
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"] == "Subject needs at least 3 characters"
+    t = new_ticket(code, serial, subject="  Jam on lane 3  ", description="   ")
+    assert t["subject"] == "Jam on lane 3" and t["description"] == ""
+    r = requests.patch(f"{BASE}/service/tickets/{t['id']}", headers=svc(), json={"subject": "   "})
+    assert r.status_code == 422 and "Value error" not in r.text
+    r = requests.post(f"{BASE}/service/tickets/{t['id']}/notes", headers=svc(), json={"text": "   "})
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"] == "Note is required"
+    r = requests.post(f"{BASE}/service/ai/assist", headers=h("fse.ph"), json={"question": "    "})
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"] == "Question is required"
+    status(t["id"], "cancelled")
+
+
+def test_svc03_override_reason_is_stripped_and_needs_five_characters(sg_engineers):
+    code, serial = new_customer(company="JBE-SG", lat=1.31, lng=103.81)
+    t = new_ticket(code, serial)
+    far = sg_engineers[1]["id"]
+    r = assign(t["id"], far, reason="      ")
+    assert r.status_code == 400 and "give a reason" in r.json()["detail"]
+    r = assign(t["id"], far, reason="  ab  ")
+    assert r.status_code == 400 and "at least 5 characters" in r.json()["detail"]
+    d = ok(assign(t["id"], far, reason="  Customer asked  "))
+    assert d["dispatch"]["override_reason"] == "Customer asked"
+    status(t["id"], "cancelled")

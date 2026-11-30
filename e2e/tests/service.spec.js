@@ -183,10 +183,10 @@ test.describe("P6 service", () => {
     const mgr = await apiAs(request, "usr_svcmgr");
     const pms = (await mgr.get("/service/pm")).body.items;
     expect(pms.length).toBeGreaterThan(0);
-    await loginAs(page, request, "usr_svcmgr", "/service/pm");
+    // ?within=all opens the calendar on every machine (no dropdown far down a long page to fight with)
+    await loginAs(page, request, "usr_svcmgr", "/service/pm?within=all");
     await expect(page.getByRole("heading", { name: "Preventive maintenance" })).toBeVisible();
-    await page.getByLabel("Due within").click();
-    await page.getByRole("option", { name: "All machines" }).click();
+    await expect(page.getByLabel("Due within")).toHaveText(/All machines/);
     const row = page.getByRole("row", { name: new RegExp(pms[0].serial_no) });
     await expect(row).toBeVisible();
     await row.getByRole("button", { name: "Edit" }).click();
@@ -220,7 +220,10 @@ test.describe("P6 service", () => {
     await row.getByRole("button", { name: "Renew" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Renew contract" }).click();
     await expect(page.getByText(/Renewed as /)).toBeVisible();
-    expect((await mgr.get(`/service/contracts/${soon.body.id}`)).body.status).toBe("renewed");
+    // renewed early: the old contract keeps covering until its end and points at the renewal
+    const old = (await mgr.get(`/service/contracts/${soon.body.id}`)).body;
+    expect(old.status).toBe("active");
+    expect(old.renewed_to).toBeTruthy();
   });
 
   test("SVC-11 parts quotation prepared ahead of a PM visit", async ({ page, request }) => {
@@ -228,9 +231,8 @@ test.describe("P6 service", () => {
     const pms = (await mgr.get("/service/pm")).body.items;
     const quoted = pms.find((p) => p.quote?.number);
     const target = pms.find((p) => !p.quote && p.status !== "paused");
-    await loginAs(page, request, "usr_svcmgr", "/service/pm");
-    await page.getByLabel("Due within").click();
-    await page.getByRole("option", { name: "All machines" }).click();
+    await loginAs(page, request, "usr_svcmgr", "/service/pm?within=all");
+    await expect(page.getByLabel("Due within")).toHaveText(/All machines/);
     if (target) {
       const row = page.getByRole("row", { name: new RegExp(target.serial_no) });
       await row.getByRole("button", { name: "Prepare quote" }).click();

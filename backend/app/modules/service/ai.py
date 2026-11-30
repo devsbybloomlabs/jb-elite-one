@@ -10,7 +10,7 @@ import re
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai import gateway, llm, safety
 from app.core import audit
@@ -20,6 +20,7 @@ from app.core.rbac import require, scope_filter
 from app.modules.common import AI_USER, actor
 from app.modules.service import common
 from app.modules.service.rules import DEFAULT_REPAIR
+from app.modules.service.text import stripped
 from app.rules import get
 
 router = APIRouter()
@@ -281,6 +282,11 @@ class AssistIn(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000)
     serial_no: str | None = None
     model: str | None = Field(None, max_length=100)
+
+    @field_validator("question", mode="before")
+    @classmethod
+    def _question(cls, v):
+        return stripped(v, name="Question", min_len=3)
 
 
 @router.post("/ai/assist")

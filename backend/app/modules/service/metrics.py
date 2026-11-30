@@ -114,8 +114,9 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
             b["tickets"] += 1
             if t.get("first_response_at"):
                 b["response"].append((t["first_response_at"] - t["created_at"]).total_seconds() / 60)
-            if t.get("resolved_at"):
+            if t.get("resolved_at") or t.get("status") in ("resolved", "closed"):  # as KPI-06 counts it
                 b["resolved"] += 1
+            if t.get("resolved_at"):
                 b["resolution"].append((t["resolved_at"] - t["created_at"]).total_seconds() / 3600)
             if t.get("first_time_fix") is not None and t.get("resolved_at"):
                 b["ftf"].append(bool(t["first_time_fix"]))

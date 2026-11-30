@@ -18,11 +18,13 @@ from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.service import pm
 from app.modules.service.common import is_manager
 from app.modules.service.rules import DEFAULT_CONTRACT_RENEWAL
+from app.modules.service.text import invalid, stripped
 from app.rules import get
 
 router = APIRouter()
 TIERS = ("standard", "premium")
 STATUSES = ("active", "renewed", "expired", "cancelled")
+MAX_VALUE_MINOR = 10**15  # keeps sums well inside MongoDB's 64-bit integers
 
 register(Dataset("service_contracts", "Service contracts", "service_contracts", "service",
                  [("number", "No."), ("customer_name", "Customer"), ("status", "Status"), ("tier", "Tier"),
@@ -38,16 +40,16 @@ class ContractIn(BaseModel):
     end: date
     tier: str = Field("standard", pattern="^(standard|premium)$")
     pm_interval_days: int | None = Field(None, ge=1, le=3650)
-    value_minor: int = Field(..., ge=0)
+    value_minor: int = Field(..., ge=0, le=MAX_VALUE_MINOR)
     currency: str = "PHP"
     notes: str | None = Field(None, max_length=2000)
 
     @model_validator(mode="after")
     def _check(self):
         if self.end <= self.start:
-            raise ValueError("The end must be after the start")
+            raise invalid("The end must be after the start")
         if self.currency not in CURRENCIES:
-            raise ValueError("Unknown currency")
+            raise invalid("Unknown currency")
         return self
 
 
@@ -56,14 +58,14 @@ class ContractPatch(BaseModel):
     end: date | None = None
     tier: str | None = Field(None, pattern="^(standard|premium)$")
     pm_interval_days: int | None = Field(None, ge=1, le=3650)
-    value_minor: int | None = Field(None, ge=0)
+    value_minor: int | None = Field(None, ge=0, le=MAX_VALUE_MINOR)
     notes: str | None = Field(None, max_length=2000)
 
 
 class RenewIn(BaseModel):
     start: date | None = None
     end: date
-    value_minor: int = Field(..., ge=0)
+    value_minor: int = Field(..., ge=0, le=MAX_VALUE_MINOR)
     tier: str | None = Field(None, pattern="^(standard|premium)$")
 
 
@@ -73,7 +75,7 @@ class ReasonIn(BaseModel):
     @field_validator("reason", mode="before")
     @classmethod
     def _strip(cls, v):
-        return v.strip() if isinstance(v, str) else v
+        return stripped(v, name="Reason", min_len=3)
 
 
 def _manager(user: dict):
@@ -137,6 +139,7 @@ async def list_contracts(user: dict = Depends(require("service")), status: str |
         f["customer_code"] = customer_code
     if expiring_within is not None:
         f["status"] = "active"
+        f["renewed_to"] = None  # already renewed: nothing left to do before it ends
         f["end"] = {"$lte": (date.today() + timedelta(days=expiring_within)).isoformat()}
     res = await page("service_contracts", f, [("end", 1)], limit, skip)
     for it in res["items"]:
@@ -151,6 +154,8 @@ async def new_contract(body: ContractIn, user: dict = Depends(require("service",
     if not cust:
         raise HTTPException(404, "Customer not found")
     ensure_company(user, cust["company_id"])
+    if body.end < date.today():
+        raise HTTPException(400, "The end date has already passed")
     doc = await create_contract(user, cust, serials=body.serials, start=body.start, end=body.end, tier=body.tier,
                                 value_minor=body.value_minor, currency=body.currency,
                                 pm_interval_days=body.pm_interval_days, notes=body.notes)
@@ -207,19 +212,27 @@ async def update_contract(cid: str, body: ContractPatch, user: dict = Depends(re
 
 @router.post("/contracts/{cid}/renew")
 async def renew_contract(cid: str, body: RenewIn, user: dict = Depends(require("service", "create"))):
-    """The old contract becomes `renewed` (conditional, so two renewals can't both win) and a new one starts."""
+    """A new contract follows this one. Claimed with one conditional update on `renewed_to`, so two renewals can't
+    both win; the old contract keeps covering until its end and only then turns `renewed` (renewal job)."""
     _manager(user)
     c = await _contract(cid, user)
     start = body.start or date.fromisoformat(c["end"]) + timedelta(days=1)
     if body.end <= start:
         raise HTTPException(400, "The end must be after the start")
+    if body.end < date.today():
+        raise HTTPException(400, "The renewal's end date has already passed")
     cust = await db.customers.find_one({"code": c["customer_code"]})
     if not cust:
         raise HTTPException(404, "Customer not found")
+    if c["status"] not in ("active", "expired") or c.get("renewed_to"):
+        raise HTTPException(409, "This contract was already renewed or cancelled")
     t = now()
-    res = await db.service_contracts.update_one({"_id": cid, "status": {"$in": ["active", "expired"]},
-                                                 "renewed_to": None},
-                                                {"$set": {"status": "renewed", "renewed_at": t, "updated_at": t,
+    # an early renewal leaves the old contract active (and covering) until its end; the renewal job then marks it
+    # renewed. One that already ended is marked renewed now.
+    still_running = c["status"] == "active" and date.fromisoformat(c["end"]) >= date.today()
+    res = await db.service_contracts.update_one({"_id": cid, "status": c["status"], "renewed_to": None},
+                                                {"$set": {"status": "active" if still_running else "renewed",
+                                                          "renewed_at": t, "updated_at": t,
                                                           "renewed_to": "pending"}})
     if not res.modified_count:
         raise HTTPException(409, "This contract was already renewed or cancelled")
@@ -250,6 +263,7 @@ async def cancel_contract(cid: str, body: ReasonIn, user: dict = Depends(require
         raise HTTPException(409, f"A {c['status']} contract can't be cancelled")
     await audit.log(user, "service_contract.cancelled", "service_contract", cid, reason=body.reason,
                     company_id=c["company_id"])
+    await pm.contract_ended(c, user, f"Contract {c['number']} cancelled: {body.reason}")
     return await _detail(await db.service_contracts.find_one({"_id": cid}))
 
 
@@ -257,12 +271,18 @@ async def renewal_job() -> dict:
     stages = sorted((await get("contract_renewal", DEFAULT_CONTRACT_RENEWAL)).get("days_before") or [])
     today = date.today()
     flagged = expired = 0
-    res = await db.service_contracts.update_many({"status": "active", "end": {"$lt": today.isoformat()}},
-                                                 {"$set": {"status": "expired", "expired_at": now()}})
-    expired = res.modified_count
+    async for c in db.service_contracts.find({"status": "active", "end": {"$lt": today.isoformat()}}):
+        renewed = bool(c.get("renewed_to"))  # renewed early: it covered until its end, now the renewal takes over
+        res = await db.service_contracts.update_one(
+            {"_id": c["_id"], "status": "active", "renewed_to": c.get("renewed_to")},
+            {"$set": {"status": "renewed" if renewed else "expired", "expired_at": now()}})
+        if not res.modified_count:
+            continue
+        expired += 0 if renewed else 1
+        await pm.contract_ended(c, None, f"Contract {c['number']} {'renewed' if renewed else 'expired'} on {c['end']}")
     if stages:
         horizon = (today + timedelta(days=stages[-1])).isoformat()
-        async for c in db.service_contracts.find({"status": "active", "end": {"$lte": horizon}}):
+        async for c in db.service_contracts.find({"status": "active", "renewed_to": None, "end": {"$lte": horizon}}):
             days_left = (date.fromisoformat(c["end"]) - today).days
             due = [d for d in stages if days_left <= d]
             if not due:
@@ -272,7 +292,7 @@ async def renewal_job() -> dict:
                                                       {"$set": {"renewal": {"stages": []}}})
             stage = due[0]  # the tightest stage reached; earlier stages are marked done with it
             r = await db.service_contracts.update_one(
-                {"_id": c["_id"], "status": "active", "renewal.stages": {"$ne": stage}},
+                {"_id": c["_id"], "status": "active", "renewed_to": None, "renewal.stages": {"$ne": stage}},
                 {"$set": {"renewal.flagged_at": now(), "renewal.days_left": days_left, "renewal.stage": stage},
                  "$addToSet": {"renewal.stages": {"$each": due}}})
             if not r.modified_count:

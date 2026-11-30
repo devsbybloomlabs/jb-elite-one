@@ -66,8 +66,31 @@ async def ensure_schedule(eq: dict, customer: dict, contract: dict | None = None
         upd = {"contract_id": contract["_id"], "status": "active", "updated_at": t}
         if contract.get("pm_interval_days"):
             upd["interval_days"] = int(contract["pm_interval_days"])
-        await db.pm_schedules.update_one({"serial_no": eq["serial_no"]}, {"$set": upd})
+        await db.pm_schedules.update_one({"serial_no": eq["serial_no"]}, {"$set": upd, "$unset": {"paused": ""}})
     return await db.pm_schedules.find_one({"serial_no": eq["serial_no"]})
+
+
+async def contract_ended(contract: dict, by: dict | None, reason: str) -> int:
+    """A cancelled or expired contract: its PM schedules move to another active contract covering the machine, or
+    pause (so the PM job opens no work orders or quotations for them). Returns how many paused."""
+    from app.modules.service.common import active_contract
+    paused = 0
+    async for p in db.pm_schedules.find({"contract_id": contract["_id"], "status": "active"}):
+        other = await active_contract(p["customer_code"], p["serial_no"])
+        t = now()
+        if other and other["_id"] != contract["_id"]:
+            await db.pm_schedules.update_one({"_id": p["_id"], "contract_id": contract["_id"]},
+                                             {"$set": {"contract_id": other["_id"], "updated_at": t}})
+            continue
+        res = await db.pm_schedules.update_one(
+            {"_id": p["_id"], "contract_id": contract["_id"], "status": "active"},
+            {"$set": {"status": "paused", "updated_at": t,
+                      "paused": {"at": t, "reason": reason, "contract_id": contract["_id"]}}})
+        if res.modified_count:
+            paused += 1
+            await audit.log(by or PM_BOT, "pm.paused", "pm_schedule", p["_id"], reason=reason,
+                            after={"contract": contract.get("number")}, company_id=p["company_id"])
+    return paused
 
 
 async def after_service(wo: dict, user: dict, done_on: str):
@@ -296,7 +319,10 @@ async def update_pm(pid: str, body: PmPatch, user: dict = Depends(require("servi
         upd["next_due"] = (_d(p["last_done"]) + timedelta(days=upd["interval_days"])).isoformat()
     if not upd:
         return await get_pm(pid, user)
-    await db.pm_schedules.update_one({"_id": pid}, {"$set": {**upd, "updated_at": now()}})
+    change = {"$set": {**upd, "updated_at": now()}}
+    if upd.get("status") == "active":
+        change["$unset"] = {"paused": ""}
+    await db.pm_schedules.update_one({"_id": pid}, change)
     await audit.log(user, "pm.updated", "pm_schedule", pid, before={k: p.get(k) for k in upd}, after=upd,
                     company_id=p["company_id"])
     return await get_pm(pid, user)

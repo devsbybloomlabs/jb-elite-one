@@ -139,6 +139,7 @@ async def dispatch(tid: str, user: dict = Depends(require("service", "approve"))
 
 
 ASSIGNABLE = ("open", "triaged", "assigned", "on_hold")
+MIN_REASON = 5  # characters an override reason needs
 
 
 class AssignIn(BaseModel):
@@ -167,9 +168,12 @@ async def assign(tid: str, body: AssignIn, user: dict = Depends(require("service
     top = next((c for c in ranking["candidates"] if c["available"]), None)
     reason = (body.override_reason or "").strip()
     override = not top or top["user_id"] != body.engineer_id
-    if override and not reason:
-        raise HTTPException(400, f"{top['name'] if top else 'No engineer'} is the recommended engineer; "
-                                 "give a reason to assign someone else")
+    if override and len(reason) < MIN_REASON:
+        if not top:
+            msg = "Nobody is available right now; give a reason to assign this engineer anyway"
+        else:
+            msg = f"{top['name']} is the recommended engineer; give a reason to assign someone else"
+        raise HTTPException(400, msg + (f" (at least {MIN_REASON} characters)." if reason else "."))
     n = now()
     eng = {"id": cand["user_id"], "name": cand["name"]}
     st = {"assigned_to": eng, "assigned_at": n, "updated_at": n,

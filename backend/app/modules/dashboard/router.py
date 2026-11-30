@@ -154,7 +154,10 @@ async def service_fields(user: dict) -> dict:
     from app.modules.service import reports, sla  # late import: service imports sales, which the dashboard predates
     scope = scope_filter(user)
     c = await sla.counts(scope)
-    return {"service_reports_today": await reports.digest_items(date.today().isoformat(), scope, limit=10),
+    from app.modules.hr.common import local_today
+    today = local_today().isoformat()  # reports carry digest_date in the company timezone
+    return {"service_reports_today": await reports.digest_items(today, scope, limit=10),
+            "service_reports_today_count": await db.service_reports.count_documents({**scope, "digest_date": today}),
             "service_open_tickets": c["open"], "service_sla_at_risk": c["at_risk"], "service_sla_breached": c["breached"]}
 
 

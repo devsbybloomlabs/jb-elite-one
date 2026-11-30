@@ -418,7 +418,8 @@ def test_svc10_concurrent_renewals_only_one_wins():
     new = next(r.json() for r in rs if r.status_code == 200)
     assert new["renewed_from"] == c["id"] and new["start"] == (TODAY + timedelta(days=21)).isoformat()
     old = ok(requests.get(f"{BASE}{S}/contracts/{c['id']}", headers=mgr()))
-    assert old["status"] == "renewed" and old["renewed_to"] == new["id"]
+    # renewed early: the old contract keeps covering until its end (SVC-10)
+    assert old["status"] == "active" and old["renewed_to"] == new["id"]
     assert MONGO.service_contracts.count_documents({"renewed_from": c["id"]}) == 1
 
 
@@ -545,3 +546,187 @@ def test_svc09_pm_list_patch_and_manual_work_order():
     assert ok(requests.get(f"{BASE}{S}/pm/{p['_id']}", headers=mgr()))["work_order"]["id"] == wo["id"]
     ok(requests.post(f"{BASE}{S}/work-orders/{wo['id']}/cancel", headers=mgr(), json={"reason": "Customer shutdown week"}))
     assert MONGO.pm_schedules.find_one({"_id": p["_id"]})["work_order_id"] is None
+
+
+# ---- QA fixes (P6 round 6) ---------------------------------------------------------------------------------------
+
+def _day(n: int) -> str:
+    return (TODAY + timedelta(days=n)).isoformat()
+
+
+def fresh_customer() -> dict:
+    """A customer with no contracts yet (seeded customers may hold customer-wide contracts)."""
+    code = f"CUS-T{uuid.uuid4().hex[:6].upper()}"
+    ok(requests.post(f"{BASE}/customers", headers=h("admin"), json={
+        "code": code, "name": f"Svc Ops {code}", "company_id": "JBE-PH", "country": "PH", "lat": 14.2, "lng": 121.1,
+        "currency": "PHP"}))
+    return MONGO.customers.find_one({"code": code})
+
+
+def test_svc10_early_renewal_keeps_old_contract_covering_until_its_end():
+    m = new_machine(fresh_customer())
+    c = ok(_contract(m, start=TODAY - timedelta(days=300), end=TODAY + timedelta(days=20)))
+    new = ok(requests.post(f"{BASE}{S}/contracts/{c['id']}/renew", headers=mgr(),
+                           json={"end": _day(400), "value_minor": 60_000_000}))
+    old = MONGO.service_contracts.find_one({"_id": c["id"]})
+    assert old["status"] == "active" and old["renewed_to"] == new["id"]
+    # a ticket raised before the old end is still covered by the old contract
+    t = make_ticket(m)
+    assert ticket(t["id"])["contract_id"] == c["id"]
+    # no renewal flag for a contract that is already renewed, and it drops out of "expiring"
+    run_job("service_contract_renewals")
+    assert not MONGO.service_contracts.find_one({"_id": c["id"]})["renewal"].get("flagged_at")
+    exp = ok(requests.get(f"{BASE}{S}/contracts", headers=mgr(), params={"expiring_within": 30}))
+    assert c["id"] not in [x["id"] for x in exp["items"]]
+    assert requests.post(f"{BASE}{S}/contracts/{c['id']}/renew", headers=mgr(),
+                         json={"end": _day(500), "value_minor": 1}).status_code == 409
+    # after its end the job marks it renewed; the PM schedule stays active under the new contract
+    MONGO.service_contracts.update_one({"_id": c["id"]}, {"$set": {"end": _day(-1)}})
+    run_job("service_contract_renewals")
+    assert MONGO.service_contracts.find_one({"_id": c["id"]})["status"] == "renewed"
+    p = MONGO.pm_schedules.find_one({"serial_no": m["serial_no"]})
+    assert p["status"] == "active" and p["contract_id"] == new["id"]
+    ok(requests.post(f"{BASE}{S}/tickets/{t['id']}/status", headers=mgr(), json={"status": "cancelled"}))
+
+
+def test_svc10_end_dates_in_the_past_and_value_bounds():
+    m = new_machine(fresh_customer())
+    r = _contract(m, start=TODAY - timedelta(days=30), end=TODAY - timedelta(days=1))
+    assert r.status_code == 400 and "passed" in r.json()["detail"]
+    c = ok(_contract(m, start=TODAY - timedelta(days=300), end=TODAY + timedelta(days=20)))
+    r = requests.post(f"{BASE}{S}/contracts/{c['id']}/renew", headers=mgr(),
+                      json={"start": _day(-20), "end": _day(-2), "value_minor": 1})
+    assert r.status_code == 400 and "passed" in r.json()["detail"]
+    assert _contract(new_machine(fresh_customer()), value_minor=10**16).status_code == 422
+    assert requests.patch(f"{BASE}{S}/contracts/{c['id']}", headers=mgr(), json={"value_minor": 10**19}).status_code == 422
+    assert requests.post(f"{BASE}{S}/contracts/{c['id']}/renew", headers=mgr(),
+                         json={"end": _day(400), "value_minor": 10**19}).status_code == 422
+    # 422 messages from service validators carry no "Value error, " prefix
+    r = _contract(m, start=TODAY, end=TODAY)
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"] == "The end must be after the start"
+    r = requests.post(f"{BASE}{S}/contracts/{c['id']}/cancel", headers=mgr(), json={"reason": "    "})
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"] == "Reason is required"
+
+
+def test_svc10_svc09_cancel_and_expiry_pause_pm_schedules():
+    m = new_machine(fresh_customer())
+    c = ok(_contract(m))
+    MONGO.pm_schedules.update_one({"serial_no": m["serial_no"]}, {"$set": {"next_due": _day(10)}})
+    ok(requests.post(f"{BASE}{S}/contracts/{c['id']}/cancel", headers=mgr(), json={"reason": "Customer closed line"}))
+    p = MONGO.pm_schedules.find_one({"serial_no": m["serial_no"]})
+    assert p["status"] == "paused" and "Customer closed line" in p["paused"]["reason"]
+    run_job("service_pm_schedule")
+    assert not MONGO.work_orders.find_one({"pm_schedule_id": p["_id"]})
+    assert MONGO.pm_schedules.find_one({"_id": p["_id"]})["quote"] is None
+    # expiry pauses too
+    m2 = new_machine(fresh_customer())
+    c2 = ok(_contract(m2, start=TODAY - timedelta(days=100), end=TODAY + timedelta(days=5)))
+    MONGO.service_contracts.update_one({"_id": c2["id"]}, {"$set": {"end": _day(-1)}})
+    run_job("service_contract_renewals")
+    assert MONGO.service_contracts.find_one({"_id": c2["id"]})["status"] == "expired"
+    assert MONGO.pm_schedules.find_one({"serial_no": m2["serial_no"]})["status"] == "paused"
+    # a machine also covered by another active contract moves to it instead of pausing
+    m3 = new_machine(fresh_customer())
+    a = ok(_contract(m3, end=TODAY + timedelta(days=100)))
+    b = ok(_contract(m3, end=TODAY + timedelta(days=200)))
+    MONGO.pm_schedules.update_one({"serial_no": m3["serial_no"]}, {"$set": {"contract_id": a["id"]}})
+    ok(requests.post(f"{BASE}{S}/contracts/{a['id']}/cancel", headers=mgr(), json={"reason": "Merged into the other"}))
+    p3 = MONGO.pm_schedules.find_one({"serial_no": m3["serial_no"]})
+    assert p3["status"] == "active" and p3["contract_id"] == b["id"]
+
+
+def test_svc01_svc05_cancelling_a_ticket_cancels_its_open_work_orders():
+    m = new_machine()
+    t = make_ticket(m)
+    wo = book(t["id"])
+    ok(requests.post(f"{BASE}{S}/tickets/{t['id']}/status", headers=mgr(), json={"status": "cancelled", "note": "Duplicate"}))
+    w = MONGO.work_orders.find_one({"_id": wo["id"]})
+    assert w["status"] == "cancelled" and "cancelled" in w["cancelled"]["reason"]
+    assert MONGO.notifications.find_one({"entity_id": wo["id"], "user_id": "usr_fse_ph", "title": {"$regex": "cancelled"}})
+    r = check_in(wo["id"], m["customer"]["lat"], m["customer"]["lng"])
+    assert r.status_code == 409
+
+
+def test_svc05_svc06_no_check_in_or_report_on_a_cancelled_or_closed_ticket():
+    m = new_machine()
+    t = make_ticket(m)
+    wo = book(t["id"])
+    MONGO.tickets.update_one({"_id": t["id"]}, {"$set": {"status": "cancelled"}})  # e.g. lost a race with the cancel
+    r = check_in(wo["id"], m["customer"]["lat"], m["customer"]["lng"])
+    assert r.status_code == 409 and "cancelled" in r.json()["detail"]
+    MONGO.tickets.update_one({"_id": t["id"]}, {"$set": {"status": "in_progress"}})
+    ok(check_in(wo["id"], m["customer"]["lat"], m["customer"]["lng"]))
+    MONGO.tickets.update_one({"_id": t["id"]}, {"$set": {"status": "closed"}})
+    r = report(wo["id"])
+    assert r.status_code == 409 and "closed" in r.json()["detail"]
+    assert MONGO.work_orders.find_one({"_id": wo["id"]})["status"] == "on_site"
+    # leave no closed-but-unresolved ticket behind (KPI-06 and the service metrics would count it differently)
+    MONGO.tickets.update_one({"_id": t["id"]}, {"$set": {"status": "cancelled"}})
+
+
+def test_svc06_fixed_report_cancels_the_tickets_other_open_work_orders():
+    m, t, wo = on_site()
+    other = book(t["id"], days=2)
+    ok(report(wo["id"]))
+    assert ticket(t["id"])["status"] == "resolved"
+    w = MONGO.work_orders.find_one({"_id": other["id"]})
+    assert w["status"] == "cancelled" and w["cancelled"]["reason"] == f"resolved by {wo['number']}"
+    assert MONGO.work_orders.find_one({"_id": wo["id"]})["status"] == "completed"
+
+
+def test_svc05_schedule_window_is_bounded():
+    m = new_machine()
+    t = make_ticket(m)
+
+    def post(start, end):
+        return requests.post(f"{BASE}{S}/work-orders", headers=mgr(), json={
+            "ticket_id": t["id"], "type": "repair", "engineer_id": "usr_fse_ph",
+            "scheduled_start": start.isoformat(), "scheduled_end": end.isoformat()})
+
+    base = datetime.combine(TODAY, datetime.min.time()).replace(hour=9)
+    assert post(base + timedelta(days=400), base + timedelta(days=400, hours=2)).status_code == 400
+    assert post(base - timedelta(days=400), base - timedelta(days=400, hours=-2)).status_code == 400
+    assert post(base, base - timedelta(hours=1)).status_code == 400
+    assert post(base, base + timedelta(days=15)).status_code == 400
+    wo = ok(post(base + timedelta(days=1), base + timedelta(days=1, hours=3)))
+    r = requests.patch(f"{BASE}{S}/work-orders/{wo['id']}", headers=mgr(),
+                       json={"scheduled_start": (base + timedelta(days=500)).isoformat()})
+    assert r.status_code == 400
+    ok(requests.post(f"{BASE}{S}/tickets/{t['id']}/status", headers=mgr(), json={"status": "cancelled"}))
+
+
+def test_svc05_moving_a_work_order_to_another_engineer_moves_the_ticket():
+    email = f"svc-eng-{uuid.uuid4().hex[:8]}@jbelite.demo"
+    u = ok(requests.post(f"{BASE}/admin/users", headers=h("admin"), json={
+        "email": email, "name": f"PH Engineer {email[8:14]}", "role_ids": ["service_engineer"],
+        "company_ids": ["JBE-PH"]}))["user"]
+    try:
+        m = new_machine()
+        t = make_ticket(m)
+        wo = book(t["id"])
+        assert ticket(t["id"])["assigned_to"]["id"] == "usr_fse_ph"
+        ok(requests.patch(f"{BASE}{S}/work-orders/{wo['id']}", headers=mgr(), json={"engineer_id": u["id"]}))
+        assert ticket(t["id"])["assigned_to"]["id"] == u["id"]
+        assert MONGO.notifications.find_one({"entity_id": wo["id"], "user_id": u["id"]})
+        assert MONGO.notifications.find_one({"entity_id": wo["id"], "user_id": "usr_fse_ph",
+                                             "title": {"$regex": "moved to"}})
+        # a ticket someone else owns stays with them
+        t2 = make_ticket(m)
+        wo2 = book(t2["id"])
+        MONGO.tickets.update_one({"_id": t2["id"]}, {"$set": {"assigned_to": {"id": "usr_svcmgr", "name": "Mgr"}}})
+        ok(requests.patch(f"{BASE}{S}/work-orders/{wo2['id']}", headers=mgr(), json={"engineer_id": u["id"]}))
+        assert ticket(t2["id"])["assigned_to"]["id"] == "usr_svcmgr"
+        for x in (t, t2):
+            ok(requests.post(f"{BASE}{S}/tickets/{x['id']}/status", headers=mgr(), json={"status": "cancelled"}))
+    finally:
+        MONGO.users.update_one({"_id": u["id"]}, {"$set": {"active": False}})
+
+
+def test_svc06_dashboard_counts_all_reports_filed_today():
+    m, t, wo = on_site()
+    ok(report(wo["id"]))
+    d = ok(requests.get(f"{BASE}/dashboard", headers=h("ceo")))
+    today = ok(requests.get(f"{BASE}{S}/reports", headers=mgr(), params={"date": TODAY.isoformat(), "limit": 1}))
+    assert d["service_reports_today_count"] >= 1 and d["service_reports_today_count"] >= len(d["service_reports_today"])
+    assert abs(d["service_reports_today_count"] - today["total"]) <= 1  # another test may file one meanwhile
+    assert isinstance(d["service_sla_breached"], int)

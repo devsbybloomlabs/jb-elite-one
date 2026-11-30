@@ -131,9 +131,9 @@ function DispatchCard({ t, reload }) {
         })}
       </ul>
       <FormDialog open={!!override} onOpenChange={(o) => !o && setOverride(null)} title={`Assign ${override?.name}?`}
-        description={top ? `${top.name} is the best available match. Say why you are choosing someone else; it is kept in the audit log.` : "No engineer is free right now. Say why this engineer should take it anyway; it is kept in the audit log."}
+        description={top ? `${top.name} is the best available match. Say why you are choosing someone else; it is kept in the audit log.` : "Nobody is available right now. Give a reason to assign this engineer anyway; it is kept in the audit log."}
         submitLabel="Assign anyway" busy={busy === `a-${override?.user_id}`} onSubmit={() => assign(override, reason)}>
-        <Input label="Reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)}
+        <Input label="Reason" required minLength={5} value={reason} onChange={(e) => setReason(e.target.value)}
           placeholder="e.g. Customer asked for the engineer who installed the machine" />
       </FormDialog>
     </Card>

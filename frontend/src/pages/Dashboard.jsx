@@ -69,13 +69,14 @@ function ServiceToday({ d }) {
   const counts = [
     d.service_open_tickets != null && `${d.service_open_tickets} open tickets`,
     d.service_sla_at_risk != null && `${d.service_sla_at_risk} at risk of missing SLA`,
+    d.service_sla_breached != null && `${d.service_sla_breached} past SLA`,
   ].filter(Boolean).join(" · ");
   return (
     <section className="card p-5" aria-label="After-work reports today">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="card-title">After-work reports today</h2>
-          <p className="card-sub">{(reports || []).length} filed{counts ? ` · ${counts}` : ""}</p>
+          <p className="card-sub">{d.service_reports_today_count ?? (reports || []).length} filed{counts ? ` · ${counts}` : ""}</p>
         </div>
         {link && <Link to="/service" className="text-xs font-semibold text-jb-soft hover:underline">Open service</Link>}
       </div>

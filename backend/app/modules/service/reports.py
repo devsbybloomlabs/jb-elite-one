@@ -18,7 +18,8 @@ from app.core.rbac import require, scope_filter
 from app.modules.common import actor, out, page
 from app.modules.service import pm
 from app.modules.service.common import OPEN_STATUSES, WO_OPEN, is_manager
-from app.modules.service.workorders import PHOTO_TYPES, get_wo, local_day, utc
+from app.modules.service.text import invalid, stripped
+from app.modules.service.workorders import PHOTO_TYPES, cancel_for_ticket, get_wo, local_day, ticket_still_open, utc
 
 router = APIRouter()
 SEVERITIES = ("minor", "major", "critical")
@@ -36,6 +37,11 @@ register(Dataset("service_reports", "After-work reports", "service_reports", "se
 
 class PartIn(BaseModel):
     sku: str = Field(..., min_length=2, max_length=40)
+
+    @field_validator("sku", mode="before")
+    @classmethod
+    def _sku(cls, v):
+        return stripped(v, name="Part", min_len=2)
     qty: int = Field(..., gt=0, le=10_000)
 
 
@@ -50,15 +56,25 @@ class ReportIn(BaseModel):
     customer_signoff_name: str = Field(..., min_length=2, max_length=120)
     repair_end: datetime | None = None
 
-    @field_validator("findings", "actions", "customer_signoff_name", mode="before")
+    @field_validator("findings", "actions", mode="before")
     @classmethod
-    def _strip(cls, v):
+    def _text(cls, v, info):
+        return stripped(v, name=info.field_name.capitalize(), min_len=3)
+
+    @field_validator("customer_signoff_name", mode="before")
+    @classmethod
+    def _signoff(cls, v):
+        return stripped(v, name="Customer sign-off name", min_len=2)
+
+    @field_validator("root_cause", "follow_up", mode="before")
+    @classmethod
+    def _optional(cls, v):
         return v.strip() if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _follow(self):
         if not self.fixed and not (self.follow_up or "").strip():
-            raise ValueError("Say what follow-up is needed when the machine isn't fixed")
+            raise invalid("Say what follow-up is needed when the machine isn't fixed")
         return self
 
 
@@ -70,7 +86,8 @@ def report_filter(user: dict) -> dict:
 
 
 def _summary(r: dict) -> str:
-    text = f"{r['findings'].strip()} {r['actions'].strip()}"
+    found, done = r["findings"].strip().rstrip("."), r["actions"].strip().rstrip(".")
+    text = f"{found}. {done}."
     return text if len(text) <= 220 else text[:217].rstrip() + "..."
 
 
@@ -104,6 +121,7 @@ async def _resolve_ticket(wo: dict, rpt: dict, user: dict):
                                                     "first_time_fix": ftf, "resolution": rpt["summary"]},
                                            "$unset": {"needs_follow_up": ""}})
         if res.modified_count:
+            await cancel_for_ticket({"_id": tid}, user, f"resolved by {wo['number']}", keep=wo["_id"])
             await db.tickets.update_one({"_id": tid, "first_response_at": None}, {"$set": {"first_response_at": t}})
             await audit.log(user, "ticket.resolved", "ticket", tid, before={"status": ticket["status"]},
                             after={"status": "resolved", "first_time_fix": ftf, "report": rpt["number"]},
@@ -127,6 +145,7 @@ async def file_report(wid: str, body: ReportIn, user: dict = Depends(require("se
         raise HTTPException(409, "A report is already filed for this work order")
     if wo["status"] not in WO_OPEN:
         raise HTTPException(409, f"Work order is {wo['status']}")
+    await ticket_still_open(wo)
     parts = await _parts(body.parts_used)
     t = now()
     start = wo.get("repair_start") or wo["scheduled_start"]

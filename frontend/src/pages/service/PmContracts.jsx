@@ -10,7 +10,9 @@ import { FormDialog, Status, TextArea, fromMinor, label, toMinor, useAction } fr
 import { isoDay, listOf, useIsManager } from "./common";
 
 const CURRENCIES = ["PHP", "THB", "SGD", "USD"];
-const renewalDue = (c) => c.status === "active" && !!(c.renewal?.flagged_at || c.renewal?.stages?.length);
+// an early renewal keeps the old contract active (and covering) until its end; it no longer needs a renewal
+const renewedEarly = (c) => c.status === "active" && !!c.renewed_to;
+const renewalDue = (c) => c.status === "active" && !c.renewed_to && !!(c.renewal?.flagged_at || c.renewal?.stages?.length);
 const daysTo = (d) => (d ? Math.round((new Date(`${d}T00:00:00`) - new Date(`${isoDay(new Date())}T00:00:00`)) / 86400000) : null);
 
 function NewContract({ open, onOpenChange, onDone }) {
@@ -81,7 +83,7 @@ function Renew({ c, onOpenChange, onDone }) {
   };
   return (
     <FormDialog open={!!c} onOpenChange={onOpenChange} title={`Renew ${c?.number}`} busy={busy === "renew"} onSubmit={submit} submitLabel="Renew contract"
-      description={`${c?.customer_name}. A new contract is created and this one is marked renewed.`}>
+      description={`${c?.customer_name}. A new contract is created; this one keeps covering the machines until it ends.`}>
       <div className="grid grid-cols-2 gap-3">
         <Input label="Start" type="date" value={f.start || ""} onChange={(e) => setF({ ...f, start: e.target.value })} />
         <Input label="End" type="date" required value={f.end || ""} onChange={(e) => setF({ ...f, end: e.target.value })} />
@@ -106,7 +108,7 @@ function Contracts() {
   const rows = listOf(data);
   const flagged = rows.filter((c) => renewalDue(c)).length;
   return (
-    <section aria-label="Service contracts" className="mb-8">
+    <section aria-label="Service contracts">
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <div className="mr-auto">
           <h2 className="card-title">Service contracts</h2>
@@ -129,10 +131,10 @@ function Contracts() {
             return <span className="whitespace-nowrap">{c.start}<span className="block">to {c.end}</span>{c.status === "active" && d != null && d <= 60 && <span className={`block text-xs ${d < 0 ? "text-red-300" : "text-amber-300"}`}>{d < 0 ? "ended" : `${d} day(s) left`}</span>}</span>;
           } },
           { key: "value_minor", label: "Value", className: "text-right", render: (c) => <span className="tabular-nums">{fmtMoney(c.value_minor, c.currency)}</span> },
-          { key: "status", label: "Status", render: (c) => <span className="flex flex-wrap gap-1"><Status value={c.status} />{renewalDue(c) && <Badge tone="amber">{`renewal due${c.renewal.stage ? ` (${c.renewal.stage}d)` : ""}`}</Badge>}</span> },
+          { key: "status", label: "Status", render: (c) => <span className="flex flex-wrap gap-1"><Status value={c.status} />{renewedEarly(c) && <Badge tone="green">renewed</Badge>}{renewalDue(c) && <Badge tone="amber">{`renewal due${c.renewal.stage ? ` (${c.renewal.stage}d)` : ""}`}</Badge>}</span> },
           { key: "act", label: "", className: "text-right", render: (c) => manager && c.status === "active" && (
             <span className="inline-flex gap-1">
-              <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setRenewing(c)}><FileSignature size={13} /> Renew</Button>
+              {!c.renewed_to && <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setRenewing(c)}><FileSignature size={13} /> Renew</Button>}
               <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setCancelling(c)}>Cancel</Button>
             </span>
           ) },
@@ -140,7 +142,7 @@ function Contracts() {
       <NewContract open={creating} onOpenChange={setCreating} onDone={reload} />
       <Renew c={renewing} onOpenChange={(o) => !o && setRenewing(null)} onDone={reload} />
       <FormDialog open={!!cancelling} onOpenChange={(o) => !o && setCancelling(null)} title={`Cancel ${cancelling?.number}?`}
-        submitLabel="Cancel contract" busy={busy === "cancel"} onSubmit={cancel} description="Its machines lose contract SLAs and PM scheduling.">
+        submitLabel="Cancel contract" busy={busy === "cancel"} onSubmit={cancel} description="Its machines lose contract SLAs, and PM schedules covered only by this contract are paused.">
         <Input label="Reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormDialog>
     </section>
@@ -170,7 +172,8 @@ function Pm() {
   const manager = useIsManager();
   const [params] = useSearchParams();
   const q = params.get("q") || "";  // approvals link here with the machine's serial
-  const [within, setWithin] = useState(q ? "" : "60");
+  const w = params.get("within");   // e.g. ?within=21 or ?within=all
+  const [within, setWithin] = useState(w === "all" ? "" : ["21", "60", "180"].includes(w) ? w : q ? "" : "60");
   const { data, error, loading, reload } = useApi("/service/pm", { due_within: within || undefined, q: q || undefined });
   const [editing, setEditing] = useState(null);
   const [run, busy] = useAction();
@@ -178,7 +181,7 @@ function Pm() {
   const quote = (p) => run(`q-${p.id}`, () => api.post(`/service/pm/${p.id}/quote`), "Parts quotation prepared").then((r) => r && reload());
   const rows = listOf(data);
   return (
-    <section aria-label="Preventive maintenance">
+    <section aria-label="Preventive maintenance" className="mb-8">
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <div className="mr-auto">
           <h2 className="card-title">Preventive maintenance</h2>
@@ -190,7 +193,7 @@ function Pm() {
       <Alert>{error}</Alert>
       <DataTable rows={data ? rows : undefined} loading={loading} empty="No PM due in this window."
         columns={[
-          { key: "serial_no", label: "Machine", render: (p) => <><span className="whitespace-nowrap font-mono text-xs text-white">{p.serial_no}</span><span className="block whitespace-nowrap text-xs text-white/55">{p.model}</span></> },
+          { key: "serial_no", label: "Machine", render: (p) => <><span className="whitespace-nowrap font-mono text-xs text-white">{p.serial_no}</span><span className="block whitespace-nowrap text-xs text-white/55">{p.model}</span>{p.status === "paused" && <span title={p.paused?.reason || ""}><Badge tone="amber">paused</Badge></span>}</> },
           { key: "customer_name", label: "Customer" },
           { key: "next_due", label: "Next PM", render: (p) => {
             const d = daysTo(p.next_due);
@@ -224,8 +227,8 @@ export default function PmContracts() {
   return (
     <>
       <PageHeader title="PM and contracts" sub="Service contracts, renewals and the preventive maintenance calendar." />
-      <Contracts />
       <Pm />
+      <Contracts />
     </>
   );
 }
