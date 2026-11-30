@@ -197,6 +197,7 @@ test.describe("Field sales insight", () => {
     await page.getByRole("button", { name: "New territory" }).click();
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Name").fill(name);
+    await dlg.getByLabel("Search customers").fill("Visayas");
     await dlg.getByLabel(/Visayas Circuit Works/).check();
     await dlg.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(name)).toBeVisible();

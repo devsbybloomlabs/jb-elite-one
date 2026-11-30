@@ -72,10 +72,13 @@ async def _customer(code: str, user: dict) -> dict:
 
 @router.get("/customers")
 async def list_customers(user: dict = Depends(require("sales")), q: str | None = None, country: str | None = None,
-                         limit: int = Query(200, le=1000), skip: int = 0):
+                         company_id: str | None = None, limit: int = Query(200, le=1000), skip: int = 0):
     f = {**scope_filter(user), **search(q, "code", "name", "industry")}
     if country:
         f["country"] = country
+    if company_id:
+        ensure_company(user, company_id)
+        f["company_id"] = company_id
     res = await page("customers", f, [("name", 1)], limit, skip)
     codes = [c["code"] for c in res["items"]]
     counts = {d["_id"]: d["n"] async for d in db.installed_equipment.aggregate(

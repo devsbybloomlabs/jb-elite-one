@@ -20,8 +20,10 @@ function NewTerritory({ open, onOpenChange, onDone }) {
   const { user } = useAuth();
   const companies = (user?.company_ids || []).includes("*") ? ["JBE-PH", "JBE-TH", "JBE-SG"] : user?.company_ids || [];
   const { data: reps } = useApi(open ? "/field/visits/reps" : null);
-  const { data: customers } = useApi(open ? "/customers" : null, { limit: 500 });
   const [f, setF] = useState({ name: "", company_id: companies[0] || "", rep_id: "", codes: [] });
+  const [q, setQ] = useState("");
+  // searched server-side so companies with hundreds of customers still list the one you want
+  const { data: customers } = useApi(open ? "/customers" : null, { company_id: f.company_id, q: q || undefined, limit: 100 });
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const list = (customers?.items || []).filter((c) => c.company_id === f.company_id);
@@ -42,7 +44,8 @@ function NewTerritory({ open, onOpenChange, onDone }) {
           options={(reps?.items || []).map((u) => ({ value: u.id, label: u.name }))} />
       </div>
       <fieldset>
-        <legend className="mb-1.5 text-xs font-semibold text-white/60">Customers</legend>
+        <legend className="mb-1.5 text-xs font-semibold text-white/60">Customers{f.codes.length ? ` (${f.codes.length} selected)` : ""}</legend>
+        <Input label="Search customers" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or code" />
         <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl bg-ink-900 p-2">
           {list.map((c) => (
             <label key={c.code} className="flex items-center gap-2 text-sm text-white/80">
