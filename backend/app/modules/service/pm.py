@@ -250,8 +250,11 @@ async def list_pm(user: dict = Depends(require("service")), due_within: int | No
         f["next_due"] = {"$lte": (date.today() + timedelta(days=due_within)).isoformat()}
     res = await page("pm_schedules", f, [("next_due", 1)], limit, skip)
     today = date.today()
+    wo_ids = [it["work_order_id"] for it in res["items"] if (it.get("work_order_id") or "").startswith("wo")]
+    numbers = {w["_id"]: w["number"] async for w in db.work_orders.find({"_id": {"$in": wo_ids}}, {"number": 1})}
     for it in res["items"]:
         it["days_left"] = (_d(it["next_due"]) - today).days
+        it["work_order_number"] = numbers.get(it.get("work_order_id"))
     return res
 
 

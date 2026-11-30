@@ -116,8 +116,13 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
             if t.get("first_time_fix") is not None and t.get("resolved_at"):
                 b["ftf"].append(bool(t["first_time_fix"]))
         if t.get("resolved_at"):
+            # a resolved ticket met its SLA when both clocks were beaten (the live clock stops at resolution)
+            sla = await ensure_sla(t)
+            late = (sla.get("resolution_due_at") and t["resolved_at"] > sla["resolution_due_at"]) or \
+                (sla.get("response_due_at") and t.get("first_response_at")
+                 and t["first_response_at"] > sla["response_due_at"])
             closed += 1
-            met += not breached
+            met += not (breached or late)
     rf = {**scope}
     if not is_manager(user):
         rf = {k: v for k, v in scope.items() if k != "assigned_to.id"}

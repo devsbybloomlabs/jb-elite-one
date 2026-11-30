@@ -225,4 +225,5 @@ async def digest_items(day: str, scope: dict | None = None, limit: int | None = 
     return [{"id": r["_id"], "number": r["number"], "engineer": r["engineer"], "customer_name": r["customer_name"],
              "serial_no": r.get("serial_no"), "summary": r.get("summary") or _summary(r), "fixed": r["fixed"],
              "severity": r["severity"], "ticket_id": r.get("ticket_id"), "ticket_number": r.get("ticket_number"),
+             "work_order_id": r.get("work_order_id"), "work_order_number": r.get("work_order_number"),
              "created_at": r["created_at"]} async for r in cur]
