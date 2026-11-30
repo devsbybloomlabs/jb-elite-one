@@ -15,7 +15,7 @@ from app.core import audit, fx
 from app.core.db import db
 from app.core.ids import now
 from app.core.money import from_minor
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.modules.inventory.router import tier
 
 router = APIRouter(tags=["dashboard"])
@@ -147,9 +147,20 @@ async def metrics(user: dict) -> dict:
     }
 
 
+async def service_fields(user: dict) -> dict:
+    """P6: today's after-work reports and open/at-risk service tickets, for users who can see service (or the CEO)."""
+    if not (await can(user, "service", "view") or "ceo" in (user.get("role_ids") or [])):
+        return {}
+    from app.modules.service import reports, sla  # late import: service imports sales, which the dashboard predates
+    scope = scope_filter(user)
+    c = await sla.counts(scope)
+    return {"service_reports_today": await reports.digest_items(date.today().isoformat(), scope, limit=10),
+            "service_open_tickets": c["open"], "service_sla_at_risk": c["at_risk"], "service_sla_breached": c["breached"]}
+
+
 @router.get("/dashboard")
 async def dashboard(user: dict = Depends(require("dashboard"))):
-    return await metrics(user)
+    return {**await metrics(user), **await service_fields(user)}
 
 
 def _php(minor: int) -> str:
