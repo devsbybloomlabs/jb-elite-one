@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
+import { localToday } from "@/lib/format";
 import { Badge, Input, Select } from "@/components/ui";
 import { label as nice } from "@/components/biz";
 import { filterParams, pctText, php } from "./util";
@@ -17,7 +18,8 @@ export function FilterBar({ filters, setFilters }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         <Select label="Period" value={filters.period} onChange={set("period")}
           options={[{ value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }, { value: "year", label: "Year" }]} />
-        <Input label="Date in period" type="date" value={filters.start} onChange={set("start")} />
+        {/* no empty mm/dd/yyyy box: until a date is picked the period is the one containing today */}
+        <Input label="Date in period" type="date" value={filters.start || localToday()} onChange={set("start")} />
         <Select label="Company" value={filters.company_id} onChange={set("company_id")}
           options={all("All companies").concat((o?.companies || []).map((c) => ({ value: c.id, label: c.name })))} />
         <Select label="Country" value={filters.country} onChange={set("country")}
