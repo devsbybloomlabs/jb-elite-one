@@ -21,7 +21,7 @@ export default function Admin() {
       <PageHeader title="Super admin" sub="JB Elite manages users, permissions, workflows and approval rules here." />
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1" aria-label="Admin sections">
         {TABS.map(([path, label]) => (
-          <NavLink key={path} to={path}
+          <NavLink key={path} to={`/admin/${path}`}
                    className={({ isActive }) => `whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition ${
                      isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white"}`}>
             {label}

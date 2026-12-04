@@ -2,6 +2,17 @@ const { test, expect } = require("@playwright/test");
 const { API, apiAs, loginAs, uid } = require("../support/helpers");
 
 test.describe("PLT-03 super admin", () => {
+  test("PLT-01 every admin tab opens its own page, starting from /admin", async ({ page, request }) => {
+    await loginAs(page, request, "usr_admin", "/admin");
+    await expect(page).toHaveURL(/\/admin\/users$/);
+    const nav = page.getByRole("navigation", { name: "Admin sections" });
+    for (const [path, name] of [["roles", "Roles"], ["rules", "Rules & approvals"], ["audit", "Audit trail"],
+      ["jobs", "Jobs"], ["users", "Users"]]) {
+      await nav.getByRole("link", { name, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));
+    }
+  });
+
   test("create a user, see the one-time password, deactivate revokes sessions", async ({ page, request }) => {
     await loginAs(page, request, "usr_admin", "/admin/users");
     const email = `e2e-${uid()}@jbelite.demo`;
