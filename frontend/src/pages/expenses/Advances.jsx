@@ -3,6 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import SearchPicker from "@/components/SearchPicker";
+import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { ApprovalChain, Figure, money, today, useRoles } from "./common";
@@ -28,6 +31,7 @@ function AdvanceRow({ a, showWho }) {
 
 function Funds() {
   const { finance, user } = useRoles();
+  const { can } = useAuth();
   const { data, reload } = useApi("/expenses/funds");
   const [run, busy] = useAction();
   const [dlg, setDlg] = useState(null);
@@ -40,11 +44,12 @@ function Funds() {
       replenish: () => api.post(`/expenses/funds/${dlg.fund.id}/replenish`, { amount_minor: toMinor(f.amount) }),
       count: () => api.post(`/expenses/funds/${dlg.fund.id}/count`, { counted_minor: toMinor(f.amount), note: f.note }),
     };
+    if (dlg.kind === "new" && !f.custodian) return toast.error("Choose who holds the cash (the custodian).");
     if (await run("f", calls[dlg.kind], dlg.kind === "count" ? "Count recorded" : dlg.kind === "new" ? "Fund opened" : "Fund replenished")) { setDlg(null); reload(); }
   };
   return (
     <Card title="Petty cash funds" className="mt-5"
-      actions={finance && <Button variant="ghost" onClick={() => { setF({ company_id: companies[0] || "JBE-PH", custodian: "usr_acct" }); setDlg({ kind: "new" }); }}>Open a fund</Button>}>
+      actions={finance && <Button variant="ghost" onClick={() => { setF({ company_id: companies[0] || "JBE-PH" }); setDlg({ kind: "new" }); }}>Open a fund</Button>}>
       {!data?.items?.length && <p className="text-sm text-white/50">No petty cash funds yet.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {data?.items?.map((x) => (
@@ -67,7 +72,10 @@ function Funds() {
             </ul>
             <div className="mt-3 flex flex-wrap gap-2">
               {finance && <Button variant="ghost" onClick={() => { setF({ amount: fromMinor(x.float_minor - x.balance_minor) }); setDlg({ kind: "replenish", fund: x }); }}>Replenish</Button>}
-              <Button variant="ghost" onClick={() => { setF({ amount: fromMinor(x.balance_minor) }); setDlg({ kind: "count", fund: x }); }}>Count cash</Button>
+              {/* only the fund's custodian or Finance may count it (the API refuses anyone else) */}
+              {(finance || x.custodian?.id === user?.id) && can("expenses", "edit") && (
+                <Button variant="ghost" onClick={() => { setF({ amount: fromMinor(x.balance_minor) }); setDlg({ kind: "count", fund: x }); }}>Count cash</Button>
+              )}
             </div>
           </div>
         ))}
@@ -81,7 +89,10 @@ function Funds() {
             <Select label="Company" value={f.company_id} onChange={(e) => setF({ ...f, company_id: e.target.value })} options={companies.length ? companies : ["JBE-PH", "JBE-TH", "JBE-SG", "JBE-US"]} />
             <Input label="Department" value={f.department || ""} onChange={(e) => setF({ ...f, department: e.target.value })} />
           </div>
-          <Input label="Custodian user ID" required value={f.custodian || ""} onChange={(e) => setF({ ...f, custodian: e.target.value })} />
+          <SearchPicker label="Custodian" value={f.custodian} selectedLabel={f.custodianName} placeholder="Search staff by name, email or department"
+            emptyText="No matching staff." getSub={(p) => [p.email, p.department].filter(Boolean).join(" · ")}
+            load={(q) => api.get("/expenses/people", { params: { q: q || undefined, company_id: f.company_id } }).then((r) => r.data.items)}
+            onChange={(p) => setF({ ...f, custodian: p.id, custodianName: p.name })} />
         </>}
         <Input label={dlg?.kind === "count" ? "Cash counted" : "Amount"} required inputMode="decimal" value={f.amount || ""} onChange={(e) => setF({ ...f, amount: e.target.value })} />
         {dlg?.kind === "count" && <Input label="Note" value={f.note || ""} onChange={(e) => setF({ ...f, note: e.target.value })} />}

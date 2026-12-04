@@ -128,3 +128,21 @@ def test_svc05_out_of_radius_checkin_warns_and_first_checkin_sets_the_pin():
     assert good["pin_set"] is True and good["warning"] is None
     pinned = MONGO.customers.find_one({"code": code})
     assert (pinned["lat"], pinned["lng"], pinned["pin_source"]) == (14.5, 121.0, "service_checkin")
+
+
+# --- EXP-03: petty cash custodian picker and who may count ------------------------------------------------------
+
+def test_exp03_people_search_is_finance_only_and_fund_needs_an_active_staff_custodian():
+    found = ok(requests.get(f"{BASE}/expenses/people", headers=h("finance"), params={"q": "QA Tester"}))["items"]
+    assert any(p["id"] == "usr_qa" and p["name"] == "QA Tester" for p in found)
+    assert all(set(p) == {"id", "name", "email", "department"} for p in found)
+    assert ok(requests.get(f"{BASE}/expenses/people", headers=h("finance"),
+                           params={"q": "portal.purchasing"}))["items"] == []  # customer users are not staff
+    assert requests.get(f"{BASE}/expenses/people", headers=h("qa")).status_code == 403
+    body = {"name": f"Test fund {uuid.uuid4().hex[:6]}", "company_id": "JBE-PH", "float_minor": 100_000}
+    assert requests.post(f"{BASE}/expenses/funds", headers=h("finance"),
+                         json={**body, "custodian_user_id": "usr_nobody"}).status_code == 404
+    fund = ok(requests.post(f"{BASE}/expenses/funds", headers=h("finance"), json={**body, "custodian_user_id": "usr_qa"}))
+    assert requests.post(f"{BASE}/expenses/funds/{fund['id']}/count", headers=h("ceo"),
+                         json={"counted_minor": 100_000}).status_code == 403
+    ok(requests.post(f"{BASE}/expenses/funds/{fund['id']}/count", headers=h("qa"), json={"counted_minor": 100_000}))

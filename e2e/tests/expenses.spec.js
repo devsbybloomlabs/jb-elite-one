@@ -146,4 +146,33 @@ test.describe("Expenses", () => {
     await expect(page.getByLabel("Take receipt photo")).toHaveAttribute("capture", "environment");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
   });
+
+  test("EXP-03 Finance opens a petty cash fund with a person picker; only the custodian or Finance can count it", async ({ page, request }) => {
+    const name = `E2E fund ${uid()}`;
+    await loginAs(page, request, "usr_fin", "/expenses/advances");
+    await page.getByRole("button", { name: "Open a fund" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Name").fill(name);
+    await dlg.getByRole("button", { name: "Custodian" }).click();
+    await page.getByPlaceholder("Search staff by name, email or department").fill("QA Tester");
+    await page.getByRole("option", { name: /QA Tester/ }).click();
+    await expect(dlg.getByRole("button", { name: "Custodian" })).toContainText("QA Tester");
+    await dlg.getByLabel("Amount").fill("1000");
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Fund opened")).toBeVisible();
+    const fin = await apiAs(request, "usr_fin");
+    const fund = (await fin.get("/expenses/funds")).body.items.find((f) => f.name === name);
+    expect(fund.custodian.id).toBe("usr_qa");
+    // the custodian sees Count cash on their fund
+    await loginAs(page, request, "usr_qa", "/expenses/advances");
+    const card = page.locator("div.rounded-xl", { hasText: name }).last();
+    await expect(card.getByRole("button", { name: "Count cash" })).toBeVisible();
+    // the CEO sees every fund but can't count one (the API refuses), so no button
+    await loginAs(page, request, "usr_ceo", "/expenses/advances");
+    const ceoCard = page.locator("div.rounded-xl", { hasText: name }).last();
+    await expect(ceoCard.getByText(name)).toBeVisible();
+    await expect(ceoCard.getByRole("button", { name: "Count cash" })).toHaveCount(0);
+    expect((await (await apiAs(request, "usr_ceo")).post(`/expenses/funds/${fund.id}/count`, { counted_minor: 1 })).status).toBe(403);
+    expect((await (await apiAs(request, "usr_qa")).get("/expenses/people?q=qa")).status).toBe(403);
+  });
 });

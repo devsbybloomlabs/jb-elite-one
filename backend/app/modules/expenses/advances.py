@@ -16,7 +16,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
-from app.modules.common import actor, get_scoped, out
+from app.modules.common import actor, get_scoped, out, search
 from app.modules.expenses.common import (default_company, is_finance, month_end, person, require_finance,
                                          visibility)
 from app.modules.expenses.rules import DEFAULT_LIQUIDATION, DEFAULT_PETTY_CASH
@@ -103,7 +103,8 @@ class FundIn(BaseModel):
 
 
 async def create_fund(body: FundIn, user: dict, on: str | None = None) -> dict:
-    cust = await db.users.find_one({"_id": body.custodian_user_id}, {"name": 1})
+    cust = await db.users.find_one({"_id": body.custodian_user_id, "active": {"$ne": False}, "kind": {"$ne": "customer"}},
+                                   {"name": 1})
     if not cust:
         raise HTTPException(404, "Custodian not found")
     fund = {"_id": new_id("pcf"), "name": body.name, "company_id": body.company_id, "department": body.department,
@@ -142,6 +143,23 @@ async def fund_options(company_id: str, user: dict = Depends(require("expenses")
     """Funds a claim can be paid from (any staff member can pick one)."""
     return {"items": [{"id": f["_id"], "name": f["name"], "balance_minor": f["balance_minor"], "currency": f["currency"]}
                       async for f in db.petty_cash_funds.find({"company_id": company_id, "active": True})]}
+
+
+@router.get("/people")
+async def people(user: dict = Depends(require("expenses", "create")), q: str | None = Query(None, max_length=80),
+                 company_id: str | None = None, limit: int = Query(20, ge=1, le=50)):
+    """EXP-03: staff Finance can pick as a petty cash custodian (name, email, department). Finance only."""
+    require_finance(user)
+    f: dict = {"active": {"$ne": False}, "kind": {"$ne": "customer"}, **search(q, "name", "email", "department")}
+    mine = [c for c in user.get("company_ids") or [] if c != "*"]
+    if company_id:
+        default_company(user, company_id)
+        f["company_ids"] = {"$in": ["*", company_id]}
+    elif "*" not in (user.get("company_ids") or []):
+        f["company_ids"] = {"$in": ["*", *mine]}
+    items = [{"id": u["_id"], "name": u.get("name"), "email": u.get("email"), "department": u.get("department")}
+             async for u in db.users.find(f, {"name": 1, "email": 1, "department": 1}).sort("name", 1).limit(limit)]
+    return {"items": items}
 
 
 @router.post("/funds")
