@@ -95,10 +95,10 @@ test("MOB-05 offline: en route, check-in and the report wait on the phone and re
 
   await context.setOffline(true);
   await page.getByRole("button", { name: "Mark en route to this job" }).click();
-  await expect(page.getByText("Saved offline, will sync").first()).toBeVisible();
+  await expect(page.locator("text=Saved offline, will sync >> visible=true").first()).toBeVisible();
 
   await attachPhoto(page, () => page.getByRole("button", { name: "Check in at the site with a photo and location" }).click());
-  await expect(page.getByText("Check in: Saved offline, will sync").first()).toBeVisible();
+  await expect(page.locator("text=Check in: Saved offline, will sync >> visible=true").first()).toBeVisible();
 
   await page.getByRole("button", { name: "File after-work report" }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/report/${job.id}`));

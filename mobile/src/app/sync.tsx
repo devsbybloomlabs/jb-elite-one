@@ -15,7 +15,7 @@ export default function Sync() {
     <Screen>
       {!items.length ? <Empty>Everything is synced.</Empty> : null}
       {outbox.paused && items.length ? <Banner tone="warn">Sign in again to send these changes.</Banner> : null}
-      {items.length ? <Button title="Sync now" onPress={() => void outbox.flush()} /> : null}
+      {items.length ? <Button title="Sync now" onPress={() => void outbox.syncNow()} /> : null}
       {items.map((i) => (
         <Card key={i.id}>
           <Row><H2>{i.label}</H2></Row>

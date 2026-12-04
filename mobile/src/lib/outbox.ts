@@ -326,6 +326,13 @@ export class Outbox {
     }
   }
 
+  /** "Sync now": everything waiting goes now, without waiting out its backoff. */
+  async syncNow() {
+    await this.load();
+    for (const i of this.items) if (i.status === "waiting") i.next_at = undefined;
+    await this.flush();
+  }
+
   /** Try a parked or waiting item again now (same Idempotency-Key: the server keeps only successes). */
   async retry(id: string) {
     const item = this.items.find((i) => i.id === id);

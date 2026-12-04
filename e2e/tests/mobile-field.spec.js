@@ -55,10 +55,10 @@ test.describe("Mobile field app (P9)", () => {
     await signInAs(page, "Paolo Garcia");
     await page.goto(`${APP}/visits/${visit.id}`);
     await expect(page.getByRole("heading", { name: visit.customer_name })).toBeVisible();
-    await expect(page.getByText("Planned", { exact: true })).toBeVisible();
+    await expect(page.locator('text="Planned" >> visible=true').first()).toBeVisible();
 
     await attachPhoto(page, () => page.getByRole("button", { name: "Check in at this visit" }).click());
-    await expect(page.getByText("Checked in", { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text="Checked in" >> visible=true').first()).toBeVisible({ timeout: 20000 });
     await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-checked-in.png`, fullPage: true });
     // the screen shows the change at once; the server answers a moment later, so poll for it
     await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 20000 }).toBe("checked_in");
@@ -73,7 +73,7 @@ test.describe("Mobile field app (P9)", () => {
     await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).notes, { timeout: 20000 }).toBe(notes);
 
     await page.getByRole("button", { name: "Check out" }).click();
-    await expect(page.getByText("Completed", { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text="Completed" >> visible=true').first()).toBeVisible({ timeout: 20000 });
     await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 20000 }).toBe("completed");
     await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-completed.png`, fullPage: true });
   });
@@ -103,8 +103,8 @@ test.describe("Mobile field app (P9)", () => {
 
     await context.setOffline(true);
     await attachPhoto(page, () => page.getByRole("button", { name: "Check in at this visit" }).click());
-    await expect(page.getByText("Saved offline, will sync").first()).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText("Checked in", { exact: true })).toBeVisible();
+    await expect(page.locator("text=Saved offline, will sync >> visible=true").first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text="Checked in" >> visible=true').first()).toBeVisible();
 
     const notes = `Offline notes ${uid()} for the sync test`;
     await page.getByLabel("Meeting notes").fill(notes);
@@ -145,7 +145,7 @@ test.describe("Mobile field app (P9)", () => {
     await expect(page.getByText("Add a reason so the requester knows why")).toBeVisible();
     await page.getByLabel("Reason (required to reject)").fill("Not this quarter");
     await page.getByRole("button", { name: `Approve ${title}` }).click();
-    await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text="Approved" >> visible=true').first()).toBeVisible({ timeout: 20000 });
 
     const sm = await api(request, "usr_salesmgr");
     await expect.poll(async () => (await sm.get(`/approvals/${made.body.id}`)).status, { timeout: 20000 }).toBe("approved");
@@ -168,7 +168,7 @@ test.describe("Mobile field app (P9)", () => {
 
     await expect(page).toHaveURL(/\/expenses\/exp_/, { timeout: 30000 });
     await expect(page.getByRole("heading", { name: merchant })).toBeVisible();
-    await expect(page.getByText("submitted", { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text="submitted" >> visible=true').first()).toBeVisible({ timeout: 20000 });
     const claims = await rep.get("/expenses/claims?scope=mine&limit=20");
     const claim = claims.items.find((c) => c.merchant === merchant);
     expect(claim, "claim saved for this merchant").toBeTruthy();
@@ -220,7 +220,7 @@ test.describe("Mobile field app (P9)", () => {
     await context.setOffline(true);
     await page.getByLabel("Reason for cancelling").fill("Offline cancel that gets discarded");
     await page.getByRole("button", { name: "Cancel visit" }).click();
-    await expect(page.getByText(/Saved offline, will sync/).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("text=/Saved offline, will sync/ >> visible=true").first()).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByText(/This phone still has 1 unsent change/)).toBeVisible();
@@ -229,6 +229,63 @@ test.describe("Mobile field app (P9)", () => {
     await expect(page).toHaveURL(/\/login/, { timeout: 20000 });
     expect(await cacheKeys()).toEqual([]);
     expect(await page.evaluate(() => localStorage.getItem("jb_outbox_v1"))).toBe("[]");
+    expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned");
+  });
+
+  test("MOB-01 a role with the \"*\" module wildcard sees every tab it may use", async ({ page }) => {
+    await page.goto(`${APP}/login`);
+    await page.getByRole("button", { name: "Demo sign in as Bloom Super Admin" }).click();
+    await expect(page.getByText(/^Hello, /)).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole("button", { name: "Planned visits" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "My jobs" })).toBeVisible();
+    for (const tab of ["Visits", "Jobs", "Expenses"]) await expect(page.getByRole("tab", { name: new RegExp(tab) })).toBeVisible();
+  });
+
+  test("MOB-03 offline Submit claim is queued as create then submit, and the claim arrives submitted", async ({ page, context, request }) => {
+    test.setTimeout(120_000);
+    const rep = await api(request, "usr_rep_ph");
+    const merchant = `E2E Offline Diner ${uid()}`;
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/expenses/new`);
+    await expect(page.getByLabel("Merchant")).toBeVisible();
+    await context.setOffline(true);
+    await page.getByLabel("Merchant").fill(merchant);
+    await page.getByLabel("Amount").fill("1,2,3");
+    await page.getByRole("button", { name: "Submit claim for approval" }).click();
+    await expect(page.getByText("Use commas only between thousands, for example 1,234.50")).toBeVisible();
+    await page.getByLabel("Amount").fill("0");
+    await page.getByRole("button", { name: "Submit claim for approval" }).click();
+    await expect(page.getByText("Amount must be more than 0")).toBeVisible();
+    await page.getByLabel("Amount").fill("1,234.50");
+    await page.getByRole("button", { name: "Submit claim for approval" }).click();
+    await expect(page.getByText(/It will be created and submitted for approval when you are back online/)).toBeVisible({ timeout: 30000 });
+    await context.setOffline(false);
+    await expect.poll(async () => ((await rep.get("/expenses/claims?scope=mine&limit=30")).items.find((c) => c.merchant === merchant) || {}).status,
+      { timeout: 60000, intervals: [2000] }).toBe("submitted");
+  });
+
+  test("MOB-05 a waiting item can be removed, and one whose photo is gone is parked with a clear reason", async ({ page, context, request }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(SITE);
+    const rep = await api(request, "usr_rep_ph");
+    const visit = await newPlannedVisit(rep, "filegone");
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/visits/${visit.id}`);
+    await expect(page.getByRole("heading", { name: visit.customer_name })).toBeVisible();
+    const url = `**/api/field/visits/${visit.id}/check-in`;
+    await page.route(url, (r) => r.abort("internetdisconnected"));
+    await attachPhoto(page, () => page.getByRole("button", { name: "Check in at this visit" }).click());
+    await expect(page.locator("text=Saved offline, will sync >> visible=true").first()).toBeVisible({ timeout: 20000 });
+    await page.goto(`${APP}/sync`);
+    await expect(page.getByRole("button", { name: /^Remove Check in/ })).toBeVisible(); // waiting, yet removable
+
+    // the photo lived in this page's memory (web); after a reload it is gone, so the item can never be sent
+    await page.unroute(url);
+    await page.reload();
+    await page.getByRole("button", { name: "Sync now" }).click();
+    await expect(page.getByText("The photo or recording for this is no longer on the phone. Remove it and add it again.")).toBeVisible({ timeout: 20000 });
+    await page.getByRole("button", { name: /^Remove Check in/ }).click();
+    await expect(page.getByText("Everything is synced.")).toBeVisible();
     expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned");
   });
 });
