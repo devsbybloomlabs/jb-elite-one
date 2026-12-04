@@ -132,7 +132,9 @@ export function mapServerDetail(detail: unknown): FieldErrors {
     const field = String(loc[0] ?? "");
     const msg = d.msg ?? "Check this field.";
     if (field === "items" && typeof loc[1] === "number") {
-      errors.itemRows = { ...(errors.itemRows ?? {}), [loc[1]]: { part: msg } };
+      const key = loc[2] === "qty" ? "qty" : "part";
+      const row = loc[1] as number;
+      errors.itemRows = { ...(errors.itemRows ?? {}), [row]: { ...(errors.itemRows?.[row] ?? {}), [key]: msg } };
     } else if (fields.has(field)) {
       (errors as Record<string, string>)[field] = msg;
     } else {

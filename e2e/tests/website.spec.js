@@ -119,6 +119,25 @@ test.describe("Contact and RFQ form (WEB-05)", () => {
     await expect(page.getByText("Enter your name")).toBeVisible();
     await expect(page.getByLabel("Full name")).toHaveAttribute("aria-invalid", "true");
   });
+
+  test("WEB-01 QA P8b mobile menu closes on Escape and returns focus to the Menu button", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${SITE}/`);
+    const toggle = page.getByRole("button", { name: "Menu" });
+    await toggle.click();
+    await expect(page.getByRole("button", { name: "Close" })).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toBeFocused();
+  });
+
+  test("WEB-01 QA P8b placeholder contact facts stay out of the structured data", async ({ page }) => {
+    await page.goto(`${SITE}/`);
+    const ld = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
+    expect(ld.areaServed).toBeUndefined();
+    expect(ld.address).toBeUndefined();
+    expect(ld.name).toBeTruthy();
+  });
 });
 
 test.describe("Accessibility (axe, serious/critical) (WEB-01)", () => {

@@ -9,6 +9,9 @@ export const site = {
   tagline: "Semiconductor test equipment, handlers and service.",
   description:
     "PLACEHOLDER: JB Elite supplies semiconductor test handlers, test equipment and spare parts, and supports them with service across the region.",
+  // Set to true once the address, phone, email and served regions below are confirmed; until then they stay out of
+  // the search-engine structured data (they still show on the page, marked PLACEHOLDER).
+  contactConfirmed: false,
   // PLACEHOLDER: entities/offices. Confirm which entities publish a public address.
   entities: [
     { code: "PH", name: "Philippines" },

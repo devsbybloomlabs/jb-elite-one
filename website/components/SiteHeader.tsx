@@ -1,13 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { site } from "@/content/site";
 import { Logo } from "./Logo";
 import { PORTAL_URL } from "@/lib/site-url";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  // Escape closes the open mobile menu and returns focus to the Menu button (WAI disclosure pattern).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
   return (
     <header className="sticky top-0 z-40 bg-ink text-white">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 md:px-10">
@@ -17,6 +30,7 @@ export function SiteHeader() {
         </Link>
 
         <button
+          ref={toggle}
           type="button"
           className="min-h-11 min-w-11 border-2 border-white px-3 text-sm font-semibold md:hidden"
           aria-expanded={open}
