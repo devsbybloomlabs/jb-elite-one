@@ -20,6 +20,11 @@ async def _channels(tier: str) -> list[str]:
     return DEFAULT_CHANNELS[tier]
 
 
+async def _push_entities() -> list[str]:
+    rule = await db.rules.find_one({"_id": "mobile_push"}, {"value": 1})
+    return list(((rule or {}).get("value") or {}).get("entities") or [])
+
+
 async def resolve(user_ids: list[str] | None = None, roles: list[str] | None = None) -> list[dict]:
     q: dict = {"active": True}
     ors = []
@@ -48,7 +53,9 @@ async def notify(
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS}")
     recipients = await resolve(user_ids, roles)
-    chans = channels or await _channels(tier)
+    chans = list(channels or await _channels(tier))
+    if "push" not in chans and entity and entity in await _push_entities():  # MOB-04: these always reach the phone
+        chans.append("push")
     for r in recipients:
         await db.notifications.insert_one({
             "_id": new_id("ntf"), "user_id": r["_id"], "tier": tier, "title": title, "body": body, "link": link,

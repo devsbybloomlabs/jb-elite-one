@@ -23,6 +23,9 @@ from app.modules.intel.router import router as intel_router
 from app.modules.marketing.router import router as marketing_router
 from app.modules.portal.router import router as portal_router
 from app.modules.public.router import router as public_router
+from app.modules.devices.router import router as devices_router
+from app.modules.location.router import router as location_router
+from app.modules.devices import reminders as _visit_reminders  # noqa: F401  registers the job
 from app.modules.purchasing.supplier_intel import router as supplier_intel_router
 from app.modules.logistics.tracking import router as tracking_router
 from app.modules.meta.router import router as meta_router
@@ -81,9 +84,11 @@ def create_app() -> FastAPI:
     for r in (customers_router, pipeline_router, quotations_router, inventory_router, purchasing_router, receiving_router,
               logistics_router, comms_router, support_router, field_router, finance_router, hr_router, expenses_router,
               kpi_router, service_router, intel_router, supplier_intel_router, tracking_router, portal_router, marketing_router,
-              public_router):
+              public_router, devices_router, location_router):
         api.include_router(r)
     app.include_router(api)
+    from app.core import idempotency
+    app.middleware("http")(idempotency.middleware)  # inside the audit middleware, so replays are audited too
     app.middleware("http")(audit.request_middleware)
     app.middleware("http")(security_headers)
     app.add_middleware(
@@ -92,6 +97,6 @@ def create_app() -> FastAPI:
         allow_origins=config.CORS_ORIGINS,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Content-Disposition"],  # downloads keep the server's filename
+        expose_headers=["Content-Disposition", "Idempotent-Replay"],  # downloads keep the server's filename
     )
     return app

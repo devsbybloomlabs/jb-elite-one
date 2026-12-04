@@ -1,0 +1,154 @@
+"""P9 backend for the mobile app: idempotent writes for the offline queue (MOB-05), device tokens and push fan-out
+(MOB-04), visit reminders, and background location with consent and work hours (MOB-06)."""
+
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import requests
+from pymongo import MongoClient
+
+from conftest import BASE
+from p1_helpers import h, ok
+
+MONGO = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"), tz_aware=True)[os.environ.get("DB_NAME", "jb_elite")]
+TZ = ZoneInfo(os.environ.get("TIMEZONE", "Asia/Manila"))
+
+
+def tag() -> str:
+    return uuid.uuid4().hex[:10]
+
+
+def uid_of(who: str) -> str:
+    return MONGO.users.find_one({"email": f"{who}@jbelite.demo"})["_id"]
+
+
+# ---- idempotency (MOB-05) ----
+
+def test_mob05_replay_returns_first_answer_without_running_twice():
+    key = f"k-{tag()}"
+    body = {"customer_code": MONGO.customers.find_one({"active": {"$ne": False}, "company_id": "JBE-PH"})["code"],
+            "purpose": f"Idem visit {tag()}"}
+    hdr = {**h("rep.ph"), "Idempotency-Key": key}
+    a = requests.post(f"{BASE}/field/visits", json=body, headers=hdr)
+    b = requests.post(f"{BASE}/field/visits", json=body, headers=hdr)
+    assert a.status_code == b.status_code == 200, a.text
+    assert a.json()["id"] == b.json()["id"] and b.headers.get("Idempotent-Replay") == "true"
+    assert MONGO.visits.count_documents({"purpose": body["purpose"]}) == 1
+
+
+def test_mob05_same_key_other_route_refused_and_other_user_not_replayed():
+    key = f"k-{tag()}"
+    body = {"customer_code": MONGO.customers.find_one({"active": {"$ne": False}, "company_id": "JBE-PH"})["code"],
+            "purpose": f"Idem visit {tag()}"}
+    ok(requests.post(f"{BASE}/field/visits", json=body, headers={**h("rep.ph"), "Idempotency-Key": key}))
+    r = requests.post(f"{BASE}/notifications/read-all", headers={**h("rep.ph"), "Idempotency-Key": key})
+    assert r.status_code == 422
+    # another user with the same key runs their own request
+    r2 = requests.post(f"{BASE}/field/visits", json={**body, "purpose": body["purpose"] + " mgr"},
+                       headers={**h("salesmgr"), "Idempotency-Key": key})
+    assert r2.status_code == 200 and r2.headers.get("Idempotent-Replay") is None
+
+
+def test_mob05_errors_below_500_are_replayed_and_bad_keys_rejected():
+    key = f"k-{tag()}"
+    hdr = {**h("rep.ph"), "Idempotency-Key": key}
+    a = requests.post(f"{BASE}/field/visits", json={"customer_code": "NOPE-0000"}, headers=hdr)
+    b = requests.post(f"{BASE}/field/visits", json={"customer_code": "NOPE-0000"}, headers=hdr)
+    assert a.status_code == b.status_code and a.status_code in (400, 404) and b.headers.get("Idempotent-Replay") == "true"
+    assert requests.post(f"{BASE}/field/visits", json={}, headers={**h("rep.ph"), "Idempotency-Key": "short"}).status_code == 400
+
+
+# ---- devices and push (MOB-04) ----
+
+def test_mob04_register_device_and_push_fans_out_to_it():
+    token = f"ExponentPushToken[{tag()}{tag()}]"
+    d = ok(requests.post(f"{BASE}/devices", headers=h("rep.ph"), json={"token": token, "platform": "ios", "app_version": "1.0.0"}))
+    assert d["platform"] == "ios"
+    assert token not in str(ok(requests.get(f"{BASE}/devices/mine", headers=h("rep.ph"))))  # token never echoed back
+    assert any(x["id"] == d["id"] for x in ok(requests.get(f"{BASE}/devices/mine", headers=h("rep.ph")))["items"])
+    assert requests.post(f"{BASE}/devices", headers=h("rep.ph"), json={"token": "not-a-token", "platform": "ios"}).status_code == 422
+    # a visit reminder is a "visit" notification, which the mobile_push rule always pushes
+    rep = uid_of("rep.ph")
+    cust = MONGO.customers.find_one({"active": {"$ne": False}, "company_id": "JBE-PH"})
+    v = ok(requests.post(f"{BASE}/field/visits", headers=h("rep.ph"), json={
+        "customer_code": cust["code"], "purpose": f"Reminder {tag()}",
+        "planned_at": (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()}))
+    r = ok(requests.post(f"{BASE}/admin/jobs/visit_reminders/run", headers=h("admin")))
+    assert r["status"] == "ok", r
+    assert MONGO.visits.find_one({"_id": v["id"]})["reminded_at"]
+    push = MONGO.outbox.find_one({"channel": "push", "to": rep, "meta.link": f"/field/visits/{v['id']}"})
+    assert push and push["devices"] >= 1
+    # a second run does not remind again
+    ok(requests.post(f"{BASE}/admin/jobs/visit_reminders/run", headers=h("admin")))
+    assert MONGO.outbox.count_documents({"channel": "push", "meta.link": f"/field/visits/{v['id']}"}) == 1
+    assert ok(requests.post(f"{BASE}/devices/unregister", headers=h("rep.ph"), json={"token": token}))["removed"] == 1
+
+
+def test_mob04_a_token_moves_to_the_latest_user():
+    token = f"ExponentPushToken[{tag()}{tag()}]"
+    ok(requests.post(f"{BASE}/devices", headers=h("rep.ph"), json={"token": token, "platform": "android"}))
+    ok(requests.post(f"{BASE}/devices", headers=h("salesmgr"), json={"token": token, "platform": "android"}))
+    assert MONGO.devices.find_one({"token": token})["user_id"] == uid_of("salesmgr")
+    assert ok(requests.post(f"{BASE}/devices/unregister", headers=h("rep.ph"), json={"token": token}))["removed"] == 0
+    MONGO.devices.delete_one({"token": token})
+
+
+# ---- background location (MOB-06) ----
+
+def _past_workday(weeks: int = 3):
+    d = datetime.now(TZ).date() - timedelta(weeks=weeks)
+    while d.weekday() != 2:  # a Wednesday
+        d -= timedelta(days=1)
+    return d
+
+
+def _local(d, hh, mm=0):
+    return datetime(d.year, d.month, d.day, hh, mm, tzinfo=TZ).isoformat()
+
+
+def test_mob06_consent_needed_and_only_field_roles():
+    MONGO.location_consents.delete_one({"user_id": uid_of("rep.ph")})
+    pts = {"points": [{"lat": 14.55, "lng": 121.02, "accuracy_m": 10, "at": datetime.now(timezone.utc).isoformat()}]}
+    assert requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts).status_code == 403
+    c = ok(requests.get(f"{BASE}/location/consent", headers=h("rep.ph")))
+    assert c["eligible"] is True and c["granted"] is False and "work hours" in c["text"]
+    assert requests.post(f"{BASE}/location/consent", headers=h("finance"), json={"granted": True}).status_code == 403
+    assert requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True, "version": "old"}).status_code == 409
+    assert ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True}))["granted"] is True
+    assert ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": False}))["granted"] is False
+    assert requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts).status_code == 403
+
+
+def test_mob06_points_kept_only_inside_work_hours_and_latest_position_updated():
+    rep = uid_of("rep.ph")
+    ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True}))
+    day = _past_workday()
+    # consent given "before" that day, so its points may be stored
+    MONGO.location_consents.update_one({"user_id": rep}, {"$set": {"at": datetime(day.year, day.month, day.day, tzinfo=TZ) - timedelta(days=1)}})
+    lat = 14.5 + int(tag()[:4], 16) / 1e6
+    pts = {"points": [
+        {"lat": lat, "lng": 121.0, "accuracy_m": 12, "at": _local(day, 10, 0)},
+        {"lat": lat, "lng": 121.001, "accuracy_m": 12, "at": _local(day, 10, 5)},
+        {"lat": lat, "lng": 121.002, "accuracy_m": 12, "at": _local(day, 10, 5)},   # same minute: thinned
+        {"lat": lat, "lng": 121.003, "accuracy_m": 12, "at": _local(day, 3, 0)},    # night: dropped
+        {"lat": lat, "lng": 121.004, "accuracy_m": 12, "at": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()},
+    ]}
+    r = ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts))
+    assert r == {"stored": 2, "dropped": 3}, r
+    assert MONGO.location_pings.count_documents({"user_id": rep, "lat": lat}) == 2
+    pos = MONGO.engineer_positions.find_one({"user_id": rep, "source": "background", "lat": lat})
+    assert pos and pos["lng"] == 121.001
+    mine = ok(requests.get(f"{BASE}/location/me", headers=h("rep.ph"), params={"hours": 24 * 31}))
+    assert mine["count"] >= 2
+    idx = MONGO.location_pings.index_information()["at_1"]
+    assert idx["expireAfterSeconds"] == 30 * 86400
+
+
+def test_mob06_batch_limit():
+    ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True}))
+    at = datetime.now(timezone.utc).isoformat()
+    r = requests.post(f"{BASE}/location/pings", headers=h("rep.ph"),
+                      json={"points": [{"lat": 1, "lng": 1, "at": at}] * 201})
+    assert r.status_code == 422
