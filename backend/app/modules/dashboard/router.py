@@ -1,7 +1,8 @@
 """CEO dashboard v1 (CEO-01): sales, open quotations, POs, deliveries and inventory, with a question bar.
 
-All amounts are rolled up in PHP at the latest BSP rate. The question bar answers from these same
-figures; the Claude adapter (P2, AI-10) replaces the keyword matcher with the model.
+All amounts are rolled up in PHP at the latest BSP rate. P7 adds the full CEO view (`ceo.py`), the daily
+digest (`digest.py`), the management advisor behind the question bar (`advisor.py`) and the management
+reports (`reports.py`); this file keeps the v1 figures they build on.
 """
 
 import re
@@ -9,9 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
 
-from app.core import audit, fx
+from app.core import fx
 from app.core.db import db
 from app.core.ids import now
 from app.core.money import from_minor
@@ -178,14 +178,19 @@ INTENTS = [
     (r"\b(stock|inventory|warehouse|reorder|low)", "inventory"),
     (r"\b(sales|revenue|sold|bookings?)\b", "sales"),
     (r"\b(pipeline|opportunit|rfq)", "pipeline"),
+    # P7 advisor topics (the v1 keyword answer ignores them)
+    (r"\b(targets?\b|quotas?\b|goals?\b|plan\b|gap\b|forecast|below\b|short)", "target"),
+    (r"\b(cash|collect|receivabl|payabl|profit|margin|invoice)", "finance"),
+    (r"\b(service|ticket|engineer|sla\b|machine|repair|breakdown)", "service"),
+    (r"\b(competitor|competition|rival)", "competitors"),
+    (r"\b(should|recommend|advice|advise|priorit|focus|improve)", "advice"),
 ]
 
 
-def answer(question: str, m: dict) -> dict:
-    q = question.lower()
-    hits = [name for rx, name in INTENTS if re.search(rx, q)]
+def parts(m: dict) -> dict[str, str]:
+    """One plain sentence per topic, from the dashboard figures (also the facts the advisor cites)."""
     s, d, qt, po, inv = m["sales"], m["deliveries"], m["quotations"], m["purchase_orders"], m["inventory"]
-    parts = {
+    return {
         "sales": f"Sales this month are {_php(s['mtd_minor'])} (last month closed at {_php(s['last_month_minor'])}).",
         "quotes": f"{qt['open']} quotations are open worth {_php(qt['value_minor'])}; {qt['pending_approval']} are waiting for approval.",
         "pos": f"{po['open']} purchase orders are open worth {_php(po['value_minor'])}; {po['late']} are past the supplier's committed date.",
@@ -196,25 +201,38 @@ def answer(question: str, m: dict) -> dict:
                      f"and {inv['standard']} are at the reorder point.",
         "pipeline": "Pipeline: " + ", ".join(f"{p['count']} {p['stage']}" for p in m["pipeline"]) + ".",
     }
+
+
+def late_text(m: dict) -> str:
+    d, po = m["deliveries"], m["purchase_orders"]
+    late = [x for x in d["items"] if x["late"]]
+    text = f"{d['late']} orders are past their committed date and {po['late']} supplier POs are overdue."
+    if late:
+        text += " Oldest: " + ", ".join(f"{x['number']} ({x['customer']}, due {x['committed_date']})" for x in late[:3]) + "."
+    return text
+
+
+def topics_for(question: str) -> list[str]:
+    q = question.lower()
+    return [name for rx, name in INTENTS if re.search(rx, q)]
+
+
+def answer(question: str, m: dict) -> dict:
+    """Keyword answer from the dashboard figures: the fallback when the advisor's model call fails."""
+    hits = topics_for(question)
     if "late" in hits:
-        late = [x for x in d["items"] if x["late"]]
-        text = f"{d['late']} orders are past their committed date and {po['late']} supplier POs are overdue."
-        if late:
-            text += " Oldest: " + ", ".join(f"{x['number']} ({x['customer']}, due {x['committed_date']})" for x in late[:3]) + "."
-        return {"answer": text, "topics": ["late"], "confident": True}
-    topics = [t for t in hits if t in parts]
+        return {"answer": late_text(m), "topics": ["late"], "confident": True}
+    p = parts(m)
+    topics = [t for t in hits if t in p]
     if not topics:
         return {"answer": "I can answer about sales, quotations, purchase orders, deliveries, inventory and the pipeline. "
                           "Try \"Which orders are late?\" or \"How much is in open quotations?\"", "topics": [], "confident": False}
-    return {"answer": " ".join(parts[t] for t in dict.fromkeys(topics)), "topics": topics, "confident": True}
+    return {"answer": " ".join(p[t] for t in dict.fromkeys(topics)), "topics": topics, "confident": True}
 
 
-class AskIn(BaseModel):
-    question: str = Field(..., min_length=3, max_length=500)
+# P7 (CEO-02..08, AI-06): the full CEO view, the daily digest, the advisor behind /dashboard/ask and the
+# management reports. Imported last because they use the helpers above.
+from app.modules.dashboard import advisor, ceo, digest, reports  # noqa: E402
 
-
-@router.post("/dashboard/ask")
-async def ask(body: AskIn, user: dict = Depends(require("dashboard"))):
-    res = answer(body.question, await metrics(user))
-    await audit.log(user, "dashboard.asked", "dashboard", None, meta={"question": body.question, "topics": res["topics"]})
-    return {**res, "source": "dashboard figures (keyword matcher until the Claude adapter in P2)"}
+for _m in (ceo, digest, advisor, reports):
+    router.include_router(_m.router)

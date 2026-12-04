@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, Sparkles } from "lucide-react";
-import { api, errorText } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/ui";
 import { Status } from "@/components/biz";
+import AskPanel from "./dashboard/AskPanel";
+import CeoView, { EMPTY_FILTERS, FilterBar } from "./dashboard/CeoView";
+import Digest from "./dashboard/Digest";
+import Reports from "./dashboard/Reports";
 
 const php = (minor) => "PHP " + new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format((minor || 0) / 100);
 const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
@@ -28,36 +30,6 @@ function Kpi({ k }) {
   );
   const cls = "card rise block p-4 transition";
   return can(KPI_MODULE[k.key]) ? <Link to={KPI_LINK[k.key]} className={`${cls} hover:bg-white/[0.03]`}>{body}</Link> : <div className={cls}>{body}</div>;
-}
-
-function Ask() {
-  const [q, setQ] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState(null);
-  const ask = async (question) => {
-    if (!question.trim()) return;
-    setBusy(true);
-    try { setRes((await api.post("/dashboard/ask", { question })).data); } catch (e) { setRes({ answer: errorText(e), confident: false }); } finally { setBusy(false); }
-  };
-  return (
-    <section className="card card-glow p-4" aria-label="Ask about the business">
-      <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex items-center gap-2">
-        <Sparkles size={18} className="shrink-0 text-jb" aria-hidden />
-        <label htmlFor="ask" className="sr-only">Ask a question</label>
-        <input id="ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask: Which orders are late? How much is in open quotations?"
-          className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white placeholder:text-white/35 focus:outline-none" />
-        <button type="submit" disabled={busy} aria-label="Ask" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
-          <ArrowRight size={16} />
-        </button>
-      </form>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {["Which orders are late?", "Open quotations", "Low stock", "Sales this month"].map((s) => (
-          <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="rounded-full bg-white/5 px-3 py-1 text-xs text-white/60 hover:bg-white/10 hover:text-white">{s}</button>
-        ))}
-      </div>
-      {res && <p role="status" className="mt-3 rounded-xl bg-black/30 p-3 text-sm leading-relaxed text-white/85">{res.answer}</p>}
-    </section>
-  );
 }
 
 /** P6 SVC-06: today's after-work reports and the service counts, when the API sends them. */
@@ -109,6 +81,7 @@ function Tip({ active, payload }) {
 export default function Dashboard() {
   const { data: d, error } = useApi("/dashboard");
   const { can } = useAuth();
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   if (error) return <div role="alert" className="card p-6 text-sm text-white/70">{error}</div>;
   if (!d) return <div className="grid animate-pulse gap-4 md:grid-cols-5" aria-busy="true">{[...Array(5)].map((_, i) => <div key={i} className="h-28 rounded-card bg-ink-800" />)}</div>;
   const cur = d.sales_by_month.at(-1)?.month;
@@ -118,7 +91,10 @@ export default function Dashboard() {
         <h1 className="text-2xl font-bold tracking-tight">CEO dashboard</h1>
         <p className="text-xs text-white/40">Live figures in PHP at the latest BSP rate · {fmtDateTime(d.as_of)}</p>
       </div>
-      <Ask />
+      <AskPanel />
+      <FilterBar filters={filters} setFilters={setFilters} />
+      <CeoView filters={filters} />
+      <h2 className="pt-2 text-sm font-semibold text-white/80">Live today</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{d.kpis.map((k) => <Kpi key={k.key} k={k} />)}</div>
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <section className="card p-5" aria-label="Sales by month">
@@ -179,7 +155,9 @@ export default function Dashboard() {
           </ul>
         </section>
       </div>
+      <Digest />
       <ServiceToday d={d} />
+      <Reports filters={filters} />
     </div>
   );
 }
