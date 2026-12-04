@@ -61,3 +61,65 @@ def test_plt03_feature_flag_off_closes_export():
     finally:
         ok(requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin, json={"value": flags, "reason": "test: restore"}))
     assert requests.get(f"{BASE}/export/opportunities", headers=admin).status_code == 200
+
+
+# ---------- SAL-01 / SAL-02: clearing an optional field really clears it; required ones can't be blanked ----------
+
+def _customer(**extra) -> dict:
+    return ok(requests.post(f"{BASE}/customers", headers=h("salesmgr"),
+                            json={"name": uniq("Clear Co"), "company_id": "JBE-PH", "country": "PH", **extra}))
+
+
+def test_sal01_sal02_explicit_null_clears_optional_fields():
+    c = _customer(industry="Mining", address="1 Ayala", credit_limit=100_000, account_owner_email="rep.ph@jbelite.demo")
+    out = ok(requests.patch(f"{BASE}/customers/{c['code']}", headers=h("salesmgr"),
+                            json={"industry": None, "address": None, "credit_limit": None, "account_owner_email": None}))
+    assert out["industry"] is None and out["address"] is None and out["credit_limit"] is None
+    assert out["account_owner_email"] is None and out["name"] == c["name"]
+    assert requests.patch(f"{BASE}/customers/{c['code']}", headers=h("salesmgr"), json={"name": None}).status_code == 422
+    con = ok(requests.post(f"{BASE}/customers/{c['code']}/contacts", headers=h("salesmgr"),
+                           json={"name": "Clara Clear", "email": f"{uniq('c').lower()}@ex.com", "phone": "0917", "title": "Buyer"}))
+    con2 = ok(requests.patch(f"{BASE}/contacts/{con['id']}", headers=h("salesmgr"), json={"phone": None, "title": None}))
+    assert con2["phone"] is None and con2["title"] is None and con2["name"] == "Clara Clear"
+    assert requests.patch(f"{BASE}/contacts/{con['id']}", headers=h("salesmgr"), json={"email": None}).status_code == 422
+    eq = ok(requests.post(f"{BASE}/customers/{c['code']}/equipment", headers=h("salesmgr"),
+                          json={"serial_no": uniq("SN"), "model": "X1", "site": "Plant 2", "upgrade_note": "soon"}))
+    eq2 = ok(requests.patch(f"{BASE}/equipment/{eq['id']}", headers=h("salesmgr"), json={"site": None, "upgrade_note": None}))
+    assert eq2["site"] is None and eq2["upgrade_note"] is None and eq2["model"] == "X1"
+    assert requests.patch(f"{BASE}/equipment/{eq['id']}", headers=h("salesmgr"), json={"model": None}).status_code == 422
+
+
+# ---------- SAL-01 / FIN-02 / FIN-03 / COM-05: customer bounds, real account owner, safe codes ----------
+
+def test_sal01_fin02_customer_create_bounds():
+    base = {"name": uniq("Bounds Co"), "company_id": "JBE-PH", "country": "PH"}
+    for bad in ({"payment_terms_days": -5}, {"payment_terms_days": 400}, {"credit_limit": -1},
+                {"credit_limit": 10**18}, {"account_owner_email": "not-an-email"}):
+        r = requests.post(f"{BASE}/customers", headers=h("salesmgr"), json={**base, **bad})
+        assert r.status_code == 422, (bad, r.text)
+
+
+def test_sal01_com05_account_owner_must_be_active_staff():
+    base = {"name": uniq("Owner Co"), "company_id": "JBE-PH", "country": "PH"}
+    for who in ("stranger@example.com", "portal.admin@cus-0003.example"):
+        r = requests.post(f"{BASE}/customers", headers=h("salesmgr"), json={**base, "account_owner_email": who})
+        assert r.status_code == 422 and "staff" in r.text, r.text
+    c = _customer(account_owner_email="Rep.PH@jbelite.demo")
+    assert c["account_owner_email"] == "rep.ph@jbelite.demo"
+    r = requests.patch(f"{BASE}/customers/{c['code']}", headers=h("salesmgr"), json={"account_owner_email": "stranger@example.com"})
+    assert r.status_code == 422
+
+
+def test_sal01_parallel_customer_creates_get_distinct_codes():
+    from concurrent.futures import ThreadPoolExecutor
+    hdr = h("salesmgr")
+
+    def make(_):
+        return requests.post(f"{BASE}/customers", headers=hdr,
+                             json={"name": uniq("Race Co"), "company_id": "JBE-PH", "country": "PH"})
+
+    with ThreadPoolExecutor(6) as ex:
+        res = list(ex.map(make, range(6)))
+    assert all(r.status_code == 200 for r in res), [r.text for r in res if r.status_code != 200]
+    codes = [r.json()["code"] for r in res]
+    assert len(set(codes)) == 6 and all(c.startswith("CUS-") for c in codes)

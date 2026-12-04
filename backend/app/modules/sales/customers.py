@@ -4,8 +4,10 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
 
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+MAX_MINOR = 10**13  # money bound shared with finance lines: keeps sums inside Mongo's int64
 
 from app.core import audit
 from app.core.db import db
@@ -41,10 +43,10 @@ class CustomerIn(BaseModel):
     country: str
     industry: str | None = None
     address: str | None = None
-    payment_terms_days: int | None = 30
-    credit_limit: int | None = Field(None, description="minor units")
+    payment_terms_days: int | None = Field(30, ge=0, le=365)
+    credit_limit: int | None = Field(None, ge=0, le=MAX_MINOR, description="minor units")
     currency: str = "PHP"
-    account_owner_email: str | None = None
+    account_owner_email: str | None = Field(None, pattern=EMAIL)
     lat: float | None = Field(None, ge=-90, le=90)
     lng: float | None = Field(None, ge=-180, le=180)
 
@@ -55,12 +57,49 @@ class CustomerPatch(BaseModel):
     industry: str | None = None
     address: str | None = None
     payment_terms_days: int | None = Field(None, ge=0, le=365)
-    credit_limit: int | None = Field(None, ge=0, description="minor units")
+    credit_limit: int | None = Field(None, ge=0, le=MAX_MINOR, description="minor units")
     currency: str | None = None
     account_owner_email: str | None = Field(None, pattern=EMAIL)
     active: bool | None = None
     lat: float | None = Field(None, ge=-90, le=90)  # map pin (SAL-11, INT-04)
     lng: float | None = Field(None, ge=-180, le=180)
+
+
+SWITCHES = ("active", "is_primary", "decision_maker")
+
+
+def _changes(body: BaseModel, required: tuple[str, ...] = ()) -> dict:
+    """SAL-01/02: fields the form sent as null are cleared (exclude_unset, not exclude_none); required fields
+    can't be blanked, and a null on/off switch means "leave it"."""
+    changes = body.model_dump(exclude_unset=True)
+    blank = [k for k in required if k in changes and changes[k] is None]
+    if blank:
+        raise HTTPException(422, " and ".join(k.replace("_", " ").capitalize() for k in blank) + " can't be empty")
+    return {k: v for k, v in changes.items() if not (v is None and k in SWITCHES)}
+
+
+async def _owner_email(email: str | None) -> str | None:
+    """SAL-01 / COM-05: the account owner is an active staff user, so routing and reports reach a real person."""
+    if not email:
+        return None
+    email = email.strip().lower()
+    if not await db.users.find_one({"email": email, "active": True, "kind": {"$ne": "customer"}}):
+        raise HTTPException(422, "Account owner must be an active staff user's email")
+    return email
+
+
+async def _next_code() -> str:
+    """CUS-0001.. from an atomic counter (seeded past the existing rows), skipping codes the importer already used,
+    so two people creating customers at once never collide."""
+    await db.counters.update_one({"_id": "customer_code"}, {"$max": {"n": await db.customers.count_documents({})}},
+                                 upsert=True)
+    for _ in range(100):
+        doc = await db.counters.find_one_and_update({"_id": "customer_code"}, {"$inc": {"n": 1}},
+                                                    return_document=ReturnDocument.AFTER)
+        code = f"CUS-{doc['n']:04d}"
+        if not await db.customers.find_one({"code": code}, {"_id": 1}):
+            return code
+    raise HTTPException(409, "Couldn't pick a free customer code; give one")
 
 
 async def _customer(code: str, user: dict) -> dict:
@@ -97,10 +136,11 @@ async def create_customer(body: CustomerIn, user: dict = Depends(require("sales"
     ensure_company(user, body.company_id)
     if body.currency not in CURRENCIES:
         raise HTTPException(400, "Unknown currency")
-    code = body.code or f"CUS-{await db.customers.count_documents({}) + 1:04d}"
+    owner = await _owner_email(body.account_owner_email)
+    code = body.code.strip() if body.code and body.code.strip() else await _next_code()
     if await db.customers.find_one({"code": code}):
         raise HTTPException(409, f"Customer code {code} already exists")
-    doc = {"_id": new_id("cus"), **body.model_dump(), "code": code, "active": True, "created_at": now(),
+    doc = {"_id": new_id("cus"), **body.model_dump(), "code": code, "account_owner_email": owner, "active": True, "created_at": now(),
            "created_by": user["_id"]}
     await db.customers.insert_one(doc)
     await audit.log(user, "customer.created", "customer", code, after=doc, company_id=body.company_id)
@@ -122,13 +162,14 @@ async def get_customer(code: str, user: dict = Depends(require("sales"))):
 @router.patch("/customers/{code}")
 async def update_customer(code: str, body: CustomerPatch, user: dict = Depends(require("sales", "edit"))):
     c = await _customer(code, user)
-    changes = body.model_dump(exclude_none=True)
+    changes = _changes(body, ("name", "country", "currency"))
     if not changes:
         return out(c)
     if changes.get("currency") and changes["currency"] not in CURRENCIES:
         raise HTTPException(400, "Unknown currency")
-    if "account_owner_email" in changes:
-        changes["account_owner_email"] = changes["account_owner_email"].lower()
+    if changes.get("account_owner_email"):
+        email = changes["account_owner_email"].strip().lower()  # an unchanged legacy value doesn't block other edits
+        changes["account_owner_email"] = email if email == c.get("account_owner_email") else await _owner_email(email)
     await db.customers.update_one({"_id": c["_id"]}, {"$set": {**changes, "updated_at": now()}})
     after = await db.customers.find_one({"_id": c["_id"]})
     await audit.log(user, "customer.updated", "customer", code, before=c, after=after, company_id=c["company_id"])
@@ -169,7 +210,7 @@ async def add_contact(code: str, body: ContactIn, user: dict = Depends(require("
 @router.patch("/contacts/{cid}")
 async def update_contact(cid: str, body: ContactPatch, user: dict = Depends(require("sales", "edit"))):
     con = await get_scoped("contacts", cid, user, "Contact")
-    changes = body.model_dump(exclude_none=True)
+    changes = _changes(body, ("name", "email"))
     if "email" in changes:
         changes["email"] = changes["email"].lower()
     if changes.get("active") is False:
@@ -234,7 +275,9 @@ async def add_equipment(code: str, body: EquipmentIn, user: dict = Depends(requi
 @router.patch("/equipment/{eid}")
 async def update_equipment(eid: str, body: EquipmentPatch, user: dict = Depends(require("sales", "edit"))):
     e = await get_scoped("installed_equipment", eid, user, "Equipment")
-    changes = _dates(body.model_dump(exclude_none=True))
+    changes = _dates(_changes(body, ("model",)))
+    if not changes:
+        return out(e)
     await db.installed_equipment.update_one({"_id": eid}, {"$set": changes})
     after = await db.installed_equipment.find_one({"_id": eid})
     await audit.log(user, "equipment.updated", "customer", e["customer_code"], before=e, after=after,
