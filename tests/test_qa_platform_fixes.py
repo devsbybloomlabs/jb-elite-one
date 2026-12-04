@@ -146,3 +146,17 @@ def test_exp03_people_search_is_finance_only_and_fund_needs_an_active_staff_cust
     assert requests.post(f"{BASE}/expenses/funds/{fund['id']}/count", headers=h("ceo"),
                          json={"counted_minor": 100_000}).status_code == 403
     ok(requests.post(f"{BASE}/expenses/funds/{fund['id']}/count", headers=h("qa"), json={"counted_minor": 100_000}))
+
+
+# --- TMS-03: unlinking a Teams account un-verifies its conversations ---------------------------------------------
+
+def test_tms03_unlink_teams_unverifies_the_conversation_and_the_sender():
+    from test_support import conv, linked_client, say
+    sender, chat, info = linked_client()
+    assert conv(info["conversation_id"])["client"]["contact_id"] == info["id"]
+    ok(requests.post(f"{BASE}/support/contacts/{info['id']}/unlink-teams", headers=h("service")))
+    assert conv(info["conversation_id"])["client"] is None
+    contacts = ok(requests.get(f"{BASE}/support/contacts", headers=h("service"), params={"q": info["name"]}))["items"]
+    assert not next(c for c in contacts if c["id"] == info["id"])["teams_linked"]
+    assert say(sender, "Where is my order?", chat_id=chat)["result"]["outcome"] == "unmatched"
+    assert ok(requests.get(f"{BASE}/support/metrics", headers=h("service")))["mode"] == "mock"  # gates the simulator

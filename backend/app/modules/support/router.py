@@ -260,6 +260,8 @@ async def unlink_teams(contact_id: str, user: dict = Depends(require("support", 
         raise HTTPException(404, "Contact not found")
     await db.contacts.update_one({"_id": contact_id}, {"$unset": {"teams_user_id": "", "teams_verified_by": "",
                                                                   "teams_verified_at": ""}})
+    # TMS-03: conversations verified through this link are no longer verified; the AI stops sharing records there
+    await db.support_conversations.update_many({"client.contact_id": contact_id}, {"$set": {"client": None}})
     await audit.log(user, "support.teams_unlinked", "contact", contact_id, before={"teams_user_id": con.get("teams_user_id")},
                     company_id=con.get("company_id"))
     return {"id": contact_id, "teams_user_id": None}

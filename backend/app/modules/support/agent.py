@@ -222,6 +222,9 @@ async def handle_message(chat_id: str, message_id: str) -> dict:
             conv = {**conv, "client": client, "company_id": client["company_id"]}
         if conv.get("sla_id"):
             await db.support_sla.update_one({"_id": conv["sla_id"]}, {"$set": {"company_id": client["company_id"]}})
+    elif conv.get("client"):  # the Teams account was unlinked since: no longer a verified client
+        await db.support_conversations.update_one({"_id": conv["_id"]}, {"$set": {"client": None}})
+        conv = {**conv, "client": None}
     await audit.log(AI_USER, "support.request", "support_conversation", conv["_id"],
                     after={"text": msg["text"][:500], "sender": msg.get("sender_name"), "matched": bool(contact)},
                     company_id=conv.get("company_id"))

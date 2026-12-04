@@ -12,8 +12,7 @@ import { cn } from "@/lib/utils";
 
 const secs = (s) => (s == null ? "-" : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
-function Metrics() {
-  const { data } = useApi("/support/metrics");
+function Metrics({ data }) {
   if (!data) return null;
   const tiles = [
     ["Requests (30 days)", data.requests],
@@ -64,11 +63,14 @@ function Conversations() {
   const [mine, setMine] = useState(false);
   const [sim, setSim] = useState(false);
   const { data, loading, error, reload } = useApi("/support/conversations", { status: status || undefined, mine: mine || undefined });
+  const { data: metrics } = useApi("/support/metrics");
+  // the simulator only exists with the mock Teams connection (M365_MODE=mock), as Inbox does for mail
+  const mock = metrics?.mode === "mock";
   return (
     <>
       <PageHeader title="Teams support" sub="Client conversations the AI answers in Microsoft Teams, with owner, status and response times (TMS-10, TMS-11)."
-        actions={can("support", "create") && <Button onClick={() => setSim(true)}><MessageSquare className="h-4 w-4" /> Simulate Teams message</Button>} />
-      <Metrics />
+        actions={mock && can("support", "create") && <Button onClick={() => setSim(true)}><MessageSquare className="h-4 w-4" /> Simulate Teams message</Button>} />
+      <Metrics data={metrics} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select aria-label="Conversation status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "", label: "All" }, ...["open", "waiting_staff", "waiting_client", "resolved"].map((s) => ({ value: s, label: label(s) }))]} />
@@ -116,12 +118,16 @@ function Bubble({ m }) {
 function LinkContact({ conv, onOpenChange, onDone }) {
   const [code, setCode] = useState("");
   const [contact, setContact] = useState("");
-  const { data } = useApi("/support/contacts");
+  const { data, reload } = useApi("/support/contacts");
   const [run, busy] = useAction();
   const rows = data?.items || [];
   const customers = [...new Map(rows.map((c) => [c.customer_code, c.customer_name])).entries()];
+  const picked = rows.find((c) => c.id === contact);
   const submit = async () => {
     if (await run("l", () => api.post(`/support/conversations/${conv.id}/link-contact`, { contact_id: contact }), "Sender verified")) { onOpenChange(false); onDone(); }
+  };
+  const unlink = async () => {
+    if (await run("u", () => api.post(`/support/contacts/${contact}/unlink-teams`), `${picked.name} unlinked from their Teams account`)) reload();
   };
   return (
     <FormDialog open onOpenChange={onOpenChange} title="Verify this Teams sender" busy={busy === "l"} onSubmit={submit} submitLabel="Verify and link"
@@ -129,8 +135,13 @@ function LinkContact({ conv, onOpenChange, onDone }) {
       <Select label="Customer" value={code} onChange={(e) => { setCode(e.target.value); setContact(""); }} placeholder="Choose customer"
         options={customers.map(([c, n]) => ({ value: c, label: `${n} (${c})` }))} />
       <Select label="Contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Choose contact" disabled={!code}
-        options={rows.filter((c) => c.customer_code === code && !c.teams_linked).map((c) => ({ value: c.id, label: `${c.name}${c.title ? ` - ${c.title}` : ""}` }))} />
-      <p className="text-xs text-white/40">Contacts already linked to a Teams account are not listed.</p>
+        options={rows.filter((c) => c.customer_code === code).map((c) => ({ value: c.id, label: `${c.name}${c.title ? ` - ${c.title}` : ""}${c.teams_linked ? " (linked to a Teams account)" : ""}` }))} />
+      {picked?.teams_linked && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+          <span className="min-w-0 flex-1">{picked.name} is already linked to a Teams account. Unlink it first to link this sender instead.</span>
+          <Button type="button" variant="ghost" busy={busy === "u"} onClick={unlink}>Unlink Teams account</Button>
+        </div>
+      )}
     </FormDialog>
   );
 }
@@ -141,6 +152,7 @@ function ConversationDetail() {
   const { data: c, error, reload } = useApi(`/support/conversations/${id}`);
   const [text, setText] = useState("");
   const [linking, setLinking] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
   const [run, busy] = useAction();
   if (error) return <Alert>{error}</Alert>;
   if (!c) return null;
@@ -188,7 +200,10 @@ function ConversationDetail() {
               ["Within target", sla?.within_target == null ? "-" : sla.within_target ? "Yes" : "No"],
             ]} />
             {c.escalation_reason && <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{c.escalation_reason}</p>}
-            {c.client && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" />Verified client: {c.client.customer_code}</p>}
+            {c.client && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" />Verified client: {c.client.name} ({c.client.customer_code})</p>}
+            {c.client && can("support", "approve") && (
+              <Button variant="ghost" className="mt-3" onClick={() => setUnlinking(true)}>Unlink Teams account</Button>
+            )}
           </Card>
           {c.tickets?.length > 0 && (
             <Card title="Tickets">
@@ -206,6 +221,13 @@ function ConversationDetail() {
         </div>
       </div>
       {linking && <LinkContact conv={c} onOpenChange={setLinking} onDone={reload} />}
+      {unlinking && (
+        <FormDialog open onOpenChange={setUnlinking} title="Unlink this Teams account?" submitLabel="Unlink" busy={busy === "u"}
+          description={`${c.client.name} will no longer be recognised from this Teams account. The AI stops sharing their records here until someone verifies the sender again.`}
+          onSubmit={async () => {
+            if (await run("u", () => api.post(`/support/contacts/${c.client.contact_id}/unlink-teams`), "Teams account unlinked")) { setUnlinking(false); reload(); }
+          }} />
+      )}
     </>
   );
 }

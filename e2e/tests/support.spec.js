@@ -36,7 +36,34 @@ test.describe("Teams support agent", () => {
     await dlg.getByLabel("Contact").click();
     await page.getByRole("option", { name: new RegExp(free.name) }).click();
     await dlg.getByRole("button", { name: "Verify and link" }).click();
-    await expect(page.getByText("Verified client: CUS-0003")).toBeVisible();
+    await expect(page.getByText(/Verified client: .*\(CUS-0003\)/)).toBeVisible();
+  });
+
+  test("TMS-03 a contact linked to another Teams account can be unlinked from the verify dialog and the conversation", async ({ page, request }) => {
+    const { cid } = await verifiedSender(request); // links CUS-0003's first contact to an older sender
+    const admin = await apiAs(request, "usr_admin");
+    const con = (await admin.get("/customers/CUS-0003")).body.contacts[0];
+    const r = await say(request, { sender_id: `aad-e2e-${uid()}`, text: "Hi, it's me on my new laptop" });
+    await loginAs(page, request, "usr_svcmgr", `/support/${r.conversation_id}`);
+    await page.getByRole("button", { name: "Verify sender" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Customer").click();
+    await page.getByRole("option", { name: /Cavite Test Services/ }).click();
+    await dlg.getByLabel("Contact").click();
+    await page.getByRole("option", { name: new RegExp(`${con.name}.*linked to a Teams account`) }).click();
+    await expect(dlg.getByText(/already linked to a Teams account. Unlink it first/)).toBeVisible();
+    await dlg.getByRole("button", { name: "Unlink Teams account" }).click();
+    await expect(page.getByText(`${con.name} unlinked from their Teams account`)).toBeVisible();
+    await dlg.getByRole("button", { name: "Verify and link" }).click();
+    await expect(page.getByText(/Verified client: .*\(CUS-0003\)/)).toBeVisible();
+    // the older conversation lost its verification
+    const svc = await apiAs(request, "usr_svcmgr");
+    expect((await svc.get(`/support/conversations/${cid}`)).body.client).toBeNull();
+    // and staff can unlink from the conversation itself
+    await page.getByRole("button", { name: "Unlink Teams account" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Unlink", exact: true }).click();
+    await expect(page.getByText("Teams account unlinked")).toBeVisible();
+    await expect(page.getByText(/isn't linked to a verified client/)).toBeVisible();
   });
 
   test("TMS-05 TMS-06 TMS-07 TMS-08 the agent confirms, opens a ticket and only then says it is done", async ({ page, request }) => {
