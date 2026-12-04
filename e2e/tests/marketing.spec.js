@@ -82,10 +82,12 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
   });
 
   test("MKT-03 marketing pages pass axe (serious/critical)", async ({ page, request }) => {
+    test.setTimeout(90_000); // four pages, two with a cross-origin Bloom iframe that never goes network-idle locally
     await loginAs(page, request, MGR, "/marketing");
     for (const p of ["/marketing", "/marketing/inbound", "/marketing/leads", "/marketing/credits"]) {
       await page.goto(p);
-      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await expect(page.getByText("Loading…")).toHaveCount(0);
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, `${p}\n${describe(v)}`).toEqual([]);
     }
