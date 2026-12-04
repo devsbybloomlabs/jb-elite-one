@@ -9,7 +9,7 @@ import { outcomeText, queueReport, searchParts, Part, WorkOrderDetail } from "@/
 import { emptyReport, ReportErrors, ReportForm, SEVERITIES, validateReport } from "@/features/jobs/report";
 import { useApi } from "@/lib/useApi";
 
-export default function ReportForm() {
+export default function ReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: job } = useApi<WorkOrderDetail>(`/service/work-orders/${id}`);
   const [form, setForm] = useState<ReportForm>(emptyReport);
