@@ -42,7 +42,7 @@ function CustomerScorecards() {
           { key: "revenue", label: "Revenue", className: "text-right", render: (r) => <span className="tabular-nums">{score(r.revenue)}<span className="block text-[11px] text-white/40">{php(r.revenue_12m_minor)} 12m</span></span> },
           { key: "growth", label: "Growth", className: "text-right", render: (r) => <span className="tabular-nums">{score(r.growth)}<span className="block text-[11px] text-white/40">{r.growth_pct == null ? "new" : `${r.growth_pct}%`}</span></span> },
         ]} />
-      {data && <p className="mt-3 text-xs text-white/40">Weights: {Object.entries(data.weights).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ")}. JB Elite's criteria are pending; these are placeholders.</p>}
+      {data && <p className="mt-3 text-xs text-white/40">Weights: {Object.entries(data.weights).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ")}. Sample weights until JB Elite confirms its criteria.</p>}
     </Card>
   );
 }
@@ -54,7 +54,7 @@ export default function Scorecards() {
   const [resolving, setResolving] = useState(null);
   return (
     <>
-      <PageHeader title="Scorecards" sub="Supplier delivery, pricing and support scores, delay buffers added to customer ETAs, and recurring problems (PUR-04, PUR-07, PUR-08)." />
+      <PageHeader title="Scorecards" sub="Supplier delivery, pricing and support scores, delay buffers added to customer ETAs, and recurring problems." />
       <Alert>{error}</Alert>
       {flags.data?.items?.length > 0 && (
         <Card title="Open supplier flags" className="mb-5">
@@ -82,7 +82,7 @@ export default function Scorecards() {
       {data && (
         <p className="mt-3 text-xs text-white/40">
           Weights: {Object.entries(data.weights).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ")}. {data.method.delivery}. {data.method.pricing}. {data.method.support}.
-          The ETA buffer is added to customer delivery estimates for orders waiting on that supplier. JB Elite's criteria are pending; these are placeholders.
+          The ETA buffer is added to customer delivery estimates for orders waiting on that supplier. Sample thresholds until JB Elite confirms its criteria.
         </p>
       )}
       {can("intel") && <CustomerScorecards />}

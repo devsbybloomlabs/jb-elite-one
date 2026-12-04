@@ -59,7 +59,7 @@ export default function Pipeline() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <PageHeader title="Sales pipeline" sub="Leads, customer RFQs, quotations and POs in one place (SAL-03)."
+      <PageHeader title="Sales pipeline" sub="Leads, customer RFQs, quotations and POs in one place."
         actions={<>
           <Button variant={mine ? "primary" : "ghost"} onClick={() => setMine(!mine)}>{mine ? "My deals" : "All deals"}</Button>
           {can("sales", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New opportunity</Button>}

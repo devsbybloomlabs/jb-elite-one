@@ -26,7 +26,7 @@ function Orders() {
   const { data, loading, error } = useApi("/logistics/orders", { q: q || undefined, status: status || undefined });
   return (
     <>
-      <PageHeader title="Customer orders" sub="Every order tracked from customer PO to delivery and payment (LOG-02, LOG-03)." />
+      <PageHeader title="Customer orders" sub="Every order tracked from customer PO to delivery and payment." />
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search orders" placeholder="Search order, customer or PO" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
         <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}
@@ -271,7 +271,7 @@ function Shipments() {
   const { data, loading, error } = useApi("/logistics/shipments");
   return (
     <>
-      <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment (LOG-06, LOG-08)." />
+      <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment." />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
         { key: "number", label: "Shipment", className: "font-mono text-xs" }, { key: "so_number", label: "Order", className: "font-mono text-xs" },
         { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier" },
@@ -287,7 +287,7 @@ function Payments() {
   const { data, loading, error } = useApi("/logistics/payments");
   return (
     <>
-      <PageHeader title="Payments received" sub="USD wires recorded with the invoice and proof of transfer (LOG-07)." />
+      <PageHeader title="Payments received" sub="Customer payments recorded with the invoice number and proof of payment." />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="payments" onRowClick={(p) => nav(`/logistics/orders/${p.so_id}`)} columns={[
         { key: "received_date", label: "Received" }, { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order", className: "font-mono text-xs" },
         { key: "invoice_no", label: "Invoice" }, { key: "bank_reference", label: "Bank ref." },

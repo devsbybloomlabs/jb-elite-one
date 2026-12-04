@@ -10,7 +10,7 @@ export default function EquipmentDue() {
   const { data, loading, error } = useApi("/equipment/due", { within_days: days });
   return (
     <>
-      <PageHeader title="Equipment due for replacement or upgrade" sub="Installed units by replacement date, ready to turn into deals (SAL-02)."
+      <PageHeader title="Equipment due for replacement or upgrade" sub="Installed units by replacement date, ready to turn into deals."
         actions={<Select aria-label="Window" value={days} onChange={(e) => setDays(e.target.value)}
           options={[{ value: "180", label: "Next 6 months" }, { value: "365", label: "Next 12 months" }, { value: "730", label: "Next 2 years" }]} />} />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="installed_equipment" empty="Nothing due in this window."

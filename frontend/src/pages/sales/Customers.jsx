@@ -42,7 +42,7 @@ export default function Customers() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <PageHeader title="Customers" sub="Customers, contacts and decision-makers (SAL-01)."
+      <PageHeader title="Customers" sub="Customers, contacts and decision-makers."
         actions={can("sales", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New customer</Button>} />
       <Input aria-label="Search customers" placeholder="Search by name, code or industry" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="customers"

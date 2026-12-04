@@ -21,7 +21,7 @@ export function Invoices() {
   };
   return (
     <>
-      <PageHeader title="Supplier invoices" sub="Each invoice is matched against its PO and goods received; differences are flagged (PUR-06)." />
+      <PageHeader title="Supplier invoices" sub="Each invoice is matched against its PO and goods received; differences are flagged." />
       <Select aria-label="Match status" className="mb-4 w-52" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "", label: "All" }, { value: "discrepancy", label: "Flagged" }, { value: "matched", label: "Matched" }, { value: "accepted_with_variance", label: "Accepted with variance" }]} />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="supplier_invoices"
@@ -44,7 +44,7 @@ export function LeadTimes() {
   const { data, loading, error } = useApi("/purchasing/lead-times");
   return (
     <>
-      <PageHeader title="Supplier lead times" sub="Committed vs actual delivery per supplier, from goods receipts (PUR-03)." />
+      <PageHeader title="Supplier lead times" sub="Committed vs actual delivery per supplier, from goods receipts." />
       <DataTable rows={data?.items} rowKey="supplier_code" loading={loading} error={error} exportDataset="suppliers" columns={[
         { key: "name", label: "Supplier" },
         { key: "standard_lead_days", label: "Standard lead time", className: "text-right", render: (s) => (s.standard_lead_days ? `${s.standard_lead_days} days` : "") },

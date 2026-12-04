@@ -16,7 +16,7 @@ export default function Quotations() {
   const { data, loading, error } = useApi("/quotations", { q: q || undefined, status: status || undefined });
   return (
     <>
-      <PageHeader title="Quotations" sub="Priced from the approved list with live stock and lead times (SAL-04)."
+      <PageHeader title="Quotations" sub="Priced from the approved list with live stock and lead times."
         actions={can("sales", "create") && <Button onClick={() => nav("/sales/quotations/new")}><Plus size={15} /> New quotation</Button>} />
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search quotations" placeholder="Search number or customer" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />

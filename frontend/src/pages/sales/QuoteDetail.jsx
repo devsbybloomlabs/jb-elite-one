@@ -42,7 +42,7 @@ export default function QuoteDetail() {
       <div className="mb-4 flex flex-wrap gap-2">
         <Status value={q.status} />
         {q.needs_approval && <Badge tone="amber">{q.approval_reasons.join("; ")}</Badge>}
-        {q.placeholder_pricing && <Badge tone="neutral">PLACEHOLDER price list</Badge>}
+        {q.placeholder_pricing && <Badge tone="neutral">Sample price list</Badge>}
       </div>
       {q.status === "rejected" && <div className="mb-4"><Alert>Approver rejected this quotation{q.approval_note ? `: ${q.approval_note}` : ""}. Edit it and request approval again.</Alert></div>}
       <Card className="mb-4">

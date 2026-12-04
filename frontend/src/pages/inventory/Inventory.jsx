@@ -170,7 +170,7 @@ function Movements() {
   const { data, loading, error } = useApi("/inventory/movements", { kind: kind || undefined, sku: sku || undefined });
   return (
     <>
-      <PageHeader title="Stock movements" sub="Every unit in, out, between locations, reserved and released (INV-04)." />
+      <PageHeader title="Stock movements" sub="Every unit in, out, between locations, reserved and released." />
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="SKU" placeholder="Exact SKU" value={sku} onChange={(e) => setSku(e.target.value)} className="w-52" />
         <Select aria-label="Type" className="w-48" value={kind} onChange={(e) => setKind(e.target.value)}
@@ -193,7 +193,7 @@ function Alerts() {
   const { data, loading, error } = useApi("/inventory/alerts");
   return (
     <>
-      <PageHeader title="Reorder alerts" sub={data ? `${data.urgent} urgent, ${data.standard} standard. Purchase requests are raised automatically twice a day (INV-05, INV-06).` : ""} />
+      <PageHeader title="Reorder alerts" sub={data ? `${data.urgent} urgent, ${data.standard} standard. Purchase requests are raised automatically twice a day.` : ""} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="Nothing is low." columns={[
         { key: "alert", label: "Tier", render: (r) => <Status value={r.alert} /> },
         { key: "sku", label: "SKU", className: "font-mono text-xs" },

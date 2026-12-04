@@ -49,7 +49,7 @@ export function Requests() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <PageHeader title="Purchase requests" sub="Raised by people, by sales orders that are short, and by low-stock alerts (PUR-01, INV-06)."
+      <PageHeader title="Purchase requests" sub="Raised by people, by sales orders that are short, and by low-stock alerts."
         actions={can("purchasing", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New request</Button>} />
       <Select aria-label="Status" className="mb-4 w-56" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "submitted,approved,rfq", label: "Open" }, { value: "submitted", label: "Waiting for approval" }, { value: "ordered", label: "Ordered" }, { value: "", label: "All" }]} />

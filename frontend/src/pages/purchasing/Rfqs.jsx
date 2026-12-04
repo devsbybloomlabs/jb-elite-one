@@ -15,7 +15,7 @@ export function Rfqs() {
   const { data, loading, error } = useApi("/purchasing/rfqs");
   return (
     <>
-      <PageHeader title="Supplier RFQs" sub="Quotes from several suppliers compared side by side (PUR-02)." />
+      <PageHeader title="Supplier RFQs" sub="Quotes from several suppliers compared side by side." />
       <DataTable rows={data?.items} loading={loading} error={error} onRowClick={(r) => nav(`/purchasing/rfqs/${r.id}`)} columns={[
         { key: "number", label: "No.", className: "font-mono text-xs" },
         { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },

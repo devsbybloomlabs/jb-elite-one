@@ -18,7 +18,7 @@ export function Orders() {
   const { data, loading, error } = useApi("/purchasing/orders", { q: q || undefined, status: status || undefined });
   return (
     <>
-      <PageHeader title="Purchase orders" sub="Approvals follow the authority matrix; each step can be automatic or manual (PUR-05)." />
+      <PageHeader title="Purchase orders" sub="Approvals follow the authority matrix; each step can be automatic or manual." />
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search POs" placeholder="Search number or supplier" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
         <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}
