@@ -69,8 +69,9 @@ def test_csx02_csx03_customer_admin_deactivation_paths():
 # ---------- TMS-03: a deactivated contact loses verified Teams access ----------
 
 def test_tms03_deactivated_contact_comes_back_unmatched():
-    from test_support import conv, customer_with_order, say
-    code, _, _ = customer_with_order()
+    from test_support import conv, say
+    code = ok(requests.post(f"{BASE}/customers", headers=h("salesmgr"),  # own customer: seeded ones keep active contacts
+                            json={"name": f"Teams Leaver Co {uniq()}", "company_id": "JBE-PH", "country": "PH"}))["code"]
     con = ok(requests.post(f"{BASE}/customers/{code}/contacts", headers=h("salesmgr"),
                            json={"name": f"Teams Leaver {uniq()}", "email": f"{uniq('tl').lower()}@example.com"}))
     sender = uniq("aad").lower()
@@ -156,3 +157,27 @@ def test_mkt04_dev_secret_still_works_on_demo_hosts():
     r = requests.post(f"{BASE}/marketing/bloom/webhook", data=body,
                       headers={"Content-Type": "application/json", "X-Bloom-Signature": sign(body)})
     assert r.status_code != 401, r.text
+
+
+# ---------- TMS-03: the verify-sender contact search runs on the server ----------
+
+def test_tms03_contact_search_matches_customer_name_and_skips_inactive():
+    c = ok(requests.post(f"{BASE}/customers", headers=h("salesmgr"),
+                         json={"name": f"Zephyr Verify {uniq()}", "company_id": "JBE-PH", "country": "PH"}))
+    live = ok(requests.post(f"{BASE}/customers/{c['code']}/contacts", headers=h("salesmgr"),
+                            json={"name": f"Live {uniq()}", "email": f"{uniq('l').lower()}@example.com"}))
+    gone = ok(requests.post(f"{BASE}/customers/{c['code']}/contacts", headers=h("salesmgr"),
+                            json={"name": f"Gone {uniq()}", "email": f"{uniq('g').lower()}@example.com"}))
+    ok(requests.patch(f"{BASE}/contacts/{gone['id']}", headers=h("salesmgr"), json={"active": False}))
+    rows = ok(requests.get(f"{BASE}/support/contacts", headers=h("service"), params={"q": c["name"]}))["items"]
+    ids = {r["id"] for r in rows}
+    assert live["id"] in ids and gone["id"] not in ids
+    assert all(r["customer_name"] for r in rows)
+    # by customer code and by contact email too, and the page size is bounded
+    assert live["id"] in {r["id"] for r in ok(requests.get(f"{BASE}/support/contacts", headers=h("service"),
+                                                            params={"q": c["code"]}))["items"]}
+    assert live["id"] in {r["id"] for r in ok(requests.get(f"{BASE}/support/contacts", headers=h("service"),
+                                                            params={"q": live["email"]}))["items"]}
+    assert len(ok(requests.get(f"{BASE}/support/contacts", headers=h("service")))["items"]) <= 30
+    assert requests.get(f"{BASE}/support/contacts", headers=h("service"), params={"limit": 1000}).status_code == 422
+

@@ -7,6 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import SearchPicker from "@/components/SearchPicker";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 
@@ -116,26 +117,25 @@ function Bubble({ m }) {
 }
 
 function LinkContact({ conv, onOpenChange, onDone }) {
-  const [code, setCode] = useState("");
-  const [contact, setContact] = useState("");
-  const { data, reload } = useApi("/support/contacts");
+  const [picked, setPicked] = useState(null);
   const [run, busy] = useAction();
-  const rows = data?.items || [];
-  const customers = [...new Map(rows.map((c) => [c.customer_code, c.customer_name])).entries()];
-  const picked = rows.find((c) => c.id === contact);
+  const contact = picked?.id || "";
   const submit = async () => {
     if (await run("l", () => api.post(`/support/conversations/${conv.id}/link-contact`, { contact_id: contact }), "Sender verified")) { onOpenChange(false); onDone(); }
   };
   const unlink = async () => {
-    if (await run("u", () => api.post(`/support/contacts/${contact}/unlink-teams`), `${picked.name} unlinked from their Teams account`)) reload();
+    if (await run("u", () => api.post(`/support/contacts/${contact}/unlink-teams`), `${picked.name} unlinked from their Teams account`)) setPicked({ ...picked, teams_linked: false });
   };
+  // TMS-03: searched on the server (contact name or email, customer name or code), so every contact can be found
+  const load = (q) => api.get("/support/contacts", { params: { q: q || undefined, limit: 30 } }).then((r) => r.data.items);
   return (
     <FormDialog open onOpenChange={onOpenChange} title="Verify this Teams sender" busy={busy === "l"} onSubmit={submit} submitLabel="Verify and link"
       description={`Link "${conv.sender_name}" to a client contact. From now on the AI recognises them by their Teams account, never by what they type.`}>
-      <Select label="Customer" value={code} onChange={(e) => { setCode(e.target.value); setContact(""); }} placeholder="Choose customer"
-        options={customers.map(([c, n]) => ({ value: c, label: `${n} (${c})` }))} />
-      <Select label="Contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Choose contact" disabled={!code}
-        options={rows.filter((c) => c.customer_code === code).map((c) => ({ value: c.id, label: `${c.name}${c.title ? ` - ${c.title}` : ""}${c.teams_linked ? " (linked to a Teams account)" : ""}` }))} />
+      <SearchPicker label="Contact" value={contact} onChange={setPicked} load={load}
+        placeholder="Search contact, email or customer" emptyText="No active contact matches."
+        selectedLabel={picked ? `${picked.name} (${picked.customer_name || picked.customer_code})` : ""}
+        getLabel={(c) => `${c.name}${c.title ? ` - ${c.title}` : ""} (${c.customer_name || c.customer_code})`}
+        getSub={(c) => [c.customer_code, c.email, c.teams_linked ? "linked to a Teams account" : ""].filter(Boolean).join(" · ")} />
       {picked?.teams_linked && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
           <span className="min-w-0 flex-1">{picked.name} is already linked to a Teams account. Unlink it first to link this sender instead.</span>

@@ -23,7 +23,7 @@ async function verifiedSender(request) {
 test.describe("Teams support agent", () => {
   test("TMS-03 TMS-10 staff verify an unknown Teams sender from the support inbox", async ({ page, request }) => {
     const admin = await apiAs(request, "usr_admin");
-    const free = (await admin.get("/customers/CUS-0003")).body.contacts.at(-1);
+    const free = (await admin.get("/customers/CUS-0003")).body.contacts.filter((c) => c.active !== false).at(-1);
     await (await apiAs(request, "usr_svcmgr")).post(`/support/contacts/${free.id}/unlink-teams`);
     const r = await say(request, { sender_id: `aad-e2e-${uid()}`, text: "Hi, I need help with my order" });
     expect(r.result.outcome).toBe("unmatched");
@@ -31,10 +31,10 @@ test.describe("Teams support agent", () => {
     await expect(page.getByText(/couldn't match your Teams account/)).toBeVisible();
     await page.getByRole("button", { name: "Verify sender" }).click();
     const dlg = page.getByRole("dialog");
-    await dlg.getByLabel("Customer").click();
-    await page.getByRole("option", { name: /Cavite Test Services/ }).click();
+    // TMS-03: the picker searches the server by customer name (not only the first 1000 contacts)
     await dlg.getByLabel("Contact").click();
-    await page.getByRole("option", { name: new RegExp(free.name) }).click();
+    await page.getByPlaceholder("Search contact, email or customer").fill("Cavite Test Services");
+    await page.getByRole("option", { name: new RegExp(`${free.name}.*CUS-0003`) }).first().click();
     await dlg.getByRole("button", { name: "Verify and link" }).click();
     await expect(page.getByText(/Verified client: .*\(CUS-0003\)/)).toBeVisible();
   });
@@ -47,9 +47,8 @@ test.describe("Teams support agent", () => {
     await loginAs(page, request, "usr_svcmgr", `/support/${r.conversation_id}`);
     await page.getByRole("button", { name: "Verify sender" }).click();
     const dlg = page.getByRole("dialog");
-    await dlg.getByLabel("Customer").click();
-    await page.getByRole("option", { name: /Cavite Test Services/ }).click();
     await dlg.getByLabel("Contact").click();
+    await page.getByPlaceholder("Search contact, email or customer").fill(con.email);
     await page.getByRole("option", { name: new RegExp(`${con.name}.*linked to a Teams account`) }).click();
     await expect(dlg.getByText(/already linked to a Teams account. Unlink it first/)).toBeVisible();
     await dlg.getByRole("button", { name: "Unlink Teams account" }).click();

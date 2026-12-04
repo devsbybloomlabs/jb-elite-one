@@ -204,15 +204,23 @@ async def close(cid: str, user: dict = Depends(require("support", "edit"))):
 
 
 @router.get("/contacts")
-async def contacts(user: dict = Depends(require("support", "approve")), q: str | None = None):
-    """Client contacts staff can link a Teams sender to (support staff may lack Sales access)."""
+async def contacts(user: dict = Depends(require("support", "approve")), q: str | None = Query(None, max_length=100),
+                   limit: int = Query(30, ge=1, le=100)):
+    """Active client contacts staff can link a Teams sender to (support staff may lack Sales access). Searched on the
+    server over contact name/email and customer code/name, so it works however many contacts there are."""
     from app.modules.common import search
-    f = {**scope_filter(user), **search(q, "name", "email", "customer_code")}
-    names = {c["code"]: c["name"] async for c in db.customers.find(scope_filter(user), {"code": 1, "name": 1})}
+    f = {**scope_filter(user), "active": {"$ne": False}}
+    if q and q.strip():
+        cust_codes = [c["code"] async for c in db.customers.find({**scope_filter(user), **search(q, "name", "code")},
+                                                                  {"code": 1}).limit(200)]
+        f["$or"] = search(q, "name", "email", "customer_code")["$or"] + ([{"customer_code": {"$in": cust_codes}}]
+                                                                         if cust_codes else [])
+    found = [c async for c in db.contacts.find(f).sort([("customer_code", 1), ("name", 1)]).limit(limit)]
+    codes = list({c["customer_code"] for c in found})
+    names = {c["code"]: c["name"] async for c in db.customers.find({"code": {"$in": codes}}, {"code": 1, "name": 1})}
     rows = [{"id": c["_id"], "name": c["name"], "title": c.get("title"), "email": c.get("email"),
              "customer_code": c["customer_code"], "customer_name": names.get(c["customer_code"]),
-             "teams_linked": bool(c.get("teams_user_id"))}
-            async for c in db.contacts.find(f).sort([("customer_code", 1), ("name", 1)]).limit(1000)]
+             "teams_linked": bool(c.get("teams_user_id"))} for c in found]
     return {"items": rows}
 
 
