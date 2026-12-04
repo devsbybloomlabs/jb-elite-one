@@ -37,7 +37,7 @@ export default function Markets() {
   const sources = t.data?.sources || [];
   return (
     <>
-      <PageHeader title="Markets" sub="Customers, prospects, competitor units and estimated potential by country, and market news (CMI-05, CMI-06)."
+      <PageHeader title="Markets" sub="Customers, prospects, competitor units and estimated potential by country, and market news."
         actions={can("intel", "create") && <Button busy={writing} onClick={() => write("market", country)}><Sparkles size={15} /> Write market brief</Button>} />
       <Alert>{m.error || t.error}</Alert>
       <DataTable rows={m.data?.items} loading={m.loading} rowKey="country" empty="No market data yet."

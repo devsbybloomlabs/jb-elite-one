@@ -59,7 +59,7 @@ export default function Shortfalls() {
   const reps = data?.reps || [];
   return (
     <>
-      <PageHeader title="Shortfalls against target" sub="Who is forecast below target, by how much, and what to do about it (FCT-05)." />
+      <PageHeader title="Shortfalls against target" sub="Who is forecast below target, by how much, and what to do about it." />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Select label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} options={PERIODS.filter((p) => p.value !== "week")} />
         <Input label="Period containing" type="date" value={start} onChange={(e) => setStart(e.target.value || today())} />

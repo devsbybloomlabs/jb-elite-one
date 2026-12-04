@@ -72,7 +72,7 @@ function AddEquipment({ open, onOpenChange, competitors, onDone }) {
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="Record competitor equipment" busy={busy === "save"} onSubmit={submit}
-      description="Every addition is logged in the installed-base history (CMI-02).">
+      description="Every addition is logged in the installed-base history.">
       <Select label="Account type" value={f.mode} onChange={set("mode")} options={[{ value: "customer", label: "Existing customer" }, { value: "prospect", label: "Prospect" }]} />
       {f.mode === "customer" ? (
         <>
@@ -182,7 +182,7 @@ export default function Competitors() {
   const canEdit = can("intel", "edit");
   return (
     <>
-      <PageHeader title="Competitors" sub="Competitor equipment at each customer and prospect, by country, brand and model, and how it changes (CMI-01, CMI-02)."
+      <PageHeader title="Competitors" sub="Competitor equipment at each customer and prospect, by country, brand and model, and how it changes."
         actions={can("intel", "create") && (<>
           <Button variant="ghost" onClick={() => setNewComp(true)}><Plus size={15} /> New competitor</Button>
           <Button onClick={() => setAdding(true)}><Plus size={15} /> Record equipment</Button>

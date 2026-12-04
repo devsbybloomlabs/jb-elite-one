@@ -18,7 +18,7 @@ export default function Targets() {
   const [write, writing] = useWriteBrief();
   return (
     <>
-      <PageHeader title="Target accounts" sub="Competitor accounts ranked by installed units, age, recent changes, visit notes and market news, with a plan for each (CMI-07)."
+      <PageHeader title="Target accounts" sub="Competitor accounts ranked by installed units, age, recent changes, visit notes and market news, with a plan for each."
         actions={can("intel", "create") && <Button busy={writing} onClick={() => write("targets", country)}><Sparkles size={15} /> Write targets brief</Button>} />
       <Alert>{error}</Alert>
       <div className="mb-4 flex flex-wrap items-end gap-2">

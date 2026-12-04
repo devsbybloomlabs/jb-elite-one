@@ -90,7 +90,7 @@ export default function Visits() {
   const open = (v) => nav(`/field/visits/${v.id}`);
   return (
     <>
-      <PageHeader title="Customer visits" sub="GPS check-in, meeting minutes and follow-ups (SAL-07 to SAL-09)."
+      <PageHeader title="Customer visits" sub="GPS check-in, meeting minutes and follow-ups."
         actions={can("field", "create") && <>
           <Button variant="ghost" onClick={() => setDialog("plan")}><CalendarPlus size={15} /> Plan visit</Button>
           <Button onClick={() => setDialog("now")}><Navigation size={15} /> Start visit now</Button>

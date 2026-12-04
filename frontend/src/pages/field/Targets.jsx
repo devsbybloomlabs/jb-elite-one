@@ -38,7 +38,7 @@ export default function Targets() {
   const rows = data?.rows?.map((r) => ({ ...r, id: r.rep.id }));
   return (
     <>
-      <PageHeader title="Targets and commission forecast" sub="Sales targets against actual POs per rep, with forecast commission (SAL-12)."
+      <PageHeader title="Targets and commission forecast" sub="Sales targets against actual POs per rep, with forecast commission."
         actions={<Select aria-label="Period" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} options={opts} />} />
       <Alert>{error}</Alert>
       <DataTable rows={rows} loading={loading} empty="No reps in your scope."

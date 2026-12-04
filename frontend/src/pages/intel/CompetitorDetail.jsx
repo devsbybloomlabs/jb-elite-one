@@ -28,7 +28,7 @@ export default function CompetitorDetail() {
   return (
     <>
       <Link to="/intel/competitors" className="mb-3 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white"><ArrowLeft size={13} /> Competitors</Link>
-      <PageHeader title={c.name} sub={`${c.brands.join(", ")}${c.hq_country ? ` · HQ ${c.hq_country}` : ""} · competitor analysis (CMI-04)`}
+      <PageHeader title={c.name} sub={`${c.brands.join(", ")}${c.hq_country ? ` · HQ ${c.hq_country}` : ""} · competitor analysis`}
         actions={<>
           {can("intel", "edit") && <Button variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}
           {can("intel", "create") && <Button busy={writing} onClick={() => write("competitor", id)}><Sparkles size={15} /> Write brief</Button>}

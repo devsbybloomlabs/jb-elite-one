@@ -15,6 +15,21 @@ const PAGES = [
   ["usr_hr", "/hr/attendance", null],
   ["usr_fin", "/kpi/targets", "Targets against actuals"],
   ["usr_fin", "/finance/payables", null],
+  ["usr_rep_ph", "/field", "Customer visits"],
+  ["usr_salesmgr", "/field/map", "Customer heat map"],
+  ["usr_salesmgr", "/field/matching", "Visit-to-PO matching"],
+  ["usr_salesmgr", "/field/targets", "Targets and commission forecast"],
+  ["usr_salesmgr", "/comms", "Inbox"],
+  ["usr_logofc", "/comms/tasks", "Tasks"],
+  ["usr_salesmgr", "/intel/forecast", "Sales forecast"],
+  ["usr_salesmgr", "/intel/deals", "Closing probability"],
+  ["usr_salesmgr", "/intel/shortfalls", "Shortfalls against target"],
+  ["usr_salesmgr", "/intel/cross-sell", "Cross-sell"],
+  ["usr_salesmgr", "/intel/competitors", "Competitors"],
+  ["usr_salesmgr", "/intel/comparison", "Comparison sheets"],
+  ["usr_salesmgr", "/intel/markets", "Markets"],
+  ["usr_salesmgr", "/intel/targets", "Target accounts"],
+  ["usr_salesmgr", "/intel/briefs", "Market research briefs"],
 ];
 const DEV = /\((?:[A-Z]{2,4}-\d{2}[^)]*)\)|rule: |attendance_policy|sales_targets|kpi_targets|REACT_APP_/;
 

@@ -92,7 +92,7 @@ export default function Briefs() {
   const compOpts = (comps?.items || []).map((c) => ({ value: c.id, label: c.name }));
   return (
     <>
-      <PageHeader title="Market research briefs" sub="The AI analyst writes briefs from competitor, market and visit data. Every statement links to its source record (AI-04)." />
+      <PageHeader title="Market research briefs" sub="The AI analyst writes briefs from competitor, market and visit data. Every statement links to its source record." />
       <Alert>{error}</Alert>
       {can("intel", "create") && (
         <Card title="Write a brief" className="mb-4">

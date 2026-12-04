@@ -28,7 +28,7 @@ export default function CrossSell() {
     (r) => (r.created ? `Opportunity ${r.opportunity.number} created` : `Already in the pipeline as ${r.opportunity.number}`)).then((r) => r && reload());
   return (
     <>
-      <PageHeader title="Cross-sell" sub="Replacement, conversion kit, spare parts and service contract opportunities in your accounts (FCT-06)." />
+      <PageHeader title="Cross-sell" sub="Replacement, conversion kit, spare parts and service contract opportunities in your accounts." />
       <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label="Filter by type">
         {TYPES.map(([k, l]) => (
           <Button key={l} variant={type === k ? "primary" : "ghost"} onClick={() => setType(k)}>

@@ -102,7 +102,7 @@ export default function FieldMap() {
   }, [points, metric, colors]);
   return (
     <>
-      <PageHeader title="Customer heat map" sub="Accounts, territories and penetration across the Philippines and the region (SAL-11)."
+      <PageHeader title="Customer heat map" sub="Accounts, territories and penetration across the Philippines and the region."
         actions={can("field", "approve") && <Button variant="ghost" onClick={() => setOpen(true)}><Plus size={15} /> New territory</Button>} />
       <Alert>{error}</Alert>
       <div className="mb-3 flex flex-wrap items-end gap-2">

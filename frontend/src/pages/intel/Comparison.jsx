@@ -29,7 +29,7 @@ export default function Comparison() {
   const pick = (k) => (e) => setSp({ ours, theirs, [k]: e.target.value, ...(k === "ours" ? { theirs: "" } : {}) });
   return (
     <>
-      <PageHeader title="Comparison sheets" sub="Our handlers against competitor models, spec by spec, with a summary for the sales team (CMI-03)." />
+      <PageHeader title="Comparison sheets" sub="Our handlers against competitor models, spec by spec, with a summary for the sales team." />
       <Alert>{specErr}</Alert>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select label="Our model" className="w-full sm:w-52" value={ours} onChange={pick("ours")} options={ourModels.map((s) => ({ value: s.model, label: `${s.brand} ${s.model}` }))} />

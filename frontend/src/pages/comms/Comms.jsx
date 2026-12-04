@@ -55,7 +55,7 @@ function Inbox() {
   const counts = stats.data?.by_category || {};
   return (
     <>
-      <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person (COM-02, COM-05)."
+      <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person."
         actions={stats.data?.mode === "mock" && can("comms", "create") && <Button onClick={() => setSim(true)}><InboxIcon className="h-4 w-4" /> Simulate inbound</Button>} />
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Category">
         <Button variant={!category ? "primary" : "ghost"} onClick={() => setCategory("")}>All</Button>
@@ -213,7 +213,7 @@ function MessageDetail() {
             ]} />
           </Card>
           {(m.category === "rfq" || m.quotation) && (
-            <Card title="Quotation (COM-03)">
+            <Card title="Quotation">
               {m.quotation ? (
                 <div className="space-y-2 text-sm">
                   <p><Link className="font-mono text-jb-soft underline" to={`/sales/quotations/${m.quotation.id}`}>{m.quotation.number}</Link> <Status value={m.quotation.status} /></p>
@@ -229,7 +229,7 @@ function MessageDetail() {
             </Card>
           )}
           {m.links?.po_number && (
-            <Card title="Purchase order (COM-08)">
+            <Card title="Purchase order">
               <Link className="font-mono text-sm text-jb-soft underline" to={`/purchasing/orders/${m.links.po_id}`}>{m.links.po_number}</Link>
             </Card>
           )}
@@ -257,7 +257,7 @@ function Tasks() {
   const [run] = useAction();
   return (
     <>
-      <PageHeader title="Tasks" sub="Work the AI assigned from email and messages (COM-05)." />
+      <PageHeader title="Tasks" sub="Work the AI assigned from email and messages." />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input aria-label="Search tasks" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" />
         <Select aria-label="Task status" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}

@@ -81,7 +81,7 @@ export default function Forecast() {
   const m = method.data;
   return (
     <>
-      <PageHeader title="Sales forecast" sub="Actual POs plus open deals and visit signals expected in the period, in PHP (FCT-01 to FCT-04, SAL-13)."
+      <PageHeader title="Sales forecast" sub="Actual POs plus open deals and visit signals expected in the period, in PHP."
         actions={<>
           <Button variant="ghost" busy={busy === "csv"} onClick={() => exp("csv")}><Download size={14} /> CSV</Button>
           <Button variant="ghost" busy={busy === "xlsx"} onClick={() => exp("xlsx")}><Download size={14} /> Excel</Button>

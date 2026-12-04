@@ -51,7 +51,7 @@ export default function Matching() {
   const rerun = () => run("run", () => api.post("/field/matching/run"), (r) => `Matched: ${r.data.worked} worked, ${r.data.windfall} windfall`).then((r) => r && reload());
   return (
     <>
-      <PageHeader title="Visit-to-PO matching" sub="Customer POs from the last 12 months, compared with the visits and forecasts behind them (SAL-10)."
+      <PageHeader title="Visit-to-PO matching" sub="Customer POs from the last 12 months, compared with the visits and forecasts behind them."
         actions={manager && <Button variant="ghost" busy={busy === "run"} onClick={rerun}><RefreshCw size={15} /> Run matching</Button>} />
       <Alert>{error}</Alert>
       {s && (

@@ -36,7 +36,7 @@ export default function ForecastDeals() {
   });
   return (
     <>
-      <PageHeader title="Closing probability" sub="Each open deal's chance of closing and predicted PO date, with the factors behind it (FCT-03)." />
+      <PageHeader title="Closing probability" sub="Each open deal's chance of closing and predicted PO date, with the factors behind it." />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Input label="Search deals" placeholder="Number, title or customer" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Predicted PO" value={when} onChange={(e) => setWhen(e.target.value)} options={WHEN} />
