@@ -459,6 +459,46 @@ async def admin_set_domains(code: str, body: DomainsIn, user: dict = Depends(req
     return {"code": cust["code"], "domains": doms, "removed": removed}
 
 
+class InviteIn(BaseModel):
+    email: str = Field(..., max_length=254)
+    name: str = Field(..., min_length=2, max_length=120)
+    title: str | None = Field(None, max_length=120)
+    portal_role: str
+
+
+@router.post("/admin/customers/{code}/invite")
+async def admin_invite(code: str, body: InviteIn, request: Request, user: dict = Depends(require("sales", "edit"))):
+    """CSX-02: staff invite a portal user directly. The email must be on one of the customer's approved domains; the
+    person gets the same single-use set-password link as an approved request."""
+    cust = await _staff_customer(code, user)
+    role = pc.valid_role(body.portal_role)
+    email = pc.norm_email(body.email)
+    if not pc.domain_ok(email, cust):
+        raise HTTPException(409, "Use an email on one of this customer's approved domains")
+    if await db.users.find_one({"email": email, "kind": {"$ne": "customer"}}, {"_id": 1}):
+        raise HTTPException(409, "This email belongs to a JB Elite staff account")
+    if await db.users.find_one({"email": email, "kind": "customer"}, {"_id": 1}):
+        raise HTTPException(409, "This person already has a portal account. Resend their invite from the list instead.")
+    t = now()
+    target = {"_id": new_id("cusr"), "email": email, "name": body.name.strip(), "title": (body.title or "").strip() or None,
+              "kind": "customer", "customer_code": cust["code"], "company_id": cust.get("company_id"),
+              "portal_role": role, "role_ids": [], "company_ids": [], "active": False, "password_hash": None,
+              "token_version": 0, "created_at": t, "created_by": audit.actor_of(user), "invited_by_staff": True}
+    try:
+        await db.users.insert_one(target)
+    except DuplicateKeyError:
+        raise HTTPException(409, "This email already has an account")
+    # a pending request from the same person is answered by the invite
+    await db.portal_requests.update_many({"email": email, "status": "pending"},
+                                         {"$set": {"status": "approved", "portal_role": role, "decided_at": t,
+                                                   "decided_by": audit.actor_of(user)}})
+    await audit.log(user, "portal.user_invited", "user", target["_id"],
+                    after={"email": email, "portal_role": role, "customer_code": cust["code"]},
+                    company_id=cust.get("company_id"))
+    inv = await send_invite(target, cust, user, request)
+    return {"ok": True, "user": pc.public_user(target), **inv}
+
+
 @router.post("/admin/requests/{rid}/approve")
 async def admin_approve(rid: str, body: DecideIn, request: Request, user: dict = Depends(require("sales", "edit"))):
     return await approve_request(await _staff_request(rid, user), body.portal_role or "", user, request)

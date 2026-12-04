@@ -6,7 +6,7 @@ import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
-import { Card, useAction } from "@/components/biz";
+import { Card, FormDialog, useAction } from "@/components/biz";
 
 export default function PortalAccessCard({ customer }) {
   const { can } = useAuth();
@@ -15,6 +15,7 @@ export default function PortalAccessCard({ customer }) {
   const [run, busy] = useAction();
   const [domain, setDomain] = useState("");
   const [roleFor, setRoleFor] = useState({});
+  const [invite, setInvite] = useState(null);
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
@@ -25,6 +26,13 @@ export default function PortalAccessCard({ customer }) {
     }
   };
   const act = async (key, fn, msg) => { if (await run(key, fn, msg)) reload(); };
+  const sendInvite = async () => {
+    if (!invite.portal_role) return setInvite({ ...invite, err: "Pick a portal role." });
+    if (await run("inv", () => api.post(`/portal/admin/customers/${customer.code}/invite`, { name: invite.name, email: invite.email, title: invite.title || null, portal_role: invite.portal_role }), `Invite sent to ${invite.email}`)) {
+      setInvite(null);
+      reload();
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -80,7 +88,10 @@ export default function PortalAccessCard({ customer }) {
         )}
       </Card>
 
-      <Card title={`Portal users (${data.users.length})`}>
+      <Card title={`Portal users (${data.users.length})`}
+        actions={edit && data.domains.length > 0 && (
+          <Button variant="ghost" onClick={() => setInvite({ name: "", email: "", title: "", portal_role: "" })}>Invite user</Button>
+        )}>
         {data.users.length === 0 ? <p className="text-sm text-white/60">Nobody from this customer uses the portal yet.</p> : (
           <ul className="divide-y divide-white/[0.06]">
             {data.users.map((u) => (
@@ -89,7 +100,7 @@ export default function PortalAccessCard({ customer }) {
                   <p className="font-semibold text-white">{u.name || u.email}</p>
                   <p className="break-all text-xs text-white/60">{u.email}{u.last_login_at ? ` · last sign-in ${fmtDateTime(u.last_login_at)}` : ""}</p>
                   <div className="mt-1">
-                    <Badge tone={u.invited ? "amber" : u.active ? "green" : "neutral"}>{u.invited ? "invited" : u.active ? "active" : "inactive"}</Badge>
+                    <Badge tone={u.invited ? "amber" : u.active ? "green" : "neutral"}>{u.invited ? "Invited" : u.active ? "Active" : "Inactive"}</Badge>
                   </div>
                 </div>
                 {edit ? (
@@ -113,6 +124,19 @@ export default function PortalAccessCard({ customer }) {
           </ul>
         )}
       </Card>
+      {invite && (
+        <FormDialog open onOpenChange={() => setInvite(null)} title={`Invite a portal user for ${data.name || customer.code}`}
+          submitLabel="Send invite" busy={busy === "inv"} onSubmit={sendInvite}
+          description={`They get a single-use link to set their password. The email must be at ${data.domains.join(" or ")}.`}>
+          <Input label="Name" required value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} />
+          <Input label="Work email" type="email" required value={invite.email} placeholder={`name@${data.domains[0]}`}
+                 onChange={(e) => setInvite({ ...invite, email: e.target.value })} />
+          <Input label="Job title" value={invite.title} onChange={(e) => setInvite({ ...invite, title: e.target.value })} />
+          <Select label="Portal role" value={invite.portal_role} onChange={(e) => setInvite({ ...invite, portal_role: e.target.value, err: null })}
+                  options={[{ value: "", label: "Pick a role" }, ...data.roles]} />
+          <Alert>{invite.err}</Alert>
+        </FormDialog>
+      )}
     </div>
   );
 }

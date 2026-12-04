@@ -160,3 +160,28 @@ def test_tms03_unlink_teams_unverifies_the_conversation_and_the_sender():
     assert not next(c for c in contacts if c["id"] == info["id"])["teams_linked"]
     assert say(sender, "Where is my order?", chat_id=chat)["result"]["outcome"] == "unmatched"
     assert ok(requests.get(f"{BASE}/support/metrics", headers=h("service")))["mode"] == "mock"  # gates the simulator
+
+
+# --- CSX-02: staff invite a portal user directly -----------------------------------------------------------------
+
+def test_csx02_staff_invite_portal_user_on_an_approved_domain():
+    sm = h("salesmgr")
+    cust = ok(requests.post(f"{BASE}/customers", headers=sm, json={
+        "name": f"Invite Test {uuid.uuid4().hex[:6]}", "company_id": "JBE-PH", "country": "PH"}))
+    dom = f"inv-{uuid.uuid4().hex[:8]}.example"
+    url = f"{BASE}/portal/admin/customers/{cust['code']}/invite"
+    body = {"name": "Ivy Engineer", "email": f"Ivy@{dom}", "portal_role": "engineer"}
+    assert requests.post(url, headers=sm, json=body).status_code == 409  # no approved domain yet
+    ok(requests.put(f"{BASE}/portal/admin/customers/{cust['code']}/domains", headers=sm, json={"domains": [dom]}))
+    assert requests.post(url, headers=sm, json={**body, "email": "ivy@elsewhere.example"}).status_code == 409
+    assert requests.post(url, headers=sm, json={**body, "portal_role": "boss"}).status_code == 400
+    assert requests.post(url, headers=h("qa"), json=body).status_code == 403
+    assert requests.post(url, headers=h("ceo"), json=body).status_code == 403  # view only
+    res = ok(requests.post(url, headers=sm, json=body))
+    assert res["user"]["email"] == f"ivy@{dom}" and res["user"]["portal_role"] == "engineer" and res["user"]["invited"]
+    assert requests.post(url, headers=sm, json=body).status_code == 409  # already has a portal account
+    mail = ok(requests.get(f"{BASE}/portal/admin/mock/invite-mail", headers=sm, params={"email": f"ivy@{dom}"}))
+    assert "/portal/set-password?token=" in mail["link"]
+    log = ok(requests.get(f"{BASE}/admin/audit", headers=h("admin"),
+                          params={"entity": "user", "entity_id": res["user"]["id"], "limit": 5}))["items"]
+    assert {"portal.user_invited", "portal.invite_sent"} <= {e["action"] for e in log}

@@ -76,7 +76,7 @@ test.describe("Customer portal (P8a)", () => {
     await pick(page, `Portal role for ${name}`, "Purchasing");
     await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText(`Approved. Invite sent to ${email}`)).toBeVisible();
-    await expect(page.getByText("invited", { exact: true })).toBeVisible();
+    await expect(page.getByText("Invited", { exact: true })).toBeVisible();
 
     // the invite email (mock outbox) carries a single-use link
     const mail = await staff.get(`/portal/admin/mock/invite-mail?email=${encodeURIComponent(email)}`);
@@ -122,6 +122,34 @@ test.describe("Customer portal (P8a)", () => {
     const opp = opps.find((o) => o.title === title);
     expect(opp.source).toBe("portal");
     expect(opp.stage).toBe("rfq");
+  });
+
+  test("CSX-02 staff invite a portal user directly from the customer's Portal access tab", async ({ page, request }) => {
+    const staff = await apiAs(request, "usr_salesmgr");
+    const cust = (await staff.post("/customers", { name: `Portal invite E2E ${uid()}`, company_id: "JBE-PH", country: "PH",
+      account_owner_email: "rep.ph@jbelite.demo" })).body;
+    const domain = `e2e-${uid()}.example`;
+    expect((await staff.put(`/portal/admin/customers/${cust.code}/domains`, { domains: [domain] })).status).toBe(200);
+    const email = `eng.${uid()}@${domain}`;
+    await loginAs(page, request, "usr_salesmgr", `/sales/customers/${cust.code}`);
+    await page.getByRole("tab", { name: "Portal access" }).click();
+    await page.getByRole("button", { name: "Invite user" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Name").fill("Ivy Engineer");
+    await dlg.getByLabel("Work email").fill(`ivy@not-${domain}`);
+    await dlg.getByRole("button", { name: "Send invite" }).click();
+    await expect(dlg.getByText("Pick a portal role.")).toBeVisible();
+    await pick(page, "Portal role", "Engineer");
+    await dlg.getByRole("button", { name: "Send invite" }).click();
+    await expect(page.getByText("Use an email on one of this customer's approved domains")).toBeVisible();
+    await dlg.getByLabel("Work email").fill(email);
+    await dlg.getByRole("button", { name: "Send invite" }).click();
+    await expect(page.getByText(`Invite sent to ${email}`)).toBeVisible();
+    await expect(page.getByText(email, { exact: true })).toBeVisible();
+    await expect(page.getByText("Invited", { exact: true })).toBeVisible();
+    const mail = await staff.get(`/portal/admin/mock/invite-mail?email=${encodeURIComponent(email)}`);
+    expect(mail.status).toBe(200);
+    expect(mail.body.link).toContain("/portal/set-password?token=");
   });
 
   test("CSX-04 seeded purchasing user sees orders with delivery tracking", async ({ page, request }) => {
