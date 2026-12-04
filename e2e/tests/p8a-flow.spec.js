@@ -102,7 +102,9 @@ test.describe("P8a flow", () => {
     const lp = await leadsCtx.newPage();
     await loginAs(lp, request, "usr_salesmgr", "/marketing/leads");
     await lp.getByLabel("Search leads").fill(webEmail);
-    await expect(lp.getByText(`Possible match (domain):`)).toBeVisible();
+    // the search narrows after a short debounce; wait for this inquiry's own row
+    await expect(lp.getByRole("button", { name: `Attach ${queued[0].name} to ${cust.name}` })).toBeVisible();
+    await expect(lp.getByText(`Possible match (domain): ${cust.name}`)).toBeVisible();
     await lp.getByRole("button", { name: `Attach ${queued[0].name} to ${cust.name}` }).click();
     await expect(lp.getByText(`${queued[0].name} attached to ${cust.name}`)).toBeVisible();
     await leadsCtx.close();

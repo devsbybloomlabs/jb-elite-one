@@ -52,7 +52,9 @@ test("P6 flow SVC-01 SVC-02 SVC-03 SVC-05 SVC-06 SVC-07 SVC-09: ticket to dispat
 
   // 5. the engineer checks in on site with GPS and a photo, then files the after-work report
   await loginAs(page, request, ENGINEER.id, "/service/my");
-  await page.getByRole("link", { name: new RegExp(wo.number) }).click();
+  await expect(page.getByRole("heading", { name: "My jobs" })).toBeVisible();
+  // the dev DB holds hundreds of open test jobs for this engineer, so open this one directly
+  await page.goto(`/service/work-orders/${wo.id}`);
   await expect(page.getByText(/Got your position/)).toBeVisible();
   await page.locator("#wo-photo").setInputFiles({ name: "arrival.png", mimeType: "image/png", buffer: PNG });
   await page.getByRole("button", { name: "Check in", exact: true }).click();
