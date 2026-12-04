@@ -46,6 +46,8 @@ test.describe("Sales & CRM", () => {
     await page.getByPlaceholder("Search SKU or description").fill(SKU);
     await page.getByRole("option", { name: new RegExp(SKU) }).click();
     await expect(page.getByText(/in stock/).first()).toBeVisible();
+    await page.getByLabel("Discount %").fill("150");
+    await expect(page.getByLabel("Discount %")).toHaveValue("100"); // clamped, so the summary never goes negative
     await page.getByLabel("Discount %").fill("3");
     await expect(page.getByText("Needs approval before sending")).toBeVisible();
     await page.getByRole("button", { name: "Save and reserve stock" }).click();
@@ -89,6 +91,14 @@ test.describe("Sales & CRM", () => {
     await dlg.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Customer updated")).toBeVisible();
     await expect(page.getByText("45 days")).toBeVisible();
+    // clearing an optional field really clears it (it used to say "updated" and keep the old value)
+    await page.getByRole("button", { name: "Edit customer" }).click();
+    dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Payment terms (days)").fill("");
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Customer updated")).toBeVisible();
+    await expect(page.getByText("45 days")).toHaveCount(0);
+    expect((await mgr.get(`/customers/${code}`)).body.payment_terms_days).toBeNull();
 
     await page.getByRole("button", { name: "Edit Carla Contact" }).click();
     dlg = page.getByRole("dialog");
@@ -104,6 +114,28 @@ test.describe("Sales & CRM", () => {
     await page.getByRole("dialog").getByLabel("Site / line").fill("Line 7");
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("cell", { name: "Line 7" })).toBeVisible();
+  });
+
+  test("SAL-03 SAL-05 INV-03 marking a deal Lost on the board loses its quotation and releases the stock", async ({ page, request }) => {
+    const mgr = await apiAs(request, "usr_salesmgr");
+    const pur = await apiAs(request, "usr_purmgr");
+    await pur.post("/inventory/adjust", { sku: SKU, location: "MNL-WH1", qty: 2, reason: "e2e stock" });
+    const code = `E2E-${uid().toUpperCase()}`;
+    await mgr.post("/customers", { code, name: `E2E Lost ${code}`, company_id: "JBE-PH", country: "PH" });
+    const title = `E2E lost deal ${uid()}`;
+    const opp = (await mgr.post("/opportunities", { customer_code: code, title })).body;
+    const q = (await mgr.post("/quotations", { customer_code: code, opportunity_id: opp.id, lines: [{ sku: SKU, qty: 1 }] })).body;
+    expect(q.lines[0].reserved_qty).toBe(1);
+
+    await loginAs(page, request, "usr_salesmgr", "/sales");
+    await page.getByLabel(`Stage of ${title}`).click();
+    await page.getByRole("option", { name: "Lost" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Why was it lost?").fill("e2e lost on price");
+    await dlg.getByRole("button", { name: "Mark lost" }).click();
+    await expect.poll(async () => (await mgr.get(`/quotations/${q.id}`)).body.status).toBe("lost");
+    await page.goto(`/sales/quotations/${q.id}`);
+    await expect(page.getByText("released", { exact: true })).toBeVisible();
   });
 
   test("SAL-03 SAL-04 deal: create quotation prefills its RFQ items, losing the quote loses the deal", async ({ page, request }) => {
@@ -136,6 +168,8 @@ test.describe("Sales & CRM", () => {
     await page.getByLabel("Reason").fill("e2e lost on price");
     await page.getByRole("dialog").getByRole("button", { name: "Mark lost" }).click();
     await expect(page.getByText("Marked lost, stock released")).toBeVisible();
+    await expect(page.getByText("released", { exact: true })).toBeVisible(); // SAL-05: no stale "2 reserved"
+    await expect(page.getByText(/\d+ reserved/)).toHaveCount(0);
     expect((await mgr.get(`/opportunities/${opp.id}`)).body.stage).toBe("lost");
 
     // stage moves from the pipeline card
