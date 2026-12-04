@@ -1,7 +1,8 @@
 // Mobile field app (P9: MOB-03 visits, approvals, receipts; MOB-05 offline queue), run against the Expo web export.
 //   Build: cd mobile && EXPO_PUBLIC_API_URL=http://localhost:8011 npx expo export -p web --output-dir dist-field
 //   Serve: npx -y serve dist-field -l 3014 -s
-//   E2E_MOBILE_URL (default http://localhost:3014), E2E_API_URL (default http://localhost:8011, DEMO_LOGIN=true).
+//   E2E_MOBILE_URL (default http://localhost:3014), E2E_API_URL (default http://localhost:8011, DEMO_LOGIN=true),
+//   E2E_SHOTS_DIR (optional: save screenshots there).
 // Every run creates its own visits, approvals and claims with unique purposes so nothing depends on seed rows.
 const { test, expect } = require("@playwright/test");
 
@@ -10,6 +11,9 @@ const API = (process.env.E2E_API_URL || "http://localhost:8011") + "/api";
 const SITE = { latitude: 14.5547, longitude: 121.0244, accuracy: 12 }; // Makati, close to the demo customers
 const PHOTO = Buffer.from("/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAMAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAMABAAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAgICAgICAwICAwUDAwMFBgUFBQUGCAYGBgYGCAoICAgICAgKCgoKCgoKCgwMDAwMDA4ODg4ODw8PDw8PDw8PD//bAEMBAgICBAQEBwQEBxALCQsQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEP/dAAQABP/aAAwDAQACEQMRAD8A/IK00Tp8tdNaaJ0+Wu4tNE6fLXTWmidPlr++8Zn3mfE8N8TbanD2midPlrp7TRP9mu3tNE6fLXTWmidPlr5TGZ95n9AcN8TbanEWmidPlrprTRO22u4tNE7ba6a00TodtfJ4zPvM/oDhvibbU4i00Tp8tdNaaJ0+Wu3tNE/2a6e00Tp8tfKYzPvM/oDhvibbU//Q+PrTROny101ponT5a7i00Tp8tdNaaJ0+Wv6RxmfeZ/IXDfEu2pw9ponT5a6e00T/AGa7e00Tp8tdNaaJ0+Wvk8Zn3mf0Bw3xLtqcRaaJ0+WumtNE7ba7i00T/ZrprTROny18rjM+8z+gOG+JdtTh7TROny109ponT5a7e00Tttrp7TROny18njM+8z+gOG+JdtT/0YbTRP8AZrp7TROny13FponT5a6a00Tp8tfT4zPvM/y94b4m21OHtNE6fLXTWmidPlruLTROny101ponT5a+UxmfeZ/QHDfE22pxFponT5a6a00TttruLTRP9mumtNE6fLXyeMz7zP6A4b4m21OHtNE6HbXTWmif7NdxaaJ22101ponT5a+UxmfeZ/QHDfE22p//2Q==", "base64"); // a 64x48 JPEG, generated for this suite
 const uid = () => Math.random().toString(36).slice(2, 8);
+// Store screenshots only when asked: E2E_SHOTS_DIR=<folder> (e.g. e2e/test-results/mobile-shots).
+const SHOTS = process.env.E2E_SHOTS_DIR;
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 
 /** Signed-in API client (demo login), for setup and for checking what the server actually stored. */
 async function api(request, userId) {
@@ -59,7 +63,7 @@ test.describe("Mobile field app (P9)", () => {
 
     await attachPhoto(page, () => page.getByRole("button", { name: "Check in at this visit" }).click());
     await expect(page.locator('text="Checked in" >> visible=true').first()).toBeVisible({ timeout: 20000 });
-    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-checked-in.png`, fullPage: true });
+    await shot(page, "field-checked-in");
     // the screen shows the change at once; the server answers a moment later, so poll for it
     await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 20000 }).toBe("checked_in");
     const afterCheckIn = await rep.get(`/field/visits/${visit.id}`);
@@ -75,7 +79,7 @@ test.describe("Mobile field app (P9)", () => {
     await page.getByRole("button", { name: "Check out" }).click();
     await expect(page.locator('text="Completed" >> visible=true').first()).toBeVisible({ timeout: 20000 });
     await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 20000 }).toBe("completed");
-    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-completed.png`, fullPage: true });
+    await shot(page, "field-completed");
   });
 
   test("MOB-03 a planned visit is listed under Planned and opens from the list", async ({ page, request }) => {
@@ -110,7 +114,7 @@ test.describe("Mobile field app (P9)", () => {
     await page.getByLabel("Meeting notes").fill(notes);
     await page.getByRole("button", { name: "Save notes" }).click();
     await expect(page.getByText(`Notes for ${visit.customer_name}: Saved offline, will sync`)).toBeVisible({ timeout: 20000 });
-    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-offline.png`, fullPage: true });
+    await shot(page, "field-offline");
     expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned"); // nothing reached the server yet
 
     await context.setOffline(false);
@@ -149,7 +153,7 @@ test.describe("Mobile field app (P9)", () => {
 
     const sm = await api(request, "usr_salesmgr");
     await expect.poll(async () => (await sm.get(`/approvals/${made.body.id}`)).status, { timeout: 20000 }).toBe("approved");
-    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-approval-done.png`, fullPage: true });
+    await shot(page, "field-approval-done");
     await context.close();
   });
 
@@ -163,7 +167,7 @@ test.describe("Mobile field app (P9)", () => {
 
     await page.getByLabel("Merchant").fill(merchant);
     await page.getByLabel("Amount").fill("245.50");
-    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-receipt.png`, fullPage: true });
+    await shot(page, "field-receipt");
     await page.getByRole("button", { name: "Submit claim for approval" }).click();
 
     await expect(page).toHaveURL(/\/expenses\/exp_/, { timeout: 30000 });
@@ -175,7 +179,7 @@ test.describe("Mobile field app (P9)", () => {
     expect(claim.status).toBe("submitted");
     expect(claim.original).toEqual({ amount_minor: 24550, currency: "PHP" });
     expect(claim.receipt).toBeTruthy();
-    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-claim-submitted.png`, fullPage: true });
+    await shot(page, "field-claim-submitted");
   });
 
   test("MOB-05 an expired session keeps the queue: sign in again as the same user sends it; another user cannot take over", async ({ page, request }) => {
