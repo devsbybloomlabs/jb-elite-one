@@ -229,6 +229,7 @@ def _drop_fake_orders():
     """The courier tests insert bare orders and shipments; remove them so they never leak into other modules' lists
     (the Teams agent tests pick a customer's open order and cannot parse SO-TST numbers)."""
     yield
+    MONGO.ai_reviews.delete_many({"context.kind": "carrier_email", "context.shipment_id": {"$regex": "^shp_tst_"}})
     MONGO.shipments.delete_many({"_id": {"$regex": "^shp_tst_"}, "test": True})
     MONGO.sales_orders.delete_many({"_id": {"$regex": "^so_tst_"}, "test": True})
 
