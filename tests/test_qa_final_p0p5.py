@@ -166,3 +166,19 @@ def test_plt_unhandled_error_is_a_json_500_with_cors():
     r = TestClient(app, raise_server_exceptions=False).get("/boom", headers={"Origin": "http://web.test"})
     assert r.status_code == 500 and "went wrong on the server" in r.json()["detail"]
     assert r.headers.get("access-control-allow-origin") == "http://web.test"
+
+
+# ---------- HR-03: cancelling a payroll run needs a reason, kept in the audit trail ----------
+
+def test_hr03_cancel_payroll_run_requires_a_reason():
+    from test_hr import _run_for, new_person
+
+    emp, _ = new_person()
+    run = _run_for(emp)
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    for body in ({}, {"reason": ""}, {"reason": "x"}):
+        assert requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json=body).status_code == 422
+    assert MONGO.payroll_runs.find_one({"_id": run["id"]})["status"] == "computed"
+    out = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={"reason": "Wrong cut-off dates"}))
+    assert out["status"] == "cancelled" and out["cancel_reason"] == "Wrong cut-off dates"
+    assert MONGO.audit_log.find_one({"action": "payroll.cancelled", "entity_id": run["id"], "reason": "Wrong cut-off dates"})

@@ -301,7 +301,7 @@ def test_hr04_absence_and_overtime_flow_into_pay():
     lines = {ln["code"]: ln["amount_minor"] for ln in full["lines"]}
     assert lines["absences"] == -200_000      # 44,000 / 22 days
     assert lines["ot_regular"] == 62_500      # 2 h x 250/h x 1.25
-    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
 
 
 def test_hr08_staff_cannot_see_other_payslips():
@@ -421,7 +421,7 @@ def test_int06_parallel_run_csv_import_flags_differences():
     bad = requests.post(f"{BASE}/hr/parallel/import", headers=h("hr"), data={"company_id": "JBE-PH", "period": period},
                         files={"file": ("x.csv", b"foo,bar\n1,2\n", "text/csv")})
     assert bad.status_code == 400
-    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
 
 
 # ---------- QA regressions (P5 HR fixes) ----------
@@ -446,10 +446,10 @@ def test_qa_hr01_concurrent_runs_for_one_employee_create_exactly_one():
     assert len(live) == 1
     cov = MONGO.payroll_coverage.find_one({"_id": f"JBE-PH:{PERIOD}:{semi_cycle()}:{emp['id']}"})
     assert cov["run_id"] == live[0]["_id"]
-    ok(requests.post(f"{BASE}/hr/payroll/runs/{live[0]['_id']}/cancel", headers=h("hr"), json={}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{live[0]['_id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
     assert MONGO.payroll_coverage.count_documents({"run_id": live[0]["_id"]}) == 0
     again = _run_for(emp)  # cancelling released the slot
-    ok(requests.post(f"{BASE}/hr/payroll/runs/{again['id']}/cancel", headers=h("hr"), json={}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{again['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
 
 
 def test_qa_hr02_concurrent_computes_book_each_input_once():
@@ -471,7 +471,7 @@ def test_qa_hr02_concurrent_computes_book_each_input_once():
     assert MONGO.payslips.count_documents({"run_id": holder["run_id"]}) == 1
     assert ok(requests.get(f"{BASE}/hr/payroll/runs/{holder['run_id']}", headers=h("hr")))["totals"]["commission_minor"] == 7_777_00
     for r in runs:
-        ok(requests.post(f"{BASE}/hr/payroll/runs/{r['id']}/cancel", headers=h("hr"), json={}))
+        ok(requests.post(f"{BASE}/hr/payroll/runs/{r['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
     assert MONGO.payroll_inputs.find_one({"_id": pid})["status"] == "pending"
     MONGO.payroll_inputs.update_one({"_id": pid}, {"$set": {"status": "cancelled"}})
 
@@ -520,13 +520,13 @@ def test_qa_hr05_rejected_run_releases_inputs_and_coverage():
     # the employee is free for another run; the rejected run can't take them back while it exists
     other = _run_for(emp)
     assert requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")).status_code == 409
-    ok(requests.post(f"{BASE}/hr/payroll/runs/{other['id']}/cancel", headers=h("hr"), json={}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{other['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
     # once it is free again, resubmitting recomputes and claims the employee and the input again
     r = ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))
     assert r["status"] == "pending_approval"
     assert MONGO.payroll_inputs.find_one({"_id": pid})["run_id"] == run["id"]
     assert MONGO.payroll_coverage.count_documents({"run_id": run["id"]}) == 1
-    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
     MONGO.payroll_inputs.update_one({"_id": pid}, {"$set": {"status": "cancelled"}})
 
 

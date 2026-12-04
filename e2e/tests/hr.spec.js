@@ -35,7 +35,7 @@ test.describe("HR and payroll", () => {
     await expect(page.getByText("Bank details shown for salary payment. Government IDs are masked; only HR can see them in full.")).toBeVisible();
   });
 
-  test("HR-04 off-cycle payroll run for chosen employees", async ({ page, request }) => {
+  test("HR-03 HR-04 off-cycle payroll run for chosen employees, cancelled with a reason", async ({ page, request }) => {
     const hr = await apiAs(request, "usr_hr");
     const name = `Offcycle ${uid()}`;
     const emp = (await hr.post("/hr/employees", { name, company_id: "JBE-PH", department: "Sales", hire_date: "2024-01-15",
@@ -56,7 +56,15 @@ test.describe("HR and payroll", () => {
     const run = (await hr.get(`/hr/payroll/runs/${runId}`)).body;
     expect(run.employee_count).toBe(1);
     expect(run.kind).toBe("partial");
-    expect((await hr.post(`/hr/payroll/runs/${runId}/cancel`, { reason: "E2E" })).status).toBe(200);
+    // HR-03: cancelling asks for a reason first instead of acting on one click
+    await page.getByRole("button", { name: "Cancel run" }).click();
+    const cancelDlg = page.getByRole("dialog");
+    await expect(cancelDlg.getByText(/inputs go back to the queue/)).toBeVisible();
+    expect((await hr.get(`/hr/payroll/runs/${runId}`)).body.status).toBe("computed");
+    await cancelDlg.getByLabel("Reason").fill("E2E wrong cut-off");
+    await cancelDlg.getByRole("button", { name: "Cancel run" }).click();
+    await expect(page.getByText("Cancelled: E2E wrong cut-off")).toBeVisible();
+    expect((await hr.get(`/hr/payroll/runs/${runId}`)).body.status).toBe("cancelled");
   });
 
   test("HR-02 HR-08 staff file leave in self-service and HR sees it waiting for approval", async ({ page, request }) => {

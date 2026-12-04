@@ -490,7 +490,7 @@ async def paid_run(run_id: str, body: PaidIn, user: dict = Depends(require("hr",
 
 
 class CancelIn(BaseModel):
-    reason: str | None = None
+    reason: str = Field(..., min_length=3, max_length=500)  # HR-03: a cancelled run always says why (audit trail)
 
 
 @router.post("/payroll/runs/{run_id}/cancel")

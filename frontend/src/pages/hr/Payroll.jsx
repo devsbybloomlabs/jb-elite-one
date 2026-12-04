@@ -33,6 +33,7 @@ function RunDetail({ id }) {
   const [run, busy] = useAction();
   const [slip, setSlip] = useState(null);
   const [paidOn, setPaidOn] = useState(null);
+  const [cancelReason, setCancelReason] = useState(null); // HR-03: cancelling asks for a reason first
   if (error) return <Alert>{error}</Alert>;
   if (!r) return null;
   const cur = r.currency;
@@ -48,13 +49,14 @@ function RunDetail({ id }) {
             {["draft", "computed", "rejected"].includes(r.status) && <Button variant={r.status === "draft" ? "primary" : "ghost"} busy={busy === "c"} onClick={() => act("c", "compute", "Computed")}>{r.status === "draft" ? "Compute" : "Recompute"}</Button>}
             {["computed", "rejected"].includes(r.status) && <Button busy={busy === "s"} onClick={() => act("s", "submit", "Sent for approval")}>Submit for approval</Button>}
             {r.status === "approved" && <Button onClick={() => setPaidOn(todayIso())}>Mark paid</Button>}
-            {!["approved", "paid", "cancelled"].includes(r.status) && <Button variant="danger" busy={busy === "x"} onClick={() => act("x", "cancel", "Cancelled; its inputs are back in the queue", { reason: "Cancelled by HR" })}>Cancel run</Button>}
+            {!["approved", "paid", "cancelled"].includes(r.status) && <Button variant="danger" busy={busy === "x"} onClick={() => setCancelReason("")}>Cancel run</Button>}
           </>
         )} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         <Status value={r.status} />
         {r.approval_id && <Link to={`/approvals/${r.approval_id}`} className="text-jb-soft hover:underline">Approval</Link>}
         {r.rejected_comment && <span className="text-red-300">Rejected: {r.rejected_comment}</span>}
+        {r.status === "cancelled" && r.cancel_reason && <span className="text-white/60">Cancelled: {r.cancel_reason}</span>}
       </div>
       {r.warnings?.length > 0 && <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}</Alert></div>}
       <Figures label="Run totals">
@@ -106,6 +108,13 @@ function RunDetail({ id }) {
         </div>
       </div>
       {slip && <PayslipDialog path={`/hr/payslips/${slip}`} onClose={() => setSlip(null)} />}
+      {cancelReason !== null && (
+        <FormDialog open onOpenChange={() => setCancelReason(null)} title={`Cancel ${r.number}?`} busy={busy === "x"} submitLabel="Cancel run"
+          description="The payslips are voided and the run's payroll inputs go back to the queue. This can't be undone."
+          onSubmit={async () => { if (await run("x", () => api.post(`/hr/payroll/runs/${id}/cancel`, { reason: cancelReason.trim() }), "Cancelled; its inputs are back in the queue")) { setCancelReason(null); reload(); } }}>
+          <Input label="Reason" required minLength={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="e.g. Wrong cut-off dates" />
+        </FormDialog>
+      )}
       {paidOn && (
         <FormDialog open onOpenChange={() => setPaidOn(null)} title="Mark payroll paid" busy={busy === "p"} submitLabel="Mark paid"
           description="Posts the payment (salaries payable against the bank) and marks queued reimbursements and commissions paid."
