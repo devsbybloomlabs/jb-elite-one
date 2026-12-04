@@ -147,12 +147,17 @@ def test_mob06_consent_needed_and_only_field_roles():
     pts = {"points": [{"lat": 14.55, "lng": 121.02, "accuracy_m": 10, "at": datetime.now(timezone.utc).isoformat()}]}
     assert requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts).status_code == 403
     c = ok(requests.get(f"{BASE}/location/consent", headers=h("rep.ph")))
-    assert c["eligible"] is True and c["granted"] is False and "work hours" in c["text"]
+    assert c["eligible"] is True and c["granted"] is False and "while you are clocked in" in c["text"]
     assert requests.post(f"{BASE}/location/consent", headers=h("finance"), json={"granted": True}).status_code == 403
     assert requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True, "version": "old"}).status_code == 409
     assert ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True}))["granted"] is True
     assert ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": False}))["granted"] is False
     assert requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts).status_code == 403
+
+
+def _clear_day(user_id, day):
+    start = datetime(day.year, day.month, day.day, tzinfo=TZ)
+    MONGO.location_pings.delete_many({"user_id": user_id, "at": {"$gte": start, "$lt": start + timedelta(days=1)}})
 
 
 def test_mob06_points_kept_only_inside_work_hours_and_latest_position_updated():
@@ -161,6 +166,7 @@ def test_mob06_points_kept_only_inside_work_hours_and_latest_position_updated():
     day = _past_workday()
     # consent given "before" that day, so its points may be stored
     MONGO.location_consents.update_one({"user_id": rep}, {"$set": {"at": datetime(day.year, day.month, day.day, tzinfo=TZ) - timedelta(days=1)}})
+    _clear_day(rep, day)
     lat = 14.5 + int(tag()[:4], 16) / 1e6
     pts = {"points": [
         {"lat": lat, "lng": 121.0, "accuracy_m": 12, "at": _local(day, 10, 0)},
@@ -186,3 +192,27 @@ def test_mob06_batch_limit():
     r = requests.post(f"{BASE}/location/pings", headers=h("rep.ph"),
                       json={"points": [{"lat": 1, "lng": 1, "at": at}] * 201})
     assert r.status_code == 422
+
+
+def test_mob06_a_batch_sent_again_or_overlapping_stores_nothing_twice():
+    rep = uid_of("rep.ph")
+    ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True}))
+    day = _past_workday(2)
+    MONGO.location_consents.update_one({"user_id": rep}, {"$set": {"at": datetime(day.year, day.month, day.day, tzinfo=TZ) - timedelta(days=1)}})
+    _clear_day(rep, day)
+    batch = {"points": [{"lat": 14.55, "lng": 121.0, "accuracy_m": 9, "at": _local(day, 11, m)} for m in (0, 1, 2)]}
+    assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=batch)) == {"stored": 3, "dropped": 0}
+    # the same batch again without a key (lost answer, older app): nothing new
+    assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=batch)) == {"stored": 0, "dropped": 3}
+    # with a key the second send is a replay of the first answer
+    key = f"pings-{tag()}"
+    nxt = {"points": [{"lat": 14.55, "lng": 121.0, "accuracy_m": 9, "at": _local(day, 11, 3)}]}
+    a = requests.post(f"{BASE}/location/pings", headers={**h("rep.ph"), "Idempotency-Key": key}, json=nxt)
+    b = requests.post(f"{BASE}/location/pings", headers={**h("rep.ph"), "Idempotency-Key": key}, json=nxt)
+    assert a.json() == b.json() == {"stored": 1, "dropped": 0} and b.headers.get("Idempotent-Replay") == "true"
+    # a later batch is thinned against what is already stored: 10 s after 11:03 is too close, 11:04 is kept
+    later = {"points": [{"lat": 14.56, "lng": 121.0, "accuracy_m": 9, "at": _local(day, 11, 3).replace(":00+", ":10+")},
+                        {"lat": 14.56, "lng": 121.0, "accuracy_m": 9, "at": _local(day, 11, 4)}]}
+    assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=later)) == {"stored": 1, "dropped": 1}
+    start = datetime(day.year, day.month, day.day, tzinfo=TZ)
+    assert MONGO.location_pings.count_documents({"user_id": rep, "at": {"$gte": start, "$lt": start + timedelta(days=1)}}) == 5

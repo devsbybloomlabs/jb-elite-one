@@ -5,11 +5,18 @@ is kept only when the person has consented, has a role in the `location_tracking
 work hours: clocked in today (HR attendance) or, without a clock-in, inside the shift from the `attendance_policy`
 rule on a work day, plus a short grace after the shift. Everything else is dropped and counted, never stored.
 Points live in `location_pings` for `retention_days` (TTL); the newest one also goes to `engineer_positions`, so the
-service dispatch map keeps showing where engineers are."""
+service dispatch map keeps showing where engineers are.
+
+A point is stored once per (user, time): a batch the phone sends again (lost answer, retry) adds nothing, and points
+closer than half the rule's interval to one already stored (from any batch) are thinned. The phone also sends an
+Idempotency-Key per batch."""
+
+from bisect import bisect_left
 
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from pymongo.errors import BulkWriteError, OperationFailure
 from pydantic import BaseModel, Field
 
 from app import rules
@@ -21,14 +28,31 @@ from app.modules.devices.rules import DEFAULT_LOCATION
 from app.modules.hr.common import TZ, attendance_policy
 
 router = APIRouter(prefix="/location", tags=["location"])
-CONSENT_VERSION = "2026-12-05"  # bump when the consent text in the app changes; older consents must be renewed
-CONSENT_TEXT = ("JB Elite records your phone's location while you are clocked in or inside your working hours, to "
-                "show dispatch where field staff are and to log visits and jobs. Nothing is recorded outside work "
-                "hours. You can turn this off at any time in the app.")
+CONSENT_VERSION = "2026-12-05.2"  # bump when the consent text changes; older consents must be renewed
+CONSENT_TEXT = ("JB Elite records your phone's location only while you are clocked in, to show dispatch where field "
+                "staff are during work hours and to log visits and jobs. Nothing is recorded when you are clocked out, "
+                "and points from outside your work hours are not kept. You can turn this off at any time in the app.")
+
+
+async def _drop_duplicate_pings():
+    """Older builds could store the same point twice; keep the first so the unique index can be built."""
+    dupes = db.location_pings.aggregate([
+        {"$group": {"_id": {"u": "$user_id", "at": "$at"}, "ids": {"$push": "$_id"}, "n": {"$sum": 1}}},
+        {"$match": {"n": {"$gt": 1}}}], allowDiskUse=True)
+    async for g in dupes:
+        await db.location_pings.delete_many({"_id": {"$in": g["ids"][1:]}})
 
 
 async def ensure_indexes():
-    await db.location_pings.create_index([("user_id", 1), ("at", -1)])
+    info = await db.location_pings.index_information()
+    if "user_at_unique" not in info:
+        if "user_id_1_at_-1" in info:  # the earlier non-unique index on the same keys
+            await db.location_pings.drop_index("user_id_1_at_-1")
+        try:
+            await db.location_pings.create_index([("user_id", 1), ("at", -1)], unique=True, name="user_at_unique")
+        except OperationFailure:
+            await _drop_duplicate_pings()
+            await db.location_pings.create_index([("user_id", 1), ("at", -1)], unique=True, name="user_at_unique")
     await db.location_consents.create_index("user_id", unique=True)
 
 
@@ -129,11 +153,21 @@ async def pings(body: PingsIn, user: dict = Depends(current_user)):
     await _retention_index(cfg["retention_days"])
     t = now()
     floor = t - timedelta(days=int(cfg["retention_days"]))
+    gap = int(cfg["min_interval_s"]) * 0.5
+    pts = sorted(body.points, key=lambda x: x.at)
+    aware = [p.at if p.at.tzinfo else p.at.replace(tzinfo=timezone.utc) for p in pts]
+    # points already stored around this batch (earlier batches, or this one sent again)
+    near = [d["at"] if d["at"].tzinfo else d["at"].replace(tzinfo=timezone.utc) async for d in db.location_pings.find(
+        {"user_id": user["_id"], "at": {"$gte": aware[0] - timedelta(seconds=gap), "$lte": aware[-1] + timedelta(seconds=gap)}},
+        {"at": 1}).sort("at", 1)]
+
+    def crowded(at: datetime) -> bool:
+        i = bisect_left(near, at)
+        return any(0 <= j < len(near) and abs((near[j] - at).total_seconds()) < gap for j in (i - 1, i))
+
     windows: dict = {}
     keep, dropped = [], 0
-    last_at = None
-    for p in sorted(body.points, key=lambda x: x.at):
-        at = p.at if p.at.tzinfo else p.at.replace(tzinfo=timezone.utc)
+    for p, at in zip(pts, aware):
         if at > t + timedelta(minutes=5) or at < floor or at < (c.get("at") or floor).replace(tzinfo=timezone.utc):
             dropped += 1
             continue
@@ -144,20 +178,27 @@ async def pings(body: PingsIn, user: dict = Depends(current_user)):
         if not w or not (w[0] <= at <= w[1]):
             dropped += 1
             continue
-        if last_at and (at - last_at).total_seconds() < int(cfg["min_interval_s"]) * 0.5:
-            dropped += 1  # thinned: the app should not send more often than the rule allows
+        if crowded(at):
+            dropped += 1  # a duplicate, or closer than the rule allows to a point already kept
             continue
-        last_at = at
+        near.insert(bisect_left(near, at), at)
         keep.append({"_id": new_id("lpg"), "user_id": user["_id"], "lat": p.lat, "lng": p.lng,
                      "accuracy_m": p.accuracy_m, "at": at, "received_at": t})
+    stored = keep
     if keep:
-        await db.location_pings.insert_many(keep)
-        newest = keep[-1]
+        try:
+            await db.location_pings.insert_many(keep, ordered=False)
+        except BulkWriteError as e:  # a parallel send of the same points won the race
+            failed = {err["index"] for err in e.details.get("writeErrors", [])}
+            stored = [k for i, k in enumerate(keep) if i not in failed]
+            dropped += len(failed)
+    if stored:
+        newest = stored[-1]
         await db.engineer_positions.insert_one({
             "_id": new_id("epos"), "user_id": user["_id"], "name": user.get("name"),
             "company_id": (user.get("company_ids") or [None])[0], "lat": newest["lat"], "lng": newest["lng"],
             "accuracy_m": newest["accuracy_m"], "at": newest["at"], "source": "background"})
-    return {"stored": len(keep), "dropped": dropped}
+    return {"stored": len(stored), "dropped": dropped}
 
 
 @router.get("/me")
