@@ -30,6 +30,7 @@ const Service = lazy(() => import("@/pages/service/Service"));
 const Intel = lazy(() => import("@/pages/intel/Intel"));
 const Marketing = lazy(() => import("@/pages/marketing/Marketing"));
 const Portal = lazy(() => import("@/pages/portal/Portal"));
+const Help = lazy(() => import("@/pages/help/Help"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -87,6 +88,7 @@ export default function App() {
               <Route path="approvals/:id?" element={<Approvals />} />
               <Route path="ai/reviews" element={<AiReviews />} />
               <Route path="account" element={<Account />} />
+              <Route path="help/*" element={<Help />} />
               <Route path="admin/*" element={<Guard module="admin"><Admin /></Guard>} />
               <Route path="*" element={<Home />} />
             </Route>

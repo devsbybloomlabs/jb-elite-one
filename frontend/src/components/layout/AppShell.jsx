@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { IdCard, LogOut, Menu, MessageSquare, UserCog } from "lucide-react";
+import { CircleQuestionMark, IdCard, LifeBuoy, LogOut, Menu, MessageSquare, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import NotificationBell from "@/components/layout/NotificationBell";
 import { MODULE_META, modulePath } from "@/components/layout/nav";
@@ -35,6 +35,12 @@ function SideNav({ modules, onNavigate, onOpenConnect, showConnect, poweredBy })
                    isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white"}`}>
           <IdCard size={17} />
           My HR
+        </NavLink>
+        <NavLink to="/help" onClick={onNavigate}
+                 className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                   isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white"}`}>
+          <LifeBuoy size={17} />
+          Help
         </NavLink>
       </nav>
       {showConnect && (
@@ -96,6 +102,9 @@ export default function AppShell() {
             <Menu size={20} />
           </button>
           <div className="flex-1" />
+          <NavLink to="/help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
+            <CircleQuestionMark size={18} />
+          </NavLink>
           <NotificationBell />
           <NavLink to="/account" aria-label="Account and security" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <UserCog size={18} />
