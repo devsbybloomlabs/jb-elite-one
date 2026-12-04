@@ -88,6 +88,8 @@ async def send_invite(user: dict, cust: dict, by: dict, request: Request | None)
            "expires_at": t + timedelta(hours=int(rules.get("invite_hours") or 72)), "used_at": None,
            "created_by": audit.actor_of(by)}
     await db.portal_invites.insert_one(inv)
+    if user.get("deactivated_at") and not user.get("password_hash"):  # an admin re-inviting re-enables the person
+        await db.users.update_one({"_id": user["_id"]}, {"$unset": {"deactivated_at": ""}})
     link = f"{_base_url(request)}/portal/set-password?token={token}"
     hours = int(rules.get("invite_hours") or 72)
     body = (f"Hello {user.get('name') or ''},\n\nYou now have access to the JB Elite customer portal for "
@@ -152,14 +154,21 @@ async def update_user(target: dict, role: str | None, active: bool | None, by: d
     inc: dict = {}
     if role is not None and role != target.get("portal_role"):
         sets["portal_role"] = pc.valid_role(role)
-    if active is not None and active != bool(target.get("active")):
+    unsets: dict = {}
+    pending_off = active is False and not target.get("active") and not target.get("deactivated_at")
+    if active is not None and (active != bool(target.get("active")) or pending_off):
         if active and not target.get("password_hash"):
             raise HTTPException(400, "This person has not set a password yet. Resend the invite instead.")
         if not active and by.get("_id") == target["_id"]:
             raise HTTPException(400, "You can't deactivate your own account")
         sets["active"] = active
-        if not active:
-            inc["token_version"] = 1  # ends their sessions at once
+        if active:
+            unsets["deactivated_at"] = ""
+        else:  # ends their sessions at once and kills any open invite link (an invite never reactivates them)
+            inc["token_version"] = 1
+            sets["deactivated_at"] = now()
+            await db.portal_invites.update_many({"user_id": target["_id"], "used_at": None, "revoked": {"$ne": True}},
+                                                {"$set": {"revoked": True, "revoked_at": sets["deactivated_at"]}})
     if not sets:
         return pc.public_user(target)
     removes_admin = target.get("portal_role") == "admin" and target.get("active") and (
@@ -169,7 +178,8 @@ async def update_user(target: dict, role: str | None, active: bool | None, by: d
                                                  "portal_role": "admin", "active": True, "_id": {"$ne": target["_id"]}})
         if not others:
             raise HTTPException(409, "Keep at least one active portal admin for your company")
-    await db.users.update_one({"_id": target["_id"]}, {"$set": {**sets, "updated_at": now()}, **({"$inc": inc} if inc else {})})
+    await db.users.update_one({"_id": target["_id"]}, {"$set": {**sets, "updated_at": now()}, **({"$inc": inc} if inc else {}),
+                                                       **({"$unset": unsets} if unsets else {})})
     after = await db.users.find_one({"_id": target["_id"]})
     await audit.log(by, "portal.user_updated", "user", target["_id"],
                     before={k: target.get(k) for k in sets}, after={k: after.get(k) for k in sets},
@@ -262,6 +272,9 @@ async def set_password(body: SetPasswordIn):
     cust = await _customer(inv["customer_code"])
     if not user or not pc.domain_ok(user["email"], cust):
         raise HTTPException(400, "Portal access for this email domain has been removed")
+    # an invite never reactivates someone an admin switched off; only an admin reactivation or a fresh invite does
+    if user.get("deactivated_at") or (user.get("password_hash") and not user.get("active")):
+        raise HTTPException(400, "This link is invalid, already used or expired. Ask for a new invite.")
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": hash_password(body.password), "active": True,
                                                               "activated_at": user.get("activated_at") or t,
                                                               "last_login_at": t}, "$inc": {"token_version": 1}})

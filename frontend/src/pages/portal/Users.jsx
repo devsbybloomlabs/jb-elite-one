@@ -61,15 +61,21 @@ export default function Users() {
                 <div className="min-w-0">
                   <p className="font-semibold text-white">{u.name || u.email} {u.id === me.user.id && <span className="text-xs text-white/60">(you)</span>}</p>
                   <p className="break-all text-xs text-white/65">{u.email}{u.title ? ` · ${u.title}` : ""}</p>
-                  <div className="mt-1"><Pill value={u.invited ? "invited" : u.active ? "active" : "inactive"} /></div>
+                  <div className="mt-1"><Pill value={u.deactivated ? "inactive" : u.invited ? "invited" : u.active ? "active" : "inactive"} /></div>
                 </div>
                 <Select label={`Role for ${u.name || u.email}`} value={u.portal_role} disabled={!!busy}
                         onChange={(e) => act(`p${u.id}`, () => portalApi.put(`/users/${u.id}`, { portal_role: e.target.value }), "Role updated")}
                         options={roles} />
                 <div className="flex gap-2">
                   {u.invited ? (
-                    <Button variant="ghost" disabled={!!busy}
-                            onClick={() => act(`i${u.id}`, () => portalApi.post(`/users/${u.id}/resend-invite`), "Invite sent again")}>Resend invite</Button>
+                    <>
+                      <Button variant="ghost" disabled={!!busy}
+                              onClick={() => act(`i${u.id}`, () => portalApi.post(`/users/${u.id}/resend-invite`), "Invite sent again")}>{u.deactivated ? "Re-invite" : "Resend invite"}</Button>
+                      {!u.deactivated && (
+                        <Button variant="danger" disabled={!!busy}
+                                onClick={() => act(`d${u.id}`, () => portalApi.put(`/users/${u.id}`, { active: false }), "Invite cancelled")}>Deactivate</Button>
+                      )}
+                    </>
                   ) : u.id !== me.user.id && (
                     <Button variant={u.active ? "danger" : "ghost"} disabled={!!busy}
                             onClick={() => act(`d${u.id}`, () => portalApi.put(`/users/${u.id}`, { active: !u.active }),

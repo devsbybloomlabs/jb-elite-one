@@ -80,6 +80,7 @@ def public_user(user: dict) -> dict:
     return {"id": user["_id"], "email": user["email"], "name": user.get("name"), "title": user.get("title"),
             "portal_role": user.get("portal_role"), "role_label": ROLE_LABELS.get(user.get("portal_role"), ""),
             "active": bool(user.get("active")), "invited": not user.get("password_hash"),
+            "deactivated": bool(user.get("deactivated_at")),
             "last_login_at": user.get("last_login_at"), "created_at": user.get("created_at")}
 
 

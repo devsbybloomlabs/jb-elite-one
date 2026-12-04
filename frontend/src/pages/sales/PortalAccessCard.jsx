@@ -100,7 +100,7 @@ export default function PortalAccessCard({ customer }) {
                   <p className="font-semibold text-white">{u.name || u.email}</p>
                   <p className="break-all text-xs text-white/60">{u.email}{u.last_login_at ? ` · last sign-in ${fmtDateTime(u.last_login_at)}` : ""}</p>
                   <div className="mt-1">
-                    <Badge tone={u.invited ? "amber" : u.active ? "green" : "neutral"}>{u.invited ? "Invited" : u.active ? "Active" : "Inactive"}</Badge>
+                    <Badge tone={u.deactivated ? "neutral" : u.invited ? "amber" : u.active ? "green" : "neutral"}>{u.deactivated ? "Inactive" : u.invited ? "Invited" : u.active ? "Active" : "Inactive"}</Badge>
                   </div>
                 </div>
                 {edit ? (
@@ -110,8 +110,14 @@ export default function PortalAccessCard({ customer }) {
                 {edit && (
                   <div className="flex gap-2">
                     {u.invited ? (
-                      <Button variant="ghost" disabled={!!busy}
-                              onClick={() => act(`i${u.id}`, () => api.post(`/portal/admin/users/${u.id}/resend-invite`), "Invite sent again")}>Resend invite</Button>
+                      <>
+                        <Button variant="ghost" disabled={!!busy}
+                                onClick={() => act(`i${u.id}`, () => api.post(`/portal/admin/users/${u.id}/resend-invite`), "Invite sent again")}>{u.deactivated ? "Re-invite" : "Resend invite"}</Button>
+                        {!u.deactivated && (
+                          <Button variant="danger" disabled={!!busy}
+                                  onClick={() => act(`d${u.id}`, () => api.put(`/portal/admin/users/${u.id}`, { active: false }), "Invite cancelled")}>Deactivate</Button>
+                        )}
+                      </>
                     ) : (
                       <Button variant={u.active ? "danger" : "ghost"} disabled={!!busy}
                               onClick={() => act(`d${u.id}`, () => api.put(`/portal/admin/users/${u.id}`, { active: !u.active }),
