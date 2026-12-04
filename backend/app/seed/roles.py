@@ -1,15 +1,20 @@
 """Seed roles mirroring JB Elite's org (placeholders until the client confirms its hierarchy)."""
 
 from app.core.ids import now
+from app.core.rbac import MODULE_KEYS
 
 ALL = ["*"]
 VIEW = ["view"]
 WORK = ["view", "create", "edit", "export"]
 LEAD = ["view", "create", "edit", "approve", "export"]
+CEO = ["view", "approve", "export"]
+# PLT-02: the CEO reads every business module but not Super Admin (users, roles, rules, jobs, audit admin).
+# An explicit list, not {"*": ...}: the "*" module wildcard also covers "admin".
+CEO_PERMS = {m: CEO for m in MODULE_KEYS if m != "admin"}
 
 ROLES = [
     ("super_admin", "Super Admin", {"*": ALL}, True),
-    ("ceo", "CEO", {"*": ["view", "approve", "export"]}, True),
+    ("ceo", "CEO", CEO_PERMS, True),
     ("finance_manager", "Finance Manager", {"dashboard": VIEW, "finance": LEAD, "expenses": LEAD, "hr": LEAD, "kpi": LEAD,
                                             "purchasing": VIEW, "logistics": VIEW, "approvals": LEAD, "ai": WORK,
                                             "comms": WORK}, True),
@@ -45,8 +50,22 @@ P7_GRANTS = {"sales_manager": {"intel": LEAD}, "sales_rep": {"intel": WORK}, "se
 P8_GRANTS = {"sales_rep": {"marketing": WORK}, "ceo": {"marketing": VIEW}}  # P8a marketing tab (sales_manager has LEAD)
 
 
+async def _ceo_without_admin(db):
+    """PLT-02 migration: a stored CEO role still on the old {"*": [...]} wildcard gets the explicit module list."""
+    role = await db.roles.find_one({"_id": "ceo", "ceo_no_admin": {"$exists": False}})
+    if not role:
+        return
+    perms = role.get("permissions") or {}
+    if "*" in perms:
+        wild = perms.pop("*")
+        perms = {**{m: list(wild) for m in MODULE_KEYS if m != "admin"}, **perms}
+        perms.pop("admin", None)
+    await db.roles.update_one({"_id": "ceo"}, {"$set": {"permissions": perms, "ceo_no_admin": True}})
+
+
 async def seed_roles(db):
     if await db.roles.count_documents({}):
+        await _ceo_without_admin(db)
         for rid, _name, perms, _mfa in ROLES:
             add = {f"permissions.{m}": perms[m] for m in NEW_MODULES if m in perms}
             for key, val in add.items():
@@ -75,6 +94,6 @@ async def seed_roles(db):
     await db.roles.insert_many([
         {"_id": rid, "name": name, "permissions": {**perms, **P7_GRANTS.get(rid, {}), **P8_GRANTS.get(rid, {})},
          "mfa_required": mfa, "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS, "p8_grants": rid in P8_GRANTS,
-         "created_at": now()}
+         "ceo_no_admin": rid == "ceo", "created_at": now()}
         for rid, name, perms, mfa in ROLES
     ])

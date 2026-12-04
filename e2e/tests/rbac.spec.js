@@ -6,6 +6,8 @@ const ALL = ["CEO Dashboard", "Sales & CRM", "Field Sales", "Inventory", "Purcha
 
 const EXPECTED = {
   usr_admin: ALL,
+  // PLT-02: the CEO reads every business module but not Super Admin
+  usr_ceo: ALL.filter((t) => t !== "Super Admin"),
   usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Intelligence", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant"],
   usr_qa: ["Expenses"],
   usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
@@ -44,6 +46,15 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
     await expect(page).not.toHaveURL(/\/admin/);
     const rep = await apiAs(request, "usr_rep_ph");
     expect((await rep.get("/admin/users")).status).toBe(403);
+  });
+
+  test("PLT-02 the CEO is kept out of Super Admin in the app and the API", async ({ page, request }) => {
+    await loginAs(page, request, "usr_ceo", "/admin/users");
+    await expect(page).not.toHaveURL(/\/admin/);
+    const ceo = await apiAs(request, "usr_ceo");
+    for (const path of ["/admin/users", "/admin/roles", "/admin/rules", "/admin/jobs", "/admin/audit"]) {
+      expect((await ceo.get(path)).status, path).toBe(403);
+    }
   });
 
   test("SVC service manager sees every service tab; an engineer lands on My jobs without manager pages", async ({ page, request }) => {
