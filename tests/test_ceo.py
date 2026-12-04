@@ -184,10 +184,14 @@ def test_ceo08_management_reports_export():
     csv = requests.get(f"{BASE}/dashboard/reports/sales_by_period", headers=h("ceo"), params={"format": "csv", "country": "SG"})
     assert csv.status_code == 200 and "Bookings (PHP)" in csv.text and "JBE-PH" not in csv.text
     assert requests.get(f"{BASE}/dashboard/reports/nope", headers=h("ceo")).status_code == 404
-    # managers without finance don't get the receivables report, and need export rights to download
+    # managers without finance don't get the receivables report; managers who view the dashboard may download (CEO-08)
     sm_keys = [x["key"] for x in ok(requests.get(f"{BASE}/dashboard/reports", headers=h("salesmgr")))["items"]]
     assert "receivables_aging" not in sm_keys and "pipeline_forecast" in sm_keys
-    assert requests.get(f"{BASE}/dashboard/reports/pipeline_forecast", headers=h("salesmgr")).status_code == 403
+    r = requests.get(f"{BASE}/dashboard/reports/pipeline_forecast", headers=h("salesmgr"), params={"format": "csv"})
+    assert r.status_code == 200
+    assert requests.get(f"{BASE}/dashboard/reports/receivables_aging", headers=h("salesmgr")).status_code in (403, 404)
+    # a role without dashboard view can't download at all
+    assert requests.get(f"{BASE}/dashboard/reports/pipeline_forecast", headers=h("rep.ph")).status_code == 403
 
 
 def _bookings(**params) -> dict:
