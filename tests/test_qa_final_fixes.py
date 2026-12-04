@@ -199,3 +199,29 @@ def test_com02_tms03_deactivated_contact_email_and_phone_are_not_known_senders()
     assert not (msg.get("links") or {}).get("quotation_id"), "no quote drafted for a deactivated contact"
     by_phone = inbound(channel="viber", from_email=phone, body="Hi, where is my order?")
     assert by_phone["sender"].get("contact_id") != con["id"], digits
+
+
+# ---------- MOB-06: points only while clocked in, never on shift hours alone ----------
+
+def test_mob06_no_clock_in_keeps_no_points_and_clock_out_ends_the_window():
+    from datetime import datetime as dt, timedelta
+    from test_mobile_api import TZ, _clear_day, _local, _past_workday, clocked, uid_of
+    rep = uid_of("rep.ph")
+    ok(requests.post(f"{BASE}/location/consent", headers=h("rep.ph"), json={"granted": True}))
+    day = _past_workday(1)  # inside the 30-day retention
+    MONGO.location_consents.update_one({"user_id": rep}, {"$set": {"at": dt(day.year, day.month, day.day, tzinfo=TZ) - timedelta(days=1)}})
+    emp = MONGO.employees.find_one({"user_id": rep}, {"_id": 1})
+    key = {"employee_id": emp["_id"], "date": day.isoformat()}
+    saved = MONGO.attendance.find_one(key)
+    MONGO.attendance.delete_one(key)
+    try:
+        _clear_day(rep, day)
+        pts = {"points": [{"lat": 14.51, "lng": 121.0, "accuracy_m": 9, "at": _local(day, 10, m)} for m in (0, 10)]}
+        assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts)) == {"stored": 0, "dropped": 2}
+    finally:
+        if saved:
+            MONGO.attendance.insert_one(saved)
+    _clear_day(rep, day)
+    with clocked(rep, day, time_in=(9, 0), time_out=(12, 0)):
+        pts = {"points": [{"lat": 14.52, "lng": 121.0, "accuracy_m": 9, "at": _local(day, hh, 0)} for hh in (8, 10, 16)]}
+        assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts)) == {"stored": 1, "dropped": 2}

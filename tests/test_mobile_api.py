@@ -5,6 +5,7 @@ import hashlib
 import os
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -155,6 +156,26 @@ def test_mob06_consent_needed_and_only_field_roles():
     assert requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts).status_code == 403
 
 
+@contextmanager
+def clocked(user_id, day, time_in=(8, 0), time_out=(17, 0)):
+    """MOB-06 keeps points only while clocked in: give the user an attendance row for a past day (restored after)."""
+    emp = MONGO.employees.find_one({"user_id": user_id}, {"_id": 1})
+    assert emp, f"{user_id} has no employee record"
+    key = {"employee_id": emp["_id"], "date": day.isoformat()}
+    before = MONGO.attendance.find_one(key)
+    t_in = datetime(day.year, day.month, day.day, *time_in, tzinfo=TZ).astimezone(timezone.utc)
+    t_out = datetime(day.year, day.month, day.day, *time_out, tzinfo=TZ).astimezone(timezone.utc) if time_out else None
+    MONGO.attendance.update_one(key, {"$set": {"user_id": user_id, "time_in": t_in, "time_out": t_out, "status": "present"},
+                                      "$setOnInsert": {"source": "test_mob06"}}, upsert=True)
+    try:
+        yield
+    finally:
+        if before:
+            MONGO.attendance.replace_one({"_id": before["_id"]}, before)
+        else:
+            MONGO.attendance.delete_one(key)
+
+
 def _clear_day(user_id, day):
     start = datetime(day.year, day.month, day.day, tzinfo=TZ)
     MONGO.location_pings.delete_many({"user_id": user_id, "at": {"$gte": start, "$lt": start + timedelta(days=1)}})
@@ -175,7 +196,8 @@ def test_mob06_points_kept_only_inside_work_hours_and_latest_position_updated():
         {"lat": lat, "lng": 121.003, "accuracy_m": 12, "at": _local(day, 3, 0)},    # night: dropped
         {"lat": lat, "lng": 121.004, "accuracy_m": 12, "at": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()},
     ]}
-    r = ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts))
+    with clocked(rep, day):
+        r = ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts))
     assert r == {"stored": 2, "dropped": 3}, r
     assert MONGO.location_pings.count_documents({"user_id": rep, "lat": lat}) == 2
     pos = MONGO.engineer_positions.find_one({"user_id": rep, "source": "background", "lat": lat})
@@ -200,6 +222,11 @@ def test_mob06_a_batch_sent_again_or_overlapping_stores_nothing_twice():
     day = _past_workday(2)
     MONGO.location_consents.update_one({"user_id": rep}, {"$set": {"at": datetime(day.year, day.month, day.day, tzinfo=TZ) - timedelta(days=1)}})
     _clear_day(rep, day)
+    with clocked(rep, day):
+        _batches_stored_once(rep, day)
+
+
+def _batches_stored_once(rep, day):
     batch = {"points": [{"lat": 14.55, "lng": 121.0, "accuracy_m": 9, "at": _local(day, 11, m)} for m in (0, 1, 2)]}
     assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=batch)) == {"stored": 3, "dropped": 0}
     # the same batch again without a key (lost answer, older app): nothing new

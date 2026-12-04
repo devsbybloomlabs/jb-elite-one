@@ -2,8 +2,9 @@
 
 Field staff opt in once (`POST /location/consent`); the app then sends batches of points while they are at work. A point
 is kept only when the person has consented, has a role in the `location_tracking` rule, and the point falls inside
-work hours: clocked in today (HR attendance) or, without a clock-in, inside the shift from the `attendance_policy`
-rule on a work day, plus a short grace after the shift. Everything else is dropped and counted, never stored.
+the time they were clocked in that day (HR attendance: from time_in to time_out plus a short grace, or to now while
+the shift is open). Without a clock-in nothing is kept, shift hours or not. Everything else is dropped and counted,
+never stored.
 Points live in `location_pings` for `retention_days` (TTL); the newest one also goes to `engineer_positions`, so the
 service dispatch map keeps showing where engineers are.
 
@@ -25,7 +26,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.modules.auth.deps import current_user
 from app.modules.devices.rules import DEFAULT_LOCATION
-from app.modules.hr.common import TZ, attendance_policy
+from app.modules.hr.common import TZ
 
 router = APIRouter(prefix="/location", tags=["location"])
 CONSENT_VERSION = "2026-12-05.2"  # bump when the consent text changes; older consents must be renewed
@@ -107,26 +108,22 @@ async def set_consent(body: ConsentIn, user: dict = Depends(current_user)):
 
 
 async def _work_window(user: dict, day_local) -> tuple[datetime, datetime] | None:
-    """(start, end) in UTC for the user's working time on a local day, or None when they don't work that day."""
+    """(start, end) in UTC for the time the user was clocked in on a local day, or None when they weren't.
+
+    MOB-06: the consent says points are kept only while clocked in, so there is no fallback to the shift hours: no
+    clock-in (or a leave day) means nothing is kept. An open shift runs to now; a closed one to time_out + grace."""
     cfg = await _cfg()
     grace = timedelta(minutes=int(cfg.get("after_hours_grace_min") or 0))
     emp = await db.employees.find_one({"user_id": user["_id"]}, {"_id": 1})
-    if emp:
-        att = await db.attendance.find_one({"employee_id": emp["_id"], "date": day_local.isoformat()})
-        if att and att.get("status") == "leave":
-            return None
-        if att and att.get("time_in"):
-            start = att["time_in"] if att["time_in"].tzinfo else att["time_in"].replace(tzinfo=timezone.utc)
-            end = att.get("time_out")
-            end = (end if end.tzinfo else end.replace(tzinfo=timezone.utc)) + grace if end else now() + timedelta(minutes=5)
-            return start, end
-    pol = await attendance_policy()
-    if day_local.weekday() not in (pol.get("work_days") or [0, 1, 2, 3, 4]):
+    if not emp:
         return None
-    hh, mm = (int(x) for x in str(pol.get("shift_start") or "08:30").split(":"))
-    start = datetime(day_local.year, day_local.month, day_local.day, hh, mm, tzinfo=TZ)
-    end = start + timedelta(hours=float(pol.get("hours_per_day") or 8) + 1) + grace  # +1 h lunch
-    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+    att = await db.attendance.find_one({"employee_id": emp["_id"], "date": day_local.isoformat()})
+    if not att or att.get("status") == "leave" or not att.get("time_in"):
+        return None
+    start = att["time_in"] if att["time_in"].tzinfo else att["time_in"].replace(tzinfo=timezone.utc)
+    end = att.get("time_out")
+    end = (end if end.tzinfo else end.replace(tzinfo=timezone.utc)) + grace if end else now() + timedelta(minutes=5)
+    return start, end
 
 
 class PointIn(BaseModel):
