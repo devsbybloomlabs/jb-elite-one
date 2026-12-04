@@ -1,20 +1,22 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fmtMoney, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
-import { FormDialog, useAction } from "@/components/biz";
+import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
+import { DealActions } from "./deals";
 
 function NewOpportunity({ open, onOpenChange, onDone }) {
-  const { data: customers } = useApi("/customers", { limit: 500 });
   const [f, setF] = useState({ customer_code: "", title: "", value: "", currency: "PHP", reference: "" });
   const [items, setItems] = useState([]);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
+    if (!f.customer_code) { toast.error("Choose a customer"); return; }
     const rfq = items.length || f.reference ? { reference: f.reference || null, items: items.filter((i) => i.sku && i.qty > 0) } : null;
     const r = await run("save", () => api.post("/opportunities", {
       customer_code: f.customer_code, title: f.title, currency: f.currency,
@@ -25,8 +27,7 @@ function NewOpportunity({ open, onOpenChange, onDone }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New opportunity" busy={busy === "save"} onSubmit={submit}
       description="Log a lead, or a customer RFQ with the parts they asked for.">
-      <Select label="Customer" value={f.customer_code} onChange={set("customer_code")} placeholder="Choose a customer"
-        options={(customers?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
+      <CustomerPicker value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c.code, currency: c.currency || f.currency })} />
       <Input label="Title" required value={f.title} onChange={set("title")} placeholder="e.g. Change kits for Line 3" />
       <div className="grid grid-cols-2 gap-3">
         <Input label="Estimated value" inputMode="decimal" value={f.value} onChange={set("value")} />
@@ -78,9 +79,9 @@ export default function Pipeline() {
             </header>
             <ul className="space-y-2">
               {col.items.map((o) => (
-                <li key={o.id}>
+                <li key={o.id} className="rounded-xl bg-black/30 transition hover:bg-white/[0.06]">
                   <button type="button" onClick={() => nav(o.quotation_ids?.length ? `/sales/quotations/${o.quotation_ids.at(-1)}` : `/sales/customers/${o.customer_code}`)}
-                    className="w-full rounded-xl bg-black/30 p-3 text-left transition hover:bg-white/[0.06]">
+                    className="w-full p-3 pb-2 text-left">
                     <p className="text-sm font-medium leading-snug">{o.title}</p>
                     <p className="mt-1 text-xs text-white/50">{o.customer_name}</p>
                     <div className="mt-2 flex items-center justify-between text-xs">
@@ -88,6 +89,7 @@ export default function Pipeline() {
                       <span className="text-white/35">{o.rfq ? "RFQ · " : ""}{timeAgo(o.updated_at)}</span>
                     </div>
                   </button>
+                  {o.stage !== "won" && <div className="px-3 pb-3"><DealActions deal={o} onChanged={reload} compact /></div>}
                 </li>
               ))}
             </ul>

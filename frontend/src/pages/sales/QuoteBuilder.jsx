@@ -3,9 +3,8 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
+import { Card, CustomerPicker, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
 
 const blank = () => ({ sku: "", description: "", qty: 1, discount_pct: "", price: "", list: null, available: null });
 
@@ -13,7 +12,6 @@ export default function QuoteBuilder() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const { data: customers } = useApi("/customers", { limit: 500 });
   const [customer, setCustomer] = useState(params.get("customer") || "");
   const [opportunity, setOpportunity] = useState(params.get("opportunity") || "");
   const [contactId, setContactId] = useState("");
@@ -36,12 +34,29 @@ export default function QuoteBuilder() {
     if (!customer) { setDetail(null); return; }
     api.get(`/customers/${customer}`).then(({ data }) => {
       setDetail(data);
-      if (!id && opportunity) {
-        const opp = data.opportunities.find((o) => o.id === opportunity);
-        if (opp?.rfq?.items?.length) setLines(opp.rfq.items.map((it) => ({ ...blank(), sku: it.sku, qty: it.qty })));
-      }
+      if (!id && opportunity) prefill(data.opportunities.find((o) => o.id === opportunity), data);
     }).catch(() => setDetail(null));
   }, [customer]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Load the deal's RFQ items as quote lines, with description, list price and stock from the catalog. */
+  const prefill = async (opp, cust = detail) => {
+    const items = opp?.rfq?.items || [];
+    if (!items.length) return;
+    const cur = cust?.currency || "PHP";
+    const rows = await Promise.all(items.map(async (it) => {
+      const hit = await api.get("/catalog", { params: { q: it.sku, company_id: cust?.company_id, currency: cur, limit: 10 } })
+        .then((r) => r.data.items.find((x) => x.sku === it.sku)).catch(() => null);
+      return { ...blank(), sku: it.sku, qty: it.qty, description: hit?.description || "", list: hit?.list_price_minor ?? null, available: hit?.available ?? null };
+    }));
+    setLines((cur0) => {
+      const typed = cur0.filter((l) => l.sku);
+      return typed.length ? [...typed, ...rows.filter((r) => !typed.some((l) => l.sku === r.sku))] : rows;
+    });
+  };
+  const pickDeal = (oid) => {
+    setOpportunity(oid);
+    if (oid) prefill(detail?.opportunities.find((o) => o.id === oid));
+  };
 
   const currency = detail?.currency || "PHP";
   const total = useMemo(() => lines.reduce((s, l) => {
@@ -75,12 +90,11 @@ export default function QuoteBuilder() {
         <div className="space-y-4">
           <Card>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Select label="Customer" value={customer} disabled={!!id} onChange={(e) => { setCustomer(e.target.value); setOpportunity(""); }}
-                placeholder="Choose a customer" options={(customers?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
+              <CustomerPicker value={customer} disabled={!!id} onChange={(c) => { setCustomer(c.code); setOpportunity(""); setContactId(""); }} />
               <Select label="Contact" value={contactId} onChange={(e) => setContactId(e.target.value)} placeholder="Primary contact"
-                options={[{ value: "", label: "Primary contact" }, ...(detail?.contacts || []).map((c) => ({ value: c.id, label: `${c.name}${c.title ? `, ${c.title}` : ""}` }))]} />
+                options={[{ value: "", label: "Primary contact" }, ...(detail?.contacts || []).filter((c) => c.active !== false || c.id === contactId).map((c) => ({ value: c.id, label: `${c.name}${c.title ? `, ${c.title}` : ""}` }))]} />
               {!id && detail?.opportunities?.length > 0 && (
-                <Select label="Deal (optional)" value={opportunity} onChange={(e) => setOpportunity(e.target.value)}
+                <Select label="Deal (optional)" value={opportunity} onChange={(e) => pickDeal(e.target.value)}
                   options={[{ value: "", label: "None" }, ...detail.opportunities.filter((o) => !["won", "lost"].includes(o.stage)).map((o) => ({ value: o.id, label: o.title }))]} />
               )}
             </div>

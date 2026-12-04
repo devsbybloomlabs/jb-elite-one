@@ -189,6 +189,67 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
   );
 }
 
+/**
+ * Customer picker that searches on the server as you type (the customer list is too long to load whole).
+ * value is the customer code; onChange receives the chosen customer row.
+ */
+export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer", disabled, placeholder = "Search customer name or code" }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [items, setItems] = useState([]);
+  const [picked, setPicked] = useState(null);
+  useEffect(() => {
+    if (!value) { setPicked(null); return; }
+    if (picked?.code === value) return;
+    api.get("/customers", { params: { q: value, limit: 10 } })
+      .then((r) => setPicked(r.data.items.find((c) => c.code === value) || { code: value, name: value }))
+      .catch(() => setPicked({ code: value, name: value }));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setTimeout(() => {
+      api.get("/customers", { params: { q: q || undefined, limit: 25 } })
+        .then((r) => setItems(r.data.items)).catch(() => setItems([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, open]);
+  const shown = picked && picked.code === value ? `${picked.name}${picked.name !== picked.code ? ` (${picked.code})` : ""}` : "";
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-medium text-white/60">{fieldLabel}</p>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label={fieldLabel} disabled={disabled}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-left text-sm disabled:opacity-60">
+            <span className={cn("truncate", shown ? "text-white" : "text-white/50")}>{shown || placeholder}</span>
+            <ChevronsUpDown size={14} className="shrink-0 text-white/40" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[min(92vw,420px)] border-white/10 bg-ink-800 p-0" align="start">
+          <Command shouldFilter={false} className="bg-transparent">
+            <CommandInput placeholder={placeholder} value={q} onValueChange={setQ} />
+            <CommandList>
+              <CommandEmpty>No matching customers.</CommandEmpty>
+              <CommandGroup>
+                {items.map((c) => (
+                  <CommandItem key={c.code} value={c.code} onSelect={() => { setPicked(c); onChange(c); setOpen(false); }}
+                    className="flex items-center gap-2 py-2">
+                    <Check size={14} className={value === c.code ? "opacity-100" : "opacity-0"} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-white">{c.name}</p>
+                      <p className="text-xs text-white/45">{c.code}{c.country ? ` · ${c.country}` : ""}</p>
+                    </div>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
 export function FileLink({ file }) {
   if (!file?.id) return null;
   const href = `${API}/files/${file.id}?token=${encodeURIComponent(getToken() || "")}`;

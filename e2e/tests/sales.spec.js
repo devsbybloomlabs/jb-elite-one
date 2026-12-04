@@ -106,6 +106,63 @@ test.describe("Sales & CRM", () => {
     await expect(page.getByRole("cell", { name: "Line 7" })).toBeVisible();
   });
 
+  test("SAL-03 SAL-04 deal: create quotation prefills its RFQ items, losing the quote loses the deal", async ({ page, request }) => {
+    const mgr = await apiAs(request, "usr_salesmgr");
+    const code = `E2E-${uid().toUpperCase()}`;
+    await mgr.post("/customers", { code, name: `E2E Deals ${code}`, company_id: "JBE-PH", country: "PH" });
+    const title = `E2E deal ${uid()}`;
+    const opp = (await mgr.post("/opportunities", { customer_code: code, title, rfq: { items: [{ sku: SKU, qty: 2 }] } })).body;
+    const other = (await mgr.post("/opportunities", { customer_code: code, title: `${title} B`, rfq: { items: [{ sku: SKU, qty: 1 }] } })).body;
+
+    // picking a deal in the builder loads its RFQ items
+    await loginAs(page, request, "usr_salesmgr", `/sales/quotations/new?customer=${code}`);
+    await expect(page.getByRole("button", { name: "Customer" })).toContainText(code);
+    await page.getByLabel("Deal (optional)").click();
+    await page.getByRole("option", { name: `${title} B` }).click();
+    await expect(page.getByRole("button", { name: "Part for line 1" })).toContainText(SKU);
+
+    // "Create quotation" on the customer's Deals tab opens the builder for that deal
+    await page.goto(`/sales/customers/${code}`);
+    await page.getByRole("tab", { name: /Deals/ }).click();
+    await expect(page.getByText("RFQ received").first()).toBeVisible();
+    await page.getByRole("button", { name: `Create quotation for ${title}`, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`opportunity=${opp.id}`));
+    await expect(page.getByRole("button", { name: "Part for line 1" })).toContainText(SKU);
+    await expect(page.getByLabel("Qty")).toHaveValue("2");
+    await page.getByRole("button", { name: "Save and reserve stock" }).click();
+    await expect(page.getByRole("heading", { name: /Quotation QT-/ })).toBeVisible();
+    await page.getByRole("button", { name: "Mark lost" }).click();
+    await expect(page.getByText(/the deal moves to Lost too/)).toBeVisible();
+    await page.getByLabel("Reason").fill("e2e lost on price");
+    await page.getByRole("dialog").getByRole("button", { name: "Mark lost" }).click();
+    await expect(page.getByText("Marked lost, stock released")).toBeVisible();
+    expect((await mgr.get(`/opportunities/${opp.id}`)).body.stage).toBe("lost");
+
+    // stage moves from the pipeline card
+    await page.goto("/sales");
+    await page.getByLabel(`Stage of ${title} B`).click();
+    await page.getByRole("option", { name: "Quoted" }).click();
+    await expect(page.getByText("Moved to Quoted")).toBeVisible();
+    expect((await mgr.get(`/opportunities/${other.id}`)).body.stage).toBe("quoted");
+  });
+
+  test("SAL-03 customer picker searches the server, past the first 500 customers", async ({ page, request }) => {
+    const mgr = await apiAs(request, "usr_salesmgr");
+    const code = `E2E-${uid().toUpperCase()}`;
+    const name = `Zz Picker ${code}`;
+    await mgr.post("/customers", { code, name, company_id: "JBE-PH", country: "PH" });
+    await loginAs(page, request, "usr_salesmgr", "/sales");
+    await page.getByRole("button", { name: "New opportunity" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name: "Customer" }).click();
+    await page.getByPlaceholder("Search customer name or code").fill(code);
+    await page.getByRole("option", { name: new RegExp(code) }).click();
+    await expect(dlg.getByRole("button", { name: "Customer" })).toContainText(name);
+    await dlg.getByLabel("Title").fill(`Picker deal ${uid()}`);
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Opportunity added")).toBeVisible();
+  });
+
   test("SAL-06 follow-up job runs and records outcomes", async ({ request }) => {
     const admin = await apiAs(request, "usr_admin");
     const r = await admin.post("/admin/jobs/quote_follow_ups/run");
