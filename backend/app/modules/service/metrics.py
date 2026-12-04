@@ -56,12 +56,16 @@ async def repeat_failures(scope: dict, start: datetime, end: datetime, window_da
     """A repeat is a ticket on a serial created within `window_days` after an earlier ticket on it was resolved."""
     serials = await db.tickets.distinct("serial_no", {**scope, "created_at": {"$gte": start, "$lt": end},
                                                       "serial_no": {"$nin": [None, ""]}})
-    out = []
+    by_serial: dict[str, list[dict]] = {s: [] for s in serials}
+    # one query for every serial (was one per serial: hundreds of round trips on the CEO view, PLT-09)
+    async for t in db.tickets.find({"serial_no": {"$in": serials}, "created_at": {"$lt": end},
+                                    "status": {"$ne": "cancelled"}},
+                                   {"serial_no": 1, "number": 1, "created_at": 1, "resolved_at": 1, "customer_name": 1,
+                                    "machine": 1}).sort("created_at", 1):
+        by_serial[t["serial_no"]].append(t)
+    found = []
     for serial in serials:
-        rows = [t async for t in db.tickets.find({"serial_no": serial, "created_at": {"$lt": end},
-                                                  "status": {"$ne": "cancelled"}},
-                                                 {"number": 1, "created_at": 1, "resolved_at": 1, "customer_name": 1,
-                                                  "machine": 1}).sort("created_at", 1)]
+        rows = by_serial[serial]
         repeats, involved = 0, []
         for i, t in enumerate(rows):
             if t["created_at"] < start:
@@ -74,10 +78,15 @@ async def repeat_failures(scope: dict, start: datetime, end: datetime, window_da
                     if x.get("number") not in involved:
                         involved.append(x.get("number"))
         if repeats:
-            eq = await db.installed_equipment.find_one({"serial_no": serial}, {"model": 1})
-            out.append({"serial_no": serial, "customer_name": rows[-1].get("customer_name"),
-                        "model": (eq or {}).get("model") or (rows[-1].get("machine") or {}).get("model"),
-                        "count": repeats, "ticket_numbers": involved})
+            found.append((serial, rows, repeats, involved))
+    models: dict[str, str | None] = {}
+    if found:
+        async for e in db.installed_equipment.find({"serial_no": {"$in": [f[0] for f in found]}},
+                                                   {"serial_no": 1, "model": 1}):
+            models.setdefault(e["serial_no"], e.get("model"))  # first match, as find_one gave
+    out = [{"serial_no": serial, "customer_name": rows[-1].get("customer_name"),
+            "model": models.get(serial) or (rows[-1].get("machine") or {}).get("model"),
+            "count": repeats, "ticket_numbers": involved} for serial, rows, repeats, involved in found]
     return sorted(out, key=lambda r: -r["count"])
 
 
