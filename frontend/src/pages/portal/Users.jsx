@@ -1,0 +1,86 @@
+// CSX-02 the customer's own portal users: approve access requests, change roles, deactivate.
+import { useState } from "react";
+import { toast } from "sonner";
+import { errorText, portalApi } from "@/lib/api";
+import { fmtDateTime } from "@/lib/format";
+import { Alert, Button, Select } from "@/components/ui";
+import { usePortal, Header, Panel, Pill, usePortalApi } from "@/pages/portal/ui";
+
+export default function Users() {
+  const { me, reload: reloadMe } = usePortal();
+  const { data, error, reload } = usePortalApi("/users");
+  const [roleFor, setRoleFor] = useState({});
+  const [busy, setBusy] = useState(null);
+  const act = async (key, fn, msg) => {
+    setBusy(key);
+    try {
+      await fn();
+      toast.success(msg);
+      await reload();
+      reloadMe();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return null;
+  const roles = data.roles;
+  return (
+    <>
+      <Header title="Users" sub={`Who at ${me.customer.name} can use this portal. Approved domains: ${data.domains.join(", ") || "none"}`} />
+      <div className="space-y-4">
+        <Panel title={`Access requests (${data.requests.length})`}>
+          {data.requests.length === 0 ? <p className="text-sm text-white/65">No requests waiting.</p> : (
+            <ul className="divide-y divide-white/[0.06]">
+              {data.requests.map((r) => (
+                <li key={r.id} className="grid gap-3 py-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-white">{r.name}</p>
+                    <p className="break-all text-xs text-white/65">{r.email}{r.title ? ` · ${r.title}` : ""} · {fmtDateTime(r.created_at)}</p>
+                  </div>
+                  <Select label={`Role for ${r.name}`} value={roleFor[r.id] || ""} 
+                          onChange={(e) => setRoleFor({ ...roleFor, [r.id]: e.target.value })} options={[{ value: "", label: "Pick a role" }, ...roles]} />
+                  <div className="flex gap-2">
+                    <Button busy={busy === `a${r.id}`} disabled={!roleFor[r.id] || !!busy}
+                            onClick={() => act(`a${r.id}`, () => portalApi.post(`/requests/${r.id}/approve`, { portal_role: roleFor[r.id] }),
+                              `Approved. ${r.name} gets an email to set a password.`)}>Approve</Button>
+                    <Button variant="ghost" disabled={!!busy}
+                            onClick={() => act(`r${r.id}`, () => portalApi.post(`/requests/${r.id}/reject`, {}), "Request declined")}>Decline</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title={`Portal users (${data.users.length})`}>
+          <ul className="divide-y divide-white/[0.06]">
+            {data.users.map((u) => (
+              <li key={u.id} className="grid gap-3 py-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+                <div className="min-w-0">
+                  <p className="font-semibold text-white">{u.name || u.email} {u.id === me.user.id && <span className="text-xs text-white/60">(you)</span>}</p>
+                  <p className="break-all text-xs text-white/65">{u.email}{u.title ? ` · ${u.title}` : ""}</p>
+                  <div className="mt-1"><Pill value={u.invited ? "invited" : u.active ? "active" : "inactive"} /></div>
+                </div>
+                <Select label={`Role for ${u.name || u.email}`} value={u.portal_role} disabled={!!busy}
+                        onChange={(e) => act(`p${u.id}`, () => portalApi.put(`/users/${u.id}`, { portal_role: e.target.value }), "Role updated")}
+                        options={roles} />
+                <div className="flex gap-2">
+                  {u.invited ? (
+                    <Button variant="ghost" disabled={!!busy}
+                            onClick={() => act(`i${u.id}`, () => portalApi.post(`/users/${u.id}/resend-invite`), "Invite sent again")}>Resend invite</Button>
+                  ) : u.id !== me.user.id && (
+                    <Button variant={u.active ? "danger" : "ghost"} disabled={!!busy}
+                            onClick={() => act(`d${u.id}`, () => portalApi.put(`/users/${u.id}`, { active: !u.active }),
+                              u.active ? "Access removed" : "Access restored")}>{u.active ? "Deactivate" : "Reactivate"}</Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </>
+  );
+}

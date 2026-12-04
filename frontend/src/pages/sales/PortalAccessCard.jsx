@@ -1,6 +1,118 @@
-// CSX-02 staff view of a customer's portal access (owned by the portal agent)
-import { Card } from "@/components/biz";
+// CSX-02 staff view of a customer's portal access: approved email domains, pending requests, portal users.
+import { useState } from "react";
+import { X } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Alert, Badge, Button, Input, Select } from "@/components/ui";
+import { Card, useAction } from "@/components/biz";
 
 export default function PortalAccessCard({ customer }) {
-  return <Card title="Customer portal">Portal access for {customer.name}</Card>;
+  const { can } = useAuth();
+  const edit = can("sales", "edit");
+  const { data, error, reload } = useApi(`/portal/admin/customers/${customer.code}`);
+  const [run, busy] = useAction();
+  const [domain, setDomain] = useState("");
+  const [roleFor, setRoleFor] = useState({});
+
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return null;
+  const saveDomains = async (domains) => {
+    if (await run("dom", () => api.put(`/portal/admin/customers/${customer.code}/domains`, { domains }), "Approved domains saved")) {
+      setDomain("");
+      reload();
+    }
+  };
+  const act = async (key, fn, msg) => { if (await run(key, fn, msg)) reload(); };
+
+  return (
+    <div className="space-y-4">
+      <Card title="Approved email domains">
+        <p className="mb-3 text-sm text-white/60">
+          Anyone with an email at these domains can request portal access. Removing a domain signs its users out at once.
+        </p>
+        <ul aria-label="Approved domains" className="mb-3 flex flex-wrap gap-2">
+          {data.domains.length === 0 && <li className="text-sm text-white/60">No domains yet. The portal is closed for this customer.</li>}
+          {data.domains.map((d) => (
+            <li key={d} className="inline-flex items-center gap-1.5 rounded-full bg-jb/15 px-3 py-1 text-sm text-jb-soft">
+              {d}
+              {edit && (
+                <button type="button" aria-label={`Remove ${d}`} disabled={!!busy} className="rounded-full hover:text-white"
+                        onClick={() => saveDomains(data.domains.filter((x) => x !== d))}><X size={14} aria-hidden="true" /></button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {edit && (
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (domain.trim()) saveDomains([...data.domains, domain.trim()]); }}>
+            <Input label="Add domain" placeholder="customer.com" value={domain} onChange={(e) => setDomain(e.target.value)} className="w-64 max-w-full" />
+            <Button type="submit" busy={busy === "dom"} disabled={!domain.trim()}>Add domain</Button>
+          </form>
+        )}
+      </Card>
+
+      <Card title={`Access requests (${data.requests.length})`}>
+        {data.requests.length === 0 ? <p className="text-sm text-white/60">No requests waiting.</p> : (
+          <ul className="divide-y divide-white/[0.06]">
+            {data.requests.map((r) => (
+              <li key={r.id} className="grid gap-3 py-3 md:grid-cols-[1fr_200px_auto] md:items-end">
+                <div className="min-w-0">
+                  <p className="font-semibold text-white">{r.name}</p>
+                  <p className="break-all text-xs text-white/60">{r.email}{r.title ? ` · ${r.title}` : ""} · {fmtDateTime(r.created_at)}</p>
+                </div>
+                {edit && (
+                  <>
+                    <Select label={`Portal role for ${r.name}`} value={roleFor[r.id] || ""} 
+                            onChange={(e) => setRoleFor({ ...roleFor, [r.id]: e.target.value })} options={[{ value: "", label: "Pick a role" }, ...data.roles]} />
+                    <div className="flex gap-2">
+                      <Button busy={busy === `a${r.id}`} disabled={!roleFor[r.id] || !!busy}
+                              onClick={() => act(`a${r.id}`, () => api.post(`/portal/admin/requests/${r.id}/approve`, { portal_role: roleFor[r.id] }),
+                                `Approved. Invite sent to ${r.email}`)}>Approve</Button>
+                      <Button variant="ghost" disabled={!!busy}
+                              onClick={() => act(`r${r.id}`, () => api.post(`/portal/admin/requests/${r.id}/reject`, {}), "Request declined")}>Decline</Button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title={`Portal users (${data.users.length})`}>
+        {data.users.length === 0 ? <p className="text-sm text-white/60">Nobody from this customer uses the portal yet.</p> : (
+          <ul className="divide-y divide-white/[0.06]">
+            {data.users.map((u) => (
+              <li key={u.id} className="grid gap-3 py-3 md:grid-cols-[1fr_200px_auto] md:items-end">
+                <div className="min-w-0">
+                  <p className="font-semibold text-white">{u.name || u.email}</p>
+                  <p className="break-all text-xs text-white/60">{u.email}{u.last_login_at ? ` · last sign-in ${fmtDateTime(u.last_login_at)}` : ""}</p>
+                  <div className="mt-1">
+                    <Badge tone={u.invited ? "amber" : u.active ? "green" : "neutral"}>{u.invited ? "invited" : u.active ? "active" : "inactive"}</Badge>
+                  </div>
+                </div>
+                {edit ? (
+                  <Select label={`Portal role for ${u.name || u.email}`} value={u.portal_role} disabled={!!busy} options={data.roles}
+                          onChange={(e) => act(`p${u.id}`, () => api.put(`/portal/admin/users/${u.id}`, { portal_role: e.target.value }), "Role updated")} />
+                ) : <p className="text-sm text-white/80">{u.role_label}</p>}
+                {edit && (
+                  <div className="flex gap-2">
+                    {u.invited ? (
+                      <Button variant="ghost" disabled={!!busy}
+                              onClick={() => act(`i${u.id}`, () => api.post(`/portal/admin/users/${u.id}/resend-invite`), "Invite sent again")}>Resend invite</Button>
+                    ) : (
+                      <Button variant={u.active ? "danger" : "ghost"} disabled={!!busy}
+                              onClick={() => act(`d${u.id}`, () => api.put(`/portal/admin/users/${u.id}`, { active: !u.active }),
+                                u.active ? "Portal access removed" : "Portal access restored")}>{u.active ? "Deactivate" : "Reactivate"}</Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
 }
