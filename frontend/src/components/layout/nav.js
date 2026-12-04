@@ -16,7 +16,7 @@ export const MODULE_META = {
   kpi: { icon: Target, path: "/kpi" },
   service: { icon: Wrench, path: "/service" },
   intel: { icon: Lightbulb, path: "/intel" },
-  marketing: { icon: Megaphone, phase: "P8a" },
+  marketing: { icon: Megaphone, path: "/marketing" },
   comms: { icon: Inbox, path: "/comms" },
   support: { icon: Headset, path: "/support" },
   ai: { icon: Bot, path: "/ai/reviews" },

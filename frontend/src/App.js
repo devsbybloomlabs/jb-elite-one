@@ -28,6 +28,8 @@ const MyHr = lazy(() => import("@/pages/hr/Me"));
 const Kpi = lazy(() => import("@/pages/kpi/Kpi"));
 const Service = lazy(() => import("@/pages/service/Service"));
 const Intel = lazy(() => import("@/pages/intel/Intel"));
+const Marketing = lazy(() => import("@/pages/marketing/Marketing"));
+const Portal = lazy(() => import("@/pages/portal/Portal"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -60,6 +62,8 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/mfa-setup" element={<MfaSetup />} />
+            {/* CSX-01 customer portal: its own shell, sign-in and token (P8a) */}
+            <Route path="/portal/*" element={<Portal />} />
             <Route element={<Protected />}>
               <Route index element={<Home />} />
               <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
@@ -77,6 +81,7 @@ export default function App() {
               <Route path="kpi/*" element={<Guard module="kpi"><Kpi /></Guard>} />
               <Route path="service/*" element={<Guard module="service"><Service /></Guard>} />
               <Route path="intel/*" element={<Guard module="intel"><Intel /></Guard>} />
+              <Route path="marketing/*" element={<Guard module="marketing"><Marketing /></Guard>} />
               <Route path="m/:key" element={<ModulePlaceholder />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />

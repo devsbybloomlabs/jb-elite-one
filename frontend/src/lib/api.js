@@ -23,7 +23,7 @@ api.interceptors.response.use(
   (r) => r,
   (err) => {
     const status = err.response?.status;
-    const onAuthPage = window.location.pathname.startsWith("/login");
+    const onAuthPage = window.location.pathname.startsWith("/login") || window.location.pathname.startsWith("/portal");
     if (status === 401 && !onAuthPage && !err.config.url.startsWith("/auth/login")) {
       setToken(null);
       window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
@@ -59,3 +59,31 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
 export const exportUrl = (dataset, format = "csv") =>
   `${API}/export/${dataset}?format=${format}&token=${encodeURIComponent(getToken() || "")}`;
 
+
+/* ---------- Customer portal (P8a): its own token so a staff session and a portal session never mix ---------- */
+const PORTAL_TOKEN_KEY = "jb_portal_token";
+export const getPortalToken = () => {
+  try { return localStorage.getItem(PORTAL_TOKEN_KEY); } catch { return null; }
+};
+export const setPortalToken = (t) => {
+  try { t ? localStorage.setItem(PORTAL_TOKEN_KEY, t) : localStorage.removeItem(PORTAL_TOKEN_KEY); } catch { /* private mode */ }
+};
+
+export const portalApi = axios.create({ baseURL: `${API}/portal`, timeout: 60000 });
+portalApi.interceptors.request.use((config) => {
+  const t = getPortalToken();
+  if (t) config.headers.Authorization = `Bearer ${t}`;
+  return config;
+});
+const PORTAL_PUBLIC = ["/portal/login", "/portal/request-access", "/portal/set-password"];
+portalApi.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const path = window.location.pathname;
+    if (err.response?.status === 401 && !PORTAL_PUBLIC.some((p) => path.startsWith(p))) {
+      setPortalToken(null);
+      window.location.assign(`/portal/login?next=${encodeURIComponent(path)}`);
+    }
+    return Promise.reject(err);
+  }
+);

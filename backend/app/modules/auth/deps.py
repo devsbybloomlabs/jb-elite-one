@@ -37,6 +37,8 @@ async def _load(request: Request) -> dict:
         raise HTTPException(401, "Account disabled")
     if user.get("token_version", 0) != data.get("tv", 0):
         raise HTTPException(401, "Session revoked")
+    if user.get("kind") == "customer":  # customer portal users never reach staff routes (CSX-01)
+        raise HTTPException(403, "Customer accounts sign in at the customer portal")
     request.state.user = user
     return user
 
@@ -57,3 +59,29 @@ def public_user(user: dict) -> dict:
     out = {k: v for k, v in user.items() if k not in hidden}
     out["id"] = out.pop("_id")
     return out
+
+
+def email_domain(email: str) -> str:
+    return email.rsplit("@", 1)[-1].strip().lower() if "@" in (email or "") else ""
+
+
+async def portal_user(request: Request) -> dict:
+    """Customer portal routes (P8a). Accepts only `typ: "portal"` tokens for `kind: "customer"` users, and re-checks
+    on every request that the user's email domain is still approved for their customer (CSX-02), so removing a
+    domain cuts its users off at once."""
+    try:
+        data = read_token(_bearer(request), "portal")
+    except jwt.PyJWTError:
+        raise HTTPException(401, "Session expired or invalid")
+    user = await db.users.find_one({"_id": data["sub"], "kind": "customer"})
+    if not user or not user.get("active", True):
+        raise HTTPException(401, "Account disabled")
+    if user.get("token_version", 0) != data.get("tv", 0):
+        raise HTTPException(401, "Session revoked")
+    cust = await db.customers.find_one({"code": user.get("customer_code"), "active": {"$ne": False}},
+                                       {"portal_domains": 1, "name": 1, "company_id": 1})
+    if not cust or email_domain(user["email"]) not in (cust.get("portal_domains") or []):
+        raise HTTPException(401, "Portal access for this email domain has been removed")
+    user["customer"] = {"code": user["customer_code"], "name": cust.get("name"), "company_id": cust.get("company_id")}
+    request.state.user = user
+    return user

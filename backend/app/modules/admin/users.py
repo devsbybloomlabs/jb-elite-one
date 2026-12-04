@@ -40,7 +40,7 @@ async def _super_admins_left(excluding: str) -> int:
 @router.get("/users")
 async def list_users(user: dict = Depends(require("admin", "view")), q: str | None = None, role: str | None = None,
                      active: bool | None = None):
-    f: dict = {}
+    f: dict = {"kind": {"$ne": "customer"}}  # customer portal users are managed per customer, not here
     if q:
         f["$or"] = [{"email": {"$regex": q, "$options": "i"}}, {"name": {"$regex": q, "$options": "i"}}]
     if role:

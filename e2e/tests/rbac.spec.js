@@ -6,7 +6,7 @@ const ALL = ["CEO Dashboard", "Sales & CRM", "Field Sales", "Inventory", "Purcha
 
 const EXPECTED = {
   usr_admin: ALL,
-  usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Intelligence", "Inbox & Tasks", "Client Support", "AI Assistant"],
+  usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Intelligence", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant"],
   usr_qa: ["Expenses"],
   usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
   usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",

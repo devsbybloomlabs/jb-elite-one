@@ -72,7 +72,7 @@ def _totp_ok(secret_enc: str | None, code: str) -> bool:
 async def login(body: LoginIn):
     email = body.email.strip().lower()
     await _check_lock(email)
-    user = await db.users.find_one({"email": email})
+    user = await db.users.find_one({"email": email, "kind": {"$ne": "customer"}})  # customers use /portal/login
     if not user or not user.get("active", True) or not verify_password(body.password, user.get("password_hash")):
         await _record(email, False)
         await audit.log(None, "auth.login_failed", "user", user["_id"] if user else None, meta={"email": email})

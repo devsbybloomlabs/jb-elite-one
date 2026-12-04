@@ -10,6 +10,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 import { Card, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import PortalAccessCard from "@/pages/sales/PortalAccessCard";
 
 function ContactDialog({ code, open, onOpenChange, onDone }) {
   const [f, setF] = useState({ name: "", email: "", phone: "", title: "", is_primary: false, decision_maker: false });
@@ -81,6 +82,7 @@ export default function CustomerDetail() {
           <TabsTrigger value="deals">Deals ({c.opportunities.length})</TabsTrigger>
           <TabsTrigger value="quotes">Quotations ({c.quotations.length})</TabsTrigger>
           <TabsTrigger value="orders">Orders ({c.orders.length})</TabsTrigger>
+          <TabsTrigger value="portal">Portal access</TabsTrigger>
         </TabsList>
         <TabsContent value="contacts">
           {can("sales", "create") && <div className="mb-3"><Button variant="ghost" onClick={() => setDlg("contact")}><Plus size={14} /> Add contact</Button></div>}
@@ -120,6 +122,9 @@ export default function CustomerDetail() {
             { key: "committed_date", label: "Committed" },
             { key: "total", label: "Total", className: "text-right", render: (o) => fmtMoney(o.total_minor, o.currency) },
           ]} />
+        </TabsContent>
+        <TabsContent value="portal">
+          <PortalAccessCard customer={c} />
         </TabsContent>
       </Tabs>
       <ContactDialog code={code} open={dlg === "contact"} onOpenChange={(o) => setDlg(o ? "contact" : null)} onDone={reload} />

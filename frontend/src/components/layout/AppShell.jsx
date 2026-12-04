@@ -5,10 +5,11 @@ import ConnectModal from "@/components/connect/ConnectModal";
 import NotificationBell from "@/components/layout/NotificationBell";
 import { MODULE_META, modulePath } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
-function SideNav({ modules, onNavigate, onOpenConnect, showConnect }) {
+function SideNav({ modules, onNavigate, onOpenConnect, showConnect, poweredBy }) {
   return (
     <>
       <div className="mb-8 flex items-center gap-3">
@@ -42,7 +43,7 @@ function SideNav({ modules, onNavigate, onOpenConnect, showConnect }) {
           <MessageSquare size={17} />
           <span>
             Bloom Connect
-            <span className="block text-[11px] text-white/60">Powered by Bloom DevLabs</span>
+            <span className="block text-[11px] text-white/60">{poweredBy}</span>
           </span>
         </button>
       )}
@@ -69,18 +70,23 @@ export default function AppShell() {
   }, []);
 
   const showConnect = can("marketing") || can("sales");
+  // PLT-11: the powered-by line comes from the branding rule (super admin can change it)
+  const [poweredBy, setPoweredBy] = useState("Powered by Bloom DevLabs");
+  useEffect(() => {
+    api.get("/meta/branding").then((r) => r.data?.powered_by && setPoweredBy(r.data.powered_by)).catch(() => {});
+  }, []);
 
   return (
     <div className="board-glow flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col overflow-y-auto bg-black px-5 py-6 lg:flex">
-        <SideNav modules={modules} onOpenConnect={openConnect} showConnect={showConnect} />
+        <SideNav modules={modules} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} />
       </aside>
 
       <Sheet open={drawer} onOpenChange={setDrawer}>
         <SheetContent side="left" className="flex w-64 flex-col overflow-y-auto border-white/[0.06] bg-black px-5 py-6 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
-          <SideNav modules={modules} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} />
+          <SideNav modules={modules} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} />
         </SheetContent>
       </Sheet>
 

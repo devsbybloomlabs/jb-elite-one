@@ -42,6 +42,7 @@ P5_GRANTS = {"hr_officer": {"hr": LEAD, "approvals": LEAD}}  # HR approves leave
 P6_GRANTS = {"service_manager": {"kpi": VIEW}}  # the Service head reads engineer KPIs (KPI-06), scoped to Service
 P7_GRANTS = {"sales_manager": {"intel": LEAD}, "sales_rep": {"intel": WORK}, "service_manager": {"intel": VIEW},
              "purchasing_manager": {"intel": VIEW}}  # P7 forecasting and market intelligence
+P8_GRANTS = {"sales_rep": {"marketing": WORK}, "ceo": {"marketing": VIEW}}  # P8a marketing tab (sales_manager has LEAD)
 
 
 async def seed_roles(db):
@@ -65,10 +66,15 @@ async def seed_roles(db):
             if role:
                 await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
                                                                   "p7_grants": True}})
+        for rid, grants in P8_GRANTS.items():
+            role = await db.roles.find_one({"_id": rid, "p8_grants": {"$exists": False}})
+            if role:
+                await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
+                                                                  "p8_grants": True}})
         return
     await db.roles.insert_many([
-        {"_id": rid, "name": name, "permissions": {**perms, **P7_GRANTS.get(rid, {})}, "mfa_required": mfa,
-         "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS,
+        {"_id": rid, "name": name, "permissions": {**perms, **P7_GRANTS.get(rid, {}), **P8_GRANTS.get(rid, {})},
+         "mfa_required": mfa, "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS, "p8_grants": rid in P8_GRANTS,
          "created_at": now()}
         for rid, name, perms, mfa in ROLES
     ])
