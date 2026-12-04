@@ -1,8 +1,9 @@
 """PLT-08 startup guard: a non-demo deployment refuses to start on development secrets.
 
-Local dev and demos run with DEMO_LOGIN=true and are never blocked. Anything else (staging, production) must set a
-real JWT_SECRET (also the key FIELD_ENCRYPTION_KEY is derived from when that is unset) and, when a live integration
-is switched on, its own webhook secret instead of the public development default.
+Local dev and demos run with DEMO_LOGIN=true and are never blocked (only warned). Anything else (staging,
+production) must set a real JWT_SECRET (also the key FIELD_ENCRYPTION_KEY is derived from when that is unset) and its
+own BLOOM_WEBHOOK_SECRET and TEAMS_CLIENT_STATE in every mode, mock included: the webhooks are public routes, so the
+public development defaults would let anyone forge Bloom events or Teams notifications.
 """
 
 import logging
@@ -20,6 +21,27 @@ class InsecureConfig(RuntimeError):
     pass
 
 
+DEV_TEAMS_CLIENT_STATE = "jb-dev-client-state"
+DEV_BLOOM_SECRET = "jb-dev-bloom-secret"
+MIN_WEBHOOK_SECRET_LEN = 16
+
+
+def weak_webhook_secret(value: str | None, dev_default: str) -> bool:
+    v = (value or "").strip()
+    return v == dev_default or len(v) < MIN_WEBHOOK_SECRET_LEN
+
+
+def webhook_warnings(env: dict | None = None) -> list[str]:
+    """Webhook secrets still on their public development defaults (warned in every mode)."""
+    env = os.environ if env is None else env
+    out = []
+    if weak_webhook_secret(env.get("BLOOM_WEBHOOK_SECRET"), DEV_BLOOM_SECRET):
+        out.append("BLOOM_WEBHOOK_SECRET is unset or the public development default: anyone can sign Bloom webhook events")
+    if weak_webhook_secret(env.get("TEAMS_CLIENT_STATE"), DEV_TEAMS_CLIENT_STATE):
+        out.append("TEAMS_CLIENT_STATE is unset or the public development default: anyone can post Teams notifications")
+    return out
+
+
 def problems(*, jwt_secret: str | None, demo_login: bool, env: dict | None = None) -> list[str]:
     """What blocks a start with these settings (empty when it may start)."""
     if demo_login:
@@ -29,14 +51,23 @@ def problems(*, jwt_secret: str | None, demo_login: bool, env: dict | None = Non
     s = (jwt_secret or "").strip()
     if s in DEV_JWT_SECRETS or len(s) < MIN_SECRET_LEN:
         out.append(f"JWT_SECRET is empty, the development default or shorter than {MIN_SECRET_LEN} characters")
-    if env.get("M365_MODE", "mock") == "graph" and len(env.get("TEAMS_CLIENT_STATE", "")) < 16:
-        out.append("M365_MODE=graph needs TEAMS_CLIENT_STATE (16+ characters); the default is public")
-    if env.get("BLOOM_MODE", "mock") == "live" and len(env.get("BLOOM_WEBHOOK_SECRET", "")) < 16:
-        out.append("BLOOM_MODE=live needs BLOOM_WEBHOOK_SECRET (16+ characters); the default is public")
+    if weak_webhook_secret(env.get("TEAMS_CLIENT_STATE"), DEV_TEAMS_CLIENT_STATE):
+        out.append(f"TEAMS_CLIENT_STATE must be set ({MIN_WEBHOOK_SECRET_LEN}+ characters, not the public default) "
+                   "in every M365_MODE")
+    if weak_webhook_secret(env.get("BLOOM_WEBHOOK_SECRET"), DEV_BLOOM_SECRET):
+        out.append(f"BLOOM_WEBHOOK_SECRET must be set ({MIN_WEBHOOK_SECRET_LEN}+ characters, not the public default) "
+                   "in every BLOOM_MODE")
     return out
 
 
+def dev_webhook_secrets_allowed() -> bool:
+    """The webhooks accept the public development secrets only on DEMO_LOGIN hosts (local dev, demos, E2E)."""
+    return config.DEMO_LOGIN
+
+
 def enforce():
+    for w in webhook_warnings():
+        log.warning("INSECURE (dev only): %s", w)
     found = problems(jwt_secret=config.JWT_SECRET, demo_login=config.DEMO_LOGIN)
     if found:
         for p in found:

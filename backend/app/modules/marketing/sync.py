@@ -265,6 +265,12 @@ def _validate(evt: dict) -> str | None:
 
 async def process(body: bytes, signature: str | None) -> dict:
     """Verify, dedupe and apply one webhook body. Raises HTTPException on anything rejected."""
+    from app.core.startup_checks import DEV_BLOOM_SECRET, dev_webhook_secrets_allowed, weak_webhook_secret
+    from app.integrations.bloom.base import secret
+    if weak_webhook_secret(secret(), DEV_BLOOM_SECRET) and not dev_webhook_secrets_allowed():
+        # PLT-08: the dev secret is public, so a non-demo host never trusts it
+        await audit.log(None, "marketing.webhook_rejected", "bloom_event", None, meta={"reason": "dev_secret"})
+        raise HTTPException(401, "Invalid signature")
     if not client().verify_signature(body, signature):
         await audit.log(None, "marketing.webhook_rejected", "bloom_event", None, meta={"reason": "signature"})
         raise HTTPException(401, "Invalid signature")

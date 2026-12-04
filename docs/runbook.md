@@ -36,7 +36,9 @@ only in the host's secret settings, never in git.
 | `JOBS_ENABLED` | `true` | `true` | `true` |
 | `AI_PROVIDER` / `ANTHROPIC_API_KEY` | `mock` | `claude` + Bloom key | `claude` + JB Elite's own key (AI-10) |
 | `M365_MODE` + `GRAPH_*` | `mock` | `graph` on Bloom's dev tenant | `graph` on JB Elite's tenant after admin consent |
-| `BLOOM_MODE` / `BLOOM_WEBHOOK_SECRET` | `mock` | `live` when the Bloom workspace exists | `live` |
+| `TEAMS_CLIENT_STATE` | unset (dev default, warned) | random, 32+ chars, required even in mock mode | random, 32+ chars |
+| `BLOOM_MODE` | `mock` | `live` when the Bloom workspace exists | `live` |
+| `BLOOM_WEBHOOK_SECRET` | unset (dev default, warned) | random, 32+ chars, required even in mock mode | the secret shared with Bloom |
 | `PUSH_MODE` / `EXPO_ACCESS_TOKEN` | `mock` | `expo` | `expo` |
 | `PORTAL_BASE_URL` | unset | staging app origin | production app origin |
 | `TRANSCRIBE_PROVIDER` | `mock` | `mock` until a provider is chosen | chosen provider |
@@ -44,7 +46,8 @@ only in the host's secret settings, never in git.
 | `NEXT_PUBLIC_API_URL` / `_PORTAL_URL` / `_SITE_URL` | localhost | staging | production domain |
 | `EXPO_PUBLIC_API_URL` (`mobile/eas.json`) | localhost | `preview` profile | `production` profile |
 
-When `DEMO_LOGIN` is `false`, the API refuses to start with a weak or default `JWT_SECRET` (see security.md).
+When `DEMO_LOGIN` is `false`, the API refuses to start with a weak or default `JWT_SECRET`, `TEAMS_CLIENT_STATE` or
+`BLOOM_WEBHOOK_SECRET` (any mode), and the webhooks reject the public dev secrets (see security.md).
 
 ## 3. Staging deploy (Emergent + Vercel)
 

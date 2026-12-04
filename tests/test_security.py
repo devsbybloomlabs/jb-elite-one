@@ -175,9 +175,10 @@ def test_plt08_startup_guard_refuses_weak_jwt_secret_outside_demo():
         assert problems(jwt_secret=s, demo_login=False, env={}), f"weak secret {s!r} must block start"
         assert not problems(jwt_secret=s, demo_login=True, env={}), "local demo/dev stays unaffected"
     strong = "x" * 48
-    assert not problems(jwt_secret=strong, demo_login=False, env={})
-    # live integrations must not run on the public dev webhook secrets
+    hooks = {"TEAMS_CLIENT_STATE": "y" * 32, "BLOOM_WEBHOOK_SECRET": "z" * 32}
+    assert not problems(jwt_secret=strong, demo_login=False, env=hooks)
+    # no integration may run on the public dev webhook secrets, live or mock
     assert problems(jwt_secret=strong, demo_login=False, env={"M365_MODE": "graph"})
-    assert not problems(jwt_secret=strong, demo_login=False, env={"M365_MODE": "graph", "TEAMS_CLIENT_STATE": "y" * 32})
+    assert not problems(jwt_secret=strong, demo_login=False, env={"M365_MODE": "graph", **hooks})
     assert problems(jwt_secret=strong, demo_login=False, env={"BLOOM_MODE": "live"})
-    assert not problems(jwt_secret=strong, demo_login=False, env={"BLOOM_MODE": "live", "BLOOM_WEBHOOK_SECRET": "z" * 32})
+    assert not problems(jwt_secret=strong, demo_login=False, env={"BLOOM_MODE": "live", **hooks})

@@ -44,8 +44,10 @@ async def webhook(request: Request, validationToken: str | None = None):
     except ValueError:
         raise HTTPException(400, "Invalid body")
     queued = dup = rejected = 0
+    from app.core.startup_checks import DEV_TEAMS_CLIENT_STATE, dev_webhook_secrets_allowed, weak_webhook_secret
+    trusted = dev_webhook_secrets_allowed() or not weak_webhook_secret(CLIENT_STATE, DEV_TEAMS_CLIENT_STATE)
     for n in body.get("value", []):
-        if n.get("clientState") != CLIENT_STATE:
+        if not trusted or n.get("clientState") != CLIENT_STATE:  # PLT-08: never trust the public dev default
             rejected += 1
             continue
         m = RESOURCE_RX.search(n.get("resource", ""))

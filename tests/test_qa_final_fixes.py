@@ -105,3 +105,54 @@ def test_tms03_contact_of_inactive_customer_is_not_matched():
     r = say(sender, "Show my orders", chat_id=first["chat_id"])
     assert r["result"]["outcome"] in ("unmatched", "waiting_staff")
     assert MONGO.support_conversations.find_one({"_id": r["conversation_id"]})["client"] is None
+
+
+# ---------- MKT-04 / PLT-08: public dev webhook secrets ----------
+
+def test_plt08_mkt04_startup_refuses_dev_webhook_secrets_in_every_mode():
+    from app.core.startup_checks import problems, webhook_warnings
+    strong = "x" * 48
+    for env in ({}, {"BLOOM_MODE": "mock", "M365_MODE": "mock"},
+                {"BLOOM_WEBHOOK_SECRET": "jb-dev-bloom-secret", "TEAMS_CLIENT_STATE": "y" * 32},
+                {"BLOOM_WEBHOOK_SECRET": "z" * 32, "TEAMS_CLIENT_STATE": "jb-dev-client-state"}):
+        assert problems(jwt_secret=strong, demo_login=False, env=env), env
+        assert not problems(jwt_secret=strong, demo_login=True, env=env), "local dev and demos still start"
+        assert webhook_warnings(env), "dev secrets are warned about in every mode"
+    good = {"BLOOM_WEBHOOK_SECRET": "z" * 32, "TEAMS_CLIENT_STATE": "y" * 32}
+    assert not problems(jwt_secret=strong, demo_login=False, env=good) and not webhook_warnings(good)
+
+
+def test_mkt04_plt08_webhooks_refuse_dev_secret_without_demo_login(monkeypatch):
+    import asyncio
+    import json as _json
+    from fastapi import HTTPException
+    from app.core import audit, config
+    from app.integrations.bloom.base import sign
+    from app.modules.marketing import sync
+    monkeypatch.delenv("BLOOM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.setattr(config, "DEMO_LOGIN", False)
+
+    async def _no_log(*a, **k):
+        return None
+    monkeypatch.setattr(audit, "log", _no_log)
+    body = _json.dumps({"event_id": uniq("ev"), "type": "lead.created", "timestamp": 0, "data": {}}).encode()
+    loop = asyncio.new_event_loop()  # own loop, so the process-wide current loop is left alone
+    try:
+        loop.run_until_complete(sync.process(body, sign(body)))
+        raise AssertionError("a forged event signed with the public dev secret was accepted")
+    except HTTPException as e:
+        assert e.status_code == 401
+    finally:
+        loop.close()
+
+
+def test_mkt04_dev_secret_still_works_on_demo_hosts():
+    """The suite runs with DEMO_LOGIN=true: the mock Bloom webhook keeps accepting dev-signed events there."""
+    import json as _json
+    from app.integrations.bloom.base import sign
+    import time
+    body = _json.dumps({"event_id": uniq("ev"), "type": "credits.used", "timestamp": int(time.time()),
+                        "data": {"product": "bloomengage", "credits": 1}}).encode()
+    r = requests.post(f"{BASE}/marketing/bloom/webhook", data=body,
+                      headers={"Content-Type": "application/json", "X-Bloom-Signature": sign(body)})
+    assert r.status_code != 401, r.text
