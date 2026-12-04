@@ -88,3 +88,17 @@ test("files are kept for the queue and removed after upload; the queue survives 
   expect(calls.at(-1)!.opts.form.photo.uri).toBe("kept:file:///cam/1.jpg");
   expect(dropped).toEqual(["kept:file:///cam/1.jpg"]);
 });
+
+test("steps for one record never overtake each other, even when the first is backing off", async () => {
+  let online = false;
+  const { box, calls, advance } = setup(async () => { if (!online) throw new NetworkError("offline"); return ok(); });
+  const a = await box.submit({ label: "En route", group: "wo:1", path: "/wo/1/en-route" });
+  const b = await box.submit({ label: "Check in", group: "wo:1", path: "/wo/1/check-in" }, 50);
+  expect(a.status).toBe("waiting");
+  expect(b.status).toBe("waiting"); // answered at once, not after the wait timeout
+  expect(calls.map((c) => c.path)).toEqual(["/wo/1/en-route"]); // check-in did not jump ahead while offline
+  online = true;
+  advance(10 * 60_000);
+  await box.flush();
+  expect(calls.map((c) => c.path).slice(1)).toEqual(["/wo/1/en-route", "/wo/1/check-in"]);
+});

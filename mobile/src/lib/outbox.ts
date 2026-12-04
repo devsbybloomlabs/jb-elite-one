@@ -120,15 +120,36 @@ export class Outbox {
     return this.flushing;
   }
 
-  private blockedGroups(): Set<string> {
-    return new Set(this.items.filter((i) => i.status === "parked" && i.group).map((i) => i.group as string));
+  /** The next item to send. Items of one group (one record) go strictly in order: a later step never overtakes an
+   *  earlier one that is parked or still waiting out its backoff. */
+  private next(): OutboxItem | undefined {
+    const seen = new Set<string>();
+    for (const i of this.items) {
+      if (i.status === "sent") continue;
+      const head = !i.group || !seen.has(i.group);
+      if (i.group) seen.add(i.group);
+      if (head && i.status === "waiting" && (!i.next_at || i.next_at <= this.now())) return i;
+    }
+    return undefined;
+  }
+
+  /** Anyone awaiting submit() of an item that is not going out in this flush hears "waiting" now. */
+  private settleWaiting() {
+    for (const i of this.items) if (i.status === "waiting") this.settle(i);
   }
 
   private async run() {
     await this.load();
+    try {
+      await this.loop();
+    } finally {
+      this.settleWaiting();
+    }
+  }
+
+  private async loop() {
     for (;;) {
-      const blocked = this.blockedGroups();
-      const item = this.items.find((i) => i.status === "waiting" && (!i.group || !blocked.has(i.group)) && (!i.next_at || i.next_at <= this.now()));
+      const item = this.next();
       if (!item) return;
       item.status = "sending";
       item.attempts += 1;
