@@ -116,7 +116,7 @@ export default function WorkOrders() {
           { key: "type", label: "Type", render: (w) => label(w.type) },
           { key: "engineer", label: "Engineer", render: (w) => w.engineer?.name },
           { key: "scheduled_start", label: "Scheduled", render: (w) => <span className="whitespace-nowrap">{fmtDateTime(w.scheduled_start)}</span> },
-          { key: "status", label: "Status", render: (w) => <Status value={w.status} /> },
+          { key: "status", label: "Status", render: (w) => <span className="inline-flex flex-wrap items-center gap-1.5"><Status value={w.status} />{w.checkin?.in_radius === false && <span className="text-xs font-semibold text-amber-300">Outside check-in radius</span>}</span> },
         ]} />
     </>
   );

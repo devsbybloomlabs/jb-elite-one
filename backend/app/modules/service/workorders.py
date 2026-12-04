@@ -24,6 +24,7 @@ TZ = ZoneInfo(config.TIMEZONE)
 TYPES = ("repair", "pm", "install")
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
 MAX_ACCURACY_SLACK_M = 100  # most a poor GPS fix can add to the check-in radius
+MAX_PIN_ACCURACY_M = 150  # a fix vaguer than this never sets a customer's map pin (as for field visits)
 MAX_DAYS = 62
 MAX_SPAN_DAYS = 14   # longest a single work order may run
 MAX_REACH_DAYS = 365  # how far back or ahead a work order may be scheduled
@@ -382,8 +383,11 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
     await ticket_still_open(wo)
     cust = await db.customers.find_one({"code": wo["customer_code"]}, {"lat": 1, "lng": 1})
     radius = int(await get("service_checkin_radius_m", DEFAULT_CHECKIN_RADIUS_M) or DEFAULT_CHECKIN_RADIUS_M)
+    # GPS accuracy widens the radius only a little, so a vague (or spoofed) fix can't count as on site
     slack = min(accuracy_m or 0, MAX_ACCURACY_SLACK_M)
-    if cust and cust.get("lat") is not None and cust.get("lng") is not None:
+    low_accuracy = accuracy_m is not None and accuracy_m > MAX_PIN_ACCURACY_M
+    has_pin = bool(cust and cust.get("lat") is not None and cust.get("lng") is not None)
+    if has_pin:
         dist = round(distance_m(lat, lng, cust["lat"], cust["lng"]))
         in_radius = dist <= radius + slack
     else:
@@ -391,13 +395,20 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
     ref = await files.save(photo, user=user, module="service", entity="work_order", entity_id=wid,
                            kind="arrival_photo", company_id=wo["company_id"], allowed=PHOTO_TYPES)
     t = now()
+    pin_set = bool(cust) and not has_pin and not low_accuracy
+    # SVC-05: outside the radius is allowed but flagged; the warning goes back to the web and mobile apps
+    warning = (f"You checked in {dist:,} m from the customer's location, outside the {radius:,} m check-in radius. "
+               "The check-in is flagged for your manager.") if in_radius is False else None
     checkin = {"at": t, "lat": lat, "lng": lng, "accuracy_m": accuracy_m, "distance_m": dist, "in_radius": in_radius,
-               "radius_m": radius, "photo": ref}
+               "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy, "warning": warning}
     res = await db.work_orders.update_one({"_id": wid, "status": {"$in": ["scheduled", "en_route"]}},
                                           {"$set": {"checkin": checkin, "status": "on_site", "repair_start": t,
                                                     "updated_at": t}})
     if not res.modified_count:
         raise HTTPException(409, "Already checked in")
+    if pin_set:  # no pin yet: the first accurate on-site check-in places the customer on the map
+        await db.customers.update_one({"code": wo["customer_code"], "lat": None},
+                                      {"$set": {"lat": lat, "lng": lng, "pin_source": "service_checkin"}})
     await db.engineer_positions.insert_one({"_id": new_id("pos"), "user_id": user["_id"], "name": user.get("name"),
                                             "company_id": wo["company_id"], "lat": lat, "lng": lng,
                                             "accuracy_m": accuracy_m, "at": t, "source": "checkin",

@@ -120,7 +120,9 @@ test.describe("P6 service", () => {
       // the engineer finds it under My jobs and checks in
       const wo = (await mgr.get(`/service/tickets/${ticket.id}`)).body.work_orders[0];
       await loginAs(page, request, ENGINEER.id, "/service/my");
-      await page.getByRole("link", { name: new RegExp(wo.number) }).click();
+      await expect(page.getByRole("heading", { name: "My jobs" })).toBeVisible();
+      // the dev DB holds hundreds of open test jobs for this engineer, so open this one directly
+      await page.goto(`/service/work-orders/${wo.id}`);
       await expect(page).toHaveURL(/\/service\/work-orders\/wo_/);
       woUrl = page.url();
       await expect(page.getByText(/Got your position/)).toBeVisible();
@@ -151,6 +153,26 @@ test.describe("P6 service", () => {
       await loginAs(page, request, "usr_ceo", "/dashboard");
       await expect(page.getByRole("heading", { name: "After-work reports today" })).toBeVisible();
     });
+  });
+
+  test("SVC-05 a check-in far from the site is allowed but flagged with a warning", async ({ page, request, context }) => {
+    const mgr = await apiAs(request, "usr_svcmgr");
+    const t = await newTicket(mgr);
+    const start = new Date(); start.setHours(start.getHours() + 1, 0, 0, 0);
+    const end = new Date(start.getTime() + 2 * 3600 * 1000);
+    const wo = await mgr.post("/service/work-orders", { ticket_id: t.id, type: "repair", engineer_id: ENGINEER.id,
+      scheduled_start: start.toISOString(), scheduled_end: end.toISOString() });
+    expect(wo.status, JSON.stringify(wo.body)).toBe(200);
+    await context.setGeolocation({ latitude: 14.30, longitude: 121.1242 }); // about 12 km north of the site pin
+    await loginAs(page, request, ENGINEER.id, `/service/work-orders/${wo.body.id}`);
+    await expect(page.getByText(/Got your position/)).toBeVisible();
+    await page.locator("#wo-photo").setInputFiles({ name: "arrival.png", mimeType: "image/png", buffer: PNG });
+    await page.getByRole("button", { name: "Check in", exact: true }).click();
+    await expect(page.getByText(/You checked in .* m from the customer's location, outside the .* m check-in radius/).first()).toBeVisible();
+    await expect(page.getByText(/The check-in was allowed but is flagged/)).toBeVisible();
+    // the manager sees the flag on the work order list too
+    await loginAs(page, request, "usr_svcmgr", `/service/work-orders/${wo.body.id}`);
+    await expect(page.getByText(/Arnel Torres checked in .* outside the .* check-in radius/)).toBeVisible();
   });
 
   test("SVC-07 repair KPIs by engineer and repeat failures", async ({ page, request }) => {

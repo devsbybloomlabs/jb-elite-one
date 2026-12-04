@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, label, useAction } from "@/components/biz";
 import MapView from "@/pages/field/MapView";
+import { toast } from "sonner";
 import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
 
 const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
@@ -44,6 +45,7 @@ function CheckIn({ wo, reload }) {
     fd.append("photo", photo);
     fd.append("lat", pos.lat); fd.append("lng", pos.lng); fd.append("accuracy_m", pos.accuracy_m);
     const r = await run("in", () => api.post(`/service/work-orders/${wo.id}/check-in`, fd), "Checked in, repair clock started");
+    if (r?.data?.checkin?.warning) toast.warning(r.data.checkin.warning);
     if (r) reload();
   };
   return (
@@ -235,6 +237,13 @@ export default function WorkOrderDetail() {
       <div className="-mt-2 mb-5 flex flex-wrap items-center gap-2"><Status value={w.status} /></div>
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-5">
+          {ci?.in_radius === false && (
+            <Alert kind="warning">
+              {mine ? "You" : w.engineer?.name} checked in {Math.round(ci.distance_m).toLocaleString()} m from the customer's location,
+              outside the {(ci.radius_m || 0).toLocaleString()} m check-in radius. The check-in was allowed but is flagged.
+            </Alert>
+          )}
+          {ci && ci.in_radius == null && ci.pin_set && <Alert kind="info">The customer had no map location yet, so this check-in set it.</Alert>}
           {["scheduled", "en_route"].includes(w.status) && mine && can("service", "edit") && <CheckIn wo={w} reload={reload} />}
           {["scheduled", "en_route"].includes(w.status) && !mine && <Alert kind="info">Waiting for {w.engineer?.name} to check in on site.</Alert>}
           {w.status === "on_site" && !report && (mine || manager) && <ReportForm wo={w} reload={reload} />}
@@ -250,7 +259,7 @@ export default function WorkOrderDetail() {
               ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
               ["Ticket", w.ticket_number || w.ticket?.number || null],
               ["Checked in", ci ? fmtDateTime(ci.at) : null],
-              ["Distance", ci?.distance_m != null ? `${Math.round(ci.distance_m)} m from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
+              ["Distance", ci?.distance_m != null ? `${Math.round(ci.distance_m).toLocaleString()} m from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
               ["Repair start", w.repair_start ? fmtDateTime(w.repair_start) : null],
               ["Address", cust.address],
             ]} />

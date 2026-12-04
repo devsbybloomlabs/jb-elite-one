@@ -100,3 +100,31 @@ def test_kpi04_commission_run_goes_to_another_finance_manager_when_there_is_one(
             ok(requests.post(f"{BASE}/approvals/{apr_id}/decide", headers=h("ceo"), json={"approve": True}))
     finally:
         ok(requests.patch(f"{BASE}/admin/users/{uid}", headers=admin, json={"active": False, "reason": "test done"}))
+
+
+# --- SVC-05: service check-in radius warning and first pin -------------------------------------------------------
+
+def test_svc05_out_of_radius_checkin_warns_and_first_checkin_sets_the_pin():
+    from test_service import new_customer
+    from test_service_ops import MONGO, book, check_in, make_ticket, new_machine
+    m = new_machine()
+    wo = book(make_ticket(m)["id"])
+    c = m["customer"]
+    d = ok(check_in(wo["id"], c["lat"] + 0.05, c["lng"]))  # ~5.5 km away: allowed but flagged
+    ci = d["checkin"]
+    assert d["status"] == "on_site" and ci["in_radius"] is False and ci["radius_m"] > 0
+    assert "outside the" in ci["warning"] and ci["pin_set"] is False
+    assert ok(requests.get(f"{BASE}/service/work-orders/{wo['id']}", headers=h("fse.ph")))["checkin"]["warning"]
+
+    # a customer with no map pin: a vague fix leaves it unset, the first accurate check-in places it
+    code, serial = new_customer(lat=None, lng=None)
+    cust = MONGO.customers.find_one({"code": code})
+    assert cust.get("lat") is None
+    mm = {"serial_no": serial, "customer": cust, "model": "Test handler TH-9100"}
+    vague = ok(check_in(book(make_ticket(mm)["id"])["id"], 14.5, 121.0, accuracy=400))["checkin"]
+    assert vague["in_radius"] is None and vague["pin_set"] is False and vague["low_accuracy"] is True
+    assert MONGO.customers.find_one({"code": code}).get("lat") is None
+    good = ok(check_in(book(make_ticket(mm)["id"])["id"], 14.5, 121.0, accuracy=15))["checkin"]
+    assert good["pin_set"] is True and good["warning"] is None
+    pinned = MONGO.customers.find_one({"code": code})
+    assert (pinned["lat"], pinned["lng"], pinned["pin_source"]) == (14.5, 121.0, "service_checkin")
