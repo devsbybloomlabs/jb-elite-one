@@ -66,3 +66,37 @@ def test_ceo08_finance_and_sales_managers_can_export_dashboard_reports():
     for who in ("finance", "salesmgr"):
         perms = ok(requests.get(f"{BASE}/meta/nav", headers=h(who)))["permissions"]
         assert {"view", "export"} <= set(perms["dashboard"]), who
+
+
+# --- KPI-04: segregation of duties on commission runs ------------------------------------------------------------
+
+def _draft_run(who: str) -> dict:
+    from test_kpi import draft, windfall_and_worked
+    windfall_and_worked()
+    return draft()
+
+
+def test_kpi04_commission_run_goes_to_another_finance_manager_when_there_is_one():
+    from test_kpi import run
+    admin = h("admin")
+    email = f"fin2-{uuid.uuid4().hex[:6]}@jbelite.demo"
+    made = ok(requests.post(f"{BASE}/admin/users", headers=admin, json={
+        "email": email, "name": "Second Finance Manager", "role_ids": ["finance_manager"], "company_ids": ["*"],
+        "department": "Finance"}))
+    uid = made["user"]["id"]
+    try:
+        r = _draft_run("finance")
+        ok(requests.post(f"{BASE}/kpi/commissions/runs/{r['id']}/submit", headers=h("finance")))
+        apr_id = run(r["id"])["approval_id"]
+        apr = ok(requests.get(f"{BASE}/approvals/{apr_id}", headers=h("ceo")))
+        assert apr["steps"][0]["role"] == "finance_manager"  # the other finance manager decides, not the CEO
+        # the submitter can never approve their own run
+        assert requests.post(f"{BASE}/approvals/{apr_id}/decide", headers=h("finance"),
+                             json={"approve": True}).status_code == 403
+        fin2 = headers_for(email, made["temporary_password"])
+        ok(requests.post(f"{BASE}/approvals/{apr_id}/decide", headers=fin2, json={"approve": True}))
+        apr = ok(requests.get(f"{BASE}/approvals/{apr_id}", headers=h("ceo")))
+        if apr["status"] == "pending":  # a large run also needs the CEO
+            ok(requests.post(f"{BASE}/approvals/{apr_id}/decide", headers=h("ceo"), json={"approve": True}))
+    finally:
+        ok(requests.patch(f"{BASE}/admin/users/{uid}", headers=admin, json={"active": False, "reason": "test done"}))

@@ -484,7 +484,10 @@ async def submit(run_id: str, user: dict = Depends(require("kpi", "edit"))):
                                       title=f"Commission run {run['number']} ({run['company_id']}, {run['period']})",
                                       requester=user, amount_minor=run["total_minor"], currency=run["currency"],
                                       company_id=run["company_id"], link=f"/kpi/commissions/{run_id}",
-                                      department="Sales", skip_own_role=True)
+                                      # KPI-04 segregation of duties: the submitter never approves their own run.
+                                      # Their own tier is skipped only when no one else holds it (then the next
+                                      # tier, the CEO, decides); a second finance manager would decide instead.
+                                      department="Sales", skip_own_role="sole")
     except Exception:
         await db.commission_runs.update_one({"_id": run_id, "status": "submitting"}, {"$set": {"status": "draft"}})
         raise

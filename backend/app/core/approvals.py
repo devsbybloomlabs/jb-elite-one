@@ -31,9 +31,13 @@ def on_decided(doc_type: str):
 async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,
                   currency: str = "PHP", pct: float | None = None, company_id: str | None = None,
                   reason: str | None = None, link: str | None = None, extra_roles: list[str] | None = None,
-                  department: str | None = None, skip_own_role: bool = True) -> dict:
+                  department: str | None = None, skip_own_role: bool | str = True) -> dict:
     """extra_roles are appended after the matrix chain (skipping roles already in it), e.g. an over-budget
-    expense adding management, or the President's final sign-off (EXP-05)."""
+    expense adding management, or the President's final sign-off (EXP-05).
+
+    skip_own_role: True drops every step held by one of the requester's roles; "sole" drops such a step only when
+    nobody else active holds that role (segregation of duties: the requester never approves their own request, and
+    another holder of the same role decides when there is one); False keeps the chain as the matrix gives it."""
     plan = await chain(doc_type, amount_minor=amount_minor, currency=currency, pct=pct,
                        department=department or requester.get("department"))
     for role in extra_roles or []:
@@ -43,6 +47,10 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     # own claim, leave or payroll run would otherwise wait on a step only they hold.
     if skip_own_role:
         own = set(requester.get("role_ids") or [])
+        if skip_own_role == "sole":
+            others = {r for r in own if await db.users.count_documents(
+                {"role_ids": r, "active": True, "kind": {"$ne": "customer"}, "_id": {"$ne": requester["_id"]}}, limit=1)}
+            own -= others
         plan["steps"] = [s for s in plan["steps"] if s["role"] not in own] or [{"role": "ceo"}]
     if not company_id:
         companies = [c for c in requester.get("company_ids", []) if c != "*"]
