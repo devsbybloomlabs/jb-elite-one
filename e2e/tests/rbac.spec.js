@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect, request: pwRequest } = require("@playwright/test");
 const { apiAs, loginAs, sidebarTabs } = require("../support/helpers");
 
 const ALL = ["CEO Dashboard", "Sales & CRM", "Field Sales", "Inventory", "Purchasing", "Logistics", "Finance", "Expenses",
@@ -16,6 +16,22 @@ const EXPECTED = {
 };
 
 test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
+  // The feature-flag test hides Service; if it times out mid-test its own `finally` can lose its request
+  // context, so a fresh context makes sure no module flag is left switched off for later tests.
+  test.afterAll(async () => {
+    const ctx = await pwRequest.newContext();
+    try {
+      const admin = await apiAs(ctx, "usr_admin");
+      const flags = (await admin.get("/admin/rules/feature_flags")).body.value || {};
+      if (flags.service === false) {
+        const { service, ...rest } = flags;
+        await admin.put("/admin/rules/feature_flags", { value: rest, reason: "e2e cleanup" });
+      }
+    } finally {
+      await ctx.dispose();
+    }
+  });
+
   for (const [user, tabs] of Object.entries(EXPECTED)) {
     test(`${user} sees exactly its tabs`, async ({ page, request }) => {
       await loginAs(page, request, user);
