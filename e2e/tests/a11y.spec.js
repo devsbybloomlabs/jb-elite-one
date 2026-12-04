@@ -21,7 +21,9 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     "/expenses/review", "/expenses/liquidation", "/kpi", "/kpi/people", "/kpi/targets", "/kpi/funnel", "/kpi/commissions",
     "/kpi/performance", "/kpi/incentives", "/hr", "/hr/org", "/hr/attendance", "/hr/leave", "/hr/payroll", "/hr/skills",
     "/hr/recruitment", "/hr/assets", "/hr/parallel", "/service", "/service/map", "/service/work-orders", "/service/pm",
-    "/service/metrics", "/service/assistant"]) {
+    "/service/metrics", "/service/assistant", "/service/machines", "/intel", "/intel/deals", "/intel/shortfalls",
+    "/intel/cross-sell", "/intel/competitors", "/intel/comparison", "/intel/markets", "/intel/targets", "/intel/briefs",
+    "/purchasing/scorecards"]) {
     test(`app page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_admin", path);
       await page.waitForLoadState("networkidle");
