@@ -5,7 +5,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "@/lib/auth";
 import { startSync } from "@/lib/sync";
 import { colors } from "@/lib/theme";
-import "@/features/location/task"; // defines the background location task before any screen mounts (MOB-06)
 import { FeatureBoot } from "@/features/boot";
 
 export default function RootLayout() {

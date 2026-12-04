@@ -11,8 +11,25 @@ build is for testing only.
 - **Push** (`src/features/push`): asks for notification permission after sign-in with an explanation, registers the
   Expo token with `/api/devices`, and removes it on sign-out. Taps route through `lib/links.ts`.
 - **Background location** (`src/features/location`): consent is shown in Settings with the server's text. Updates run
-  only while clocked in (Settings > Work hours). Points are buffered on the phone and sent in batches to
-  `/api/location/pings`. Nothing is recorded or sent without consent.
+  only while clocked in (Settings > Work hours; one clock-in per day, so after clocking out it reads "Clocked out for
+  today"). Points are buffered on the phone and sent in batches to `/api/location/pings` with an Idempotency-Key per
+  batch; the server stores each point once. Nothing is recorded or sent without consent. Settings shows "Sharing on
+  this phone" from the phone's own state and the server's agreement on its own line ("Turn on sharing on this phone"
+  when the server has it but this phone does not). Stopping goes through the offline queue. A 403 from the server or a
+  new consent version stops sharing, empties the buffer and asks for agreement again.
+- The background task is defined in `index.ts` (the app's `main`), before `expo-router/entry`, so a background launch
+  finds it. The session token is stored readable after first unlock so the task can send while the phone is locked.
+
+## Session and offline queue
+
+- An expired session (401) never loses queued changes: sending pauses and sign-in says "Sign in again to send N saved
+  changes". The same user carries on; a different user must discard the unsent changes first. Sign-out with unsent
+  changes asks first ("Sign out anyway").
+- Cached screens are stored per user and removed on sign-out.
+- Pending sync: Remove works for any item not being sent; an item that fails 8 times, or whose photo is gone, is parked
+  with the reason. "Submit claim" without signal queues the create and then the submit.
+- A push-token removal from an offline sign-out is sent once online; a rotated push token is registered again. A token
+  moving to whoever signed in last on a shared phone is by design.
 
 Web-test environment variables: `EXPO_PUBLIC_API_URL` (default `http://localhost:8011`).
 
@@ -53,7 +70,9 @@ Background location (MOB-06)
       "Recorded today" goes up.
 - [ ] Airplane mode for 5 minutes, then turn it off. Buffered points arrive (check the server count) and no point is
       duplicated.
-- [ ] Clock out. Updates stop (the notification disappears). No new points after clock-out.
+- [ ] Clock out. Updates stop (the notification disappears). No new points after clock-out. Settings says "Clocked out
+      for today" and offers no second clock-in.
+- [ ] Lock the phone while clocked in for 10 minutes. Points keep arriving (the task reads the token after first unlock).
 - [ ] Stop sharing in Settings. Updates stop at once and the phone buffer is empty.
 - [ ] Sign out while sharing. Updates stop and the consent is removed on the phone.
 - [ ] Kill the app while clocked in. The background updates keep running and the server keeps only in-hours points.
@@ -71,4 +90,5 @@ Jobs (MOB-03, MOB-05) on a device
 
 - Push and background location are PLACEHOLDER until JB Elite confirms what should alert and how long location is kept
   (`devices/rules.py`, `location_tracking` rule).
-- The consent text and version are served by `GET /api/location/consent`. A new text needs a new version on the server.
+- The consent text and version are served by `GET /api/location/consent`. A new text needs a new version on the server;
+  phones that agreed to the old one stop sharing and ask again.

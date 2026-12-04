@@ -1,7 +1,6 @@
 // MOB-03 work order: customer, site, machine and problem; en route; check-in with GPS and a photo; the after-work
 // report. Every write goes through the offline queue, so a job still works with no signal (MOB-05).
 import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -13,6 +12,7 @@ import { effectiveStatus, hasQueued, queuedSteps } from "@/features/jobs/queue";
 import { outcomeText, queueCheckIn, queueEnRoute, queueReportPhoto, WorkOrderDetail } from "@/features/jobs/api";
 import { useOutboxItems } from "@/features/jobs/useOutboxItems";
 import { when } from "@/features/jobs/format";
+import { CaptureError, currentPosition } from "@/features/field/capture";
 
 type Note = { tone: "ok" | "info" | "error"; text: string };
 
@@ -56,14 +56,11 @@ export default function JobDetail() {
       if (!cam.granted) return setNote({ tone: "error", text: "Camera access is needed for the arrival photo. Allow it in Settings." });
       const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.6 });
       if (shot.canceled || !shot.assets?.[0]) return;
-      const loc = await Location.requestForegroundPermissionsAsync();
-      if (!loc.granted) return setNote({ tone: "error", text: "Location is needed to check in at the site. Allow it in Settings." });
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const pos = await currentPosition(); // asks for location and gives up after 20 s without a fix
       const a = shot.assets[0];
-      announce(await queueCheckIn(id, { uri: a.uri, name: a.fileName ?? "arrival.jpg", type: a.mimeType ?? "image/jpeg" },
-        { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: pos.coords.accuracy ?? null }));
+      announce(await queueCheckIn(id, { uri: a.uri, name: a.fileName ?? "arrival.jpg", type: a.mimeType ?? "image/jpeg" }, pos));
     } catch (e) {
-      setNote({ tone: "error", text: `Could not check in: ${e instanceof Error ? e.message : "try again"}` });
+      setNote({ tone: "error", text: e instanceof CaptureError ? e.message : `Could not check in: ${e instanceof Error ? e.message : "try again"}` });
     } finally {
       setBusy(null);
     }
