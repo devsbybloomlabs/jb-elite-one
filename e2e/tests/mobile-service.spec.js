@@ -125,6 +125,8 @@ test("MOB-05 offline: en route, check-in and the report wait on the phone and re
 });
 
 test("MOB-06 consent: Settings shows the consent text, Agree records it, and web says background location is unavailable", async ({ page, request }) => {
+  // start from "not agreed" on the server: an earlier run (or QA) may have left the engineer's consent granted
+  await (await apiAs(request, ENGINEER)).post("/location/consent", { granted: false });
   await openAs(page, request, ENGINEER, "/settings");
   await expect(page.getByRole("heading", { name: "Share location at work" })).toBeVisible();
   await expect(page.getByText(/JB Elite records your phone's location/)).toBeVisible();
