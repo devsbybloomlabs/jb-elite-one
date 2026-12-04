@@ -63,6 +63,7 @@ async def ensure_indexes():
     from app.modules.intel.router import ensure_indexes as p7_indexes; await p7_indexes()  # noqa: E702
     from app.modules.portal.router import ensure_indexes as p8_portal_indexes; await p8_portal_indexes()  # noqa: E702
     from app.modules.marketing.router import ensure_indexes as p8_mkt_indexes; await p8_mkt_indexes()  # noqa: E702
+    from app.modules.public.router import ensure_indexes as p8_web_indexes; await p8_web_indexes()  # noqa: E702
     await db.contacts.create_index("email")
     await db.installed_equipment.create_index("serial_no")
     await db.suppliers.create_index("code")

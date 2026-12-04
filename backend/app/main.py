@@ -22,6 +22,7 @@ from app.modules.service.router import router as service_router
 from app.modules.intel.router import router as intel_router
 from app.modules.marketing.router import router as marketing_router
 from app.modules.portal.router import router as portal_router
+from app.modules.public.router import router as public_router
 from app.modules.purchasing.supplier_intel import router as supplier_intel_router
 from app.modules.logistics.tracking import router as tracking_router
 from app.modules.meta.router import router as meta_router
@@ -79,7 +80,8 @@ def create_app() -> FastAPI:
     api.include_router(files_router)
     for r in (customers_router, pipeline_router, quotations_router, inventory_router, purchasing_router, receiving_router,
               logistics_router, comms_router, support_router, field_router, finance_router, hr_router, expenses_router,
-              kpi_router, service_router, intel_router, supplier_intel_router, tracking_router, portal_router, marketing_router):
+              kpi_router, service_router, intel_router, supplier_intel_router, tracking_router, portal_router, marketing_router,
+              public_router):
         api.include_router(r)
     app.include_router(api)
     app.middleware("http")(audit.request_middleware)
