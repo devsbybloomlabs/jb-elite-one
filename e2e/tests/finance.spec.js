@@ -2,7 +2,8 @@ const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, uid } = require("../support/helpers");
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
-const today = () => new Date().toISOString().slice(0, 10);
+// local calendar day (the app and server run on Manila time); toISOString would give yesterday before 8 am
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 /** Quote -> customer PO -> sales order, all through the API. */
 async function acceptedOrder(request, sku = "SPR-SUCTION", qty = 1) {

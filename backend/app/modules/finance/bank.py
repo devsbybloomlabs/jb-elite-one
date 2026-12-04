@@ -160,7 +160,13 @@ async def suggestions(line: dict, acct: dict) -> list[dict]:
             found.append({"type": "receipt", "id": r["_id"], "label": f"Receipt {r.get('reference') or ''} for "
                                                                       f"{r['invoice_number']} ({r['customer_name']})",
                           "amount_minor": r["amount_minor"], "date": r["date"], "score": 0.97 if hit else 0.75})
-        async for i in db.invoices.find({**base, "status": {"$in": list(inv_mod.OPEN)}}).limit(500):
+        # only invoices that could match: balance within tolerance or a number quoted on the line (scanning the first
+        # 500 open invoices missed newer ones once the book grew)
+        text = f"{line.get('reference', '')} {line.get('description', '')}".upper()
+        tokens = sorted(set(re.findall(r"[A-Z0-9][A-Z0-9/_-]{3,}", text)))[:50]
+        near = {"$or": [{"balance_minor": {"$gte": max(amt - t, 0), "$lte": amt + t}},
+                        {"number": {"$in": tokens}}, {"so_number": {"$in": tokens}}]}
+        async for i in db.invoices.find({**base, "status": {"$in": list(inv_mod.OPEN)}, **near}).limit(500):
             close = abs(i["balance_minor"] - amt) <= t
             hit = _ref_hit(line, i.get("number"), i.get("so_number"))
             if (close or hit) and amt <= i["balance_minor"]:
@@ -365,7 +371,8 @@ async def list_lines(aid: str, status: str | None = None, user: dict = Depends(r
     acct = await get_scoped("bank_accounts", aid, user, "Bank account")
     f = {"bank_account_id": aid, **({"status": status} if status else {})}
     items = []
-    async for ln in db.bank_lines.find(f).sort([("date", -1), ("_id", 1)]).limit(500):
+    # newest statement lines first, so the statement just imported is on top (FIN-04)
+    async for ln in db.bank_lines.find(f).sort([("date", -1), ("created_at", -1), ("_id", 1)]).limit(500):
         d = out(ln)
         if ln["status"] == "unmatched":
             d["suggestions"] = await suggestions(ln, acct)
