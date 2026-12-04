@@ -23,6 +23,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     "/hr/recruitment", "/hr/assets", "/hr/parallel", "/service", "/service/map", "/service/work-orders", "/service/pm",
     "/service/metrics", "/service/assistant", "/service/machines", "/intel", "/intel/deals", "/intel/shortfalls",
     "/intel/cross-sell", "/intel/competitors", "/intel/comparison", "/intel/markets", "/intel/targets", "/intel/briefs",
+    "/marketing", "/marketing/inbound", "/marketing/leads", "/marketing/credits",
     "/purchasing/scorecards"]) {
     test(`app page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_admin", path);

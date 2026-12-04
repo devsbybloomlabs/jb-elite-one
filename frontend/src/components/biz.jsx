@@ -40,6 +40,8 @@ const TONES = {
   awaiting_stock: "amber", rejected: "red", lost: "red", expired: "red", cancelled: "red", discrepancy: "red",
   exception: "red", accepted_with_variance: "amber", awarded: "green", declined: "red", requested: "neutral",
   urgent: "red", standard: "amber",
+  // P8a marketing leads
+  pending: "amber", converted: "green", discarded: "neutral", paused: "neutral",
   // P2 comms + support
   new: "neutral", assigned: "blue", in_review: "amber", published: "green", replied: "green", closed: "neutral", spam: "neutral",
   error: "red", needs_review: "amber", failed: "red", sending: "blue", high: "red", normal: "neutral", done: "green",
