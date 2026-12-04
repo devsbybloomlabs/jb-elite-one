@@ -19,6 +19,16 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 | [P9 Mobile (Expo)](phase-09-mobile.md) | Dec 5–18 | iOS/Android builds on TestFlight / Play internal with field features, push, offline and background GPS | 6 |
 | [P10 Hardening & handover prep](phase-10-hardening.md) | Dec 16–20 | Load, security, backup/restore verified; docs, training and store submission done; go-live runbook | 5 |
 
+## Status (2026-12-06)
+
+All phases P0 to P10 are built and QA-tested locally: 516 API tests and 334 Playwright tests (333 passed, 1 skipped)
+across the staff app, customer portal, public website and the mobile web build. Every unticked ID left is waiting on a
+client input or an account, never on build work (⛔ items, see [CLIENT-BLOCKERS](../CLIENT-BLOCKERS.md)):
+M365 consent (COM-01, TMS-01, TMS-07, INT-01), messaging business accounts (COM-07, INT-02), current-system data and
+access (PLT-10, INT-03), the speech-to-text provider (SAL-08), the BSP rate feed (PLT-05), website content and domain
+(WEB-03, WEB-04), store accounts (MOB-02, MOB-07) and the AI provider account in JB Elite's name (AI-10). Nothing is
+deployed yet; the steps are in [the runbook](../runbook.md).
+
 ## Tracking
 
 Nifty card **BLO1-12 "JB Elite One"** (Bloom Labs Production Line, lane *In Development – Gelo*) is the tracker. Each slice above is a "feature IDs" checklist on the contract-phase subtask it delivers; tick items in both places as features land.

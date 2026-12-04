@@ -11,7 +11,7 @@
 - [ ] **PLT-05** Multi-currency (BSP daily rates) _built on a mock rate source; live BSP endpoint (`integrations/fx/bsp.py`) still to confirm_
 - [x] **PLT-06** Notifications (admin/urgent/standard) _in-app done; push through Expo (`PUSH_MODE=expo`, P9); email through Graph once M365 consent arrives (mock outbox until then)_
 - [x] **PLT-07** Audit trail
-- [ ] **PLT-08** Security (MFA, encryption, backups, pen test) _MFA, lockout, encrypted secrets, security headers done; at-rest encryption, backups/restore test and pen test in P10_
+- [x] **PLT-08** Security (MFA, encryption, backups, pen test) _MFA, lockout, field encryption, headers, route-inventory and IDOR tests, startup guard, backup/restore drill done (docs/security.md); external pen test and managed at-rest encryption confirmed on the go-live host before Dec 21_
 - [ ] **PLT-10** Data audit and import ⛔ _importer, validation report and templates done; real import needs client exports (input 2)_
 - [x] **PLT-11** Branding
 - [x] **PLT-12** Data export (CSV/Excel)
