@@ -32,7 +32,11 @@ DEFAULT_CROSS_SELL = {"replacement_within_days": 365, "spares_gap_days": 180, "k
 DEFAULT_MARKET_FEED = {  # INT-09: only mock/public sources until JB Elite approves a licensed feed
     "sources": [{"key": "mock_public", "label": "Public news (mock)", "licensed": False, "enabled": True}],
     "potential_per_factory_php_minor": 1_500_000_000,
+    "target_weights": {"per_unit": 10, "units_cap": 50, "per_year_installed": 5, "age_cap": 25, "existing_customer": 10,
+                       "recent_change": 10, "seen_on_visit": 10, "market_signal": 10, "competitor_weakness": 5,
+                       "recent_days": 90, "trade_in_years": 4},  # CMI-07 target ranking
 }
+DEFAULT_CEO_TARGETS = {"revenue_pct_of_bookings": 100, "gross_margin_pct": 30}  # CEO-02 revenue and GP targets
 DEFAULT_MGMT_REPORTS = [  # CEO-08
     {"key": "sales_by_period", "label": "Sales by period"},
     {"key": "pipeline_forecast", "label": "Pipeline and forecast"},
@@ -64,5 +68,7 @@ async def seed_rules(db):
               "When replacement, conversion kit, spares and contract opportunities are suggested (FCT-06)")
     await put("market_feed", DEFAULT_MARKET_FEED, "Market data sources",
               "Public and licensed market data sources and the market potential estimate (INT-09, CMI-06)")
+    await put("ceo_targets", DEFAULT_CEO_TARGETS, "CEO targets",
+              "Revenue target as a % of the bookings target and the gross margin target (CEO-02)")
     await put("management_reports", DEFAULT_MGMT_REPORTS, "Management reports",
               "Standard management reports offered for export (CEO-08)")

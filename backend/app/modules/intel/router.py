@@ -21,3 +21,7 @@ async def ensure_indexes():
     await db.installed_base_events.create_index([("customer_code", 1), ("at", -1)])
     await db.market_signals.create_index([("country", 1), ("at", -1)])
     await db.digests.create_index("date", unique=True)
+    await db.market_signals.create_index([("source", 1), ("external_id", 1)], unique=True)
+    await db.competitor_equipment.create_index([("account_key", 1), ("competitor_id", 1), ("status", 1)])
+    await db.installed_base_events.create_index([("account_key", 1), ("at", -1)])
+    await db.installed_base_events.create_index([("competitor_id", 1), ("at", -1)])

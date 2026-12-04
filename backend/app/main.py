@@ -88,5 +88,6 @@ def create_app() -> FastAPI:
         allow_origins=config.CORS_ORIGINS,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition"],  # downloads keep the server's filename
     )
     return app

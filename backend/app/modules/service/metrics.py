@@ -134,8 +134,9 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
         rf["engineer.id"] = user["_id"]
     async for r in db.service_reports.find({**rf, "repair_end": {"$gte": start, "$lt": end}},
                                            {"engineer": 1, "duration_minutes": 1}):
-        b = by_eng.setdefault(r["engineer"]["id"], {"name": r["engineer"].get("name"), **_bucket()})
-        for x in (total, b):
+        eng = r.get("engineer") or {}
+        b = by_eng.setdefault(eng["id"], {"name": eng.get("name"), **_bucket()}) if eng.get("id") else None
+        for x in (total, b) if b else (total,):
             x["repair"].append((r.get("duration_minutes") or 0) / 60)
             x["jobs"] += 1
     summary = _summarise(total, days)

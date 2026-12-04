@@ -41,7 +41,7 @@ const TONES = {
   exception: "red", accepted_with_variance: "amber", awarded: "green", declined: "red", requested: "neutral",
   urgent: "red", standard: "amber",
   // P2 comms + support
-  new: "neutral", assigned: "blue", in_review: "amber", replied: "green", closed: "neutral", spam: "neutral",
+  new: "neutral", assigned: "blue", in_review: "amber", published: "green", replied: "green", closed: "neutral", spam: "neutral",
   error: "red", needs_review: "amber", failed: "red", sending: "blue", high: "red", normal: "neutral", done: "green",
   waiting_staff: "amber", waiting_client: "blue", resolved: "green", order_status: "blue",
   supplier_update: "neutral", complaint: "red", invoice: "neutral", general: "neutral",

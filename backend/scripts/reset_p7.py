@@ -11,7 +11,7 @@ import asyncio
 from app.core.db import db
 
 P7 = ["forecast_snapshots", "supplier_flags", "machine_logs", "machine_uploads", "competitors", "competitor_equipment",
-      "installed_base_events", "product_specs", "market_signals", "market_briefs", "digests", "machine_health", "cross_sell_claims"]
+      "installed_base_events", "product_specs", "market_signals", "market_briefs", "digests", "machine_health", "cross_sell_claims", "competitor_extractions"]
 SHARED = ["opportunities", "sales_orders", "purchase_orders", "tasks", "tickets", "shipments", "service_reports"]
 
 
