@@ -349,3 +349,47 @@ def test_csx02_staff_portal_access_summary():
     ok(requests.post(f"{P}/admin/requests/{rid}/reject", headers=h("salesmgr"), json={"reason": "Not a buyer"}))
     s = ok(requests.get(f"{P}/admin/customers/{code}", headers=h("salesmgr")))
     assert not s["requests"] and s["recent_requests"][0]["status"] == "rejected"
+
+
+# ---------- QA P8a regressions ----------
+
+def test_qa_p8a_every_free_mail_domain_and_staff_domain_refused():
+    code, _ = new_customer()
+    for d in ("ymail.com", "outlook.ph", "hotmail.co.th", "mac.com", "yahoo.co.th", "naver.com", "GMAIL.com"):
+        r = requests.put(f"{P}/admin/customers/{code}/domains", headers=h("salesmgr"), json={"domains": [d]})
+        assert r.status_code == 400 and "public email provider" in r.json()["detail"], d
+    r = requests.put(f"{P}/admin/customers/{code}/domains", headers=h("salesmgr"), json={"domains": ["jbelite.demo"]})
+    assert r.status_code == 400 and "staff" in r.json()["detail"]
+
+
+def test_qa_p8a_whitespace_password_refused_and_link_kept():
+    code, dom = new_customer()
+    email = f"{uniq('ws').lower()}@{dom}"
+    assert request_access(email).status_code == 202
+    ok(requests.post(f"{P}/admin/requests/{pending(email)['_id']}/approve", headers=h("salesmgr"), json={"portal_role": "engineer"}))
+    tok = invite_token(email)
+    assert requests.post(f"{P}/set-password", json={"token": tok, "password": " " * 12}).status_code == 400
+    ok(requests.post(f"{P}/set-password", json={"token": tok, "password": "Portal!Pass2026"}))
+
+
+def test_qa_p8a_management_cannot_grant_admin_or_promote_self():
+    code, dom = new_customer()
+    adm, _, _ = onboard(code, dom, "admin")
+    mgmt, mgmt_id, _ = onboard(code, dom, "management", approver=adm)
+    assert requests.put(f"{P}/users/{mgmt_id}", headers=mgmt, json={"portal_role": "admin"}).status_code == 403
+    email = f"{uniq('m').lower()}@{dom}"
+    assert request_access(email).status_code == 202
+    r = requests.post(f"{P}/requests/{pending(email)['_id']}/approve", headers=mgmt, json={"portal_role": "admin"})
+    assert r.status_code == 403
+    ok(requests.post(f"{P}/requests/{pending(email)['_id']}/approve", headers=mgmt, json={"portal_role": "purchasing"}))
+
+
+def test_qa_p8a_request_flood_capped_and_notified_once():
+    code, dom = new_customer()
+    before = MONGO.notifications.count_documents({"entity": "portal_request", "title": {"$regex": "Portal access request"}})
+    for i in range(30):
+        assert request_access(f"flood{i}.{uniq().lower()}@{dom}").status_code == 202
+    assert MONGO.portal_requests.count_documents({"customer_code": code, "status": "pending"}) == 25
+    reqs = [r["_id"] for r in MONGO.portal_requests.find({"customer_code": code}, {"_id": 1})]
+    assert MONGO.notifications.count_documents({"entity_id": {"$in": reqs}}) <= 2  # owner + managers for the first one
+    MONGO.portal_requests.delete_many({"customer_code": code})

@@ -16,10 +16,8 @@ SECTIONS = tuple(DEFAULT_VISIBILITY)
 ROLE_LABELS = {"purchasing": "Purchasing", "management": "Top management", "engineer": "Engineer", "admin": "Portal admin"}
 DOMAIN_RX = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
 EMAIL_RX = re.compile(r"^[^@\s]{1,64}@[^@\s]{4,253}$")
-# PLACEHOLDER: free-mail domains can never be approved as a customer's company domain (anyone could sign up).
-PUBLIC_DOMAINS = {"gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.ph", "outlook.com", "hotmail.com", "live.com",
-                  "msn.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "mail.com",
-                  "yandex.com", "zoho.com", "qq.com", "163.com"}
+# free-mail domains can never be approved as a customer's company domain (anyone could sign up)
+from app.core.email_domains import FREE_MAIL as PUBLIC_DOMAINS  # noqa: E402
 
 
 async def visibility() -> dict:

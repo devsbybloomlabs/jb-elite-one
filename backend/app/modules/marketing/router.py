@@ -16,7 +16,7 @@ from app.core import audit
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.integrations.bloom import BLOOM_MODE, client, sign
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.marketing import credits, sync
@@ -80,6 +80,8 @@ async def mock_event(body: MockEventIn, user: dict = Depends(require("marketing"
     """Dev/demo only (BLOOM_MODE=mock): sign an event as Bloom would and send it through the webhook handler."""
     if BLOOM_MODE != "mock":
         raise HTTPException(400, "Demo events only exist with BLOOM_MODE=mock")
+    if body.type.startswith("credits.") and not await can(user, "marketing", "approve"):
+        raise HTTPException(403, "Only a marketing lead can simulate credit use or reloads")  # QA P8a: reps moved the balance
     tag = secrets.token_hex(3)
     data = dict(body.data or {})
     if body.type in ("lead.created", "reply.received") and not data:
@@ -208,9 +210,8 @@ async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(
                 "currency": company.get("currency") or "PHP", "account_owner_email": user.get("email"),
                 "prospect": True, "source": lead["source"], "marketing_lead_id": lid, "active": True,
                 "created_at": t, "created_by": user["_id"]}
-        dom = sync.domain_of(lead.get("email"))
-        if dom and dom not in sync.FREE_MAIL:
-            cust["portal_domains"] = [dom]  # later leads from the same company match this customer
+        # No portal domain here: only staff approve portal domains (CSX-02). Later leads from the same company still
+        # match this customer through the new contact's email domain (sync.match).
         cust["code"] = await _new_customer_code()
         await db.customers.insert_one(cust)
         await audit.log(user, "customer.created", "customer", cust["code"], after=cust, company_id=company_id,

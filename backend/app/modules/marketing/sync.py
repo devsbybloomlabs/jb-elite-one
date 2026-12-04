@@ -29,12 +29,7 @@ SOURCES = {"bloomengage": "BloomEngage", "bloomconnect": "BloomConnect"}
 EVENT_TYPES = ("lead.created", "reply.received", "credits.used", "credits.reloaded")
 MAX_AGE_S = 300
 # Free-mail and ISP domains never identify a company (PLACEHOLDER list, extend as needed).
-FREE_MAIL = frozenset({
-    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.ph", "yahoo.co.th", "ymail.com", "outlook.com",
-    "hotmail.com", "live.com", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me",
-    "protonmail.com", "gmx.com", "mail.com", "zoho.com", "qq.com", "163.com", "126.com", "naver.com",
-    "yandex.com", "hotmail.co.th", "outlook.ph",
-})
+from app.core.email_domains import FREE_MAIL  # noqa: E402  shared with the portal
 COUNTRY_COMPANY = {"PH": "JBE-PH", "TH": "JBE-TH", "SG": "JBE-SG", "US": "JBE-US"}
 DEFAULT_COMPANY = "JBE-PH"
 # Acts for the sync in code that expects a user (audit actor type "integration"; sees every company).

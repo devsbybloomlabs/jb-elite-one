@@ -333,3 +333,25 @@ def test_plt12_marketing_leads_export():
     head = r.content.decode("utf-8-sig").splitlines()[0]
     assert "Source" in head and "Campaign" in head
     assert requests.get(f"{BASE}/export/marketing_leads", headers=h("finance"), params={"format": "csv"}).status_code == 403
+
+
+def test_qa_p8a_convert_does_not_approve_a_portal_domain():
+    """QA P8a: converting a lead used to approve its email domain for the customer portal, on several customers."""
+    dom = f"qa-dup-{tag()}.example"
+    codes = []
+    for i in range(2):
+        res = ok(post(event("lead.created", lead(email=f"p{i}.{tag()}@{dom}"))))
+        lid = res.get("lead_id") or MONGO.marketing_leads.find_one({"email": {"$regex": dom}}, sort=[("created_at", -1)])["_id"]
+        conv = requests.post(f"{M}/leads/{lid}/convert", headers=h("salesmgr"), json={})
+        if conv.status_code == 200:
+            codes.append(conv.json()["customer"]["code"])
+    assert codes
+    assert MONGO.customers.count_documents({"code": {"$in": codes}, "portal_domains": {"$exists": True, "$ne": []}}) == 0
+    # a later lead from the same company still matches the converted customer through its contact
+    again = ok(post(event("lead.created", lead(email=f"p9.{tag()}@{dom}"))))
+    assert again["matched"] in codes
+
+
+def test_qa_p8a_rep_cannot_simulate_credit_events():
+    r = requests.post(f"{M}/mock/event", headers=h("rep.ph"), json={"type": "credits.reloaded"})
+    assert r.status_code == 403

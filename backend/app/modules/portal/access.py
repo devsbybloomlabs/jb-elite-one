@@ -5,6 +5,7 @@ is known. Staff routes (`/portal/admin/...`) need the sales permission on a cust
 customer's portal admin and top management approve requests and manage users for their own company only."""
 
 import hashlib
+import re
 import os
 import secrets
 from datetime import timedelta
@@ -31,6 +32,8 @@ router = APIRouter()
 REQUEST_ACCEPTED = {"ok": True, "message": "Thanks. If your company has portal access with JB Elite, you will get an "
                                           "email once your request is approved."}
 MIN_PASSWORD = 10
+MAX_PENDING = 25  # open requests per customer; more are dropped silently (the public form is not a flood channel)
+NOTIFY_EVERY_MIN = 15  # staff get one access-request notification per customer per window
 
 
 # ---------- shared ----------
@@ -202,7 +205,8 @@ async def request_access(body: RequestAccessIn):
     dom = email_domain(email)
     cust = await db.customers.find_one({"portal_domains": dom, "active": {"$ne": False}},
                                        {"code": 1, "name": 1, "company_id": 1, "account_owner_email": 1})
-    if cust and not await db.users.find_one({"email": email}, {"_id": 1}):
+    if cust and not await db.users.find_one({"email": email}, {"_id": 1}) \
+            and await db.portal_requests.count_documents({"customer_code": cust["code"], "status": "pending"}) < MAX_PENDING:
         await _expire_requests({"email": email})
         rules = await pc.access_rules()
         t = now()
@@ -211,9 +215,12 @@ async def request_access(body: RequestAccessIn):
                "company_id": cust.get("company_id"), "created_at": t,
                "expires_at": t + timedelta(hours=int(rules.get("request_hours") or 720))}
         r = await db.portal_requests.update_one({"email": email, "status": "pending"}, {"$setOnInsert": doc}, upsert=True)
+        recent = await db.portal_requests.count_documents(
+            {"customer_code": cust["code"], "created_at": {"$gte": now() - timedelta(minutes=NOTIFY_EVERY_MIN)}})
         if r.upserted_id:
             await audit.log(None, "portal.access_requested", "portal_request", doc["_id"],
                             after={"email": email, "customer_code": cust["code"]}, company_id=cust.get("company_id"))
+        if r.upserted_id and recent <= 1:  # one notification per customer per window; the rest wait in the list
             await notify(title=f"Portal access request from {cust.get('name')}", body=f"{doc['name']} ({email})",
                          user_ids=await _owner_ids(cust), roles=["sales_manager"],
                          link=f"/sales/customers/{cust['code']}", entity="portal_request", entity_id=doc["_id"])
@@ -243,7 +250,7 @@ class SetPasswordIn(BaseModel):
 
 @router.post("/set-password")
 async def set_password(body: SetPasswordIn):
-    if len(body.password) < MIN_PASSWORD:  # checked first so a weak password does not use up the link
+    if len(body.password.strip()) < MIN_PASSWORD:  # checked first so a weak password does not use up the link
         raise HTTPException(400, f"Use at least {MIN_PASSWORD} characters")
     t = now()
     inv = await db.portal_invites.find_one_and_update(  # single conditional claim: the link works once
@@ -352,9 +359,17 @@ async def my_users(user: dict = Depends(portal_user)):
     return {"users": s["users"], "requests": s["requests"], "roles": s["roles"], "domains": s["domains"]}
 
 
+def _customer_side_role_check(user: dict, role: str | None, target: dict | None = None) -> None:
+    """Customer-side limit: only a portal admin grants the admin role (top management can't promote anyone, themselves
+    included, to admin). An admin may still step down once another admin exists (last-admin guard in update_user)."""
+    if role == "admin" and (target is None or target.get("portal_role") != "admin") and user.get("portal_role") != "admin":
+        raise HTTPException(403, "Only a portal admin can give the portal admin role")
+
+
 @router.post("/requests/{rid}/approve")
 async def my_approve(rid: str, body: DecideIn, request: Request, user: dict = Depends(portal_user)):
     await pc.section(user, "users")
+    _customer_side_role_check(user, body.portal_role)
     return await approve_request(await _own_request(rid, user), body.portal_role or "", user, request)
 
 
@@ -367,7 +382,9 @@ async def my_reject(rid: str, body: DecideIn, user: dict = Depends(portal_user))
 @router.put("/users/{uid}")
 async def my_update_user(uid: str, body: UserPatch, user: dict = Depends(portal_user)):
     await pc.section(user, "users")
-    return await update_user(await _own_user(uid, user), body.portal_role, body.active, user, guard_last_admin=True)
+    target = await _own_user(uid, user)
+    _customer_side_role_check(user, body.portal_role, target)
+    return await update_user(target, body.portal_role, body.active, user, guard_last_admin=True)
 
 
 @router.post("/users/{uid}/resend-invite")
@@ -421,6 +438,10 @@ async def admin_domains(code: str, user: dict = Depends(require("sales"))):
 async def admin_set_domains(code: str, body: DomainsIn, user: dict = Depends(require("sales", "edit"))):
     cust = await _staff_customer(code, user)
     doms = list(dict.fromkeys(pc.norm_domain(d) for d in body.domains))
+    for d in doms:  # JB Elite's own staff domains are never a customer's
+        if await db.users.find_one({"kind": {"$ne": "customer"}, "email": {"$regex": f"@{re.escape(d)}$", "$options": "i"}},
+                                   {"_id": 1}):
+            raise HTTPException(400, f"{d} is a JB Elite staff email domain and can't be approved for a customer")
     clash = await db.customers.find_one({"code": {"$ne": cust["code"]}, "portal_domains": {"$in": doms}},
                                         {"portal_domains": 1}) if doms else None
     if clash:
