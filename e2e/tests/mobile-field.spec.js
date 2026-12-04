@@ -1,0 +1,179 @@
+// Mobile field app (P9: MOB-03 visits, approvals, receipts; MOB-05 offline queue), run against the Expo web export.
+//   Build: cd mobile && EXPO_PUBLIC_API_URL=http://localhost:8011 npx expo export -p web --output-dir dist-field
+//   Serve: npx -y serve dist-field -l 3014 -s
+//   E2E_MOBILE_URL (default http://localhost:3014), E2E_API_URL (default http://localhost:8011, DEMO_LOGIN=true).
+// Every run creates its own visits, approvals and claims with unique purposes so nothing depends on seed rows.
+const { test, expect } = require("@playwright/test");
+
+const APP = process.env.E2E_MOBILE_URL || "http://localhost:3014";
+const API = (process.env.E2E_API_URL || "http://localhost:8011") + "/api";
+const SITE = { latitude: 14.5547, longitude: 121.0244, accuracy: 12 }; // Makati, close to the demo customers
+const PHOTO = Buffer.from("/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAMAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAMABAAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAgICAgICAwICAwUDAwMFBgUFBQUGCAYGBgYGCAoICAgICAgKCgoKCgoKCgwMDAwMDA4ODg4ODw8PDw8PDw8PD//bAEMBAgICBAQEBwQEBxALCQsQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEP/dAAQABP/aAAwDAQACEQMRAD8A/IK00Tp8tdNaaJ0+Wu4tNE6fLXTWmidPlr++8Zn3mfE8N8TbanD2midPlrp7TRP9mu3tNE6fLXTWmidPlr5TGZ95n9AcN8TbanEWmidPlrprTRO22u4tNE7ba6a00TodtfJ4zPvM/oDhvibbU4i00Tp8tdNaaJ0+Wu3tNE/2a6e00Tp8tfKYzPvM/oDhvibbU//Q+PrTROny101ponT5a7i00Tp8tdNaaJ0+Wv6RxmfeZ/IXDfEu2pw9ponT5a6e00T/AGa7e00Tp8tdNaaJ0+Wvk8Zn3mf0Bw3xLtqcRaaJ0+WumtNE7ba7i00T/ZrprTROny18rjM+8z+gOG+JdtTh7TROny109ponT5a7e00Tttrp7TROny18njM+8z+gOG+JdtT/0YbTRP8AZrp7TROny13FponT5a6a00Tp8tfT4zPvM/y94b4m21OHtNE6fLXTWmidPlruLTROny101ponT5a+UxmfeZ/QHDfE22pxFponT5a6a00TttruLTRP9mumtNE6fLXyeMz7zP6A4b4m21OHtNE6HbXTWmif7NdxaaJ22101ponT5a+UxmfeZ/QHDfE22p//2Q==", "base64"); // a 64x48 JPEG, generated for this suite
+const uid = () => Math.random().toString(36).slice(2, 8);
+
+/** Signed-in API client (demo login), for setup and for checking what the server actually stored. */
+async function api(request, userId) {
+  const r = await request.post(`${API}/auth/demo-login`, { data: { user_id: userId } });
+  expect(r.ok(), `demo login ${userId} (DEMO_LOGIN=true?)`).toBeTruthy();
+  const h = { Authorization: `Bearer ${(await r.json()).access_token}` };
+  return {
+    get: async (p) => (await request.get(API + p, { headers: h })).json(),
+    post: async (p, data) => { const res = await request.post(API + p, { headers: h, data }); return { status: res.status(), body: await res.json() }; },
+  };
+}
+
+async function signInAs(page, name) {
+  await page.goto(`${APP}/login`);
+  await page.getByRole("button", { name: `Demo sign in as ${name}` }).click();
+  await expect(page.getByText(/^Hello, /)).toBeVisible({ timeout: 20000 });
+}
+
+/** Opens the native file chooser (camera and photo library both fall back to it on web) and gives it the fixture. */
+async function attachPhoto(page, trigger, name = "site.jpg") {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 20000 }), trigger()]);
+  await chooser.setFiles({ name, mimeType: "image/jpeg", buffer: PHOTO });
+}
+
+async function newPlannedVisit(rep, tag) {
+  const list = await rep.get("/field/visits?mine=true&limit=1");
+  const customer = list.items[0].customer_code;
+  const r = await rep.post("/field/visits", { customer_code: customer, purpose: `E2E field ${tag} ${uid()}` });
+  expect(r.status).toBe(200);
+  return r.body; // { id, customer_name, purpose, status, ... }
+}
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test.describe("Mobile field app (P9)", () => {
+  test("MOB-03 rep signs in, opens a planned visit, checks in with GPS and a photo, adds notes, checks out", async ({ page, context, request }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(SITE);
+    const rep = await api(request, "usr_rep_ph");
+    const visit = await newPlannedVisit(rep, "online");
+
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/visits/${visit.id}`);
+    await expect(page.getByRole("heading", { name: visit.customer_name })).toBeVisible();
+    await expect(page.getByText("Planned", { exact: true })).toBeVisible();
+
+    await attachPhoto(page, () => page.getByRole("button", { name: "Check in at this visit" }).click());
+    await expect(page.getByText("Checked in", { exact: true })).toBeVisible({ timeout: 20000 });
+    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-checked-in.png`, fullPage: true });
+    // the screen shows the change at once; the server answers a moment later, so poll for it
+    await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 20000 }).toBe("checked_in");
+    const afterCheckIn = await rep.get(`/field/visits/${visit.id}`);
+    expect(afterCheckIn.checkin.photo).toBeTruthy();
+    expect(afterCheckIn.checkin.lat).toBeCloseTo(SITE.latitude, 3);
+
+    const notes = `Met the buyer, they want a quote ${uid()}`;
+    await page.getByLabel("Meeting notes").fill(notes);
+    await page.getByRole("button", { name: "Save notes" }).click();
+    await expect(page.getByText(`Saved: ${notes}`)).toBeVisible({ timeout: 20000 });
+    await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).notes, { timeout: 20000 }).toBe(notes);
+
+    await page.getByRole("button", { name: "Check out" }).click();
+    await expect(page.getByText("Completed", { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 20000 }).toBe("completed");
+    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-completed.png`, fullPage: true });
+  });
+
+  test("MOB-03 a planned visit is listed under Planned and opens from the list", async ({ page, request }) => {
+    const rep = await api(request, "usr_rep_ph");
+    const visit = await newPlannedVisit(rep, "list");
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/visits`);
+    await expect(page.getByRole("heading", { name: "Planned" })).toBeVisible();
+    const card = page.getByRole("button", { name: `Visit to ${visit.customer_name}, Planned` }).filter({ hasText: visit.purpose });
+    await expect(card.first()).toBeVisible({ timeout: 20000 });
+    await card.first().click();
+    await expect(page).toHaveURL(new RegExp(`/visits/${visit.id}`));
+  });
+
+  test("MOB-05 offline: check-in and notes are saved on the phone, then sync exactly once when back online", async ({ page, context, request }) => {
+    test.setTimeout(150_000); // the outbox retries on a 30s cadence, so the sync can take a minute
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(SITE);
+    const rep = await api(request, "usr_rep_ph");
+    const visit = await newPlannedVisit(rep, "offline");
+
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/visits/${visit.id}`);
+    await expect(page.getByRole("heading", { name: visit.customer_name })).toBeVisible();
+
+    await context.setOffline(true);
+    await attachPhoto(page, () => page.getByRole("button", { name: "Check in at this visit" }).click());
+    await expect(page.getByText("Saved offline, will sync").first()).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("Checked in", { exact: true })).toBeVisible();
+
+    const notes = `Offline notes ${uid()} for the sync test`;
+    await page.getByLabel("Meeting notes").fill(notes);
+    await page.getByRole("button", { name: "Save notes" }).click();
+    await expect(page.getByText(`Notes for ${visit.customer_name}: Saved offline, will sync`)).toBeVisible({ timeout: 20000 });
+    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-offline.png`, fullPage: true });
+    expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned"); // nothing reached the server yet
+
+    await context.setOffline(false);
+    await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).notes, { timeout: 90000, intervals: [2000] }).toBe(notes);
+    const synced = await rep.get(`/field/visits/${visit.id}`);
+    expect(synced.status).toBe("checked_in");
+    expect(synced.checkin).toBeTruthy();
+    await expect(page.getByText("Saved offline, will sync")).toHaveCount(0, { timeout: 60000 });
+
+    // exactly once: the server recorded one notes change and one check-in for this visit
+    const admin = await api(request, "usr_admin");
+    const audit = await admin.get(`/admin/audit?entity=visit&entity_id=${visit.id}&limit=100`);
+    const actions = (audit.items || audit).map((e) => e.action);
+    expect(actions.filter((a) => a === "visit.notes")).toHaveLength(1);
+    expect(actions.filter((a) => a === "visit.checked_in")).toHaveLength(1);
+  });
+
+  test("MOB-03 approvals: a sales manager sees the request, cannot reject without a reason, then approves it", async ({ browser, request }) => {
+    const rep = await api(request, "usr_rep_ph");
+    const title = `E2E mobile approval ${uid()}`;
+    const made = await rep.post("/approvals", { doc_type: "expense", title, amount_minor: 50000, currency: "PHP", reason: "Needs a manager sign-off" });
+    expect(made.status).toBe(200);
+
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await signInAs(page, "Sales Manager");
+    await page.goto(`${APP}/approvals`);
+    await page.getByRole("button", { name: `Review ${title}` }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+    await page.getByRole("button", { name: `Reject ${title}` }).click();
+    await expect(page.getByText("Add a reason so the requester knows why")).toBeVisible();
+    await page.getByLabel("Reason (required to reject)").fill("Not this quarter");
+    await page.getByRole("button", { name: `Approve ${title}` }).click();
+    await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20000 });
+
+    const sm = await api(request, "usr_salesmgr");
+    await expect.poll(async () => (await sm.get(`/approvals/${made.body.id}`)).status, { timeout: 20000 }).toBe("approved");
+    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-approval-done.png`, fullPage: true });
+    await context.close();
+  });
+
+  test("MOB-03 receipt: photo is read, details prefilled, claim created and submitted", async ({ page, request }) => {
+    const rep = await api(request, "usr_rep_ph");
+    const merchant = `E2E Diner ${uid()}`;
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/expenses/new`);
+    await attachPhoto(page, () => page.getByRole("button", { name: "Choose a receipt photo" }).click(), "receipt.jpg");
+    await expect(page.getByText("Receipt attached. Details were read from it.")).toBeVisible({ timeout: 30000 });
+
+    await page.getByLabel("Merchant").fill(merchant);
+    await page.getByLabel("Amount").fill("245.50");
+    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-receipt.png`, fullPage: true });
+    await page.getByRole("button", { name: "Submit claim for approval" }).click();
+
+    await expect(page).toHaveURL(/\/expenses\/exp_/, { timeout: 30000 });
+    await expect(page.getByRole("heading", { name: merchant })).toBeVisible();
+    await expect(page.getByText("submitted", { exact: true })).toBeVisible({ timeout: 20000 });
+    const claims = await rep.get("/expenses/claims?scope=mine&limit=20");
+    const claim = claims.items.find((c) => c.merchant === merchant);
+    expect(claim, "claim saved for this merchant").toBeTruthy();
+    expect(claim.status).toBe("submitted");
+    expect(claim.original).toEqual({ amount_minor: 24550, currency: "PHP" });
+    expect(claim.receipt).toBeTruthy();
+    await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-claim-submitted.png`, fullPage: true });
+  });
+});
