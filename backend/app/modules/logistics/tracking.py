@@ -19,7 +19,7 @@ from app.ai import gateway, llm, safety
 from app.core import audit, jobs
 from app.core.db import db
 from app.core.ids import now
-from app.core.rbac import require
+from app.core.rbac import require, scope_filter
 from app.integrations.couriers import base as couriers
 from app.modules.common import AI_USER, actor, get_scoped
 from app.modules.logistics.orders import add_event
@@ -37,11 +37,14 @@ EMAIL_SCHEMA = {"type": "object", "additionalProperties": False,
                 "properties": {"tracking_no": {"type": "string"},
                                "status": {"type": "string", "enum": list(STATUSES)},
                                "eta": {"type": ["string", "null"]}, "events": {"type": "array", "items": EVENT},
+                               "signed_by": {"type": ["string", "null"]},
                                "confidence": {"type": "number"}}}
+SIGNED_RX = re.compile(r"(?:signed|received)\s+by[:\s]+([A-Za-z][\w .'-]{1,60}?)(?:[\n,;]|\.\s|$)", re.I)
 EMAIL_SYSTEM = (
     "You read shipment notification emails from courier and freight companies for JB Elite's logistics team. "
     "Extract the tracking number, the latest shipment status, the estimated delivery date (YYYY-MM-DD or null) and "
-    "every scan event in the email (time as ISO 8601, status, location, description). Use only what the email says. "
+    "every scan event in the email (time as ISO 8601, status, location, description), and who signed for a delivery "
+    "(signed_by, or null). Use only what the email says. "
     "Give a confidence between 0 and 1. " + safety.UNTRUSTED_RULE)
 
 
@@ -145,6 +148,11 @@ async def apply(ship: dict, result: dict, by: dict, source: str) -> dict:
                 changed["status"] = status
                 await add_event(ship["so_id"], "shipping", f"{ship['number']}: {status.replace('_', ' ')} "
                                 f"(carrier {source})", by)
+    if late:  # LOG-03: the order shows the carrier's later date as its predicted date
+        so = await db.sales_orders.find_one({"_id": ship["so_id"]}, {"committed_date": 1, "predicted_date": 1})
+        if so and eta > (so.get("committed_date") or "") and eta > (so.get("predicted_date") or ""):
+            await db.sales_orders.update_one({"_id": so["_id"], "predicted_date": so.get("predicted_date")},
+                                             {"$set": {"at_risk": True, "predicted_date": eta, "delayed": True}})
     if late and not ship.get("eta_late_alerted"):
         await db.shipments.update_one({"_id": ship["_id"]}, {"$set": {"eta_late_alerted": True}})
         await add_event(ship["so_id"], "delay", f"{ship['number']}: carrier ETA {eta} is after the committed "
@@ -210,12 +218,26 @@ async def process_email(ship: dict, from_email: str, subject: str, body: str, by
         return {"outcome": "mismatch", "parsed": data,
                 "reason": f"The email is about {data.get('tracking_no') or 'another shipment'}, "
                           f"not {ship['tracking_no']}"}
+    if not data.get("signed_by"):
+        m = SIGNED_RX.search(f"{subject}\n{body}")
+        data["signed_by"] = m.group(1).strip(" .,") if m else None
     known = couriers.carrier_for_sender(from_email) is not None
-    dec = await gateway.decide("status_update", confidence=data.get("confidence"), within_rulebook=known,
-                               proposed={"shipment_id": ship["_id"], "status": data["status"], "eta": data.get("eta")},
+    # a delivered status closes the order and invoices the customer, so a person confirms it (sender domains can be
+    # spoofed); scan events and ETAs from known carriers apply on their own
+    force = ("A carrier delivery confirmation marks the order delivered and invoices the customer, so a person "
+             "checks it first") if data["status"] == "delivered" else None
+    dec = await gateway.decide("carrier_tracking", confidence=data.get("confidence"), within_rulebook=known,
+                               require_review=force,
+                               proposed={"shipment_id": ship["_id"], "status": data["status"], "eta": data.get("eta"),
+                                         "signed_by": data.get("signed_by")},
                                context={"kind": "carrier_email", "shipment_id": ship["_id"], "message_id": message_id,
-                                        "from": from_email, "parsed": data},
-                               summary=f"Carrier email for {ship['number']}: {data['status'].replace('_', ' ')}",
+                                        "from": from_email, "subject": subject[:200], "body_preview": body[:800],
+                                        "shipment": ship["number"], "link": f"/logistics/orders/{ship['so_id']}",
+                                        "parsed": data},
+                               summary=f"{from_email or 'Unknown sender'} on {ship['number']}: "
+                                       f"{data['status'].replace('_', ' ')}"
+                                       f"{' (signed by ' + data['signed_by'] + ')' if data.get('signed_by') else ''}. "
+                                       f"{subject[:120]}",
                                company_id=ship["company_id"], route_to_role="logistics_manager")
     if dec["outcome"] != "auto":
         return {"outcome": "review", "review_id": dec.get("review_id"), "reason": dec["reason"], "parsed": data}
@@ -223,7 +245,7 @@ async def process_email(ship: dict, from_email: str, subject: str, body: str, by
     return {"outcome": "applied", "parsed": data, "changed": changed}
 
 
-@gateway.on_resolved("status_update")
+@gateway.on_resolved("carrier_tracking")
 async def _carrier_email_resolved(review: dict, approved: bool, final, user: dict):
     ctx = review.get("context") or {}
     if ctx.get("kind") != "carrier_email" or not approved:
@@ -233,6 +255,12 @@ async def _carrier_email_resolved(review: dict, approved: bool, final, user: dic
         return None
     data = final if isinstance(final, dict) and final.get("status") else ctx.get("parsed") or {}
     return await apply(ship, data, actor(user), "carrier email (reviewed)")
+
+
+@gateway.on_resolved("status_update")
+async def _legacy_carrier_review(review: dict, approved: bool, final, user: dict):
+    """Carrier reviews queued before carrier emails got their own action."""
+    return await _carrier_email_resolved(review, approved, final, user)
 
 
 async def from_message(msg: dict) -> dict | None:
@@ -247,12 +275,14 @@ async def from_message(msg: dict) -> dict | None:
         tn = _norm(ship["tracking_no"])
         if len(tn) >= 5 and tn in text:
             full = await db.shipments.find_one({"_id": ship["_id"]})
-            res = await process_email(full, msg["from_email"], msg.get("subject") or "", msg.get("body") or "",
-                                      actor(AI_USER), message_id=msg.get("_id"))
-            await db.messages.update_one({"_id": msg["_id"]}, {"$set": {"links.shipment_id": ship["_id"]},
-                                                              "$push": {"actions": {"at": now(), "kind": "carrier_tracking",
-                                                                                    "outcome": res["outcome"],
-                                                                                    "shipment_id": ship["_id"]}}})
+            await db.messages.update_one({"_id": msg["_id"]}, {"$set": {"links.shipment_id": ship["_id"]}})
+            try:
+                res = await process_email(full, msg["from_email"], msg.get("subject") or "", msg.get("body") or "",
+                                          actor(AI_USER), message_id=msg.get("_id"))
+            except Exception as e:  # keep the message's link and record the failure on its log
+                res = {"outcome": "failed", "reason": str(e)[:200]}
+            await db.messages.update_one({"_id": msg["_id"]}, {"$push": {"actions": {
+                "at": now(), "kind": "carrier_tracking", "outcome": res["outcome"], "shipment_id": ship["_id"]}}})
             return res
     return None
 
@@ -269,7 +299,7 @@ async def parse_email(shid: str, body: EmailIn, user: dict = Depends(require("lo
     ship = await get_scoped("shipments", shid, user, "Shipment")
     sender, subject, text = body.from_email, body.subject, body.body
     if body.message_id:
-        msg = await db.messages.find_one({"_id": body.message_id})
+        msg = await db.messages.find_one({"_id": body.message_id, **scope_filter(user)})
         if not msg:
             raise HTTPException(404, "Message not found")
         sender, subject, text = msg.get("from_email"), msg.get("subject") or "", msg.get("body") or ""

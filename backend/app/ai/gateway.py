@@ -62,6 +62,8 @@ DEFAULT_MATRIX = {
     "forecast_shortfall": {"label": "Shortfall actions from the forecast", "mode": "auto",
                            "route_to_role": "sales_manager"},
     "machine_diagnosis": {"label": "Remote machine diagnosis", "mode": "auto", "route_to_role": "service_manager"},
+    "carrier_tracking": {"label": "Shipment scans and ETAs from carrier emails (deliveries always checked by a person)",
+                         "mode": "auto", "route_to_role": "logistics_manager"},
     "competitor_extract": {"label": "Record competitor equipment from visit notes", "mode": "auto",
                            "route_to_role": "sales_manager"},
     "market_brief": {"label": "Market research briefs", "mode": "auto", "route_to_role": "sales_manager"},

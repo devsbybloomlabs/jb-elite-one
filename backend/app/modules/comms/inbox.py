@@ -134,8 +134,9 @@ async def automate(msg: dict) -> dict:
         out["supplier_update"] = await suppliers.track(msg)
     from app.modules.logistics import tracking  # INT-07: carrier notices update the shipment
     carrier = await tracking.from_message(msg)
-    if carrier:
+    if carrier:  # a carrier notice needs no reply
         out["carrier_update"] = carrier
+        return out
     msg = await db.messages.find_one({"_id": msg["_id"]})
     out["reply"] = await replies.draft(msg)
     return out
