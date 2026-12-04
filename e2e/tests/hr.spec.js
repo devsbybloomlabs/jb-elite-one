@@ -148,7 +148,7 @@ test.describe("HR and payroll", () => {
     await loginAs(page, request, "usr_qa", "/me/attendance");
     await expect(page.getByRole("region", { name: "Today" })).toBeVisible();
     await page.goto("/me/payslips");
-    await page.getByRole("cell", { name: lastMonth() }).first().click();
+    await page.getByRole("cell", { name: /^\d{4}-\d{2}/ }).first().click();  // seeded payslips age, so open any period
     await expect(page.getByRole("dialog").getByText("Net pay", { exact: true })).toBeVisible();
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(sw).toBeLessThanOrEqual(page.viewportSize().width);
