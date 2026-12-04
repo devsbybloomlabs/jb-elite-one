@@ -363,6 +363,13 @@ def structured(task: str, prompt: str) -> dict:
         return ticket_triage(prompt)
     if task in ("technical_assist", "technical_query"):
         return technical_assist(prompt)
+    from app.ai import mock_p7_ceo, mock_p7_forecast, mock_p7_intel, mock_p7_machines  # P7 slices
+    p7 = {"forecast_shortfall": mock_p7_forecast.shortfall, "machine_diagnosis": mock_p7_machines.diagnosis,
+          "carrier_email": mock_p7_machines.carrier_email, "competitor_extract": mock_p7_intel.competitor_extract,
+          "market_brief": mock_p7_intel.market_brief, "comparison_summary": mock_p7_intel.comparison_summary,
+          "management_advice": mock_p7_ceo.advice}
+    if task in p7:
+        return p7[task](prompt)
     raise ValueError(f"mock has no rule for task {task}")
 
 

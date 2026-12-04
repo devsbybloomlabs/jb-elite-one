@@ -101,7 +101,8 @@ async def seed_rules(db):
     from app.modules.expenses.rules import seed_rules as expense_rules
     from app.modules.kpi.rules import seed_rules as kpi_rules
     from app.modules.service.rules import seed_rules as service_rules
-    for fn in (hr_rules, expense_rules, kpi_rules, service_rules):
+    from app.modules.intel.rules import seed_rules as intel_rules
+    for fn in (hr_rules, expense_rules, kpi_rules, service_rules, intel_rules):
         await fn(db)
     # authority matrix stored before P4/P5 lacks the newer doc types; add them without touching edited ones
     auth = await db.rules.find_one({"_id": "authority_matrix"}, {"value": 1})

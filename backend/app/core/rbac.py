@@ -22,6 +22,7 @@ MODULES = [
     ("hr", "HR & Payroll"),
     ("kpi", "KPI & Commissions"),
     ("service", "Service"),
+    ("intel", "Intelligence"),
     ("marketing", "Marketing"),
     ("comms", "Inbox & Tasks"),
     ("support", "Client Support"),

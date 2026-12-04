@@ -25,9 +25,11 @@ invented), `modules/service/*` (P6: module split, rules file, seed per agent), `
 - **Citations:** every AI answer or brief returns `sources: [{type, id, label, link}]` pointing at real records
   (`link` = frontend path, e.g. `/sales/opportunities/{id}`, `/service/tickets/{id}`). Answers built from a facts block
   that lists record IDs; the mock copies figures and IDs from the facts, never invents them.
-- Seed: each agent writes `seed/p7_<slice>.py: async def seed(db)`; rows carry `seed: "p7"`. `seed/p7.py` (lead) runs
-  them once (marker `db.seed_runs {_id: "p7"}`); `scripts/reset_p7.py` (lead) wipes P7 data. Tell the lead about any new
-  collection so reset covers it.
+- Seed: each agent fills `seed/p7_<slice>.py: async def seed(db)` (stub exists); rows carry `seed: "p7"`; **return True**
+  once seeded. `seed/p7.py` (lead) reruns a slice on each backend start until it returns True, then marks it in
+  `db.seed_runs {_id: "p7_<slice>"}`. To reseed your slice while building, delete that marker and your rows.
+  `scripts/reset_p7.py` (lead) wipes P7 data. Tell the lead about any new collection so reset covers it.
+  (Agent D has no seed slice; it reads everyone else's data.)
 - Users: `ceo@`, `salesmgr@`, `rep.ph@`, `purchasing@`, `buyer@`, `logistics@`, `service@`, `fse.ph@`, `finance@`
   (`*@jbelite.demo`, password from `SEED_ADMIN_PASSWORD`; tests use `tests/conftest.py`).
 

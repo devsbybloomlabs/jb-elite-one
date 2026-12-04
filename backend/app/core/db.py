@@ -60,6 +60,7 @@ async def ensure_indexes():
     # P5 KPI indexes
     from app.modules.kpi.router import ensure_indexes as p5_kpi_indexes; await p5_kpi_indexes()  # noqa: E702
     from app.modules.service.router import ensure_indexes as p6_indexes; await p6_indexes()  # noqa: E702
+    from app.modules.intel.router import ensure_indexes as p7_indexes; await p7_indexes()  # noqa: E702
     await db.contacts.create_index("email")
     await db.installed_equipment.create_index("serial_no")
     await db.suppliers.create_index("code")

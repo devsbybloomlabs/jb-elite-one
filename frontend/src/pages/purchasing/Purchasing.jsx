@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router-dom";
+import Scorecards from "./Scorecards";
 import { SectionTabs } from "@/components/biz";
 import { Requests, RequestDetail } from "./Requests";
 import { Rfqs, RfqDetail } from "./Rfqs";
@@ -11,7 +12,7 @@ export default function Purchasing() {
       <SectionTabs tabs={[
         { to: "/purchasing", label: "Requests", end: true }, { to: "/purchasing/rfqs", label: "Supplier RFQs" },
         { to: "/purchasing/orders", label: "Purchase orders" }, { to: "/purchasing/invoices", label: "Invoices" },
-        { to: "/purchasing/lead-times", label: "Lead times" },
+        { to: "/purchasing/lead-times", label: "Lead times" }, { to: "/purchasing/scorecards", label: "Scorecards" },
       ]} />
       <Routes>
         <Route index element={<Requests />} />
@@ -22,6 +23,7 @@ export default function Purchasing() {
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="invoices" element={<Invoices />} />
         <Route path="lead-times" element={<LeadTimes />} />
+        <Route path="scorecards" element={<Scorecards />} />
       </Routes>
     </>
   );

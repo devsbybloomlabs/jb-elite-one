@@ -40,6 +40,8 @@ ROLES = [
 NEW_MODULES = ("comms", "support", "field")  # added in P2/P3; granted to existing seeded roles that lack them
 P5_GRANTS = {"hr_officer": {"hr": LEAD, "approvals": LEAD}}  # HR approves leave/overtime/admin requests (HR dept head)
 P6_GRANTS = {"service_manager": {"kpi": VIEW}}  # the Service head reads engineer KPIs (KPI-06), scoped to Service
+P7_GRANTS = {"sales_manager": {"intel": LEAD}, "sales_rep": {"intel": WORK}, "service_manager": {"intel": VIEW},
+             "purchasing_manager": {"intel": VIEW}}  # P7 forecasting and market intelligence
 
 
 async def seed_roles(db):
@@ -58,9 +60,15 @@ async def seed_roles(db):
             if role:
                 await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
                                                                   "p6_grants": True}})
+        for rid, grants in P7_GRANTS.items():
+            role = await db.roles.find_one({"_id": rid, "p7_grants": {"$exists": False}})
+            if role:
+                await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
+                                                                  "p7_grants": True}})
         return
     await db.roles.insert_many([
-        {"_id": rid, "name": name, "permissions": perms, "mfa_required": mfa, "system": rid == "super_admin",
+        {"_id": rid, "name": name, "permissions": {**perms, **P7_GRANTS.get(rid, {})}, "mfa_required": mfa,
+         "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS,
          "created_at": now()}
         for rid, name, perms, mfa in ROLES
     ])

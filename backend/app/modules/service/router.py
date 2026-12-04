@@ -7,11 +7,11 @@ Managers (service LEAD) see every ticket of their companies; engineers (service 
 from fastapi import APIRouter
 
 from app.core.db import db
-from app.modules.service import (ai, contracts, dispatch, engineers, metrics, pm, reports, sla, tickets,  # noqa: F401
-                                 workorders)
+from app.modules.service import (ai, contracts, dispatch, engineers, machine_ai, metrics, pm, reports, sla,  # noqa: F401
+                                 tickets, workorders)
 
 router = APIRouter(prefix="/service", tags=["service"])
-for m in (metrics, engineers, dispatch, ai, tickets, workorders, reports, pm, contracts, sla):
+for m in (metrics, engineers, dispatch, ai, tickets, workorders, reports, pm, contracts, sla, machine_ai):
     router.include_router(m.router)
 
 

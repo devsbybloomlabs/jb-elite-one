@@ -58,6 +58,14 @@ DEFAULT_MATRIX = {
                       "route_to_role": "service_manager"},
     "technical_query": {"label": "Answer clients' technical queries", "mode": "auto",
                         "route_to_role": "service_manager"},
+    # P7 intelligence
+    "forecast_shortfall": {"label": "Shortfall actions from the forecast", "mode": "auto",
+                           "route_to_role": "sales_manager"},
+    "machine_diagnosis": {"label": "Remote machine diagnosis", "mode": "auto", "route_to_role": "service_manager"},
+    "competitor_extract": {"label": "Record competitor equipment from visit notes", "mode": "auto",
+                           "route_to_role": "sales_manager"},
+    "market_brief": {"label": "Market research briefs", "mode": "auto", "route_to_role": "sales_manager"},
+    "management_advice": {"label": "Management advisor answers", "mode": "auto", "route_to_role": "ceo"},
     # AI-07 locked
     **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
            "locked": True} for k, v in ALWAYS_HUMAN.items()},

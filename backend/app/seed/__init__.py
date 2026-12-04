@@ -9,6 +9,7 @@ from app.seed.p3 import seed_p3
 from app.seed.p4 import seed_p4
 from app.seed.p5 import seed_p5
 from app.seed.p6 import seed_p6
+from app.seed.p7 import seed_p7
 from app.seed.roles import seed_roles
 from app.seed.rules import seed_rules
 
@@ -25,3 +26,4 @@ async def seed_all(db):
     await seed_p4(db)
     await seed_p5(db)
     await seed_p6(db)
+    await seed_p7(db)

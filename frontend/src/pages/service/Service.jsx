@@ -13,6 +13,8 @@ import { useIsManager } from "./common";
 // the pages with a map pull in Leaflet, so the ticket list loads without it
 const DispatchMap = lazy(() => import("./DispatchMap"));
 const WorkOrderDetail = lazy(() => import("./WorkOrderDetail"));
+const Machines = lazy(() => import("./Machines"));
+const MachineDetail = lazy(() => import("./MachineDetail"));
 
 export default function Service() {
   const manager = useIsManager();
@@ -22,6 +24,7 @@ export default function Service() {
     { to: "/service/work-orders", label: "Work orders" },
     { to: "/service/pm", label: "PM and contracts" },
     { to: "/service/metrics", label: "Metrics" },
+    { to: "/service/machines", label: "Machines" },
     { to: "/service/assistant", label: "Assistant" },
   ] : [
     { to: "/service/my", label: "My jobs" },
@@ -44,6 +47,8 @@ export default function Service() {
           <Route path="pm" element={manager ? <PmContracts /> : <Navigate to="/service/my" replace />} />
           <Route path="metrics" element={manager ? <Metrics /> : <Navigate to="/service/my" replace />} />
           <Route path="assistant" element={<Assistant />} />
+          <Route path="machines" element={<Machines />} />
+          <Route path="machines/:serial" element={<MachineDetail />} />
           <Route path="*" element={<Navigate to="/service" replace />} />
         </Routes>
       </Suspense>

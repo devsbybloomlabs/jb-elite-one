@@ -2,16 +2,16 @@ const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, sidebarTabs } = require("../support/helpers");
 
 const ALL = ["CEO Dashboard", "Sales & CRM", "Field Sales", "Inventory", "Purchasing", "Logistics", "Finance", "Expenses",
-  "HR & Payroll", "KPI & Commissions", "Service", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals", "Super Admin"];
+  "HR & Payroll", "KPI & Commissions", "Service", "Intelligence", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals", "Super Admin"];
 
 const EXPECTED = {
   usr_admin: ALL,
-  usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Inbox & Tasks", "Client Support", "AI Assistant"],
+  usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Intelligence", "Inbox & Tasks", "Client Support", "AI Assistant"],
   usr_qa: ["Expenses"],
   usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
   usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",
     "Inbox & Tasks", "AI Assistant", "Approvals"],
-  usr_svcmgr: ["Inventory", "Expenses", "KPI & Commissions", "Service", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals"],
+  usr_svcmgr: ["Inventory", "Expenses", "KPI & Commissions", "Service", "Intelligence", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals"],
   usr_fse_ph: ["Inventory", "Expenses", "Service", "Inbox & Tasks", "Client Support", "AI Assistant"],
 };
 
@@ -33,7 +33,7 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
   test("SVC service manager sees every service tab; an engineer lands on My jobs without manager pages", async ({ page, request }) => {
     await loginAs(page, request, "usr_svcmgr", "/service");
     const mgrTabs = page.getByRole("navigation", { name: "Section" }).getByRole("link");
-    await expect(mgrTabs).toHaveText(["Tickets", "Dispatch and map", "Work orders", "PM and contracts", "Metrics", "Assistant"]);
+    await expect(mgrTabs).toHaveText(["Tickets", "Dispatch and map", "Work orders", "PM and contracts", "Metrics", "Machines", "Assistant"]);
     await loginAs(page, request, "usr_fse_ph", "/service");
     await expect(page).toHaveURL(/\/service\/my$/);
     await expect(page.getByRole("navigation", { name: "Section" }).getByRole("link")).toHaveText(["My jobs", "Tickets", "Work orders", "Assistant"]);
