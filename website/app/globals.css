@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-white text-ink antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid #1f99dd;
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: #1f99dd;
+    color: #0b0c0e;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex min-h-12 items-center justify-center bg-jb px-6 py-3 text-base font-semibold text-ink transition-transform duration-150 hover:bg-white active:translate-y-px;
+  }
+  .btn-secondary {
+    @apply inline-flex min-h-12 items-center justify-center border-2 border-current px-6 py-3 text-base font-semibold transition-colors duration-150 hover:bg-white hover:text-ink;
+  }
+  .link-text {
+    @apply font-medium text-jb-deep underline decoration-jb decoration-2 underline-offset-4 hover:text-ink;
+  }
+  .eyebrow-free {
+    @apply text-base text-muted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Entrance and motif motion. Content stays visible if the script never runs; reduced motion skips travel. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reveal {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+}
