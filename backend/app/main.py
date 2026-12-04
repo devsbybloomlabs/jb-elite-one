@@ -88,7 +88,7 @@ def create_app() -> FastAPI:
     app.middleware("http")(security_headers)
     app.add_middleware(
         CORSMiddleware,
-        allow_credentials=True,
+        allow_credentials=False,  # bearer tokens only; no cookies, so other origins never ride a session
         allow_origins=config.CORS_ORIGINS,
         allow_methods=["*"],
         allow_headers=["*"],
