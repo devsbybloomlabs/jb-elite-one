@@ -6,6 +6,12 @@ import { fmtMoney } from "@/lib/format";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, CustomerPicker, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
 
+// a discount stays within 0..100 so the summary never shows a negative total
+const clampPct = (v) => {
+  const cleaned = String(v).replace(/[^\d.]/g, "");
+  const n = parseFloat(cleaned);
+  return Number.isNaN(n) ? cleaned : n > 100 ? "100" : cleaned;
+};
 const blank = () => ({ sku: "", description: "", qty: 1, discount_pct: "", price: "", list: null, available: null });
 
 export default function QuoteBuilder() {
@@ -60,7 +66,7 @@ export default function QuoteBuilder() {
 
   const currency = detail?.currency || "PHP";
   const total = useMemo(() => lines.reduce((s, l) => {
-    const unit = l.price ? toMinor(l.price) : l.list != null ? Math.round(l.list * (1 - (parseFloat(l.discount_pct) || 0) / 100)) : 0;
+    const unit = l.price ? toMinor(l.price) : l.list != null ? Math.round(l.list * (1 - Math.min(100, Math.max(0, parseFloat(l.discount_pct) || 0)) / 100)) : 0;
     return s + unit * (l.qty || 0);
   }, 0), [lines]);
   const setLine = (i, patch) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -115,7 +121,7 @@ export default function QuoteBuilder() {
                     )}
                   </div>
                   <Input label="Qty" type="number" min="1" value={l.qty} onChange={(e) => setLine(i, { qty: +e.target.value })} />
-                  <Input label="Discount %" inputMode="decimal" value={l.discount_pct} disabled={!!l.price} onChange={(e) => setLine(i, { discount_pct: e.target.value })} />
+                  <Input label="Discount %" inputMode="decimal" value={l.discount_pct} disabled={!!l.price} onChange={(e) => setLine(i, { discount_pct: clampPct(e.target.value) })} />
                   <Input label={`Price (${currency})`} inputMode="decimal" value={l.price} placeholder={l.list != null ? fromMinor(l.list) : "required"}
                     onChange={(e) => setLine(i, { price: e.target.value })} />
                   <Button type="button" variant="ghost" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blank()])}><Trash2 size={14} /></Button>

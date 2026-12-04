@@ -35,23 +35,54 @@ api.interceptors.response.use(
   }
 );
 
+/* One place that turns validation errors into plain wording (PLT-01): "value_minor" -> "Value",
+   "Field required" -> "is required", "Input should be greater than or equal to 0" -> "must be at least 0". */
+const FIELD_LABELS = { pct: "%", qty: "quantity", sku: "SKU", po: "PO", id: "ID", email: "email" };
+
+const fieldLabel = (key) => String(key).replace(/_minor$/, "").replace(/_(id|code)$/, "").split("_")
+  .map((w) => FIELD_LABELS[w] ?? w).join(" ").replace(/ %$/, " %");
+
+const money = (n) => (Number(n) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+const plainMessage = (msg, isMoney) => {
+  const num = (n) => (isMoney ? money(n) : Number(n).toLocaleString("en-US"));
+  return (msg || "")
+    .replace(/^Value error, /, "")
+    .replace(/^Field required$/, "is required")
+    .replace(/^Input should be greater than or equal to (-?[\d.]+)$/, (_, n) => `must be at least ${num(n)}`)
+    .replace(/^Input should be greater than (-?[\d.]+)$/, (_, n) => (!isMoney && Number(n) === 0 ? "must be at least 1" : `must be more than ${num(n)}`))
+    .replace(/^Input should be less than or equal to (-?[\d.]+)$/, (_, n) => `must be at most ${num(n)}`)
+    .replace(/^Input should be less than (-?[\d.]+)$/, (_, n) => `must be less than ${num(n)}`)
+    .replace(/^String should have at least (\d+) characters?$/, "needs at least $1 characters")
+    .replace(/^String should have at most (\d+) characters?$/, "can have at most $1 characters")
+    .replace(/^String should match pattern .*$/, "isn't in the right format")
+    .replace(/^Input should be a valid (integer|number).*$/, "must be a number")
+    .replace(/^Input should be a valid date.*$/, "must be a valid date")
+    .replace(/^Input should be a valid boolean.*$/, "must be yes or no")
+    .replace(/^List should have at least (\d+) items?.*$/, "needs at least $1")
+    .replace(/^Input should be /, "must be ");
+};
+
 export const errorText = (err, fallback = "Something went wrong. Try again.") => {
   const d = err?.response?.data?.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d)) {
     return d.map((x) => {
-      const loc = x.loc || [];
-      const field = String(loc.at(-1) ?? "").replace(/_/g, " ");
-      const msg = (x.msg || "").replace(/^String should have at least (\d+) characters?$/, "needs at least $1 characters")
-        .replace(/^Input should be greater than 0$/, "must be at least 1").replace(/^Value error, /, "");
+      const loc = (x.loc || []).filter((p) => p !== "body" && p !== "query");
+      const key = loc.at(-1);
+      const field = typeof key === "string" ? fieldLabel(key) : "";
+      const msg = plainMessage(x.msg, typeof key === "string" && key.endsWith("_minor"));
       // name the row for list fields, e.g. ["body","minutes","action_items",1,"text"] -> "Action item 2, text"
       const i = loc.findIndex((p) => typeof p === "number");
       const row = i > 0 ? `${String(loc[i - 1]).replace(/_/g, " ").replace(/ies$/, "y").replace(/s$/, "")} ${loc[i] + 1}, ` : "";
-      const name = `${row}${field}`.trim();
-      return field && field !== "body" ? `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${msg}` : msg;
+      const name = `${row}${field}`.trim().replace(/,$/, "");
+      if (!name) return msg.charAt(0).toUpperCase() + msg.slice(1);
+      const sentence = /^(is|must|needs|can|isn't) /.test(msg);
+      return `${name.charAt(0).toUpperCase()}${name.slice(1)}${sentence ? " " : ": "}${msg}`;
     }).join("; ");
   }
   if (!err?.response) return "Can't reach the server. Check your connection.";
+  if (err.response.status >= 500) return "Something went wrong on the server. Try again, or tell support if it keeps happening.";
   return fallback;
 };
 
