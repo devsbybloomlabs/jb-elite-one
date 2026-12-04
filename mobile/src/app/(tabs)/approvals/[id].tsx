@@ -1,7 +1,7 @@
 // One approval (MOB-03): amount, who asked, the document it is about, and Approve or Reject. A reject needs a
 // reason. Decisions go through the offline outbox, so a decision made without signal is kept and sent later.
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner, Button, Card, Empty, Field, H1, H2, P, Pill, Row, Screen } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { colors } from "@/lib/theme";
@@ -32,14 +32,21 @@ export default function ApprovalDetail() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // a refused decision usually means the approval moved on (decided elsewhere, step changed): show the server's state
+  const parkedCount = pending.filter((p) => p.status === "parked").length;
+  const lastParked = useRef(parkedCount);
+  useEffect(() => {
+    if (parkedCount > lastParked.current) void a.reload();
+    lastParked.current = parkedCount;
+  }, [parkedCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (a.error && !a.data) return <Screen><Banner tone="error">{`Could not open this approval: ${a.error}`}</Banner></Screen>;
   if (!a.data) return <Screen refreshing={a.loading}><P muted>Loading approval…</P></Screen>;
   const d = a.data;
   const queued = queuedDecision(pending.map((p) => ({ path: p.path, status: p.status, json: p.json })), id);
   const open = d.status === "pending" && !queued;
-  const canDecide = open && !!d.can_decide;
   const parked = pending.filter((p) => p.status === "parked");
+  const canDecide = open && !!d.can_decide && parked.length === 0;
   const expenseId = d.link?.match(/^\/expenses\/claims\/([\w-]+)/)?.[1];
 
   async function decide(approve: boolean) {
@@ -53,6 +60,7 @@ export default function ApprovalDetail() {
         json: approve ? { approve: true } : { approve: false, comment: comment.trim() },
       });
       setNotice(item.status === "waiting" || item.status === "sending" ? null : noticeFor(item, approve ? "Approved" : "Rejected"));
+      if (item.status === "parked" || item.status === "sent") void a.reload();
     } finally {
       setBusy(false);
     }
@@ -76,8 +84,8 @@ export default function ApprovalDetail() {
             <P style={{ fontWeight: "700" }}>{`${p.label} was not accepted`}</P>
             <P>{p.error || "The server refused this decision."}</P>
             <Row style={{ flexWrap: "wrap" }}>
-              <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />
-              <Button title="Remove" variant="danger" onPress={() => void outbox.remove(p.id)} />
+              {d.status === "pending" ? <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} /> : null}
+              <Button title="Remove" variant="danger" label={`Remove ${p.label}`} onPress={() => void outbox.remove(p.id)} />
             </Row>
           </Card>
         ))}
@@ -104,6 +112,7 @@ export default function ApprovalDetail() {
           </Card>
         ) : null}
         {open && !d.can_decide ? <P muted>Only the approver on the current step can decide this.</P> : null}
+        {open && d.can_decide && parked.length ? <P muted>Remove the refused decision above to decide again.</P> : null}
         {d.status !== "pending" ? <P muted>{`Decided${d.decided_at ? ` ${formatWhen(d.decided_at)}` : ""}${d.comment ? `: ${d.comment}` : ""}`}</P> : null}
       </Screen>
     </>
