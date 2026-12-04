@@ -64,6 +64,9 @@ async def seed_rules(db):
     await seed(db, "support_matrix", DEFAULT_SUPPORT_MATRIX, category="ai", label="Teams support automation matrix",
                description="What the Teams agent does alone (auto), asks the client to confirm (confirm), sends to "
                            "staff (staff_approval), or refuses (TMS-06).", placeholder=True)
+    await seed(db, "ai_redaction", {"enabled": True}, category="ai", label="AI data protection: redaction",
+               description="Mask government ids, bank account and card numbers, and passwords/tokens in text before "
+                           "it is sent to the AI provider (AI-11). Turn off only to troubleshoot.", placeholder=False)
     await seed(db, "support_sla_seconds", 180, category="ai", label="Teams first-reply target (seconds)",
                description="First-reply time target for Teams support conversations (TMS-11).", placeholder=False)
     # P3 field sales (placeholders until the client rulebook, input 3)
