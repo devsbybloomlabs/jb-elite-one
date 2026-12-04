@@ -25,6 +25,7 @@ from app.modules.portal.router import router as portal_router
 from app.modules.public.router import router as public_router
 from app.modules.devices.router import router as devices_router
 from app.modules.location.router import router as location_router
+from app.modules.help.router import router as help_router
 from app.modules.devices import reminders as _visit_reminders  # noqa: F401  registers the job
 from app.modules.purchasing.supplier_intel import router as supplier_intel_router
 from app.modules.logistics.tracking import router as tracking_router
@@ -84,7 +85,7 @@ def create_app() -> FastAPI:
     for r in (customers_router, pipeline_router, quotations_router, inventory_router, purchasing_router, receiving_router,
               logistics_router, comms_router, support_router, field_router, finance_router, hr_router, expenses_router,
               kpi_router, service_router, intel_router, supplier_intel_router, tracking_router, portal_router, marketing_router,
-              public_router, devices_router, location_router):
+              public_router, devices_router, location_router, help_router):
         api.include_router(r)
     app.include_router(api)
     from app.core import idempotency
