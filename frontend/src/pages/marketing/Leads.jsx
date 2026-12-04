@@ -96,7 +96,7 @@ export default function Leads() {
         <Input aria-label="Search leads" placeholder="Search name, email, company, campaign" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-80" />
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="marketing_leads"
-        empty={status === "pending" ? "No leads waiting. New ones arrive from BloomEngage and BloomConnect." : "No leads match."}
+        empty={status === "pending" ? "No leads waiting. New ones arrive from BloomEngage campaigns, BloomConnect and the website contact form." : "No leads match."}
         columns={[
           { key: "created_at", label: "Received", render: (r) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(r.created_at)}</span> },
           { key: "name", label: "Lead", render: (r) => (
