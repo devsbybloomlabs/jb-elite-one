@@ -33,7 +33,8 @@ const config: ExpoConfig = {
   },
   web: { favicon: "./assets/favicon.png", output: "single" },
   plugins: [
-    "expo-router",
+    // one web bundle: the web build is the offline test harness, and lazy route chunks cannot load offline
+    ["expo-router", { asyncRoutes: { web: false, default: false } }],
     "expo-secure-store",
     ["expo-audio", { microphonePermission: "Record visit meetings, only when you start a recording and the customer agrees." }],
     "expo-sqlite",
