@@ -1,7 +1,9 @@
 """P9 backend for the mobile app: idempotent writes for the offline queue (MOB-05), device tokens and push fan-out
 (MOB-04), visit reminders, and background location with consent and work hours (MOB-06)."""
 
+import hashlib
 import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -51,13 +53,45 @@ def test_mob05_same_key_other_route_refused_and_other_user_not_replayed():
     assert r2.status_code == 200 and r2.headers.get("Idempotent-Replay") is None
 
 
-def test_mob05_errors_below_500_are_replayed_and_bad_keys_rejected():
+def test_mob05_refusals_are_not_stored_so_retry_with_the_same_key_runs_again():
     key = f"k-{tag()}"
     hdr = {**h("rep.ph"), "Idempotency-Key": key}
     a = requests.post(f"{BASE}/field/visits", json={"customer_code": "NOPE-0000"}, headers=hdr)
     b = requests.post(f"{BASE}/field/visits", json={"customer_code": "NOPE-0000"}, headers=hdr)
-    assert a.status_code == b.status_code and a.status_code in (400, 404) and b.headers.get("Idempotent-Replay") == "true"
+    assert a.status_code == b.status_code and a.status_code in (400, 404, 422)
+    assert b.headers.get("Idempotent-Replay") is None  # ran again, not replayed
+    # once the reason is fixed, the same key succeeds (the phone's Retry keeps its key)
+    body = {"customer_code": MONGO.customers.find_one({"active": {"$ne": False}, "company_id": "JBE-PH"})["code"],
+            "purpose": f"Idem retry {tag()}"}
+    c = requests.post(f"{BASE}/field/visits", json=body, headers=hdr)
+    assert c.status_code == 200, c.text
+    d = requests.post(f"{BASE}/field/visits", json=body, headers=hdr)
+    assert d.headers.get("Idempotent-Replay") == "true" and d.json()["id"] == c.json()["id"]
     assert requests.post(f"{BASE}/field/visits", json={}, headers={**h("rep.ph"), "Idempotency-Key": "short"}).status_code == 400
+
+
+def _rid(who: str, key: str) -> str:
+    return hashlib.sha256(f"access:{uid_of(who)}|{key}".encode()).hexdigest()
+
+
+def test_mob05_running_key_waits_then_409_and_abandoned_rows_are_replaced():
+    body = {"customer_code": MONGO.customers.find_one({"active": {"$ne": False}, "company_id": "JBE-PH"})["code"],
+            "purpose": f"Idem running {tag()}"}
+    # still running (fresh row): the replay waits a few seconds, then 409
+    key = f"k-{tag()}"
+    MONGO.idempotency_keys.insert_one({"_id": _rid("rep.ph", key), "target": "POST /api/field/visits", "state": "running",
+                                       "at": datetime.now(timezone.utc)})
+    t0 = time.monotonic()
+    r = requests.post(f"{BASE}/field/visits", json=body, headers={**h("rep.ph"), "Idempotency-Key": key})
+    assert r.status_code == 409 and time.monotonic() - t0 >= 4
+    MONGO.idempotency_keys.delete_one({"_id": _rid("rep.ph", key)})
+    # abandoned (process died mid-request): treated as free, the request runs
+    key2 = f"k-{tag()}"
+    MONGO.idempotency_keys.insert_one({"_id": _rid("rep.ph", key2), "target": "POST /api/field/visits", "state": "running",
+                                       "at": datetime.now(timezone.utc) - timedelta(minutes=10)})
+    r2 = requests.post(f"{BASE}/field/visits", json=body, headers={**h("rep.ph"), "Idempotency-Key": key2})
+    assert r2.status_code == 200, r2.text
+    assert MONGO.idempotency_keys.find_one({"_id": _rid("rep.ph", key2)})["state"] == "done"
 
 
 # ---- devices and push (MOB-04) ----
