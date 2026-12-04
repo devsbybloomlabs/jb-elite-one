@@ -1,7 +1,8 @@
 /// <reference types="jest" />
 // MOB-04: the token is registered only after permission, skipped quietly where push is not set up, and removed on
 // sign-out. The native notification module is mocked; the server call is the real api.request contract.
-const mockState = { granted: false, canAskAgain: true, platform: "ios" as string, projectId: "proj-123" as string | undefined };
+const mockState = { granted: false, canAskAgain: true, platform: "ios" as string, projectId: "proj-123" as string | undefined,
+  rotate: null as null | (() => Promise<void> | void) };
 
 jest.mock("expo-constants", () => ({
   __esModule: true,
@@ -13,8 +14,17 @@ jest.mock("expo-notifications", () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ data: "ExponentPushToken[abcdefghijklmn]", type: "expo" })),
   setNotificationChannelAsync: jest.fn(async () => null),
   AndroidImportance: { HIGH: 4 },
+  addPushTokenListener: jest.fn((fn: () => void) => { mockState.rotate = fn; return { remove: jest.fn() }; }),
 }));
-jest.mock("../src/lib/api", () => ({ request: jest.fn(async () => ({ data: {}, status: 200, replay: false })) }));
+jest.mock("../src/lib/api", () => {
+  class ApiError extends Error {}
+  return { ApiError, getToken: () => "session-abc", request: jest.fn(async () => ({ data: {}, status: 200, replay: false })) };
+});
+jest.mock("../src/lib/secure", () => {
+  const mem = new Map<string, string>();
+  return { secure: { get: async (k: string) => mem.get(k) ?? null, set: async (k: string, v: string) => { mem.set(k, v); },
+    remove: async (k: string) => { mem.delete(k); }, _mem: mem } };
+});
 jest.mock("../src/lib/storage", () => {
   const mem = new Map<string, string>();
   return { storage: { get: async (k: string) => mem.get(k) ?? null, set: async (k: string, v: string) => { mem.set(k, v); },
@@ -27,13 +37,15 @@ Object.defineProperty(Platform, "OS", { get: () => mockState.platform, configura
 const Notifications = require("expo-notifications");
 const { request } = require("../src/lib/api");
 const { storage } = require("../src/lib/storage");
-const { enablePush, disablePush, pushSupported } = require("../src/features/push/register");
+const { enablePush, disablePush, pushSupported, flushPendingUnregister, watchTokenRotation } = require("../src/features/push/register");
+const { secure } = require("../src/lib/secure");
 const { pushStatus, setPushStatus } = require("../src/features/push/status");
 const { routeForData } = require("../src/features/push/listeners");
 
 beforeEach(() => {
   jest.clearAllMocks();
   storage._mem.clear();
+  secure._mem.clear();
   Object.assign(mockState, { granted: false, canAskAgain: true, platform: "ios", projectId: "proj-123" });
   setPushStatus("unknown");
 });
@@ -81,7 +93,7 @@ test("sign-out unregisters the stored token and forgets it", async () => {
   await enablePush({ ask: true });
   jest.clearAllMocks();
   await disablePush();
-  expect(request).toHaveBeenCalledWith("/devices/unregister", { json: { token: "ExponentPushToken[abcdefghijklmn]" } });
+  expect(request).toHaveBeenCalledWith("/devices/unregister", { json: { token: "ExponentPushToken[abcdefghijklmn]" }, quiet401: true });
   expect(await storage.get("jb_push_token_v1")).toBeNull();
   expect(pushStatus().status).toBe("off");
 });
@@ -100,4 +112,27 @@ test("a tapped notification routes through its link, and unknown links do nothin
   expect(routeForData({ link: "/somewhere/else" })).toBeNull();
   expect(routeForData({})).toBeNull();
   expect(routeForData(null)).toBeNull();
+});
+
+test("an offline sign-out keeps the removal and sends it with the old session once online", async () => {
+  mockState.granted = true;
+  await enablePush({ ask: true });
+  request.mockRejectedValueOnce(new Error("offline"));
+  await disablePush();
+  expect(await storage.get("jb_push_token_v1")).toBeNull();
+  request.mockRejectedValueOnce(new Error("still offline"));
+  expect(await flushPendingUnregister()).toBe("kept");
+  expect(await flushPendingUnregister()).toBe("sent");
+  expect(request).toHaveBeenLastCalledWith("/devices/unregister", { json: { token: "ExponentPushToken[abcdefghijklmn]" },
+    headers: { Authorization: "Bearer session-abc" }, quiet401: true });
+  expect(await flushPendingUnregister()).toBe("none");
+});
+
+test("a rotated push token is registered again when alerts are on", async () => {
+  mockState.granted = true;
+  await enablePush({ ask: true });
+  watchTokenRotation();
+  jest.clearAllMocks();
+  await mockState.rotate!();
+  expect(request).toHaveBeenCalledWith("/devices", expect.objectContaining({ json: expect.objectContaining({ platform: "ios" }) }));
 });

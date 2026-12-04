@@ -3,13 +3,15 @@
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Alert, Platform } from "react-native";
-import { request } from "@/lib/api";
+import { ApiError, getToken, request } from "@/lib/api";
+import { secure } from "@/lib/secure";
 import { storage } from "@/lib/storage";
 import { setPushStatus, PushStatus } from "./status";
 
 export const TOKEN_KEY = "jb_push_token_v1";
 export const ASKED_KEY = "jb_push_asked_v1";
 export const CHANNEL = "default";
+export const PENDING_UNREGISTER_KEY = "jb_push_unregister_v1"; // {token, bearer}: a sign-out that happened offline
 
 export function projectId(): string | undefined {
   return (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId
@@ -47,14 +49,43 @@ export async function enablePush({ ask }: { ask: boolean }): Promise<PushStatus>
   }
 }
 
-/** Sign-out: forget this phone's token on the server, then here. */
+/** Sign-out: forget this phone's token on the server, then here. Offline, the removal is kept (with the session that
+ *  owned the token, in secure storage) and sent when the phone is back online (`flushPendingUnregister`). */
 export async function disablePush(): Promise<void> {
   const token = await storage.get(TOKEN_KEY);
   if (token) {
-    try { await request("/devices/unregister", { json: { token } }); } catch { /* offline: the server drops it on the next send */ }
+    const bearer = getToken();
+    try {
+      await request("/devices/unregister", { json: { token }, quiet401: true });
+    } catch (e) {
+      if (!(e instanceof ApiError) && bearer) await secure.set(PENDING_UNREGISTER_KEY, JSON.stringify({ token, bearer }));
+    }
     await storage.remove(TOKEN_KEY);
   }
   setPushStatus(pushSupported() ? "off" : "not_set_up");
+}
+
+/** Sends a removal left over from an offline sign-out. A refusal (expired session) ends it: nothing more can be done. */
+export async function flushPendingUnregister(): Promise<"none" | "sent" | "kept"> {
+  const raw = await secure.get(PENDING_UNREGISTER_KEY);
+  if (!raw) return "none";
+  const { token, bearer } = JSON.parse(raw) as { token: string; bearer: string };
+  try {
+    await request("/devices/unregister", { json: { token }, headers: { Authorization: `Bearer ${bearer}` }, quiet401: true });
+  } catch (e) {
+    if (!(e instanceof ApiError)) return "kept"; // still offline
+  }
+  await secure.remove(PENDING_UNREGISTER_KEY);
+  return "sent";
+}
+
+/** The OS may replace the push token while the app runs; register the new one at once (only when alerts are on). */
+export function watchTokenRotation(): () => void {
+  if (!pushSupported()) return () => {};
+  const sub = Notifications.addPushTokenListener(async () => {
+    if (await storage.get(TOKEN_KEY)) await enablePush({ ask: false });
+  });
+  return () => sub.remove();
 }
 
 /** After sign-in: explain first, then ask (once). Already-granted phones just refresh their token. */

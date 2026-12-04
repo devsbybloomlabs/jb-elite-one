@@ -63,7 +63,7 @@ export const NO_CONNECTION = "Couldn't reach JB Elite. Check your connection and
 
 export async function request<T = any>(path: string, opts: RequestOpts = {}): Promise<{ data: T; status: number; replay: boolean }> {
   const headers: Record<string, string> = { Accept: "application/json", ...(opts.headers || {}) };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
   let body: BodyInit | undefined;
   if (opts.form) body = await toFormData(opts.form);
   else if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.json); }
