@@ -159,10 +159,11 @@ async def service_performance(user: dict, f: c.Filters):
              **c.TIMES_BLANK, **times.get(e["user_id"], {})} for e in m["by_engineer"]]
     rows.append({"engineer": "All engineers", **{k: m["summary"].get(k) for k, _ in keys}, **c.TIMES_BLANK,
                  **times.get("total", {})})
-    for r in rows:  # full precision for the maths, 2 decimals in the sheet (sub-minute test times read as 0.00)
+    for r in rows:  # 2 decimals in the sheet; a real but tiny time keeps a visible non-zero value, never 5.3e-05
         for k in ("response_minutes", "resolution_hours", "repair_hours"):
-            if isinstance(r.get(k), float):
-                r[k] = round(r[k], 2)
+            v = r.get(k)
+            if isinstance(v, float):
+                r[k] = round(v, 2) if v >= 0.01 or v <= 0 else max(round(v, 4), 0.0001)
     return rows, [("engineer", "Engineer")] + keys
 
 
