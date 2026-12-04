@@ -65,6 +65,8 @@ export function OrderDetail() {
     if (r) (r.data.status === "matched" ? toast.success("Invoice matched PO and receipts") : toast.warning("Invoice flagged: doesn't match the PO or receipts"));
   });
   const open = ["approved", "sent", "partially_received"].includes(po.status);
+  // same rule as the API: no supplier invoice on a draft, pending-approval or cancelled PO
+  const canInvoice = !["draft", "pending_approval", "cancelled"].includes(po.status);
   return (
     <>
       <PageHeader title={`Purchase order ${po.number}`} sub={po.supplier_name}
@@ -72,7 +74,8 @@ export function OrderDetail() {
           {po.status === "draft" && <Button busy={busy === "sub"} onClick={() => post("sub", `orders/${id}/submit`, {}, "Submitted for approval")}>Submit for approval</Button>}
           {po.status === "approved" && <Button busy={busy === "send"} onClick={() => post("send", `orders/${id}/send`, {}, "PO emailed to supplier")}>Send to supplier</Button>}
           {open && <Button onClick={openRecv}>Receive goods</Button>}
-          {po.status !== "draft" && po.status !== "cancelled" && <Button variant="ghost" onClick={openInv}>Record supplier invoice</Button>}
+          {canInvoice && <Button variant="ghost" onClick={openInv}>Record supplier invoice</Button>}
+          {po.status === "pending_approval" && <Button variant="ghost" disabled title="Supplier invoices can be recorded once the PO is approved">Record supplier invoice (after approval)</Button>}
           {open && <Button variant="ghost" onClick={() => setDlg("upd")}>Log supplier update</Button>}
           {["draft", "pending_approval", "approved", "sent"].includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => setDlg("cancel")}>Cancel</Button>}
         </>} />

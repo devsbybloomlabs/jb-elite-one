@@ -47,6 +47,8 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
   await expect(page.getByRole("heading", { name: /Purchase order PO-/ })).toBeVisible();
   await page.getByRole("button", { name: "Submit for approval" }).click();
   await expect(page.getByText("pending approval").first()).toBeVisible();
+  // the API refuses supplier invoices until the PO is approved, so the action waits too (PUR-06)
+  await expect(page.getByRole("button", { name: "Record supplier invoice (after approval)" })).toBeDisabled();
   const poUrl = page.url();
 
   // Purchasing manager approves (PUR-05)

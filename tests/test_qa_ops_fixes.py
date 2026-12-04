@@ -104,3 +104,23 @@ def test_sal02_edit_installed_equipment():
     assert e2["site"] == "Line 4" and e2["replacement_date"] == "2027-06-30"
 
 
+def test_pur06_supplier_invoice_blocked_while_po_pending_approval():
+    po = ok(requests.post(f"{BASE}/purchasing/orders", headers=h("buyer"), json={
+        "supplier_code": "SUP-0001", "company_id": "JBE-PH", "currency": "PHP",
+        "lines": [{"sku": uniq("PI"), "qty": 1, "unit_price_minor": 100_000_00}]}))
+    sub = ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/submit", headers=h("buyer")))
+    assert sub["status"] == "pending_approval"  # large enough not to auto-approve
+    r = requests.post(f"{BASE}/purchasing/orders/{po['id']}/invoices", headers=h("buyer"), json={
+        "invoice_no": uniq("SI"), "currency": "PHP", "lines": [{"sku": po["lines"][0]["sku"], "qty": 1, "unit_price_minor": 100_000_00}]})
+    assert r.status_code == 409
+    _withdraw(po["id"])
+
+
+def _withdraw(po_id):
+    """Reject and cancel the test PO so it doesn't sit in the purchasing manager's approval inbox."""
+    items = ok(requests.get(f"{BASE}/approvals/inbox", headers=h("purchasing")))["items"]
+    apr = next(a for a in items if a["doc_id"] == po_id)
+    ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h("purchasing"), json={"approve": False, "comment": "test cleanup"}))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po_id}/cancel", headers=h("purchasing"), json={"approve": False, "comment": "test cleanup"}))
+
+
