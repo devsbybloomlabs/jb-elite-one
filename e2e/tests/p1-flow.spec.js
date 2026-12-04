@@ -104,10 +104,16 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
   const fin = await ctx3.newPage();
   await loginAs(fin, request, "usr_fin", `/logistics/orders/${so.id}`);
   await fin.getByRole("button", { name: "Record payment" }).click();
+  const pay = fin.getByRole("dialog");
+  // defaults to the order's currency; the wording follows currency and method (no "USD wire" on a peso payment)
+  await expect(pay.getByText(/^Bank transfer in PHP, with/)).toBeVisible();
+  await pay.getByLabel("Currency").click();
+  await fin.getByRole("option", { name: "USD", exact: true }).click();
+  await expect(pay.getByText(/^USD wire transfer, with/)).toBeVisible();
   await fin.getByLabel("Amount").fill("170.00");
   await fin.getByLabel("Invoice number").fill("INV-E2E");
   await fin.getByLabel("Bank reference").fill(`FT${uid()}`);
-  await fin.getByLabel("File (PDF or photo)").setInputFiles(PDF);
+  await fin.getByLabel(/Proof of payment/).setInputFiles(PDF);
   await fin.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(fin.getByText("Payment recorded")).toBeVisible();
   await expect(fin.getByText("USD 170.00").first()).toBeVisible();

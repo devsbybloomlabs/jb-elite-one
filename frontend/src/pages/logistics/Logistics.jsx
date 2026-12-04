@@ -108,6 +108,48 @@ function UploadDialog({ title, description, path, fields, onOpenChange, onDone, 
   );
 }
 
+const PAY_METHODS = [
+  { value: "bank_transfer", label: "Bank transfer" }, { value: "usd_wire", label: "USD wire" },
+  { value: "check", label: "Check" }, { value: "cash", label: "Cash" }, { value: "card", label: "Card" },
+];
+const REF_LABEL = { check: "Check number", cash: "Official receipt number", card: "Card approval code" };
+
+/** Customer payment: the wording follows the chosen currency and method (a USD wire is only offered in USD). */
+function PaymentDialog({ order, onOpenChange, onDone }) {
+  const cur0 = order.currency || "USD";
+  const [f, setF] = useState({ amount: "", currency: cur0, method: cur0 === "USD" ? "usd_wire" : "bank_transfer", invoice_no: "", bank_reference: "", received_date: "" });
+  const [file, setFile] = useState(null);
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setCurrency = (e) => {
+    const currency = e.target.value;
+    const method = currency !== "USD" && f.method === "usd_wire" ? "bank_transfer" : currency === "USD" && f.method === "bank_transfer" ? "usd_wire" : f.method;
+    setF({ ...f, currency, method });
+  };
+  const methods = PAY_METHODS.filter((m) => m.value !== "usd_wire" || f.currency === "USD");
+  const methodName = PAY_METHODS.find((m) => m.value === f.method)?.label || "Payment";
+  const submit = async () => {
+    const fd = new FormData();
+    fd.append("file", file);
+    Object.entries(f).forEach(([k, v]) => v !== "" && fd.append(k, v));
+    if (await run("s", () => api.post(`/logistics/orders/${order.id}/payments`, fd), "Payment recorded")) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title="Record payment" busy={busy === "s"} onSubmit={submit}
+      description={`${f.method === "usd_wire" ? "USD wire transfer" : `${methodName} in ${f.currency}`}, with the invoice number and proof of payment attached.`}>
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Amount" required inputMode="decimal" value={f.amount} onChange={set("amount")} />
+        <Select label="Currency" value={f.currency} onChange={setCurrency} options={["USD", "PHP", "THB", "SGD"]} />
+        <Select label="Method" value={f.method} onChange={set("method")} options={methods} />
+        <Input label="Received on" type="date" value={f.received_date} onChange={set("received_date")} />
+      </div>
+      <Input label="Invoice number" required value={f.invoice_no} onChange={set("invoice_no")} />
+      <Input label={REF_LABEL[f.method] || "Bank reference"} required value={f.bank_reference} onChange={set("bank_reference")} />
+      <FileInput label={f.method === "check" ? "Proof of payment (check image or deposit slip)" : f.method === "cash" ? "Proof of payment (receipt)" : "Proof of payment (transfer slip, PDF or photo)"} required onChange={setFile} />
+    </FormDialog>
+  );
+}
+
 function OrderDetail() {
   const { id } = useParams();
   const { can } = useAuth();
@@ -186,7 +228,7 @@ function OrderDetail() {
           {o.payments.length === 0 && <p className="text-sm text-white/40">No payments recorded.</p>}
           {o.payments.map((p) => (
             <div key={p.id} className="border-b border-white/[0.06] py-2.5 text-sm last:border-0">
-              <div className="flex flex-wrap justify-between gap-2"><span>{p.received_date} · {label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
+              <div className="flex flex-wrap justify-between gap-2"><span>{p.received_date} · {PAY_METHODS.find((m) => m.value === p.method)?.label || label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
               <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at BSP ${p.fx_rate_date || ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
             </div>
           ))}
@@ -213,17 +255,13 @@ function OrderDetail() {
       </Card>
       {dlg?.kind === "ship" && <ShipDialog order={o} onOpenChange={() => setDlg(null)} onDone={reload} />}
       {dlg?.kind === "status" && <StatusDialog ship={dlg.ship} onOpenChange={() => setDlg(null)} onDone={reload} />}
-      {dlg?.kind === "pod" && <UploadDialog title={`Proof of delivery: ${dlg.ship.number}`} description="Signed delivery receipt or photo. Marks the shipment delivered (LOG-06)."
+      {dlg?.kind === "pod" && <UploadDialog title={`Proof of delivery: ${dlg.ship.number}`} description="Signed delivery receipt or photo. Marks the shipment delivered."
         path={`/logistics/shipments/${dlg.ship.id}/pod`} success="Delivered; proof stored with the order" onOpenChange={() => setDlg(null)} onDone={reload}
         fields={[{ name: "received_by", label: "Received by", required: true }, { name: "delivered_date", label: "Delivered on", type: "date" }]} />}
       {dlg?.kind === "doc" && <UploadDialog title={`Attach document: ${dlg.ship.number}`} path={`/logistics/shipments/${dlg.ship.id}/documents`} success="Document attached"
         onOpenChange={() => setDlg(null)} onDone={reload}
         fields={[{ name: "kind", label: "Type", value: "delivery_document", options: [{ value: "delivery_document", label: "Delivery receipt" }, { value: "packing_list", label: "Packing list" }, { value: "bill_of_lading", label: "Bill of lading" }, { value: "commercial_invoice", label: "Commercial invoice" }] }]} />}
-      {dlg?.kind === "pay" && <UploadDialog title="Record payment" description="USD wire transfer with the invoice number and proof of transfer (LOG-07)."
-        path={`/logistics/orders/${id}/payments`} success="Payment recorded" onOpenChange={() => setDlg(null)} onDone={reload}
-        fields={[{ name: "amount", label: "Amount", required: true, inputMode: "decimal" }, { name: "currency", label: "Currency", value: "USD", options: ["USD", "PHP", "THB", "SGD"] },
-          { name: "invoice_no", label: "Invoice number", required: true }, { name: "bank_reference", label: "Bank reference", required: true },
-          { name: "received_date", label: "Received on", type: "date" }]} />}
+      {dlg?.kind === "pay" && <PaymentDialog order={o} onOpenChange={() => setDlg(null)} onDone={reload} />}
     </>
   );
 }

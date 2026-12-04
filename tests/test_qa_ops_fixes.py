@@ -124,3 +124,28 @@ def _withdraw(po_id):
     ok(requests.post(f"{BASE}/purchasing/orders/{po_id}/cancel", headers=h("purchasing"), json={"approve": False, "comment": "test cleanup"}))
 
 
+def _order():
+    sku = uniq("PAY")
+    add_stock(sku, 1)
+    q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0003", "lines": [{"sku": sku, "qty": 1, "unit_price_minor": 100000}]}))
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+    approve_all(q["id"], ["salesmgr", "ceo"])
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/send", headers=h("rep.ph")))
+    return ok(requests.post(f"{BASE}/quotations/{q['id']}/accept", headers=h("rep.ph"), json={"customer_po": uniq("PO")}))["sales_order"]
+
+
+def test_log07_payment_method_matches_currency():
+    so = _order()
+    pdf = {"file": ("p.pdf", PDF, "application/pdf")}
+    url = f"{BASE}/logistics/orders/{so['id']}/payments"
+    base = {"amount": "10", "bank_reference": uniq("FT"), "invoice_no": "INV-X"}
+    php = ok(requests.post(url, headers=h("finance"), files=pdf, data={**base, "currency": "PHP"}))
+    assert php["method"] == "bank_transfer"
+    usd = ok(requests.post(url, headers=h("finance"), files=pdf, data={**base, "currency": "USD"}))
+    assert usd["method"] == "usd_wire"
+    chk = ok(requests.post(url, headers=h("finance"), files=pdf, data={**base, "currency": "PHP", "method": "check"}))
+    assert chk["method"] == "check"
+    bad = requests.post(url, headers=h("finance"), files=pdf, data={**base, "currency": "THB", "method": "usd_wire"})
+    assert bad.status_code == 400
+    assert requests.post(url, headers=h("finance"), files=pdf, data={**base, "currency": "PHP", "method": "bitcoin"}).status_code == 400

@@ -336,6 +336,8 @@ async def list_shipments(user: dict = Depends(require("logistics")), status: str
 
 # ---------- payments (LOG-07) ----------
 
+PAYMENT_METHODS = ("bank_transfer", "usd_wire", "check", "cash", "card")  # same set as finance receipts
+
 async def payment_editor(user: dict = Depends(current_user)) -> dict:
     if not (await can(user, "logistics", "edit") or await can(user, "finance", "edit")):
         raise HTTPException(403, "You don't have access to record payments")
@@ -345,13 +347,19 @@ async def payment_editor(user: dict = Depends(current_user)) -> dict:
 @router.post("/orders/{sid}/payments")
 async def record_payment(sid: str, file: UploadFile = File(...), amount: str = Form(...), currency: str = Form("USD"),
                          bank_reference: str = Form(...), invoice_no: str = Form(...), received_date: str | None = Form(None),
-                         method: str = Form("usd_wire"), user: dict = Depends(payment_editor)):
-    """USD wire transfer recorded with the invoice number and proof of transfer attached."""
+                         method: str | None = Form(None), user: dict = Depends(payment_editor)):
+    """Customer payment recorded with the invoice number and proof (transfer slip, check or receipt) attached.
+    Methods match finance receipts; with no method a USD payment is a USD wire, any other currency a bank transfer."""
     so = await db.sales_orders.find_one({"_id": sid, **scope_filter(user)})
     if not so:
         raise HTTPException(404, "Sales order not found")
     if currency not in CURRENCIES:
         raise HTTPException(400, "Unknown currency")
+    method = method or ("usd_wire" if currency == "USD" else "bank_transfer")
+    if method not in PAYMENT_METHODS:
+        raise HTTPException(400, f"Payment method must be one of {', '.join(PAYMENT_METHODS)}")
+    if method == "usd_wire" and currency != "USD":
+        raise HTTPException(400, "A USD wire must be in USD; use bank transfer for other currencies")
     try:
         minor = to_minor(Decimal(amount.replace(",", "")), currency)
     except (InvalidOperation, ValueError):
@@ -376,7 +384,7 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
     from app.modules.finance import hooks  # FIN-02: apply the wire to the order's invoice
     await hooks.payment_recorded(pay_id, actor(user))
     await add_event(sid, "payment", f"Payment {currency} {from_minor(minor, currency):,.2f} received ({bank_reference})", actor(user))
-    await audit.log(user, "payment.recorded", "sales_order", sid, after={k: pay[k] for k in ("amount_minor", "currency", "invoice_no",
+    await audit.log(user, "payment.recorded", "sales_order", sid, after={k: pay[k] for k in ("amount_minor", "currency", "method", "invoice_no",
                                                                                               "bank_reference", "received_date")},
                     company_id=so["company_id"])
     return out(pay)
