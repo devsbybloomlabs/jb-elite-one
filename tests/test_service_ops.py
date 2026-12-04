@@ -400,7 +400,8 @@ def test_svc10_contract_crud_validation_and_pm_schedule():
         "value_minor": 1}).status_code == 403
     p = ok(requests.patch(f"{BASE}{S}/contracts/{c['id']}", headers=mgr(), json={"notes": "Gold customer", "tier": "standard"}))
     assert p["notes"] == "Gold customer" and p["tier"] == "standard"
-    lst = ok(requests.get(f"{BASE}{S}/contracts", headers=mgr(), params={"customer_code": m["customer"]["code"]}))
+    lst = ok(requests.get(f"{BASE}{S}/contracts", headers=mgr(),  # every test machine shares one customer; search by number
+                          params={"customer_code": m["customer"]["code"], "q": c["number"]}))
     assert c["id"] in [x["id"] for x in lst["items"]]
     d = ok(requests.post(f"{BASE}{S}/contracts/{c['id']}/cancel", headers=mgr(), json={"reason": "Customer closed line"}))
     assert d["status"] == "cancelled"
@@ -535,7 +536,8 @@ def test_svc11_pm_quote_direct_to_client_is_sent_immediately():
 
 def test_svc09_pm_list_patch_and_manual_work_order():
     p = _pm_due_in(60)
-    lst = ok(requests.get(f"{BASE}{S}/pm", headers=mgr(), params={"due_within": 61, "customer_code": p["customer_code"]}))
+    lst = ok(requests.get(f"{BASE}{S}/pm", headers=mgr(), params={"due_within": 61, "customer_code": p["customer_code"],
+                                                              "q": p["serial_no"]}))
     row = next(x for x in lst["items"] if x["id"] == p["_id"])
     assert row["days_left"] == 60
     new_due = (TODAY + timedelta(days=5)).isoformat()

@@ -98,9 +98,11 @@ def test_ceo06_digest_and_job_idempotent():
     again = run_job("ceo_daily_digest")
     assert again["result"]["status"] == "exists"
     assert ok(requests.get(f"{BASE}/dashboard/digest", headers=h("ceo"), params={"date": d["date"]}))["stored"]
-    notes = ok(requests.get(f"{BASE}/notifications", headers=h("ceo")))
-    items = notes.get("items", notes) if isinstance(notes, dict) else notes
-    assert any((n.get("link") or "").startswith("/dashboard?digest=") for n in items)
+    # the notice goes out once per day (an earlier run may have sent it), so look it up rather than paging the bell
+    from pymongo import MongoClient
+    import os
+    mongo = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))[os.environ.get("DB_NAME", "jb_elite")]
+    assert mongo.notifications.find_one({"user_id": "usr_ceo", "link": f"/dashboard?digest={d['date']}"})
 
 
 def test_ceo07_ai06_why_below_target_cites_records():

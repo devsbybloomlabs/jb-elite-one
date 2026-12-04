@@ -278,13 +278,13 @@ def test_cmi07_targets_ranked_with_penetration_plans():
 
 
 def test_cmi07_opportunity_summary_seam():
-    import asyncio
-    from app.modules.intel import competitors
-    res = asyncio.run(competitors.opportunity_summary({"company_ids": ["JBE-PH"]}))
-    assert set(res) == {"accounts", "units", "top"} and res["accounts"] > 0 and res["units"] > 0
+    # through its consumer, the CEO view (calling the seam in-process binds Motor to the test's own event loop)
+    ceo = ok(requests.get(f"{BASE}/dashboard/ceo", headers=h("ceo"), params={"company_id": "JBE-PH"}))
+    res = ceo["performance"]["competitors"]
+    assert {"accounts", "units", "top"} <= set(res) and res["accounts"] > 0 and res["units"] > 0
     assert len(res["top"]) <= 5 and {"customer_name", "units", "link", "reason"} <= set(res["top"][0])
-    empty = asyncio.run(competitors.opportunity_summary({"company_ids": ["JBE-PH"], "country": "ZZ"}))
-    assert empty == {"accounts": 0, "units": 0, "top": []}
+    empty = ok(requests.get(f"{BASE}/dashboard/ceo", headers=h("ceo"), params={"country": "ZZ"}))["performance"]["competitors"]
+    assert empty["accounts"] == 0 and empty["units"] == 0 and empty["top"] == []
 
 
 # ---------- AI-04 ----------

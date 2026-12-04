@@ -5,6 +5,7 @@ import os
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 
+import pytest
 import requests
 from pymongo import MongoClient
 
@@ -222,6 +223,15 @@ def test_mai06_fleet_list_risk_filter_and_search():
 
 
 # ---------- INT-07 courier tracking ----------
+
+@pytest.fixture(scope="module", autouse=True)
+def _drop_fake_orders():
+    """The courier tests insert bare orders and shipments; remove them so they never leak into other modules' lists
+    (the Teams agent tests pick a customer's open order and cannot parse SO-TST numbers)."""
+    yield
+    MONGO.shipments.delete_many({"_id": {"$regex": "^shp_tst_"}, "test": True})
+    MONGO.sales_orders.delete_many({"_id": {"$regex": "^so_tst_"}, "test": True})
+
 
 def new_shipment(tracking: str, dispatched_days_ago: int = 0, carrier: str = "LBC Express") -> dict:
     cust = ph_customer()
