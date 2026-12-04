@@ -123,7 +123,7 @@ export default function JobDetail() {
           onPress={checkIn} />
       ) : null}
       {status === "on_site" && !reportFiled ? (
-        <Button title="File after-work report" label="File the after-work report" onPress={() => router.push(`/jobs/report/${id}`)} />
+        <Button title="File after-work report" onPress={() => router.push(`/jobs/report/${id}`)} />
       ) : null}
       {reportFiled ? (
         <Button title="Add report photo" variant="ghost" label="Add a photo to the report" busy={busy === "photo"} onPress={addPhoto} />
