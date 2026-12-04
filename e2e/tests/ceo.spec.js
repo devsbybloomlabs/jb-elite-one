@@ -66,7 +66,7 @@ test.describe("P7 CEO view", () => {
     await expect(dig.getByRole("heading", { name: `Engineer reports (${d.service.length})` })).toBeVisible();
     await expect(dig.getByText(d.highlights[0])).toBeVisible();
     const run = await (await apiAs(request, "usr_admin")).post("/admin/jobs/ceo_daily_digest/run");
-    expect(["stored", "exists"]).toContain(run.body.result.status);
+    expect(["stored", "refreshed"]).toContain(run.body.result.status);
   });
 
   test("CEO-07 AI-06 why are sales below target, with recommendations and a citation that opens its record", async ({ page, request }) => {
@@ -77,9 +77,9 @@ test.describe("P7 CEO view", () => {
     await expect(page.getByRole("group", { name: "Recommended actions" }).getByRole("listitem").first()).toBeVisible();
     const src = page.getByRole("group", { name: "Sources" }).getByRole("link").first();
     const href = await src.getAttribute("href");
-    expect(href).toMatch(/^\/(kpi|sales|logistics)\//);
+    expect(href).toMatch(/^\/(kpi|sales|logistics|intel)\//);
     await src.click();
-    await expect(page).toHaveURL(new RegExp(href.replace(/[/.]/g, "\\$&") + "$"));
+    await expect(page).toHaveURL(new RegExp(href.replace(/[/.?]/g, "\\$&") + "$"));
   });
 
   test("CEO-08 management reports download as Excel and CSV", async ({ page, request }) => {
@@ -92,5 +92,27 @@ test.describe("P7 CEO view", () => {
     const [c] = await Promise.all([page.waitForEvent("download"),
       reps.getByRole("button", { name: "Download Sales by period as CSV" }).click()]);
     expect(c.suggestedFilename()).toMatch(/\.csv$/);
+  });
+
+  test("@mobile CEO-04 performance fits 390 px with its values visible", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginAs(page, request, "usr_ceo", "/dashboard");
+    const perf = page.getByRole("region", { name: "Performance" });
+    await expect(perf.getByRole("heading", { name: "Visit conversion" })).toBeVisible();
+    const value = perf.getByTestId("perf-value").first();
+    await perf.scrollIntoViewIfNeeded();
+    await expect(value).toBeVisible();
+    await expect(value).toHaveText(/\S/);
+    const box = await value.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    // nothing in the Performance card reaches past the card (the card clips, so the page itself would not scroll)
+    const over = await perf.evaluate((el) => {
+      const right = el.getBoundingClientRect().right + 1;
+      return [...el.querySelectorAll("*")].filter((n) => !n.closest(".overflow-x-auto") && n.getBoundingClientRect().right > right)
+        .map((n) => `${n.tagName}.${n.className}`.slice(0, 80)).slice(0, 5);
+    });
+    expect(over).toEqual([]);
+    const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(pageOverflow).toBeLessThanOrEqual(1);
   });
 });

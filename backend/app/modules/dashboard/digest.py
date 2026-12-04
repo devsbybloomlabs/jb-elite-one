@@ -2,8 +2,8 @@
 report, built from the records themselves (no manual reports). The day is the company timezone's calendar day.
 
 `GET /dashboard/digest?date=` builds it live for the caller's scope. Job `ceo_daily_digest` stores the
-company-wide digest for today in `digests` (unique on `date`, so a second run the same day does nothing) and
-notifies the CEO with a link."""
+company-wide digest for today in `digests` (one row per `date`; a later run the same day refreshes it) and
+notifies the CEO with a link once per day."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -113,26 +113,35 @@ def _parse(d: str | None) -> date:
 async def digest(user: dict = Depends(require("dashboard")), date_: str | None = Query(None, alias="date")):
     day = _parse(date_)
     res = await build(day, user)
-    stored = await db.digests.find_one({"date": day.isoformat()}, {"_id": 1, "at": 1})
-    return {**res, "stored": bool(stored), "stored_at": stored.get("at") if stored else None}
+    stored = await db.digests.find_one({"date": day.isoformat()}, {"_id": 1, "at": 1, "refreshed_at": 1})
+    return {**res, "stored": bool(stored),
+            "stored_at": (stored.get("refreshed_at") or stored.get("at")) if stored else None}
 
 
 async def daily() -> dict:
-    """Job: store today's company-wide digest and tell the CEO. Idempotent per day (unique `date`)."""
+    """Job: store today's company-wide digest and tell the CEO. Every run rebuilds today's stored digest, so an
+    early run (a test, a manual run at noon) never freezes a partial day and the 19:00 run brings it up to date.
+    The CEO is notified once per day: the first run to claim `notified_at` sends it."""
     day = local_today()
-    if await db.digests.find_one({"date": day.isoformat()}, {"_id": 1}):
-        return {"date": day.isoformat(), "status": "exists"}
     res = await build(day, AI_USER)
-    doc = {"_id": new_id("dig"), **res, "at": now()}
+    key = day.isoformat()
     try:
-        await db.digests.insert_one(doc)
+        await db.digests.insert_one({"_id": new_id("dig"), **res, "at": now(), "notified_at": None})
+        status = "stored"
     except DuplicateKeyError:
-        return {"date": day.isoformat(), "status": "exists"}
-    n = await notify(title=f"Daily digest for {day.isoformat()}", body=" ".join(res["highlights"])[:300],
-                     roles=["ceo"], link=f"/dashboard?digest={day.isoformat()}", entity="digest", entity_id=doc["_id"])
-    await audit.log({"id": "ai-gateway", "name": "JB Elite AI"}, "dashboard.digest_stored", "digest", doc["_id"],
+        await db.digests.update_one({"date": key}, {"$set": {**res, "refreshed_at": now()}})
+        status = "refreshed"
+    # explicit null only: rows stored before this field existed were notified when they were inserted
+    doc = await db.digests.find_one_and_update({"date": key, "notified_at": {"$type": "null"}}, {"$set": {"notified_at": now()}},
+                                               projection={"_id": 1})
+    n = 0
+    if doc:
+        n = await notify(title=f"Daily digest for {key}", body=" ".join(res["highlights"])[:300],
+                         roles=["ceo"], link=f"/dashboard?digest={key}", entity="digest", entity_id=doc["_id"])
+    stored = await db.digests.find_one({"date": key}, {"_id": 1})
+    await audit.log({"id": "ai-gateway", "name": "JB Elite AI"}, f"dashboard.digest_{status}", "digest", stored["_id"],
                     after=res["counts"], actor_type="ai")
-    return {"date": day.isoformat(), "status": "stored", "visits": len(res["visits"]), "service": len(res["service"]),
+    return {"date": key, "status": status, "visits": len(res["visits"]), "service": len(res["service"]),
             "notified": n}
 
 

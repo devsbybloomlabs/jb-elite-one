@@ -60,6 +60,15 @@ class Facts:
         return "\n".join(self.lines)
 
 
+def _opp_source(o: dict, intel: bool) -> dict:
+    """Opportunity citation: the deal itself on /intel/deals for intel users, else the customer page (said so)."""
+    label = f"{o.get('number')} {o.get('customer_name')}"
+    if intel:
+        from app.modules.intel.forecast import opp_link
+        return {"type": "opportunity", "id": o["_id"], "label": label, "link": opp_link(o["_id"])}
+    return c.source("opportunity", o["_id"], f"{label} (customer page)", customer_code=o.get("customer_code"))
+
+
 async def _target_facts(user: dict, fx: Facts, f: c.Filters):
     """Bookings vs target, the reps and customers behind the gap, and the deals to push."""
     php = PhpConverter()
@@ -113,9 +122,9 @@ async def _target_facts(user: dict, fx: Facts, f: c.Filters):
             continue
         deals.append((await php(o.get("value_minor"), o.get("currency")), o))
     deals.sort(key=lambda x: -x[0])
+    intel = await can(user, "intel", "view")
     for v, o in deals[:3]:
-        fx.rec("DEAL", c.source("opportunity", o["_id"], f"{o.get('number')} {o.get('customer_name')}",
-                                customer_code=o.get("customer_code")),
+        fx.rec("DEAL", _opp_source(o, intel),
                f"{o.get('number')} {o.get('customer_name')} (owner {(o.get('owner') or {}).get('name', 'unassigned')}): "
                f"{o['stage']}, {c.peso(v)}")
 

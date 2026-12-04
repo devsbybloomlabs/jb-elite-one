@@ -31,7 +31,7 @@ NEEDS = {"receivables_aging": "finance", "service_performance": "service", "supp
          "kpi_commissions": "kpi"}
 DESCRIPTIONS = {
     "sales_by_period": "Bookings, revenue and gross profit per month and company, in PHP",
-    "pipeline_forecast": "Open deals with stage, value and weighted value, in PHP",
+    "pipeline_forecast": "Open deals closing by period end, with the live forecast's probability and weighted value, in PHP",
     "receivables_aging": "Open customer invoices by age bucket, in PHP",
     "service_performance": "Tickets, response, resolution and first-time fix per engineer",
     "supplier_performance": "On-time delivery, lateness and open purchase orders per supplier",
@@ -86,23 +86,27 @@ async def sales_by_period(user: dict, f: c.Filters):
 
 
 async def pipeline_forecast(user: dict, f: c.Filters):
-    php = PhpConverter()
-    pol = await get("forecast_policy", {}) or {}
-    probs = {**ceo.DEFAULT_STAGE_P, **(pol.get("stage_probability") or {})}
+    """Open deals expected to close by the end of the period, with the live forecast's own probability and predicted
+    PO date (intel/forecast.compute, the same numbers as /intel/forecast/opportunities: stage weights until enough
+    deals have closed, then the history model)."""
+    from app.modules.intel import forecast
+    res = await forecast.compute(user, f.start, f.end, "total",
+                                 {"company_id": f.company_id, "country": f.country}, with_deals=True)
+    method = "History model" if res["method"] == "history" else "Stage weights"
+    cos = set(f.company_ids)
     rows = []
-    async for o in db.opportunities.find({**c.co_match(f), "stage": {"$in": c.OPEN_STAGES}}).sort("created_at", -1):
-        if o.get("expected_close") and not (o["expected_close"] < f.end):
+    for d in res["deals"]:
+        if d["predicted_po_date"] >= f.end or (d.get("company_id") and d["company_id"] not in cos):
             continue
-        v = await php(o.get("value_minor"), o.get("currency"))
-        rows.append({"number": o.get("number"), "title": o.get("title"), "customer": o.get("customer_name"),
-                     "company": o.get("company_id"), "owner": (o.get("owner") or {}).get("name"), "stage": o["stage"],
-                     "expected_close": o.get("expected_close") or "", "value_minor": v,
-                     "probability_pct": round(float(probs.get(o["stage"], 0)) * 100),
-                     "weighted_minor": int(v * float(probs.get(o["stage"], 0))), "currency": "PHP"})
+        rows.append({"number": d.get("number"), "title": d.get("title"), "customer": d["customer"].get("name"),
+                     "company": d.get("company_id"), "owner": (d.get("rep") or {}).get("name"), "stage": d["stage"],
+                     "predicted_po_date": d["predicted_po_date"], "value_minor": d["value_minor"],
+                     "probability_pct": round(d["probability"] * 100, 1), "weighted_minor": d["expected_value_minor"],
+                     "method": method, "currency": "PHP"})
     rows.sort(key=lambda r: -r["weighted_minor"])
     cols = [("number", "Deal"), ("title", "Title"), ("customer", "Customer"), ("company", "Company"), ("owner", "Owner"),
-            ("stage", "Stage"), ("expected_close", "Expected close"), ("value_minor", "Value (PHP)", "money"),
-            ("probability_pct", "Probability %"), ("weighted_minor", "Weighted (PHP)", "money")]
+            ("stage", "Stage"), ("predicted_po_date", "Predicted PO date"), ("value_minor", "Value (PHP)", "money"),
+            ("probability_pct", "Probability %"), ("weighted_minor", "Weighted (PHP)", "money"), ("method", "Method")]
     return rows, cols
 
 
@@ -149,8 +153,16 @@ async def service_performance(user: dict, f: c.Filters):
     except Exception:  # noqa: BLE001 - a malformed service report must not break the other reports
         log.exception("service metrics failed for the management report")
         return [{"engineer": "Service metrics are unavailable for this period (see server log)"}], [("engineer", "Engineer")] + keys
-    rows = [{"engineer": e.get("name") or e["user_id"], **{k: e.get(k) for k, _ in keys}} for e in m["by_engineer"]]
-    rows.append({"engineer": "All engineers", **{k: m["summary"].get(k) for k, _ in keys}})
+    # averages at full precision (metrics rounds sub-minute times to 0); blank when there is no data
+    times = await c.service_times(user, start, end, ceo._one_company(f))
+    rows = [{"engineer": e.get("name") or e["user_id"], **{k: e.get(k) for k, _ in keys},
+             **c.TIMES_BLANK, **times.get(e["user_id"], {})} for e in m["by_engineer"]]
+    rows.append({"engineer": "All engineers", **{k: m["summary"].get(k) for k, _ in keys}, **c.TIMES_BLANK,
+                 **times.get("total", {})})
+    for r in rows:  # full precision for the maths, 2 decimals in the sheet (sub-minute test times read as 0.00)
+        for k in ("response_minutes", "resolution_hours", "repair_hours"):
+            if isinstance(r.get(k), float):
+                r[k] = round(r[k], 2)
     return rows, [("engineer", "Engineer")] + keys
 
 

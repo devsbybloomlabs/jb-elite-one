@@ -104,33 +104,50 @@ function Operations({ ops }) {
   );
 }
 
-function Stat({ k, v }) {
-  return <div className="flex justify-between gap-2 py-1 text-sm"><span className="text-white/55">{k}</span><span className="tabular-nums">{v}</span></div>;
+function Stat({ k, v, hint }) {
+  return (
+    <div className="flex min-w-0 flex-wrap justify-between gap-x-2 py-1 text-sm" title={hint}>
+      <span className="min-w-0 text-white/55">{k}</span><span className="ml-auto shrink-0 tabular-nums" data-testid="perf-value">{v}</span>
+    </div>
+  );
 }
+
+const hours = (v) => {
+  if (v == null) return "n/a";
+  if (v < 1 / 60) return "under 1 min";
+  return v < 1 ? `${Math.round(v * 60)} min` : `${Math.round(v * 10) / 10} h`;
+};
 
 function Performance({ p }) {
   const { can } = useAuth();
   const vc = p.visit_conversion, svc = p.service, k = p.kpis, comm = p.commissions, comp = p.competitors;
   return (
-    <section className="card p-5" aria-label="Performance">
+    <section className="card min-w-0 p-5" aria-label="Performance">
       <h2 className="card-title">Performance</h2>
       <p className="card-sub">Sales conversion, service, machines, competitors, KPIs and commissions</p>
-      <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
         {vc && <div>
           <h3 className="text-sm font-semibold">Visit conversion</h3>
-          <Stat k="Visits" v={vc.visits ?? 0} /><Stat k="Visit to RFQ" v={pctText(vc.visit_to_rfq_pct)} />
-          <Stat k="Quotes / POs" v={`${vc.quotes ?? 0} / ${vc.pos ?? 0}`} /><Stat k="Quote win rate" v={pctText(vc.quote_win_rate_pct)} />
+          <Stat k="Visits" v={vc.visits ?? 0} />
+          <Stat k="Visit to RFQ" v={pctText(vc.visit_to_rfq_pct)} hint={vc.definitions?.visit_to_rfq_pct} />
+          <Stat k="RFQ to quote" v={pctText(vc.rfq_to_quote_pct)} hint={vc.definitions?.rfq_to_quote_pct} />
+          <Stat k="Quoted RFQ to PO" v={pctText(vc.quote_to_po_pct)} hint={vc.definitions?.quote_to_po_pct} />
+          <Stat k="Quote win rate" v={pctText(vc.quote_win_rate_pct)} hint={vc.definitions?.quote_win_rate_pct} />
+          <p className="mt-1 text-xs text-white/40">Each rate follows the same visits or requests through the funnel, so it stays at or below 100%.</p>
         </div>}
         {svc && <div>
           <h3 className="text-sm font-semibold">Machine and service issues</h3>
           <Stat k="Open tickets" v={svc.open_tickets} /><Stat k="At risk / past SLA" v={`${svc.sla_at_risk} / ${svc.sla_breached}`} />
           <Stat k="First-time fix" v={pctText(svc.summary?.first_time_fix_pct)} /><Stat k="Repeat failures" v={svc.summary?.repeat_failures ?? 0} />
+          <Stat k="Avg resolution" v={hours(svc.summary?.resolution_hours)} />
         </div>}
         {k && <div>
           <h3 className="text-sm font-semibold">KPIs and commissions</h3>
           <Stat k="Sales target attainment" v={pctText(k.sales?.attainment_pct)} /><Stat k="GP margin" v={pctText(k.sales?.gp_margin_pct)} />
           <Stat k="Attendance" v={pctText(k.people?.attendance_rate_pct)} />
-          {comm && <Stat k={`Commissions (${comm.runs} runs)`} v={php(comm.total_minor)} />}
+          {comm && <Stat k={`Commissions earned (${comm.runs} runs)`} v={php(comm.total_minor)}
+            hint="Approved, in payroll or paid runs; cancelled and rejected runs are left out" />}
+          {comm?.pending_minor > 0 && <Stat k="Commissions pending approval" v={php(comm.pending_minor)} hint="Draft or submitted runs" />}
         </div>}
         {p.engineers?.length > 0 && <div className="md:col-span-2 xl:col-span-1">
           <h3 className="text-sm font-semibold">Engineer performance</h3>
@@ -146,7 +163,7 @@ function Performance({ p }) {
           <ul className="text-sm">
             {p.machines.slice(0, 5).map((m) => (
               <li key={m.serial_no} className="flex justify-between gap-2 py-1">
-                {can("service") ? <Link to={m.link} className="truncate hover:underline">{m.serial_no} · {m.customer_name}</Link> : <span className="truncate">{m.serial_no} · {m.customer_name}</span>}
+                {can("service") ? <Link to={m.link} className="min-w-0 truncate hover:underline">{m.serial_no} · {m.customer_name}</Link> : <span className="min-w-0 truncate">{m.serial_no} · {m.customer_name}</span>}
                 <Badge tone={m.risk === "high" ? "red" : "amber"}>{m.risk}</Badge>
               </li>
             ))}
@@ -192,7 +209,7 @@ export default function CeoView({ filters }) {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{data.headline.map((h) => <HeadCard key={h.key} h={h} />)}</div>
         {fa.notes?.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-white/45">{fa.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       </section>
-      <div className="grid gap-4 xl:grid-cols-[2fr_3fr]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_3fr] [&>*]:min-w-0">
         <Operations ops={data.operations} />
         <Performance p={data.performance} />
       </div>

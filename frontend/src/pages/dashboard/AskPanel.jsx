@@ -10,7 +10,8 @@ const MODULE = { sales_order: "logistics", quotation: "sales", opportunity: "sal
 
 function Cite({ s }) {
   const { can } = useAuth();
-  const ok = can(MODULE[s.type] || "dashboard");
+  // the link's own module decides (an opportunity opens /intel/deals for intel users, else the customer page)
+  const ok = can(s.link?.split("/")[1] || MODULE[s.type] || "dashboard");
   const cls = "inline-flex max-w-full items-center gap-1 truncate rounded-full bg-jb/15 px-2.5 py-0.5 text-xs text-jb-soft";
   return ok ? <Link to={s.link} className={`${cls} hover:bg-jb/25`}>{s.label}</Link> : <span className={cls}>{s.label}</span>;
 }

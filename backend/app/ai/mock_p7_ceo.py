@@ -39,9 +39,10 @@ def _target_answer(heads: dict, recs: dict) -> tuple[list[str], list[str]]:
     actual, target, fc = _field(bk, "actual"), _field(bk, "target"), _field(bk, "forecast")
     pace = _field(bk, "pace target to date")
     gap = heads.get("GAP bookings", "")
+    ahead = gap.startswith("above")
     if actual and target:
         s = f"Bookings this period are {actual} against a target of {target}"
-        if gap.startswith("above"):
+        if ahead:
             s += f", {gap.replace('above target by', 'ahead by')}."
         else:
             g = re.match(r"(PHP [\d,]+) short of target \(([\d.]+)% reached\)", gap)
@@ -75,7 +76,8 @@ def _target_answer(heads: dict, recs: dict) -> tuple[list[str], list[str]]:
             head, _, tail = text.partition(": ")
             names.append(f"{head.split(' (owner')[0]} ({tail})")
             cited.append(ref)
-        parts.append("Deals that can close the gap: " + "; ".join(names) + ".")
+        lead = "Deals that can add to the lead: " if ahead else "Deals that can close the gap: "
+        parts.append(lead + "; ".join(names) + ".")
     return parts, cited
 
 

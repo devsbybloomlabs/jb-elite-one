@@ -98,6 +98,11 @@ async def build_filters(user: dict, period: str = "month", start: str | None = N
         q["_id"] = company_id
     if country:
         q["country"] = country.upper()
+    # product line and supplier must be one of the filter bar's options; an unknown value would silently match nothing
+    if product_line and not await db.inventory_items.find_one({"category": product_line}, {"_id": 1}):
+        raise HTTPException(400, "Unknown product line; pick one from /dashboard/ceo/options")
+    if supplier and not await db.suppliers.find_one({"code": supplier}, {"_id": 1}):
+        raise HTTPException(400, "Unknown supplier; pick one from /dashboard/ceo/options")
     companies = [c async for c in db.companies.find(q).sort("_id", 1)]
     if company_id and not companies and not country:
         raise HTTPException(404, "Company not found")
@@ -179,3 +184,64 @@ def source(kind: str, rid: str, label: str, **extra) -> dict:
 
 def last_day(end: str) -> str:
     return (date.fromisoformat(end) - timedelta(days=1)).isoformat()
+
+
+TIMES_BLANK = {"response_minutes": None, "resolution_hours": None, "repair_hours": None}
+
+
+def fine_round(x: float | None, nd: int) -> float | None:
+    """Round to `nd` decimals, but never turn a real non-zero average into 0: below that precision keep two
+    significant figures (a 2-second response is 0.033 min, not 0)."""
+    if x is None:
+        return None
+    r = round(x, nd)
+    if r == 0 and x > 0:
+        return float(f"{x:.2g}")
+    return r
+
+
+async def service_times(user: dict, start_d: date, end_d: date, company_id: str | None) -> dict[str, dict]:
+    """Average first response (min), resolution (h) and repair (h) per engineer id and for "total", over the same
+    population as service/metrics (tickets created in the range, reports by repair end). service/metrics rounds
+    sub-minute and sub-hour averages to 0 and counts a report without `duration_minutes` as 0 hours; here repair
+    time falls back to repair_start..repair_end when duration_minutes is 0 or missing, and an average with no data is None (blank), not 0."""
+    from app.modules.service.common import is_manager, ticket_filter
+    start, end = utc_day(start_d), utc_day(end_d + timedelta(days=1))
+    scope = ticket_filter(user)
+    if company_id:
+        scope["company_id"] = company_id
+    acc: dict[str, dict[str, list[float]]] = {}
+
+    def add(key: str, kind: str, v: float):
+        for k in ("total", key) if key else ("total",):
+            acc.setdefault(k, {"response": [], "resolution": [], "repair": []})[kind].append(v)
+
+    async for t in db.tickets.find({**scope, "created_at": {"$gte": start, "$lt": end}, "status": {"$ne": "cancelled"}},
+                                   {"assigned_to.id": 1, "created_at": 1, "first_response_at": 1, "resolved_at": 1}):
+        eng = (t.get("assigned_to") or {}).get("id")
+        if t.get("created_at") and t.get("first_response_at"):
+            add(eng, "response", max(0.0, (t["first_response_at"] - t["created_at"]).total_seconds() / 60))
+        if t.get("created_at") and t.get("resolved_at"):
+            add(eng, "resolution", max(0.0, (t["resolved_at"] - t["created_at"]).total_seconds() / 3600))
+    rf = {**scope}
+    if not is_manager(user):
+        rf = {k: v for k, v in scope.items() if k != "assigned_to.id"}
+        rf["engineer.id"] = user["_id"]
+    async for r in db.service_reports.find({**rf, "repair_end": {"$gte": start, "$lt": end}},
+                                           {"engineer.id": 1, "duration_minutes": 1, "repair_start": 1, "repair_end": 1}):
+        if r.get("duration_minutes"):
+            hours = r["duration_minutes"] / 60
+        elif r.get("repair_start") and r.get("repair_end"):  # whole minutes round a short repair to 0
+            hours = max(0.0, (r["repair_end"] - r["repair_start"]).total_seconds() / 3600)
+        elif r.get("duration_minutes") == 0:
+            hours = 0.0
+        else:
+            continue  # no timing recorded: not a zero-hour repair
+        add((r.get("engineer") or {}).get("id"), "repair", hours)
+
+    def avg(xs: list[float]) -> float | None:
+        return sum(xs) / len(xs) if xs else None
+
+    return {k: {"response_minutes": fine_round(avg(v["response"]), 1),
+                "resolution_hours": fine_round(avg(v["resolution"]), 2),
+                "repair_hours": fine_round(avg(v["repair"]), 2)} for k, v in acc.items()}

@@ -4,8 +4,8 @@ conversion, engineers, service, machines, competitors, KPIs, commissions, countr
 company, country, department, supplier, product line and period.
 
 Revenue, gross profit and cash are read from the ledger (`journal_entries`), never posted. Bookings are customer
-POs (sales orders by PO date). Forecasts: bookings from intel/forecast.forecast_totals (Agent A) with a weighted
-pipeline fallback; revenue = actual + open orders committed before the period ends; cash = cash now + receivables
+POs (sales orders by PO date). Forecasts: bookings from the intel forecast (intel/forecast.compute, same filters;
+weighted pipeline only if it raises); revenue = actual + open orders committed before the period ends; cash = cash now + receivables
 due - payables due before the period ends."""
 
 import asyncio
@@ -79,29 +79,37 @@ async def rep_targets(f: Filters) -> dict[str, dict]:
 
 
 async def weighted_pipeline(f: Filters, php: PhpConverter) -> int:
+    """Fallback only (the intel forecast raised): open deals dated inside the period x stage probability. Deal values
+    are not split by product line or supplier, so callers never use this with a line filter."""
     pol = await get("forecast_policy", {}) or {}
     probs = {**DEFAULT_STAGE_P, **(pol.get("stage_probability") or {})}
-    close = [{"expected_close": {"$gte": f.start, "$lt": f.end}}]
-    if f.start <= _today() < f.end:
-        close.append({"expected_close": None})
     tot = 0
-    async for o in db.opportunities.find({**c.co_match(f), "stage": {"$in": c.OPEN_STAGES}, "$or": close},
+    async for o in db.opportunities.find({**c.co_match(f), "stage": {"$in": c.OPEN_STAGES},
+                                          "expected_close": {"$gte": f.start, "$lt": f.end}},
                                          {"value_minor": 1, "currency": 1, "stage": 1}):
         tot += int(await php(o.get("value_minor"), o.get("currency")) * float(probs.get(o["stage"], 0)))
     return tot
 
 
 async def bookings_forecast(user: dict, f: Filters, actual: int, php: PhpConverter) -> dict:
+    """The intel forecast with the same filters. Zero is a valid answer (nothing in the pipeline matches); the
+    weighted pipeline is used only when the forecast raised, and never with a product line or supplier filter
+    (it cannot split deals by line), in which case the forecast is None and the source says so."""
     from app.modules.intel import forecast  # Agent A's seam
-    filters = {"company_ids": f.company_ids, "company_id": f.company_id, "country": f.country,
-               "department": f.department, "supplier": f.supplier, "product_line": f.product_line}
-    fc = await _safe(forecast.forecast_totals(user, f.start, f.end, filters), {}, "forecast_totals") or {}
-    if any(fc.get(k) for k in ("most_likely_minor", "best_minor", "worst_minor")):
-        return {"forecast_minor": fc.get("most_likely_minor"), "best_minor": fc.get("best_minor"),
-                "worst_minor": fc.get("worst_minor"), "target_minor": fc.get("target_minor"), "source": "intel_forecast"}
+    filters = {"company_id": f.company_id, "country": f.country, "supplier": f.supplier,
+               "product_line": f.product_line}
+    try:
+        t = (await forecast.compute(user, f.start, f.end, "total", filters))["totals"]
+        return {"forecast_minor": t["most_likely_minor"], "best_minor": t["best_minor"],
+                "worst_minor": t["worst_minor"], "target_minor": t["target_minor"], "source": "intel_forecast"}
+    except Exception:  # noqa: BLE001 - logged; the headline must still render
+        log.exception("intel forecast failed for the CEO view")
     if f.end <= _today():
         return {"forecast_minor": actual, "best_minor": actual, "worst_minor": actual, "target_minor": None,
                 "source": "actual"}
+    if f.line_filter:
+        return {"forecast_minor": None, "best_minor": None, "worst_minor": None, "target_minor": None,
+                "source": "unavailable"}
     wp = await weighted_pipeline(f, php)
     return {"forecast_minor": actual + wp, "best_minor": None, "worst_minor": None, "target_minor": None,
             "source": "weighted_pipeline"}
@@ -315,7 +323,10 @@ async def _service(user: dict, f: Filters) -> dict | None:
     m = await metrics.metrics(user=user, from_=date.fromisoformat(f.start),
                               to=min(date.fromisoformat(c.last_day(f.end)), date.today()), company_id=_one_company(f))
     counts = await sla.counts(c.co_match(f))
-    return {"summary": m["summary"], "engineers": m["by_engineer"][:8], "repeat_failures": m["repeat_failures"][:5],
+    times = await c.service_times(user, date.fromisoformat(m["from"]), date.fromisoformat(m["to"]), _one_company(f))
+    summary = {**m["summary"], **c.TIMES_BLANK, **times.get("total", {})}
+    engineers = [{**e, **c.TIMES_BLANK, **times.get(e["user_id"], {})} for e in m["by_engineer"][:8]]
+    return {"summary": summary, "engineers": engineers, "repeat_failures": m["repeat_failures"][:5],
             "open_tickets": counts["open"], "sla_at_risk": counts["at_risk"], "sla_breached": counts["breached"]}
 
 
@@ -334,29 +345,71 @@ async def _competitors(user: dict, f: Filters) -> dict | None:
     return await competitors.opportunity_summary(c.co_match(f))
 
 
+CONVERSION_DEFINITIONS = {
+    "visit_to_rfq_pct": "Visits checked in during the period that raised at least one quotation request, out of all those visits",
+    "rfq_to_quote_pct": "Quotation requests received in the period that have been quoted, out of all those requests",
+    "quote_to_po_pct": "Of those quoted requests, the share that became a customer PO",
+    "quote_win_rate_pct": "Quotations sent in the period that were accepted, out of those accepted or lost",
+}
+
+
+async def _conversion(f: Filters) -> dict:
+    """CEO-04 funnel as cohorts, so every ratio is bounded by 100%: each numerator is a subset of its denominator
+    (distinct visits and opportunities), unlike raw activity counts where quotes made without an RFQ inflate it."""
+    from app.modules.dashboard.common import utc_day
+    s, e = utc_day(date.fromisoformat(f.start)), utc_day(date.fromisoformat(f.end))
+    visits = with_rfq = 0
+    async for v in db.visits.find({**c.co_match(f), "status": {"$in": ["checked_in", "completed"]},
+                                   "checkin.at": {"$gte": s, "$lt": e}}, {"created_items.opportunity_ids": 1}):
+        visits += 1
+        with_rfq += bool(((v.get("created_items") or {}).get("opportunity_ids")))
+    rfqs = quoted = won = 0
+    async for o in db.opportunities.find({**c.co_match(f), "rfq": {"$ne": None},
+                                          "rfq.received_at": {"$gte": f.start, "$lt": f.end}},
+                                         {"stage": 1, "quotation_ids": 1, "sales_order_id": 1}):
+        rfqs += 1
+        is_won = o.get("stage") == "won" or bool(o.get("sales_order_id"))
+        is_quoted = is_won or o.get("stage") == "quoted" or bool(o.get("quotation_ids"))
+        quoted += is_quoted
+        won += is_won and is_quoted
+    return {"visits": visits, "visits_with_rfq": with_rfq, "rfqs": rfqs, "rfqs_quoted": quoted, "rfqs_won": won,
+            "visit_to_rfq_pct": c.pct(with_rfq, visits), "rfq_to_quote_pct": c.pct(quoted, rfqs),
+            "quote_to_po_pct": c.pct(won, quoted), "definitions": CONVERSION_DEFINITIONS}
+
+
+COMMISSION_EARNED = ("approved", "in_payroll", "paid")
+COMMISSION_PENDING = ("draft", "submitted")  # cancelled and rejected runs never count
+
+
 async def _commissions(user: dict, f: Filters) -> dict | None:
+    """Earned = approved, in payroll or paid runs; pending = draft or submitted; cancelled and rejected are left out."""
     if not await can(user, "kpi", "view"):
         return None
     php = PhpConverter()
     s, e = f.start[:7], c.last_day(f.end)[:7]
-    tot, runs, by_status = 0, 0, {}
-    async for r in db.commission_runs.find({**c.co_match(f), "period": {"$gte": s, "$lte": e}},
+    earned = pending = runs = 0
+    by_status: dict[str, int] = {}
+    async for r in db.commission_runs.find({**c.co_match(f), "period": {"$gte": s, "$lte": e},
+                                            "status": {"$in": list(COMMISSION_EARNED + COMMISSION_PENDING)}},
                                            {"total_minor": 1, "currency": 1, "status": 1}):
         v = await php(r.get("total_minor"), r.get("currency"))
-        tot += v
         runs += 1
+        if r["status"] in COMMISSION_EARNED:
+            earned += v
+        else:
+            pending += v
         by_status[r["status"]] = by_status.get(r["status"], 0) + v
-    return {"runs": runs, "total_minor": tot, "by_status": by_status}
+    return {"runs": runs, "total_minor": earned, "pending_minor": pending, "by_status": by_status}
 
 
 async def performance(user: dict, f: Filters, extra: dict) -> dict:
-    kpi, service, machines, comps, comm = await asyncio.gather(
+    kpi, service, machines, comps, comm, funnel = await asyncio.gather(
         _safe(_kpi(user, f), None, "kpi"), _safe(_service(user, f), None, "service"),
         _safe(_machines(user, f), [], "machines"), _safe(_competitors(user, f), {"accounts": 0, "units": 0, "top": []}, "competitors"),
-        _safe(_commissions(user, f), None, "commissions"))
+        _safe(_commissions(user, f), None, "commissions"), _safe(_conversion(f), None, "conversion"))
     sales = (kpi or {}).get("sales") or {}
-    conv = {"visits": sales.get("visits"), "rfqs": sales.get("rfqs"), "quotes": sales.get("quotes"), "pos": sales.get("pos"),
-            "quote_win_rate_pct": sales.get("quote_win_rate_pct"), **(sales.get("conversion") or {})} if kpi else None
+    conv = {"quotes": sales.get("quotes"), "pos": sales.get("pos"), "quote_win_rate_pct": sales.get("quote_win_rate_pct"),
+            **(funnel or {})} if kpi else None
     by_company, by_country = [], {}
     p = (extra.get("pnl") or {}).get("by_company") or {}
     for co in f.companies:
