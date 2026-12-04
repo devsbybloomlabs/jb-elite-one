@@ -36,12 +36,14 @@ If a ticket is marked high or critical but the machine's history suggests it is 
 
 **Dispatch and map** shows where engineers are, who is free, tickets **Waiting for dispatch** and the **SLA watch** list.
 
-![An engineer's My jobs](img/service-2.jpg)
+![The Dispatch card on a ticket: engineers ranked with their reasons and Assign](img/service-4.jpg)
 
 ## How to check in on site
 1. Open **Service** > **My jobs** and tap the work order. Click **On my way** when you leave.
 2. At the site, under **Check in on site**, allow location (**Get my location**) and take an arrival photo (**Take or choose a photo**).
 3. Click **Check in**. The repair clock starts and dispatch sees you on site.
+
+![An engineer's My jobs](img/service-2.jpg)
 
 Your distance from the site is recorded. The allowed check-in radius is a PLACEHOLDER rule (500 m for now).
 

@@ -225,3 +225,18 @@ def test_mob06_no_clock_in_keeps_no_points_and_clock_out_ends_the_window():
     with clocked(rep, day, time_in=(9, 0), time_out=(12, 0)):
         pts = {"points": [{"lat": 14.52, "lng": 121.0, "accuracy_m": 9, "at": _local(day, hh, 0)} for hh in (8, 10, 16)]}
         assert ok(requests.post(f"{BASE}/location/pings", headers=h("rep.ph"), json=pts)) == {"stored": 1, "dropped": 2}
+
+
+# ---------- SUP-04: the dispatch how-to shows the Dispatch card, not My jobs ----------
+
+def test_sup04_dispatch_section_shows_the_dispatch_screenshot():
+    import re
+    g = ok(requests.get(f"{BASE}/help/guides/service", headers=h("qa")))
+    body = g["markdown"]
+    section = body.split("## How to dispatch an engineer", 1)[1].split("\n## ", 1)[0]
+    imgs = re.findall(r"!\[([^\]]*)\]\(img/([^)]+)\)", section)
+    assert imgs and all("My jobs" not in alt for alt, _ in imgs), imgs
+    assert any("Dispatch" in alt for alt, _ in imgs)
+    for _, name in imgs:
+        r = requests.get(f"{BASE}/help/img/{name}", headers=h("qa"))
+        assert r.status_code == 200 and len(r.content) < 120_000, (name, len(r.content))
