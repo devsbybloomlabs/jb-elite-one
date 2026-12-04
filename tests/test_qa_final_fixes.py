@@ -261,3 +261,25 @@ def test_mob03_my_jobs_reports_totals_beside_the_capped_lists():
     r = ok(requests.get(f"{BASE}/service/me/jobs", headers=h("fse.ph")))
     assert r["work_orders_total"] >= len(r["work_orders"]) and r["tickets_total"] >= len(r["tickets"])
 
+
+# ---------- CEO-08: a report needs view on its source module, not only dashboard export ----------
+
+def test_ceo08_report_access_follows_the_source_module_per_role():
+    expect = {
+        "ceo": {"sales_by_period", "pipeline_forecast", "receivables_aging", "service_performance",
+                "supplier_performance", "kpi_commissions"},
+        "finance": {"receivables_aging"},
+        "salesmgr": {"sales_by_period", "pipeline_forecast"},
+    }
+    for who, must in expect.items():
+        keys = {x["key"] for x in ok(requests.get(f"{BASE}/dashboard/reports", headers=h(who)))["items"]}
+        assert must <= keys, (who, keys)
+    fin = {x["key"] for x in ok(requests.get(f"{BASE}/dashboard/reports", headers=h("finance")))["items"]}
+    assert not fin & {"sales_by_period", "pipeline_forecast"}, fin
+    for key in ("pipeline_forecast", "sales_by_period"):
+        assert requests.get(f"{BASE}/dashboard/reports/{key}", headers=h("finance"),
+                            params={"format": "csv"}).status_code == 403
+        assert requests.get(f"{BASE}/dashboard/reports/{key}", headers=h("ceo"),
+                            params={"format": "csv"}).status_code == 200
+    sm = {x["key"] for x in ok(requests.get(f"{BASE}/dashboard/reports", headers=h("salesmgr")))["items"]}
+    assert "receivables_aging" not in sm

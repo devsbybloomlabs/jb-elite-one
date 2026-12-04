@@ -27,8 +27,9 @@ DEFAULT_REPORTS = [  # mirrors intel/rules.DEFAULT_MGMT_REPORTS (the seeded rule
     {"key": "supplier_performance", "label": "Supplier performance"},
     {"key": "kpi_commissions", "label": "KPIs and commissions"},
 ]
-NEEDS = {"receivables_aging": "finance", "service_performance": "service", "supplier_performance": "purchasing",
-         "kpi_commissions": "kpi"}
+# CEO-08: a report also needs view on its source module (dashboard export alone is not enough)
+NEEDS = {"sales_by_period": "sales", "pipeline_forecast": "sales", "receivables_aging": "finance",
+         "service_performance": "service", "supplier_performance": "purchasing", "kpi_commissions": "kpi"}
 DESCRIPTIONS = {
     "sales_by_period": "Bookings, revenue and gross profit per month and company, in PHP",
     "pipeline_forecast": "Open deals closing by period end, with the live forecast's probability and weighted value, in PHP",
