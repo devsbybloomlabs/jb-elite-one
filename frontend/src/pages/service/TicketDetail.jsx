@@ -237,7 +237,8 @@ export default function TicketDetail() {
   if (error) return <><Alert>{error}</Alert><Link to="/service" className="mt-3 inline-block text-sm text-jb-soft hover:underline">Back to tickets</Link></>;
   if (!t) return null;
   const mine = t.assigned_to?.id === user?.id;
-  const canAct = manager || (mine && can("service", "edit"));
+  const canEdit = can("service", "edit"); // ticket edit/status routes need service:edit, also for managers
+  const canAct = (manager || mine) && canEdit;
   const reopen = ["resolved", "closed"].includes(t.status);
   const nexts = (TRANSITIONS[t.status] || []).filter((s) => s !== "assigned" || t.assigned_to)
     .filter((s) => manager || !["cancelled", "triaged"].includes(s));
@@ -255,7 +256,7 @@ export default function TicketDetail() {
         sub={`${t.customer_name} · opened ${fmtDateTime(t.created_at)} via ${t.source}`}
         actions={<>
           <Link to={manager ? "/service" : "/service/my"}><Button variant="ghost">Back</Button></Link>
-          {manager && <Button variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}
+          {manager && canEdit && <Button variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}
           {canAct && nexts.map((s) => (
             <Button key={s} variant={s === "cancelled" ? "danger" : s === "resolved" || s === "in_progress" ? "primary" : "ghost"}
               onClick={() => setMove(s)}>{s === "in_progress" && reopen ? "Reopen" : ACTION_LABEL[s] || label(s)}</Button>
@@ -267,9 +268,9 @@ export default function TicketDetail() {
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-5">
           {t.description && <Card title="Problem"><p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">{t.description}</p></Card>}
-          <AiCard t={t} reload={reload} canRun={can("service", "edit") || manager} />
+          <AiCard t={t} reload={reload} canRun={canEdit} />
           {manager && DISPATCHABLE.includes(t.status) && <DispatchCard t={t} reload={reload} />}
-          <Card title="Work orders" actions={canAct && t.assigned_to && !["resolved", "closed", "cancelled"].includes(t.status) && manager &&
+          <Card title="Work orders" actions={canAct && t.assigned_to && !["resolved", "closed", "cancelled"].includes(t.status) && manager && can("service", "create") &&
             <Button variant="ghost" onClick={() => setScheduling(true)}><CalendarPlus size={14} /> Schedule work order</Button>}>
             {!t.work_orders?.length && <p className="text-sm text-white/55">{t.assigned_to ? "No work orders yet." : "Assign an engineer first, then schedule a work order."}</p>}
             <ul className="divide-y divide-white/[0.05] text-sm">

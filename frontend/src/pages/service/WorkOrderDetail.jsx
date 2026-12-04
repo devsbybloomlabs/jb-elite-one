@@ -201,6 +201,7 @@ export default function WorkOrderDetail() {
   const { id } = useParams();
   const { user, can } = useAuth();
   const manager = useIsManager();
+  const canWork = can("service", "edit"); // the work order routes need service:edit (view-only approvers like the CEO lack it)
   const { data: w, error, reload } = useApi(`/service/work-orders/${id}`);
   const rid = w && !w.report && w.report_id ? w.report_id : null;
   const { data: fetched } = useApi(rid ? `/service/reports/${rid}` : null);
@@ -231,8 +232,8 @@ export default function WorkOrderDetail() {
           <Link to={manager ? "/service/work-orders" : "/service/my"}><Button variant="ghost">Back</Button></Link>
           {w.ticket_id && <Link to={`/service/tickets/${w.ticket_id}`}><Button variant="ghost">Open ticket</Button></Link>}
           {mine && w.status === "scheduled" && <Button variant="ghost" busy={busy === "go"} onClick={enRoute}><Navigation size={14} /> On my way</Button>}
-          {manager && w.status === "scheduled" && <Button variant="ghost" onClick={() => setResched(true)}>Reschedule</Button>}
-          {manager && WO_OPEN.includes(w.status) && <Button variant="danger" onClick={() => setCancelling(true)}>Cancel</Button>}
+          {manager && canWork && w.status === "scheduled" && <Button variant="ghost" onClick={() => setResched(true)}>Reschedule</Button>}
+          {manager && canWork && WO_OPEN.includes(w.status) && <Button variant="danger" onClick={() => setCancelling(true)}>Cancel</Button>}
         </>} />
       <div className="-mt-2 mb-5 flex flex-wrap items-center gap-2"><Status value={w.status} /></div>
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
@@ -246,8 +247,8 @@ export default function WorkOrderDetail() {
           {ci && ci.in_radius == null && ci.pin_set && <Alert kind="info">The customer had no map location yet, so this check-in set it.</Alert>}
           {["scheduled", "en_route"].includes(w.status) && mine && can("service", "edit") && <CheckIn wo={w} reload={reload} />}
           {["scheduled", "en_route"].includes(w.status) && !mine && <Alert kind="info">Waiting for {w.engineer?.name} to check in on site.</Alert>}
-          {w.status === "on_site" && !report && (mine || manager) && <ReportForm wo={w} reload={reload} />}
-          {w.status === "on_site" && !report && !mine && !manager && <Alert kind="info">{w.engineer?.name} is on site.</Alert>}
+          {w.status === "on_site" && !report && (mine || manager) && canWork && <ReportForm wo={w} reload={reload} />}
+          {w.status === "on_site" && !report && !((mine || manager) && canWork) && <Alert kind="info">{w.engineer?.name} is on site.</Alert>}
           {report && <ReportView r={report} />}
           {w.notes && <Card title="Notes for the engineer"><p className="whitespace-pre-wrap text-sm text-white/80">{w.notes}</p></Card>}
         </div>

@@ -1,7 +1,7 @@
 // P6 Service & Field Engineering through the UI: tickets, AI troubleshooting, dispatch, map, work orders with GPS
 // check-in, after-work reports, KPIs, SLA, PM, contracts, PM parts quotes and the engineers' assistant.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { API, apiAs, loginAs, tokenFor, uid } = require("../support/helpers");
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
 // Laguna Microdevices (CUS-0002, JBE-PH) and its seeded test handler; the fake GPS is on its site pin
@@ -173,6 +173,29 @@ test.describe("P6 service", () => {
     // the manager sees the flag on the work order list too
     await loginAs(page, request, "usr_svcmgr", `/service/work-orders/${wo.body.id}`);
     await expect(page.getByText(/Arnel Torres checked in .* outside the .* check-in radius/)).toBeVisible();
+  });
+
+  test("SVC-05 SVC-06 PLT-02 a view-only approver (CEO) sees no Cancel, Reschedule or report form on a work order", async ({ page, request }) => {
+    const mgr = await apiAs(request, "usr_svcmgr");
+    const t = await newTicket(mgr);
+    const start = new Date(); start.setHours(start.getHours() + 1, 0, 0, 0);
+    const end = new Date(start.getTime() + 2 * 3600 * 1000);
+    const wo = await mgr.post("/service/work-orders", { ticket_id: t.id, type: "repair", engineer_id: ENGINEER.id,
+      scheduled_start: start.toISOString(), scheduled_end: end.toISOString() });
+    expect(wo.status, JSON.stringify(wo.body)).toBe(200);
+    await loginAs(page, request, "usr_ceo", `/service/work-orders/${wo.body.id}`);
+    await expect(page.getByText(wo.body.number).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reschedule" })).toHaveCount(0);
+    // the engineer arrives; the CEO still gets no report form (the route needs service:edit)
+    const token = await tokenFor(request, ENGINEER.id);
+    const ci = await request.post(`${API}/service/work-orders/${wo.body.id}/check-in`, {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: { lat: "14.1952", lng: "121.1242", photo: { name: "a.png", mimeType: "image/png", buffer: PNG } } });
+    expect(ci.status(), await ci.text()).toBe(200);
+    await page.reload();
+    await expect(page.getByText(/is on site/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /File report|Submit report/ })).toHaveCount(0);
   });
 
   test("SVC-07 repair KPIs by engineer and repeat failures", async ({ page, request }) => {
