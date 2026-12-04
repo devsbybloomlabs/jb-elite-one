@@ -2,7 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, uid } = require("../support/helpers");
 
 test.describe("Inventory", () => {
-  test("INV-01 INV-04 adjust stock in the UI and see the movement", async ({ page, request }) => {
+  test("INV-01 INV-04 adjust stock in the UI, preset from the part panel, and see the movement", async ({ page, request }) => {
     const sku = `E2E-${uid().toUpperCase()}`;
     await loginAs(page, request, "usr_purmgr", "/inventory");
     await page.getByRole("button", { name: "Adjust" }).click();
@@ -14,6 +14,15 @@ test.describe("Inventory", () => {
     await page.getByLabel("Search stock").fill(sku);
     await page.getByRole("cell", { name: sku }).first().click();
     await expect(page.getByRole("dialog").getByText(/adjustment at MNL-WH1/)).toBeVisible();
+    // Adjust from the part's panel comes preset with that part and warehouse
+    await page.getByRole("button", { name: `Adjust ${sku} at MNL-WH1` }).click();
+    await expect(page.getByRole("dialog", { name: "Adjust stock" }).getByLabel("SKU")).toHaveValue(sku);
+    await expect(page.getByRole("dialog", { name: "Adjust stock" }).getByLabel("Location")).toContainText("MNL-WH1");
+    await page.keyboard.press("Escape");
+    await page.getByRole("cell", { name: sku }).first().click();
+    await page.getByRole("button", { name: `Transfer ${sku} from MNL-WH1` }).click();
+    await expect(page.getByRole("dialog", { name: "Transfer stock" }).getByLabel("SKU")).toHaveValue(sku);
+    await expect(page.getByRole("dialog", { name: "Transfer stock" }).getByLabel("From")).toContainText("MNL-WH1");
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Movements" }).click();
     await page.getByLabel("SKU").fill(sku);

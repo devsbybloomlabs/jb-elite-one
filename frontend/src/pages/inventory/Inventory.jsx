@@ -50,7 +50,7 @@ function TransferDialog({ open, onOpenChange, onDone, locations, preset }) {
   );
 }
 
-function ItemSheet({ sku, onClose }) {
+function ItemSheet({ sku, onClose, onAction, canEdit }) {
   const { data } = useApi(sku ? `/inventory/items/${sku}` : null);
   return (
     <Sheet open={!!sku} onOpenChange={(o) => !o && onClose()}>
@@ -65,9 +65,19 @@ function ItemSheet({ sku, onClose }) {
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/40">By location</h3>
               <ul className="space-y-1.5">
                 {data.locations.map((l) => (
-                  <li key={l.id} className="flex items-center justify-between rounded-lg bg-black/30 px-3 py-2">
-                    <span>{l.location} <span className="text-white/40">{l.country}</span></span>
-                    <span className="tabular-nums">{l.available} free · {l.qty_reserved} reserved · {l.qty_on_hand} on hand {l.alert && <Status value={l.alert} />}</span>
+                  <li key={l.id} className="rounded-lg bg-black/30 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{l.location} <span className="text-white/40">{l.country}</span></span>
+                      <span className="tabular-nums">{l.available} free · {l.qty_reserved} reserved · {l.qty_on_hand} on hand {l.alert && <Status value={l.alert} />}</span>
+                    </div>
+                    {canEdit && (
+                      <div className="mt-2 flex justify-end gap-2">
+                        <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Adjust ${sku} at ${l.location}`}
+                          onClick={() => onAction("adjust", { sku, location: l.location })}><SlidersHorizontal size={13} /> Adjust</Button>
+                        <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Transfer ${sku} from ${l.location}`}
+                          onClick={() => onAction("transfer", { sku, location: l.location })}><ArrowLeftRight size={13} /> Transfer</Button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -107,14 +117,16 @@ function Stock() {
   const { data: sum, reload: reloadSum } = useApi("/inventory/summary");
   const refresh = () => { reload(); reloadSum(); };
   const [dlg, setDlg] = useState(null);
+  const [preset, setPreset] = useState(null); // { sku, location } when opened from a part's panel
   const [sku, setSku] = useState(null);
+  const openDlg = (kind, p = null) => { setPreset(p); setDlg(kind); };
   const locations = locs?.items || [];
   return (
     <>
-      <PageHeader title="Stock" sub="Live stock by location and country. Free = on hand minus reserved for quotations and orders (INV-01, INV-07)."
+      <PageHeader title="Stock" sub="Live stock by location and country. Free = on hand minus reserved for quotations and orders."
         actions={can("inventory", "edit") && <>
-          <Button variant="ghost" onClick={() => setDlg("transfer")}><ArrowLeftRight size={15} /> Transfer</Button>
-          <Button onClick={() => setDlg("adjust")}><SlidersHorizontal size={15} /> Adjust</Button>
+          <Button variant="ghost" onClick={() => openDlg("transfer")}><ArrowLeftRight size={15} /> Transfer</Button>
+          <Button onClick={() => openDlg("adjust")}><SlidersHorizontal size={15} /> Adjust</Button>
         </>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {sum?.locations.map((l) => (
@@ -144,9 +156,10 @@ function Stock() {
           { key: "alert", label: "", render: (r) => (r.alert ? <Status value={r.alert} /> : "") },
           { key: "cost", label: "Unit cost", className: "text-right", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
         ]} />
-      {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} />}
-      {dlg === "transfer" && <TransferDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} />}
-      <ItemSheet sku={sku} onClose={() => setSku(null)} />
+      {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} preset={preset} />}
+      {dlg === "transfer" && <TransferDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} preset={preset} />}
+      <ItemSheet sku={sku} onClose={() => setSku(null)} canEdit={can("inventory", "edit")}
+        onAction={(kind, p) => { setSku(null); openDlg(kind, p); }} />
     </>
   );
 }
