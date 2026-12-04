@@ -79,7 +79,8 @@ export default function QuoteDetail() {
         <Input label="Customer PO number" required value={po.customer_po} onChange={(e) => setPo({ ...po, customer_po: e.target.value })} />
         <Input label="PO date" type="date" value={po.po_date} onChange={(e) => setPo({ ...po, po_date: e.target.value })} />
       </FormDialog>
-      <FormDialog open={dlg === "lost"} onOpenChange={(o) => setDlg(o ? "lost" : null)} title="Mark quotation lost" submitLabel="Mark lost" busy={busy === "lost"} onSubmit={lost}>
+      <FormDialog open={dlg === "lost"} onOpenChange={(o) => setDlg(o ? "lost" : null)} title="Mark quotation lost" submitLabel="Mark lost" busy={busy === "lost"} onSubmit={lost}
+        description={q.opportunity_id ? "Reserved stock is released. If no other quotation on this deal is open, the deal moves to Lost too." : "Reserved stock is released."}>
         <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Lost on price to competitor" />
       </FormDialog>
     </>

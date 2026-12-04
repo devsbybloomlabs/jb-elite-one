@@ -297,7 +297,20 @@ async def lose_quote(qid: str, body: LostIn, user: dict = Depends(require("sales
     await stock.release(qid, by=actor(user), reason="lost")
     await db.quotations.update_one({"_id": qid}, {"$set": {"status": "lost", "lost_reason": body.reason, "updated_at": now()}})
     await audit.log(user, "quotation.lost", "quotation", qid, reason=body.reason, company_id=qt["company_id"])
+    await _close_deal_if_lost(qt.get("opportunity_id"), body.reason, user)
     return out(await db.quotations.find_one({"_id": qid}))
+
+
+async def _close_deal_if_lost(opp_id: str | None, reason: str, user: dict):
+    """The deal goes to Lost with its last open quotation; another open quotation keeps it alive."""
+    if not opp_id:
+        return
+    opp = await db.opportunities.find_one({"_id": opp_id})
+    if not opp or opp["stage"] in ("won", "lost"):
+        return
+    if await db.quotations.find_one({"opportunity_id": opp_id, "status": {"$in": list(OPEN)}}):
+        return
+    await set_stage(opp_id, "lost", user, lost_reason=reason, updated_at=now())
 
 
 async def follow_ups() -> dict:
