@@ -225,6 +225,8 @@ async def link_contact(cid: str, body: LinkIn, user: dict = Depends(require("sup
     con = await db.contacts.find_one({"_id": body.contact_id, **scope_filter(user)})
     if not con:
         raise HTTPException(404, "Contact not found")
+    if con.get("active") is False:
+        raise HTTPException(409, f"{con['name']} is inactive. Reactivate the contact first.")
     other = await db.contacts.find_one({"teams_user_id": c["sender_id"], "_id": {"$ne": con["_id"]}})
     if other:
         raise HTTPException(409, f"This Teams account is already linked to {other['name']}")

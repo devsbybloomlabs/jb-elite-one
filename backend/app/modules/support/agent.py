@@ -211,9 +211,13 @@ async def handle_message(chat_id: str, message_id: str) -> dict:
     conv = await _open_cycle(conv, t)
 
     # TMS-03: identity comes from the Teams sender id linked to a verified contact, never from the message text
-    contact = await db.contacts.find_one({"teams_user_id": msg["sender_id"]})
+    # only an active contact of an active customer counts as verified
+    contact = await db.contacts.find_one({"teams_user_id": msg["sender_id"], "active": {"$ne": False}})
+    cust = await db.customers.find_one({"code": contact["customer_code"]}, {"name": 1, "company_id": 1, "active": 1}) \
+        if contact else None
+    if contact and (not cust or cust.get("active") is False):
+        contact = None
     if contact:
-        cust = await db.customers.find_one({"code": contact["customer_code"]}, {"name": 1, "company_id": 1})
         client = {"contact_id": contact["_id"], "name": contact["name"], "customer_code": contact["customer_code"],
                   "customer_name": (cust or {}).get("name"), "company_id": contact["company_id"]}
         if conv.get("client") != client:

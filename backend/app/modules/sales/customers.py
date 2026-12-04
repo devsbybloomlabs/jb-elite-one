@@ -181,6 +181,11 @@ async def update_contact(cid: str, body: ContactPatch, user: dict = Depends(requ
     if changes.get("is_primary"):
         await db.contacts.update_many({"customer_code": con["customer_code"]}, {"$set": {"is_primary": False}})
     await db.contacts.update_one({"_id": cid}, {"$set": changes})
+    if changes.get("active") is False and con.get("teams_user_id"):
+        # TMS-03: an inactive contact loses its verified Teams link, like an unlink by support staff
+        await db.contacts.update_one({"_id": cid}, {"$unset": {"teams_user_id": "", "teams_verified_by": "",
+                                                               "teams_verified_at": ""}})
+        await db.support_conversations.update_many({"client.contact_id": cid}, {"$set": {"client": None}})
     after = await db.contacts.find_one({"_id": cid})
     await audit.log(user, "contact.updated", "customer", con["customer_code"], before=con, after=after,
                     company_id=con["company_id"])
