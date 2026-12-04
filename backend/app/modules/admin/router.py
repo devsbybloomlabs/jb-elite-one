@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app import rules
 from app.core import jobs
 from app.core.db import db
-from app.core.rbac import require
+from app.core.rbac import clear_flag_cache, require
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -97,4 +97,6 @@ async def put_rule(key: str, body: RuleIn, user: dict = Depends(require("admin",
         raise HTTPException(404, "Unknown rule")
     except ValueError as e:
         raise HTTPException(400, str(e))
+    if key == "feature_flags":
+        clear_flag_cache()  # a module switched on or off takes effect at once (PLT-03)
     return {**r, "id": r.pop("_id")}

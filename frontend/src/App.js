@@ -50,9 +50,11 @@ function Home() {
   return <Navigate to={modules.length ? modulePath(modules[0].key) : "/account"} replace />;
 }
 
+// A module opens only when the role may view it and its feature flag is on (/meta/nav lists exactly those).
 function Guard({ module, children }) {
-  const { can } = useAuth();
-  return can(module) ? children : <Navigate to="/" replace />;
+  const { can, modules } = useAuth();
+  const on = module === "admin" || (modules || []).some((m) => m.key === module);
+  return can(module) && on ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {

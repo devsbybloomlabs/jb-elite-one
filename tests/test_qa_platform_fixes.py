@@ -23,6 +23,27 @@ def test_plt02_ceo_sees_every_business_module_but_not_super_admin():
     assert "create" not in nav["permissions"]["sales"] and "edit" not in nav["permissions"]["finance"]
 
 
+# --- PLT-03: a feature flag closes the module in the API, not only the sidebar ----------------------------------
+
+def test_plt03_feature_flag_off_closes_the_module_api():
+    admin = h("admin")
+    flags = ok(requests.get(f"{BASE}/admin/rules/feature_flags", headers=admin))["value"]
+    assert requests.get(f"{BASE}/service/tickets", headers=h("service")).status_code == 200
+    ok(requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin,
+                    json={"value": {**flags, "service": False}, "reason": "test: switch service off"}))
+    try:
+        r = requests.get(f"{BASE}/service/tickets", headers=h("service"))
+        assert r.status_code == 403 and "switched off" in r.text
+        assert requests.get(f"{BASE}/service/tickets", headers=admin).status_code == 403  # even for super admin
+        assert requests.get(f"{BASE}/admin/users", headers=admin).status_code == 200  # admin is never flagged
+        assert requests.get(f"{BASE}/finance/accounts", headers=h("finance"),
+                            params={"company_id": "JBE-PH"}).status_code == 200  # others stay open
+    finally:
+        ok(requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin,
+                        json={"value": flags, "reason": "test: restore"}))
+    assert requests.get(f"{BASE}/service/tickets", headers=h("service")).status_code == 200
+
+
 # --- PLT-03 / PLT-07: a rule change needs a reason for the audit trail -------------------------------------------
 
 def test_plt03_rule_change_requires_a_reason():

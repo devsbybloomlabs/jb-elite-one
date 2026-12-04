@@ -4,6 +4,8 @@ Roles live in the `roles` collection as {module: [actions]}; "*" is a wildcard f
 Routes declare `Depends(require("sales", "create"))`; list queries add `scope_filter(user)`.
 """
 
+import time
+
 from fastapi import Depends, HTTPException
 
 from app.core.db import db
@@ -58,10 +60,35 @@ async def can(user: dict, module: str, action: str) -> bool:
     return _allows(await load_permissions(user), module, action)
 
 
+# PLT-03 feature flags: a module switched off in the `feature_flags` rule is closed in the API too, not only hidden
+# from the sidebar. Cached briefly per process; the admin rule editor clears it on save. Super Admin is never flagged.
+FLAG_CACHE_SECONDS = 5.0
+_flags: tuple[float, dict] = (0.0, {})
+
+
+def clear_flag_cache():
+    global _flags
+    _flags = (0.0, {})
+
+
+async def feature_flags() -> dict:
+    global _flags
+    if time.monotonic() - _flags[0] >= FLAG_CACHE_SECONDS:
+        doc = await db.rules.find_one({"_id": "feature_flags"}, {"value": 1})
+        _flags = (time.monotonic(), (doc or {}).get("value") or {})
+    return _flags[1]
+
+
+async def module_enabled(module: str) -> bool:
+    return module == "admin" or (await feature_flags()).get(module, True) is not False
+
+
 def require(module: str, action: str = "view"):
     async def dep(user: dict = Depends(current_user)) -> dict:
         if not await can(user, module, action):
             raise HTTPException(403, f"You don't have {action} access to {module}")
+        if not await module_enabled(module):
+            raise HTTPException(403, "This part of the system is switched off")
         return user
 
     return dep
@@ -86,8 +113,7 @@ def in_scope(user: dict, doc: dict, company_field: str = "company_id") -> bool:
 
 async def visible_modules(user: dict) -> list[dict]:
     perms = await load_permissions(user)
-    flags_doc = await db.rules.find_one({"_id": "feature_flags"})
-    flags = (flags_doc or {}).get("value") or {}
+    flags = await feature_flags()
     return [{"key": k, "label": label} for k, label in MODULES
             if _allows(perms, k, "view") and (k == "admin" or flags.get(k, True))]
 

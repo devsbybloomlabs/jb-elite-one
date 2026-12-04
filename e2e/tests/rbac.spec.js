@@ -73,7 +73,7 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
     expect(mine.every((t) => t.assigned_to?.id === "usr_fse_ph")).toBeTruthy();
   });
 
-  test("a feature flag hides a module tab", async ({ page, request }) => {
+  test("PLT-03 a feature flag hides a module tab and closes it by URL and API", async ({ page, request }) => {
     const admin = await apiAs(request, "usr_admin");
     const flags = (await admin.get("/admin/rules/feature_flags")).body.value;
     await admin.put("/admin/rules/feature_flags", { value: { ...flags, service: false }, reason: "e2e" });
@@ -81,6 +81,10 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
       await loginAs(page, request, "usr_admin");
       await expect(sidebarTabs(page)).not.toContainText(["Service"]);
       await expect(sidebarTabs(page)).toContainText(["Super Admin"]);
+      await page.goto("/service/tickets");
+      await expect(page).not.toHaveURL(/\/service/);
+      expect((await admin.get("/service/tickets")).status).toBe(403);
+      expect((await admin.get("/admin/users")).status).toBe(200);
     } finally {
       await admin.put("/admin/rules/feature_flags", { value: flags, reason: "e2e restore" });
     }
