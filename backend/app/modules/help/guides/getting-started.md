@@ -1,0 +1,107 @@
+---
+title: Getting Started
+summary: How to sign in, set up multi-factor sign-in, find your way around, and handle notifications, approvals, AI reviews and exports.
+roles: super_admin, ceo, finance_manager, accountant, sales_manager, sales_rep, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, hr_officer, staff
+---
+JB Elite One is where JB Elite runs sales, stock, purchasing, logistics, finance, HR, service and more. This guide covers the parts every person uses: signing in, the sidebar, notifications, approvals, the AI review queue, exports, your account and the Help center.
+
+## How to sign in
+1. Open JB Elite One in your browser. You see the **Sign in to continue** screen.
+2. Enter your **Work email** and **Password**, then click **Sign in**.
+3. If multi-factor sign-in is on for your account, enter the 6-digit code from your authenticator app in **Authentication code** and click **Verify**.
+4. To start over with another account, click **Use a different account**.
+
+After 5 wrong attempts the account is locked for 15 minutes. Wait, then try again, or ask your super admin to check your account.
+
+## How to set up multi-factor sign-in (authenticator app)
+Some roles must use multi-factor sign-in (for example Super Admin, CEO and Finance Manager). If yours does, you see **Set up multi-factor sign-in** right after you sign in, with the message "Your role requires multi-factor sign-in. Set it up to continue."
+1. Open an authenticator app on your phone: Microsoft Authenticator, Google Authenticator or 1Password.
+2. Scan the QR code on screen, or type the key shown under it by hand.
+3. Type the 6-digit code the app shows into **Code** and click **Turn on**.
+4. From now on, every sign-in asks for a fresh code from the app.
+
+Anyone else can turn it on from the account page (see below). If you get "Wrong code", check that the time on your phone is set automatically, then try the next code.
+
+## How to find your way around the sidebar
+- The sidebar on the left lists the tabs your role can open, such as **Sales & CRM**, **Field Sales**, **Inventory**, **Purchasing**, **Logistics**, **Finance**, **Expenses**, **HR & Payroll**, **Service**, **Intelligence**, **Inbox & Tasks**, **Client Support**, **AI Assistant**, **Approvals** and **Super Admin**.
+- You only see the tabs your role allows. A sales representative, for example, sees **Sales & CRM** and **Field Sales** but not **Finance**. If a tab you need is missing, ask your manager or super admin to check your role.
+- Most tabs have section links across the top of the page (for example **Pipeline**, **Quotations**, **Customers** in Sales & CRM).
+- **My HR** sits under the module list for everyone. It holds your own HR record: **Profile**, **Attendance clock**, **Leave**, **Overtime**, **Payslips**, **Requests** and **My KPIs**.
+- On a phone, tap the menu button at the top left to open the sidebar.
+- The header at the top right shows the notification bell, the account button, your name and role, and the sign-out button.
+
+![Notifications, filtered by tier](img/getting-started-2.jpg)
+
+## How to read and clear notifications
+Notifications come in three tiers:
+
+| Tier | Meaning |
+|---|---|
+| admin | System and administrative notices. Also sent by email. |
+| urgent | Needs action soon (for example an AI action that always needs a person). Sent in the app, by email and to your phone. |
+| standard | Everyday updates. In the app only. |
+
+1. Click the bell at the top right. The number on it is your unread count.
+2. Click a notification to open the record it is about. It is marked read.
+3. Click **Mark all read** to clear the count.
+4. Click **See all** to open the full **Notifications** page. Use **All**, **admin**, **urgent** or **standard** at the top to filter.
+
+![Approvals: requests waiting on you](img/getting-started-1.jpg)
+
+## How to approve or reject a request
+Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and other requests go to approvers in order, following JB Elite's authority matrix (who approves what, by amount).
+1. Open **Approvals** in the sidebar. **Waiting on me** lists what needs your decision.
+2. Click a row to open it. You see the amount, who asked, why, and each approval step with its status.
+3. Click **Open the document** to see the full record if you need more detail.
+4. Click **Approve**, or type a reason in **Comment (required to reject)** and click **Reject**.
+5. If it says "Waiting for ... to decide this step", an earlier approver must decide first.
+
+Click **My requests** to follow the requests you raised. You can never approve your own request. If nobody acts, a reminder goes out after 24 hours and the request escalates to the CEO after 48 hours. The limits and timings are PLACEHOLDER rules that your super admin sets before go-live.
+
+## How to handle the AI review queue
+The AI does routine work by itself, but hands an action to a person when its confidence is low, the case is outside the rulebook, or the action always needs a person (prices, discounts, payments, journals and similar). You get a notification when one is waiting for you.
+1. Open **AI Assistant** in the sidebar. The **AI review queue** shows **open** items by default.
+2. Read the summary and the reason badge (for example "Always needs a person" or "Outside the rulebook"). Use the link, such as **Open the message** or **Open the quotation**, to see the source.
+3. Click **Approve** to let the AI go ahead, or **Reject** to stop it.
+4. To change what the AI proposed, click **Edit**, adjust the proposal, then click **Approve edited**.
+5. Use **approved** and **rejected** at the top to look back at past decisions.
+
+## How to export a list to Excel or CSV
+Many lists (customers, quotations, stock, purchase orders, approvals and more) have **CSV** and **Excel** buttons above the table.
+1. Set any search or filters you want on the page.
+2. Click **Excel** or **CSV**. The file opens or downloads in a new tab.
+
+Exports only include data your role can see.
+
+## How to change your password or turn on multi-factor sign-in
+1. Click the account button (the person icon) at the top right. The **Account and security** page opens.
+2. Under **Change password**, enter your **Current password** and a **New password** of at least 10 characters, then click **Change password**. Your other sessions are signed out.
+3. Under **Multi-factor sign-in**, follow the steps to scan the QR code and click **Turn on**. If it is already on you see "Multi-factor sign-in is on for your account."
+
+![Help center: Ask how to answers from the guides and links the sections it used](img/help-1.jpg)
+
+## How to use the Help center
+1. Click **Help** in the sidebar, or the **?** button in the header.
+2. Browse the guides by area (guides marked **For you** match your role), or type in the search box to find a topic.
+3. Use **Ask how to...** to ask a question in plain words (for example "how do I request a discount approval?"). The answer is drawn from these guides and links to the sections it used.
+
+## FAQ
+### Why can't I see a tab my colleague has?
+Tabs follow your role. Ask your manager or super admin to check that your user has the right role and company.
+
+### Why was I signed out?
+Sessions end after a set number of hours, and changing your password signs out your other sessions. Sign in again.
+
+### I lost my phone with the authenticator app. What do I do?
+Contact your super admin. They can reset multi-factor sign-in so you can set it up on a new phone.
+
+### Why can't I approve this request?
+Either it is waiting on an earlier step, it needs a different role, or you raised it yourself. The detail page says which step it is waiting on.
+
+### Does the AI ever act on prices or payments by itself?
+No. Sensitive actions such as prices, discounts, payments and journal entries always go to a person to approve.
+
+## Who to ask
+- Questions about how your team works: your manager.
+- Missing tabs, roles or a locked account: your super admin.
+- Something looks broken: your super admin or Bloom DevLabs support.
