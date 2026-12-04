@@ -25,8 +25,8 @@ function ShareLocation() {
 export default function MyJobs() {
   const { data, error } = useApi("/service/me/jobs");
   const today = isoDay(new Date());
-  const wos = listOf(data?.work_orders).filter((w) => WO_OPEN.includes(w.status))
-    .sort((a, b) => (a.scheduled_start || "").localeCompare(b.scheduled_start || ""));
+  // server order: today and upcoming first (soonest first), then past-due jobs (most recent first)
+  const wos = listOf(data?.work_orders).filter((w) => WO_OPEN.includes(w.status));
   const done = listOf(data?.work_orders).filter((w) => !WO_OPEN.includes(w.status)).slice(0, 10);
   const tickets = listOf(data?.tickets);
   return (

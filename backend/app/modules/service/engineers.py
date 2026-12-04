@@ -92,17 +92,21 @@ async def ping_location(body: LocationIn, user: dict = Depends(require("service"
 @router.get("/me/jobs")
 async def my_jobs(user: dict = Depends(require("service"))):
     tq = {**scope_filter(user), "assigned_to.id": user["_id"], "status": {"$in": list(common.OPEN_STATUSES)}}
-    # newest 200 first, so a backlog of old open tickets never hides a fresh assignment; re-sorted by priority below
-    tickets = [out(t) async for t in db.tickets.find(tq, {"events": 0, "notes": 0, "ai.similar": 0})
-               .sort("created_at", -1).limit(200)]
+    # every critical and high ticket, then the newest others, so neither an old urgent job nor a fresh assignment is
+    # hidden by a backlog; re-sorted by priority below
+    proj = {"events": 0, "notes": 0, "ai.similar": 0}
+    tickets = [out(t) async for t in db.tickets.find({**tq, "priority": {"$in": ["critical", "high"]}}, proj)
+               .sort("created_at", 1).limit(200)]
+    tickets += [out(t) async for t in db.tickets.find({**tq, "priority": {"$nin": ["critical", "high"]}}, proj)
+                .sort("created_at", -1).limit(max(0, 200 - len(tickets)))]
     order = {"critical": 0, "high": 1, "normal": 2, "low": 3}
     tickets.sort(key=lambda t: (order.get(t.get("priority"), 2), t.get("created_at")))
-    # today and upcoming jobs always show; past-due open jobs add the most recent 50 (a stale backlog never hides today)
+    # today and upcoming jobs first, then the 50 most recent past-due open jobs (a stale backlog never hides today)
     wq = {"engineer.id": user["_id"], "status": {"$in": list(common.WO_OPEN)}}
     day0 = datetime.combine(date.today() - timedelta(days=1), time.min, tzinfo=timezone.utc)
     overdue = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$lt": day0}})
                .sort("scheduled_start", -1).limit(50)]
     upcoming = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$gte": day0}})
                 .sort("scheduled_start", 1).limit(200)]
-    wos = overdue[::-1] + upcoming
+    wos = upcoming + overdue
     return {"tickets": tickets, "work_orders": wos}

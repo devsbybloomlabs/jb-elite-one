@@ -86,7 +86,9 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
                   to: date | None = None, company_id: str | None = None):
     end_d = to or date.today()
     start_d = from_ or (end_d - timedelta(days=29))
-    if start_d > end_d or (end_d - start_d).days > 731:
+    if start_d > end_d:
+        raise HTTPException(400, "The start date must be on or before the end date")
+    if (end_d - start_d).days > 731:
         raise HTTPException(400, "Pick a range of up to two years")
     start, end = utc(datetime.combine(start_d, time.min)), utc(datetime.combine(end_d + timedelta(days=1), time.min))
     scope = ticket_filter(user)
