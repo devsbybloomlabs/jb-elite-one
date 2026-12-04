@@ -13,6 +13,7 @@
 `machine_health` keeps one row per analysed machine (risk, reasons, latest metrics) for the fleet list and the
 CEO view seam `fleet_risk(scope)`."""
 
+import math
 import re
 import statistics
 from collections import Counter
@@ -99,6 +100,25 @@ def _d(v) -> date | None:
         return None
 
 
+def finite(v):
+    """Non-finite floats (NaN, Infinity) become None, recursively, so an old bad row never breaks JSON output."""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: finite(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [finite(x) for x in v]
+    return v
+
+
+def _log(r: dict) -> dict:
+    r = finite(r)
+    for k in ("units", "jams"):
+        if not isinstance(r.get(k), (int, float)) or r[k] < 0:
+            r[k] = 0
+    return r
+
+
 # ---------- MAI-02 analysis ----------
 
 async def analyze(eq: dict, days: int = 30) -> dict:
@@ -118,12 +138,14 @@ async def analyze(eq: dict, days: int = 30) -> dict:
                                   "status": t.get("status"), "created_at": t.get("created_at")} for t in tickets]
     if not last:
         return out
-    # the window ends at the latest reading so an old upload still analyses
-    end = last["at"]
+    # the window ends at the latest reading so an old upload still analyses, but never after now: a stray
+    # future-dated row (stored before uploads were checked) must not drag the window away from the real data
+    last = _log(last)
+    end = min(last["at"], now())
     start = end - timedelta(days=days)
-    rows = [r async for r in db.machine_logs.find({"serial_no": serial, "at": {"$gt": start, "$lte": end}},
-                                                  {"_id": 0, "at": 1, "units": 1, "jams": 1, "alarms": 1, "ppj": 1,
-                                                   "temp_c": 1, "uph": 1}).sort("at", 1)]
+    rows = [_log(r) async for r in db.machine_logs.find({"serial_no": serial, "at": {"$gt": start, "$lte": end}},
+                                                        {"_id": 0, "at": 1, "units": 1, "jams": 1, "alarms": 1,
+                                                         "ppj": 1, "temp_c": 1, "uph": 1}).sort("at", 1)]
     out["window"] = {"from": rows[0]["at"] if rows else None, "to": end}
     by_day: dict[str, dict] = {}
     alarms: Counter = Counter()
@@ -249,11 +271,12 @@ async def refresh_health(eq: dict, days: int = 30) -> dict:
     pred = await prediction(eq, analysis)
     s = score(analysis, pred)
     last_up = await db.machine_uploads.find_one({"serial_no": eq["serial_no"]}, {"at": 1}, sort=[("at", -1)])
-    row = {"serial_no": eq["serial_no"], "company_id": eq.get("company_id"), "customer_code": eq.get("customer_code"),
-           "customer_name": await customer_name(eq.get("customer_code")), "model": eq.get("model"),
-           **s, "latest": analysis.get("latest"), "ppj": analysis.get("ppj"),
-           "ppj_drop_pct": analysis.get("ppj_drop_pct"), "jam_rate_per_10k": analysis.get("jam_rate_per_10k"),
-           "has_data": analysis["has_data"], "last_upload_at": (last_up or {}).get("at"), "updated_at": now()}
+    row = finite({"serial_no": eq["serial_no"], "company_id": eq.get("company_id"),
+                  "customer_code": eq.get("customer_code"),
+                  "customer_name": await customer_name(eq.get("customer_code")), "model": eq.get("model"),
+                  **s, "latest": analysis.get("latest"), "ppj": analysis.get("ppj"),
+                  "ppj_drop_pct": analysis.get("ppj_drop_pct"), "jam_rate_per_10k": analysis.get("jam_rate_per_10k"),
+                  "has_data": analysis["has_data"], "last_upload_at": (last_up or {}).get("at"), "updated_at": now()})
     if eq.get("seed") == "p7" or eq.get("test"):
         row["test"] = bool(eq.get("test"))
     if analysis["has_data"]:
@@ -465,7 +488,7 @@ async def ingest(eq: dict, name: str, ctype: str, data: bytes, source: str, user
 # ---------- API ----------
 
 def _row(eq: dict, h: dict | None) -> dict:
-    h = h or {}
+    h = finite(h or {})
     return {"serial_no": eq["serial_no"], "model": eq.get("model"), "customer_code": eq.get("customer_code"),
             "customer_name": h.get("customer_name"), "company_id": eq.get("company_id"),
             "risk": h.get("risk") or "unknown", "score": h.get("score") or 0,
@@ -521,7 +544,7 @@ async def machine_detail(serial: str, user: dict = Depends(require("service"))):
     pm = await db.pm_schedules.find_one({"serial_no": serial}, {"next_due": 1, "last_done": 1})
     saved = await db.machine_health.find_one({"_id": serial}, {"last_diagnosis": 1}) or {}
     eqo = {k: v for k, v in eq.items() if k != "_id"}
-    return {"machine": {**eqo, "id": eq["_id"], "customer_name": h["customer_name"]},
+    return finite({"machine": {**eqo, "id": eq["_id"], "customer_name": h["customer_name"]},
             "model_key": parsers.model_key(eq.get("model")), "parser_supported":
                 parsers.model_key(eq.get("model")) in parsers.supported(), "supported_models": parsers.supported(),
             "health": {k: h[k] for k in ("risk", "score", "reason", "reasons", "has_data")},
@@ -529,7 +552,7 @@ async def machine_detail(serial: str, user: dict = Depends(require("service"))):
             "contract": {"id": contract["_id"], "number": contract.get("number"), "end": contract.get("end"),
                          "tier": contract.get("tier")} if contract else None,
             "pm": {"next_due": pm.get("next_due"), "last_done": pm.get("last_done")} if pm else None,
-            "last_diagnosis": saved.get("last_diagnosis")}
+            "last_diagnosis": saved.get("last_diagnosis")})
 
 
 @router.post("/machines/{serial}/data")
@@ -567,7 +590,7 @@ async def upload_data(serial: str, file: UploadFile = File(...), source: str = F
 async def machine_analysis(serial: str, days: int = Query(30, ge=1, le=365), user: dict = Depends(require("service"))):
     eq = await machine(serial, user)
     a = await analyze(eq, days)
-    return {k: v for k, v in a.items() if k != "thresholds"} | {"thresholds": a["thresholds"]}
+    return finite({k: v for k, v in a.items() if k != "thresholds"} | {"thresholds": a["thresholds"]})
 
 
 class DiagnosisIn(BaseModel):

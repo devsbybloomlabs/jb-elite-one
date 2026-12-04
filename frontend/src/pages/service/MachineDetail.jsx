@@ -40,10 +40,10 @@ function UploadCard({ serial, detail, onDone }) {
       )}
       {can("service", "create") && (
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-          <label className="block min-w-[220px] flex-1 text-xs font-medium text-white/60">
+          <label className="block min-w-0 basis-[220px] flex-1 text-xs font-medium text-white/60">
             Export file (CSV)
             <input type="file" accept=".csv,.txt,.log,text/csv" onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="mt-1.5 block w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
+              className="mt-1.5 block w-full min-w-0 rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
           </label>
           <Select label="Source" className="w-48" value={source} onChange={(e) => setSource(e.target.value)}
             options={[{ value: "usb", label: "USB stick" }, { value: "interface", label: "Equipment interface" }]} />
@@ -165,10 +165,10 @@ function DiagnosisCard({ serial, last, onDone }) {
   return (
     <div role="region" aria-label="Remote diagnosis">
     <Card title="Remote diagnosis" className="h-full" actions={can("service", "edit") && (
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs text-white/60">
+      <div className="flex min-w-0 max-w-full flex-wrap items-end gap-2">
+        <label className="min-w-0 max-w-full text-xs text-white/60">
           <span className="sr-only">Attach to ticket</span>
-          <select aria-label="Attach to ticket" className={NATIVE_SELECT} value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
+          <select aria-label="Attach to ticket" className={`${NATIVE_SELECT} w-52 sm:w-64`} value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
             <option value="">No ticket</option>
             {open.map((t) => <option key={t.id} value={t.id}>{t.number}: {t.subject}</option>)}
           </select>
@@ -211,7 +211,7 @@ function DiagnosisCard({ serial, last, onDone }) {
             <div>
               <h3 className="mb-1 font-semibold">Based on</h3>
               <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                {d.sources.map((s) => <li key={`${s.type}-${s.id}`}><Link className="text-jb-soft hover:underline" to={s.link}>{s.label}</Link></li>)}
+                {d.sources.map((s) => <li key={`${s.type}-${s.id}`} className="min-w-0 max-w-full [overflow-wrap:anywhere]"><Link className="text-jb-soft hover:underline" to={s.link}>{s.label}</Link></li>)}
               </ul>
             </div>
           )}
@@ -231,7 +231,7 @@ function PredictionCard({ serial }) {
       <h2 className="card-title mb-2">Parts lifecycle and failure prediction</h2>
       <DataTable rows={data?.parts} loading={loading} error={error} rowKey="sku" empty="No wear parts tracked."
         columns={[
-          { key: "sku", label: "Part", render: (p) => (<><span className="font-mono text-xs text-white">{p.sku}</span><span className="block text-xs text-white/55">{p.description}</span></>) },
+          { key: "sku", label: "Part", className: "min-w-[150px]", render: (p) => (<><span className="font-mono text-xs text-white">{p.sku}</span><span className="block text-xs text-white/55">{p.description}</span></>) },
           { key: "last_replaced", label: "Last replaced", render: (p) => <span className="whitespace-nowrap">{p.last_replaced}{p.basis === "install" ? " (install)" : ""}</span> },
           { key: "expected_life_days", label: "Expected life", render: (p) => (
             <span className="whitespace-nowrap">{p.expected_life_days} days<span className="block text-xs text-white/55">{p.method === "blended" ? `blended: rule ${p.rule_life_days}, seen ${p.observed_life_days}` : `rule (${p.replacements} replacement${p.replacements === 1 ? "" : "s"})`}</span></span>
@@ -302,7 +302,7 @@ export default function MachineDetail() {
           ["Last alarms", data.latest?.alarms?.length ? data.latest.alarms.join(", ") : "-"],
         ]} />
       </Card>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
         <UploadCard serial={serial} detail={data} onDone={refresh} />
         <DiagnosisCard key={`dx-${version}`} serial={serial} last={data.last_diagnosis} onDone={reload} />
       </div>

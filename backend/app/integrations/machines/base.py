@@ -6,8 +6,9 @@ diagnosis facts block copies these so the model (and the mock) never invent them
 
 import csv
 import io
+import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 PARSERS: dict = {}
 MODEL_RX = re.compile(r"\b([A-Z]{2}-\d{4})\b")
@@ -81,18 +82,49 @@ def need(fields: list[str], cols: list[str], model: str):
         raise ParseError(f"{model} export is missing column(s): {', '.join(missing)}. Expected: {', '.join(cols)}")
 
 
-def num(v, field: str, line: int, kind=float):
+EARLIEST = datetime(2000, 1, 1, tzinfo=timezone.utc)
+FUTURE_SLACK = timedelta(days=1)
+MAX_VALUE = 1e9  # far above any real reading; keeps values inside MongoDB's int64
+
+
+def num(v, field: str, line: int, kind=float, negative: bool = False, limit: float | None = MAX_VALUE):
+    """A finite number; negatives only where the column allows them (temperatures)."""
+    s = str(v).strip() or "0"
     try:
-        return kind(str(v).strip() or 0)
+        x = float(s)
     except ValueError:
         raise ParseError(f"Line {line}: {field} must be a number (got {v!r})")
+    if not math.isfinite(x):
+        raise ParseError(f"Line {line}: {field} must be a finite number (got {v!r})")
+    if limit is not None and abs(x) > limit:
+        raise ParseError(f"Line {line}: {field} is too large (got {v!r})")
+    if x < 0 and not negative:
+        raise ParseError(f"Line {line}: {field} cannot be negative (got {v!r})")
+    if kind is int:
+        if x != int(x):
+            raise ParseError(f"Line {line}: {field} must be a whole number (got {v!r})")
+        return int(x)
+    return x
 
 
 def utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
-def row(at: datetime, units: int, uph: float | None, jams: int, alarms: list[str], temp_c: float | None) -> dict:
+def check_at(at: datetime, line: int) -> datetime:
+    """Readings must fall between 2000 and one day from now, so a stray date cannot take over the analysis."""
+    at = utc(at)
+    if at < EARLIEST:
+        raise ParseError(f"Line {line}: timestamp {at.isoformat()} is before 2000")
+    if at > datetime.now(timezone.utc) + FUTURE_SLACK:
+        raise ParseError(f"Line {line}: timestamp {at.isoformat()} is in the future")
+    return at
+
+
+def row(at: datetime, units: int, uph: float | None, jams: int, alarms: list[str], temp_c: float | None,
+        line: int | None = None) -> dict:
+    if line is not None:
+        at = check_at(at, line)
     alarms = [a.strip().upper() for a in alarms if a and a.strip()]
     return {"at": utc(at), "units": int(units), "uph": round(uph, 1) if uph is not None else None, "jams": int(jams),
             "alarms": alarms, "ppj": round(units / jams, 1) if jams else None,

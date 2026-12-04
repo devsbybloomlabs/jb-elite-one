@@ -318,3 +318,107 @@ def test_int07_sweep_job_runs():
     res = run_job("courier_tracking_sweep")
     assert res["status"] == "ok" and res["result"]["checked"] >= 1
     assert MONGO.shipments.find_one({"_id": s["id"]})["tracking_events"]
+
+
+# ---------- QA regressions: bad readings are rejected, old bad rows never break reads ----------
+
+H5800 = "timestamp,units,uph,jams,alarm_codes,temp_c\n"
+H9100 = "ts_epoch,uph,run_minutes,jams,alarm,soak_temp\n"
+H3200 = "date,time,tested,jam_count,alarms\n"
+
+
+def _iso(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _rejected(serial: str, body: str, *words: str):
+    r = upload(serial, body.encode())
+    assert r.status_code == 422, (r.status_code, r.text)
+    detail = r.json()["detail"]
+    for w in words:
+        assert w in detail, detail
+    return detail
+
+
+def _reads_ok(serial: str):
+    for path in ("", "/analysis", "/prediction", "/recommendations"):
+        r = requests.get(f"{BASE}{S}/{serial}{path}", headers=mgr())
+        assert r.status_code == 200, (path, r.status_code, r.text[:200])
+    r = requests.get(f"{BASE}{S}", headers=mgr(), params={"q": serial})
+    assert r.status_code == 200 and r.json()["items"][0]["serial_no"] == serial
+
+
+def test_qa_nonfinite_values_rejected_with_row_and_column():
+    m = new_machine("TH-5800")
+    t = _iso(datetime.now(timezone.utc) - timedelta(days=1))
+    _rejected(m["serial_no"], f"{H5800}{t},8400,inf,3,,125\n", "Line 2", "uph")
+    _rejected(m["serial_no"], f"{H5800}{t},8400,2100,3,,nan\n", "Line 2", "temp_c")
+    _rejected(m["serial_no"], f"{H5800}{t},8400,2100,3,,25\n{t},8400,-inf,3,,25\n", "Line 3", "uph")
+    _rejected(m["serial_no"], f"{H5800}{t},1e400,2100,3,,25\n", "Line 2", "units")
+    assert MONGO.machine_logs.count_documents({"serial_no": m["serial_no"]}) == 0
+    ok(upload(m["serial_no"], csv("TH-5800", days=3)))
+    _reads_ok(m["serial_no"])
+
+
+def test_qa_stored_nonfinite_rows_do_not_break_reads():
+    m = new_machine("TH-5800")
+    ok(upload(m["serial_no"], csv("TH-5800", days=3)))
+    at = datetime.now(timezone.utc) - timedelta(hours=1)
+    MONGO.machine_logs.insert_one({"_id": f"mlg_{uuid.uuid4().hex[:16]}", "serial_no": m["serial_no"], "at": at,
+                                   "units": 8400, "uph": float("nan"), "jams": 3, "alarms": [], "ppj": float("inf"),
+                                   "temp_c": float("inf"), "company_id": m["customer"]["company_id"]})
+    _reads_ok(m["serial_no"])
+    a = ok(requests.get(f"{BASE}{S}/{m['serial_no']}/analysis", headers=mgr()))
+    assert a["latest"]["uph"] is None and a["latest"]["temp_c"] is None and a["temp_max"] is not None
+
+
+def test_qa_th9100_epoch_overflow_is_422():
+    m = new_machine("TH-9100")
+    _rejected(m["serial_no"], f"{H9100}99999999999999,9800,240,4,E-620,25.0\n", "Line 2", "ts_epoch")
+    _rejected(m["serial_no"], f"{H9100}-5,9800,240,4,E-620,25.0\n", "Line 2", "ts_epoch")
+    ok(upload(m["serial_no"], csv("TH-9100", days=3)))
+    _reads_ok(m["serial_no"])
+
+
+def test_qa_future_and_pre_2000_timestamps_rejected():
+    m = new_machine("TH-5800")
+    good = _iso(datetime.now(timezone.utc) - timedelta(days=1))
+    _rejected(m["serial_no"], f"{H5800}{good},8400,2100,3,,25\n9999-12-31T00:00:00Z,8400,2100,3,,25\n",
+              "Line 3", "future")
+    soon = _iso(datetime.now(timezone.utc) + timedelta(days=3))
+    _rejected(m["serial_no"], f"{H5800}{soon},8400,2100,3,,25\n", "Line 2", "future")
+    _rejected(m["serial_no"], f"{H5800}1999-12-31T00:00:00Z,8400,2100,3,,25\n", "Line 2", "2000")
+    m32 = new_machine("TH-3200")
+    _rejected(m32["serial_no"], f"{H3200}9999-12-31,06:00,6200,2,\n", "Line 2", "future")
+    assert MONGO.machine_logs.count_documents({"serial_no": {"$in": [m["serial_no"], m32["serial_no"]]}}) == 0
+    ok(upload(m["serial_no"], csv("TH-5800", days=5)))
+    _reads_ok(m["serial_no"])
+
+
+def test_qa_stray_future_row_does_not_hijack_window():
+    m = new_machine("TH-5800")
+    ok(upload(m["serial_no"], csv("TH-5800", days=10)))
+    before = ok(requests.get(f"{BASE}{S}/{m['serial_no']}/analysis", headers=mgr()))
+    MONGO.machine_logs.insert_one({"_id": f"mlg_{uuid.uuid4().hex[:16]}", "serial_no": m["serial_no"],
+                                   "at": datetime(9999, 12, 31, tzinfo=timezone.utc), "units": 5, "uph": 1.0,
+                                   "jams": 5, "alarms": [], "ppj": 1.0, "temp_c": 25.0,
+                                   "company_id": m["customer"]["company_id"]})
+    a = ok(requests.get(f"{BASE}{S}/{m['serial_no']}/analysis", headers=mgr()))
+    assert a["units"] == before["units"] and len(a["daily"]) == len(before["daily"]) >= 10
+    assert a["window"]["to"][:4] != "9999" and a["latest"]["ppj"] == before["latest"]["ppj"]
+    _reads_ok(m["serial_no"])
+
+
+def test_qa_negative_counts_rejected():
+    m = new_machine("TH-5800")
+    t = _iso(datetime.now(timezone.utc) - timedelta(days=1))
+    _rejected(m["serial_no"], f"{H5800}{t},-8400,2100,3,,25\n", "Line 2", "units")
+    _rejected(m["serial_no"], f"{H5800}{t},8400,-2100,3,,25\n", "Line 2", "uph")
+    _rejected(m["serial_no"], f"{H5800}{t},8400,2100,-3,,25\n", "Line 2", "jams")
+    m91 = new_machine("TH-9100")
+    epoch = int((datetime.now(timezone.utc) - timedelta(days=1)).timestamp())
+    _rejected(m91["serial_no"], f"{H9100}{epoch},9800,-240,4,,25.0\n", "Line 2", "run_minutes")
+    # sub-zero temperatures are real (tri-temp cold test) and stay allowed
+    r = ok(upload(m["serial_no"], f"{H5800}{t},8400,2100,3,,-40.5\n".encode()))
+    assert r["rows"] == 1
+    _reads_ok(m["serial_no"])

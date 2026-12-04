@@ -140,6 +140,35 @@ test.describe("P7 machine AI", () => {
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/service/machines/${m.serial_no}`));
   });
+
+  test("MAI-04 machine detail fits a phone, the parts table scrolls inside its card @mobile", async ({ page, request }) => {
+    const mgr = await apiAs(request, MGR);
+    const m = await seeded(mgr, /PPJ down/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginAs(page, request, MGR, `/service/machines/${m.serial_no}`);
+    const table = page.getByRole("region", { name: "Parts lifecycle" });
+    await expect(table.getByText("SPR-BELT-TH")).toBeVisible();
+    await expect(page.getByText("PPJ per day", { exact: false })).toBeVisible();
+    // compare with the 390 px device width: mobile Chrome widens innerWidth to fit content that overflows
+    const wide = await page.evaluate((vw) => {
+      // an element past the edge is fine only inside a scroll container that itself fits (tables, tab strips)
+      const clipped = (el) => {
+        for (let p = el.parentElement; p && p.tagName !== "MAIN"; p = p.parentElement) {
+          const ox = getComputedStyle(p).overflowX;
+          if (["auto", "scroll", "hidden"].includes(ox) && p.getBoundingClientRect().right <= vw + 1) return true;
+        }
+        return false;
+      };
+      const over = [...document.querySelectorAll("main *")]
+        .filter((el) => el.getBoundingClientRect().right > vw + 1 && !clipped(el))
+        .slice(0, 5).map((el) => `${el.tagName}.${String(el.className).slice(0, 60)}`);
+      return { scroll: document.documentElement.scrollWidth, vw, over };
+    }, 390);
+    // the app shell clips overflow, so check element edges as well as the document width
+    expect(wide.scroll, JSON.stringify(wide.over)).toBeLessThanOrEqual(wide.vw);
+    expect(wide.over).toEqual([]);
+    await expect(table.locator("th", { hasText: "Expected life" })).toBeAttached();
+  });
 });
 
 test.describe("P7 courier tracking", () => {

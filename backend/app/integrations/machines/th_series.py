@@ -35,7 +35,7 @@ def th5800(filename: str, data: bytes) -> list[dict]:
         temp = (r.get("temp_c") or "").strip()
         out.append(row(_iso(r["timestamp"], i), num(r["units"], "units", i, int), num(r["uph"], "uph", i),
                        num(r["jams"], "jams", i, int), (r.get("alarm_codes") or "").split("|"),
-                       num(temp, "temp_c", i) if temp else None))
+                       num(temp, "temp_c", i, negative=True) if temp else None, line=i))
     return finish(out, "TH-5800")
 
 
@@ -52,7 +52,7 @@ def th3200(filename: str, data: bytes) -> list[dict]:
         except ValueError:
             raise ParseError(f"Line {i}: date/time must look like 2026-11-01 and 06:00")
         out.append(row(at, num(r["tested"], "tested", i, int), None, num(r["jam_count"], "jam_count", i, int),
-                       (r.get("alarms") or "").split(";"), None))
+                       (r.get("alarms") or "").split(";"), None, line=i))
     return finish(out, "TH-3200")
 
 
@@ -64,9 +64,13 @@ def th9100(filename: str, data: bytes) -> list[dict]:
     for i, r in enumerate(rows, start=2):
         if not (r.get("ts_epoch") or "").strip():
             continue
-        at = datetime.fromtimestamp(num(r["ts_epoch"], "ts_epoch", i, int), tz=timezone.utc)
+        epoch = num(r["ts_epoch"], "ts_epoch", i, int, limit=None)
+        try:
+            at = datetime.fromtimestamp(epoch, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            raise ParseError(f"Line {i}: ts_epoch {epoch} is not a valid time in epoch seconds")
         uph, mins = num(r["uph"], "uph", i), num(r["run_minutes"], "run_minutes", i)
         temp = (r.get("soak_temp") or "").strip()
         out.append(row(at, round(uph * mins / 60), uph, num(r["jams"], "jams", i, int), [r.get("alarm") or ""],
-                       num(temp, "soak_temp", i) if temp else None))
+                       num(temp, "soak_temp", i, negative=True) if temp else None, line=i))
     return finish(out, "TH-9100")
