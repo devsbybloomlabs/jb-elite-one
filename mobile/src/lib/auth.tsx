@@ -2,6 +2,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { ApiError, get, request, setToken, setUnauthorizedHandler } from "./api";
 import { outbox } from "./outbox";
+import { allows } from "./rbac";
 import { secure } from "./secure";
 
 const TOKEN_KEY = "jb_mobile_token";
@@ -81,10 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(() => ({
     ready,
     user,
-    can: (module, action = "view") => {
-      const acts = nav?.permissions?.[module] || [];
-      return acts.includes("*") || acts.includes(action);
-    },
+    can: (module, action = "view") => allows(nav?.permissions, module, action),
     signIn: (email, password) => attempt(async () => (await request("/auth/login", { json: { email, password } })).data),
     verifyMfa: (mfa_token, code) => attempt(async () => (await request("/auth/mfa/verify", { json: { mfa_token, code } })).data),
     demoSignIn: (user_id) => attempt(async () => (await request("/auth/demo-login", { json: { user_id } })).data),
