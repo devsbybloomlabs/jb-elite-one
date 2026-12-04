@@ -58,3 +58,11 @@ def test_plt03_rule_change_requires_a_reason():
     log = ok(requests.get(f"{BASE}/admin/audit", headers=admin, params={"entity": "rule", "entity_id": "feature_flags",
                                                                         "limit": 5}))["items"]
     assert log[0]["reason"] == reason
+
+
+# --- CEO-08: managers who see the CEO dashboard can download its reports -----------------------------------------
+
+def test_ceo08_finance_and_sales_managers_can_export_dashboard_reports():
+    for who in ("finance", "salesmgr"):
+        perms = ok(requests.get(f"{BASE}/meta/nav", headers=h(who)))["permissions"]
+        assert {"view", "export"} <= set(perms["dashboard"]), who
