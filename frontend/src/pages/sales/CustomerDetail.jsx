@@ -69,7 +69,7 @@ export default function CustomerDetail() {
   if (!c) return null;
   return (
     <>
-      <PageHeader title={c.name} sub={`${c.code} · ${c.industry || "Customer"} · ${c.country}`}
+      <PageHeader title={c.name} sub={`${c.code} · ${c.prospect ? "Prospect" : c.industry || "Customer"} · ${c.country}`}
         actions={can("sales", "create") && <Button onClick={() => nav(`/sales/quotations/new?customer=${c.code}`)}><Plus size={15} /> New quotation</Button>} />
       <Card className="mb-4">
         <KeyVals items={[["Company", c.company_id], ["Quote currency", c.currency], ["Payment terms", c.payment_terms_days ? `${c.payment_terms_days} days` : null],

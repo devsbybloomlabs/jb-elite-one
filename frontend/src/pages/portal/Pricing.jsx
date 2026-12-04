@@ -41,7 +41,7 @@ function QuoteList() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-semibold text-white">{x.number}</p>
-              <p className="text-xs text-white/65">{x.line_count} item{x.line_count === 1 ? "" : "s"} · valid until {fmtDate(x.valid_until)}</p>
+              <p className="text-xs text-white/65">{x.line_count} item{x.line_count === 1 ? "" : "s"}{x.valid_until ? ` · valid until ${fmtDate(x.valid_until)}` : ""}</p>
             </div>
             <div className="sm:text-right">
               <p className="font-semibold tabular-nums text-white">{fmtMoney(x.total_minor, x.currency)}</p>
@@ -82,7 +82,8 @@ function QuoteDetail() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-white/60">To accept, send your purchase order to your JB Elite account manager quoting {x.number}.</p>
+          {!["lost", "expired"].includes(x.status) && (
+            <p className="mt-3 text-xs text-white/60">To accept, send your purchase order to your JB Elite account manager quoting {x.number}.</p>)}
         </Panel>
       </div>
     </>

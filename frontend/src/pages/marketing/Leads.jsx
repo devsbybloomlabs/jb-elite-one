@@ -95,16 +95,17 @@ export default function Leads() {
           { key: "name", label: "Lead", render: (r) => (
             <div className="min-w-0"><p className="truncate font-medium">{r.name}</p>
               <p className="truncate text-xs text-white/40">{[r.title, r.company].filter(Boolean).join(", ")}</p>
-              <p className="truncate text-xs text-white/40">{r.email || r.phone}</p></div>) },
+              <p className="truncate text-xs text-white/40">{r.email || r.phone}</p>
+              {r.message && <p className="max-w-[16rem] truncate text-xs text-white/50 2xl:hidden" title={r.message}>{r.message}</p>}</div>) },
           { key: "source", label: "Source", render: (r) => (
             <div className="min-w-0"><p className="truncate">{SOURCE[r.source] || r.source}</p>
               <p className="truncate text-xs text-white/40">{CHANNEL_LABEL[r.channel] || label(r.channel)}{r.campaign_name ? ` · ${r.campaign_name}` : ""}</p></div>) },
-          { key: "message", label: "Message", render: (r) => <p className="max-w-xs truncate text-white/70" title={r.message || ""}>{r.message}</p> },
+          { key: "message", label: "Message", className: "hidden 2xl:table-cell", render: (r) => <p className="max-w-[14rem] truncate text-white/70" title={r.message || ""}>{r.message}</p> },
           { key: "status", label: "Status", render: (r) => (r.customer_code
             ? <div className="flex flex-col gap-1"><Status value={r.status} />
                 <Link className="text-xs text-jb-soft hover:underline" to={`/sales/customers/${r.customer_code}`}>{r.customer_name || r.customer_code}</Link></div>
             : <Status value={r.status} />) },
-          { key: "actions", label: <span className="sr-only">Actions</span>, render: (r) => (r.status === "pending" && canWork ? (
+          { key: "actions", label: <span className="sr-only">Actions</span>, className: "w-0 whitespace-nowrap", render: (r) => (r.status === "pending" && canWork ? (
             <div className="flex justify-end gap-2">
               <Button onClick={() => setConverting(r)} aria-label={`Convert ${r.name}`}>Convert</Button>
               <Button variant="ghost" onClick={() => setDiscarding(r)} aria-label={`Discard ${r.name}`}>Discard</Button>
