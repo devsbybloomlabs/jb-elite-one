@@ -20,6 +20,7 @@ async def ensure_indexes():
     await db.fx_rates.create_index([("currency", 1), ("date", -1)])
     await db.job_runs.create_index([("job", 1), ("started_at", -1)])
     await db.notifications.create_index([("user_id", 1), ("read", 1), ("created_at", -1)])
+    await db.notifications.create_index([("user_id", 1), ("read", 1), ("tier", 1)])  # PLT-09 unread-count poll
     await db.approvals.create_index([("status", 1), ("created_at", 1)])
     await db.approvals.create_index([("requester.id", 1), ("created_at", -1)])
     await db.rules_history.create_index([("key", 1), ("replaced_at", -1)])
@@ -81,6 +82,7 @@ async def ensure_indexes():
         await db[coll].create_index([("status" if coll != "opportunities" else "stage", 1), ("created_at", -1)])
         await db[coll].create_index("number")
     await db.quotations.create_index("customer_code")
+    await db.sales_orders.create_index([("status", 1), ("committed_date", 1)])  # PLT-09 dashboard open deliveries
     await db.sales_orders.create_index("customer_code")
     await db.purchase_orders.create_index("sales_order_ids")
     await db.supplier_invoices.create_index([("supplier_code", 1), ("invoice_no", 1)])

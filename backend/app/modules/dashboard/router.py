@@ -74,7 +74,9 @@ async def metrics(user: dict) -> dict:
                 sales_last_same += v
 
     quotes, q_value, q_pending = [], 0, 0
-    async for q in db.quotations.find({**scope, "status": {"$in": OPEN_Q}}, {"lines": 0}).sort("created_at", -1):
+    async for q in db.quotations.find({**scope, "status": {"$in": OPEN_Q}},
+                                     {"number": 1, "customer_name": 1, "status": 1, "total_minor": 1, "currency": 1,
+                                      "valid_until": 1}).sort("created_at", -1):
         v = await php(q["total_minor"], q["currency"])
         q_value += v
         q_pending += q["status"] == "pending_approval"
@@ -90,7 +92,9 @@ async def metrics(user: dict) -> dict:
 
     deliveries, due_14 = [], (today + timedelta(days=14)).isoformat()
     so_open = so_late = so_due = so_awaiting = 0
-    async for so in db.sales_orders.find({**scope, "status": {"$in": OPEN_SO}}, {"lines": 0, "events": 0}).sort("committed_date", 1):
+    async for so in db.sales_orders.find({**scope, "status": {"$in": OPEN_SO}},  # only what the tile shows (PLT-09)
+                                         {"number": 1, "customer_name": 1, "status": 1, "committed_date": 1,
+                                          "at_risk": 1}).sort("committed_date", 1):
         so_open += 1
         late = so["committed_date"] < today.isoformat()
         so_late += late

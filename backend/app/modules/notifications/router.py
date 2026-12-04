@@ -25,7 +25,12 @@ async def mine(user: dict = Depends(current_user), unread: bool = False, tier: s
 
 @router.get("/unread-count")
 async def unread_count(user: dict = Depends(current_user)):
-    counts = {t: await db.notifications.count_documents({"user_id": user["_id"], "read": False, "tier": t}) for t in TIERS}
+    # one covered aggregate on (user_id, read, tier) instead of a count per tier; polled by every open page (PLT-09)
+    counts = dict.fromkeys(TIERS, 0)
+    async for g in db.notifications.aggregate([{"$match": {"user_id": user["_id"], "read": False}},
+                                               {"$group": {"_id": "$tier", "n": {"$sum": 1}}}]):
+        if g["_id"] in counts:
+            counts[g["_id"]] = g["n"]
     return {"total": sum(counts.values()), **counts}
 
 
