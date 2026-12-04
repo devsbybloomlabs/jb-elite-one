@@ -109,9 +109,9 @@ export default function Leads() {
               <p className="truncate text-xs text-white/40">{CHANNEL_LABEL[r.channel] || label(r.channel)}{r.campaign_name ? ` · ${r.campaign_name}` : ""}</p></div>) },
           { key: "message", label: "Message", className: "hidden 2xl:table-cell", render: (r) => <p className="max-w-[14rem] truncate text-white/70" title={r.message || ""}>{r.message}</p> },
           { key: "status", label: "Status", render: (r) => (r.customer_code
-            ? <div className="flex flex-col gap-1"><Status value={r.status} />
+            ? <div className="flex flex-col items-start gap-1"><Status value={r.status} />
                 <Link className="text-xs text-jb-soft hover:underline" to={`/sales/customers/${r.customer_code}`}>{r.customer_name || r.customer_code}</Link></div>
-            : <div className="flex flex-col gap-1"><Status value={r.status} />
+            : <div className="flex flex-col items-start gap-1"><Status value={r.status} />
                 {r.suggested_customer_code && <span className="text-xs text-white/50">Possible match ({r.suggested_by}):{" "}
                   <Link className="text-jb-soft hover:underline" to={`/sales/customers/${r.suggested_customer_code}`}>{r.suggested_customer_name || r.suggested_customer_code}</Link></span>}</div>) },
           { key: "actions", label: <span className="sr-only">Actions</span>, className: "w-0 whitespace-nowrap", render: (r) => (r.status === "pending" && canWork ? (
