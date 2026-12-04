@@ -180,7 +180,7 @@ test.describe("Sales & CRM", () => {
     expect((await mgr.get(`/opportunities/${other.id}`)).body.stage).toBe("quoted");
   });
 
-  test("SAL-03 customer picker searches the server, past the first 500 customers", async ({ page, request }) => {
+  test("SAL-03 PLT-01 customer picker searches the server, past the first 500 customers; plain validation wording", async ({ page, request }) => {
     const mgr = await apiAs(request, "usr_salesmgr");
     const code = `E2E-${uid().toUpperCase()}`;
     const name = `Zz Picker ${code}`;
@@ -193,6 +193,15 @@ test.describe("Sales & CRM", () => {
     await page.getByRole("option", { name: new RegExp(code) }).click();
     await expect(dlg.getByRole("button", { name: "Customer" })).toContainText(name);
     await dlg.getByLabel("Title").fill(`Picker deal ${uid()}`);
+    // PLT-01: server validation reads as plain words, and a huge amount is a clear 422, not "Can't reach the server"
+    await dlg.getByLabel("Estimated value").fill("-5");
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Value must be at least 0")).toBeVisible();
+    await dlg.getByLabel("Estimated value").fill("999999999999999");
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Value must be at most 100,000,000,000")).toBeVisible();
+    await expect(page.getByText(/Can't reach the server|value_minor|Input should/)).toHaveCount(0);
+    await dlg.getByLabel("Estimated value").fill("1000");
     await dlg.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Opportunity added")).toBeVisible();
   });
