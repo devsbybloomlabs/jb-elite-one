@@ -93,12 +93,12 @@ def test_hr03_th_sg_us_tables():
 def test_hr03_payroll_config_validator_rejects_bad_tables():
     cur = ok(requests.get(f"{BASE}/admin/rules/payroll_config", headers=admin()))["value"]
     bad = {**cur, "JBE-PH": {**cur["JBE-PH"], "frequency": "weekly"}}
-    r = requests.put(f"{BASE}/admin/rules/payroll_config", headers=admin(), json={"value": bad})
+    r = requests.put(f"{BASE}/admin/rules/payroll_config", headers=admin(), json={"value": bad, "reason": "test"})
     assert r.status_code == 400 and "frequency" in r.text
     bad = {**cur, "JBE-PH": {**cur["JBE-PH"], "statutory": {**cur["JBE-PH"]["statutory"], "contributions": [
         {"code": "sss", "label": "SSS", "ee_pct": 120, "er_pct": 10}]}}}
-    assert requests.put(f"{BASE}/admin/rules/payroll_config", headers=admin(), json={"value": bad}).status_code == 400
-    r = requests.put(f"{BASE}/admin/rules/leave_policy", headers=admin(), json={"value": {"PH": {"vacation": {"days": 5}}}})
+    assert requests.put(f"{BASE}/admin/rules/payroll_config", headers=admin(), json={"value": bad, "reason": "test"}).status_code == 400
+    r = requests.put(f"{BASE}/admin/rules/leave_policy", headers=admin(), json={"value": {"PH": {"vacation": {"days": 5}}}, "reason": "test"})
     assert r.status_code == 400
 
 

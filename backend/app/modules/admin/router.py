@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import rules
 from app.core import jobs
@@ -82,14 +82,17 @@ async def get_rule(key: str, user: dict = Depends(require("admin", "view"))):
 
 class RuleIn(BaseModel):
     value: Any
-    reason: str | None = None
+    # PLT-03 / PLT-07: every rule change says why; the reason goes in the audit trail, so it is required (blank is refused)
+    reason: str = Field(min_length=1, max_length=500)
     placeholder: bool | None = None
 
 
 @router.put("/rules/{key}")
 async def put_rule(key: str, body: RuleIn, user: dict = Depends(require("admin", "edit"))):
+    if not body.reason.strip():
+        raise HTTPException(422, "Say why you are changing this rule")
     try:
-        r = await rules.put(key, body.value, user, reason=body.reason, placeholder=body.placeholder)
+        r = await rules.put(key, body.value, user, reason=body.reason.strip(), placeholder=body.placeholder)
     except KeyError:
         raise HTTPException(404, "Unknown rule")
     except ValueError as e:

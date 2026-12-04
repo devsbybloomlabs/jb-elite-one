@@ -66,7 +66,7 @@ def rule(key: str) -> dict:
 
 
 def put_rule(key: str, value):
-    ok(requests.put(f"{BASE}/admin/rules/{key}", headers=h("admin"), json={"value": value}))
+    ok(requests.put(f"{BASE}/admin/rules/{key}", headers=h("admin"), json={"value": value, "reason": "test"}))
 
 
 # --- KPI-04 / KPI-05 -----------------------------------------------------------------------------------------------
@@ -120,7 +120,7 @@ def test_kpi04_category_rates_and_accelerator_from_commission_policy():
         line = next(ln for ln in r["lines"] if ln["employee"]["id"] == "usr_rep_ph")
         assert line["accelerated"] and line["accelerator_minor"] == round(line["worked_minor"] * 0.5)
         bad = requests.put(f"{BASE}/admin/rules/commission_policy", headers=h("admin"),
-                           json={"value": {**pol, "basis": "vibes"}})
+                           json={"value": {**pol, "basis": "vibes"}, "reason": "test"})
         assert bad.status_code in (400, 422)
     finally:
         put_rule("commission_policy", pol)
@@ -367,9 +367,9 @@ def test_qa_kpi_commission_policy_validator_types_and_categories():
     ]
     try:
         for v in bad:
-            assert requests.put(url, headers=h("admin"), json={"value": v}).status_code in (400, 422), v
+            assert requests.put(url, headers=h("admin"), json={"value": v, "reason": "test"}).status_code in (400, 422), v
         good = {**pol, "category_rates": {c: 4.0 for c in ("handler", "kit", "part", "consumable")}}
-        ok(requests.put(url, headers=h("admin"), json={"value": good}))
+        ok(requests.put(url, headers=h("admin"), json={"value": good, "reason": "test"}))
     finally:
         put_rule("commission_policy", pol)
 

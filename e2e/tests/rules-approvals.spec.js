@@ -11,6 +11,10 @@ test.describe("EXP-08 authority matrix and PLT-07 audit", () => {
       await expect(page.getByText("PLACEHOLDER")).toBeVisible();
       const firstLimit = page.getByLabel("Up to (PHP)").first();
       await firstLimit.fill("12000");
+      // PLT-07: no reason, no save
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("Add a reason for the change. It goes in the audit trail.")).toBeVisible();
+      expect((await admin.get("/admin/rules/authority_matrix")).body.version).toBe(rule.version);
       await page.getByLabel("Reason for change (goes in the audit trail)").fill(reason);
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Authority matrix saved")).toBeVisible();

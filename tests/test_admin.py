@@ -38,9 +38,9 @@ def test_role_crud_and_feature_flag_hides_tab(admin):
     assert requests.delete(f"{BASE}/admin/roles/{rid}", headers=admin).status_code == 200
 
     flags = requests.get(f"{BASE}/admin/rules/feature_flags", headers=admin).json()["value"]
-    requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin, json={"value": {**flags, "service": False}})
+    requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin, json={"value": {**flags, "service": False}, "reason": "test"})
     keys = [m["key"] for m in requests.get(f"{BASE}/meta/nav", headers=admin).json()["modules"]]
-    requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin, json={"value": flags})
+    requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin, json={"value": flags, "reason": "test restore"})
     assert "service" not in keys and "admin" in keys
 
 

@@ -35,7 +35,7 @@ def test_always_human_even_when_confident(admin):
 def test_always_human_cannot_be_automated(admin):
     matrix = requests.get(f"{BASE}/admin/rules/automation_matrix", headers=admin).json()["value"]
     matrix["payment"]["mode"] = "auto"
-    r = requests.put(f"{BASE}/admin/rules/automation_matrix", headers=admin, json={"value": matrix})
+    r = requests.put(f"{BASE}/admin/rules/automation_matrix", headers=admin, json={"value": matrix, "reason": "test"})
     assert r.status_code == 400 and "always needs a person" in r.text
 
 

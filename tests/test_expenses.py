@@ -172,7 +172,7 @@ def test_exp05_president_signs_last_and_rule_is_editable():
         assert key in rules and rules[key]["placeholder"], key
     assert rules["expense_routing"]["value"]["president_final"] is True
     bad = requests.put(f"{BASE}/admin/rules/liquidation_rules", headers=h("admin"),
-                       json={"value": {**rules["liquidation_rules"]["value"], "cutoff_day": 40}})
+                       json={"value": {**rules["liquidation_rules"]["value"], "cutoff_day": 40}, "reason": "test"})
     assert bad.status_code in (400, 422)
 
 
@@ -465,12 +465,12 @@ def test_qa_exp_claim_dates_and_categories_are_validated():
     pol = rule["value"]
     try:
         ok(requests.put(f"{BASE}/admin/rules/expense_policy", headers=h("admin"),
-                        json={"value": {**pol, "accepted_categories": [k for k in pol["accepted_categories"] if k != "marketing"]}}))
+                        json={"value": {**pol, "accepted_categories": [k for k in pol["accepted_categories"] if k != "marketing"]}, "reason": "test"}))
         assert post(date=weekday().isoformat(), category="marketing").status_code == 400
         cats = [x["key"] for x in ok(requests.get(f"{BASE}/expenses/categories", headers=h("qa")))["items"]]
         assert "marketing" not in cats
     finally:
-        ok(requests.put(f"{BASE}/admin/rules/expense_policy", headers=h("admin"), json={"value": pol}))
+        ok(requests.put(f"{BASE}/admin/rules/expense_policy", headers=h("admin"), json={"value": pol, "reason": "test restore"}))
 
 
 def test_qa_exp_liquidation_sends_only_the_latest_reminder_stage_once():

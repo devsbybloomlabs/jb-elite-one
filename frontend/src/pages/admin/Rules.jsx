@@ -127,8 +127,9 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
   useEffect(() => { if (rule) { setValue(rule.value); setMsg({}); } }, [rule]);
   if (!rule || value === null) return null;
   const save = async (confirmed) => {
+    if (!reason.trim()) return setMsg({ err: "Add a reason for the change. It goes in the audit trail." });
     try {
-      await api.put(`/admin/rules/${ruleKey}`, { value, reason: reason || null, placeholder: confirmed ? false : undefined });
+      await api.put(`/admin/rules/${ruleKey}`, { value, reason: reason.trim(), placeholder: confirmed ? false : undefined });
       setMsg({});
       toast.success(`${rule.label} saved`, { description: "Logged in the audit trail." });
       setReason("");
@@ -147,7 +148,8 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
       <p className="text-sm text-white/55">{rule.description}</p>
       {rule.placeholder && <Alert kind="info">These are starting values. Replace them with JB Elite's rulebook, then save as confirmed.</Alert>}
       {E ? <E value={value} onChange={setValue} roles={roles} modules={modules} /> : <JsonEditor value={value} onChange={setValue} />}
-      <Input label="Reason for change (goes in the audit trail)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Input label="Reason for change (goes in the audit trail)" value={reason} required aria-required="true"
+             hint="Required." onChange={(e) => setReason(e.target.value)} />
       <Alert>{msg.err}</Alert>
       <Alert kind="info">{msg.ok}</Alert>
       <div className="flex flex-wrap gap-2">

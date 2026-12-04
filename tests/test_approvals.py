@@ -58,7 +58,7 @@ def test_rule_validation_and_versioning(admin):
     rule = requests.get(f"{BASE}/admin/rules/authority_matrix", headers=admin).json()
     assert rule["placeholder"] is True
     bad = {**rule["value"], "payment": [{"up_to": 5, "approver_role": "ceo"}]}
-    assert requests.put(f"{BASE}/admin/rules/authority_matrix", headers=admin, json={"value": bad}).status_code == 400
+    assert requests.put(f"{BASE}/admin/rules/authority_matrix", headers=admin, json={"value": bad, "reason": "test"}).status_code == 400
     r = requests.put(f"{BASE}/admin/rules/authority_matrix", headers=admin, json={"value": rule["value"], "reason": "test"})
     assert r.status_code == 200 and r.json()["version"] == rule["version"] + 1
     hist = requests.get(f"{BASE}/admin/rules/authority_matrix", headers=admin).json()["history"]
