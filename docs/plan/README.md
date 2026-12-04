@@ -21,7 +21,7 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 
 ## Status (2026-12-06)
 
-All phases P0 to P10 are built and QA-tested locally: 516 API tests and 334 Playwright tests (333 passed, 1 skipped)
+All phases P0 to P10 are built and QA-tested locally: 559 API tests and 351 Playwright tests (350 passed, 1 skipped)
 across the staff app, customer portal, public website and the mobile web build. Every unticked ID left is waiting on a
 client input or an account, never on build work (⛔ items, see [CLIENT-BLOCKERS](../CLIENT-BLOCKERS.md)):
 M365 consent (COM-01, TMS-01, TMS-07, INT-01), messaging business accounts (COM-07, INT-02), current-system data and

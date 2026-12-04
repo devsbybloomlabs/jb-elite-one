@@ -15,4 +15,4 @@
 
 | Date | Release label | Shown to | Notes |
 |---|---|---|---|
-| 2026-12-06 | internal QA (local) | Bloom DevLabs team | Load test, backup/restore drill, route-inventory security tests, startup guard, AI redaction, help center and guides, runbook, store material. Full API suite 516 green, full Playwright suite 333 passed + 1 skipped. Pending: staging re-runs, external pen test, store accounts, client AI account. |
+| 2026-12-06 | internal QA (local) | Bloom DevLabs team | Load test, backup/restore drill, route-inventory security tests, startup guard, AI redaction, help center and guides, runbook, store material. Full API suite 559 green, full Playwright suite 350 passed + 1 skipped (after the final regression QA fixes). Pending: staging re-runs, external pen test, store accounts, client AI account. |
