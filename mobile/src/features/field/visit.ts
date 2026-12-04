@@ -56,16 +56,22 @@ export function validateCancelReason(text: string): string | null {
   return text.trim().length < 3 ? "Say why the visit is cancelled (at least 3 characters)" : null;
 }
 
+/** 340 -> "340 m", 1520 -> "1.5 km". */
+export function formatDistance(m: number): string {
+  if (m < 1000) return `${Math.round(m)} m`;
+  return `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
+}
+
 export type Note = { tone: "ok" | "info" | "warn"; text: string };
 
 /** The site line under a check-in: at site, outside the radius (flagged, still allowed), or no map pin yet. */
 export function siteNote(checkin: Visit["checkin"]): Note | null {
   if (!checkin) return null;
   const { in_radius: inside, distance_m: dist, radius_m: radius } = checkin;
-  if (inside === true) return { tone: "ok", text: dist != null ? `At the customer site, about ${dist} m away` : "At the customer site" };
+  if (inside === true) return { tone: "ok", text: dist != null ? `At the customer site, about ${formatDistance(dist)} away` : "At the customer site" };
   if (inside === false) {
-    const r = radius ? `${radius} m` : "the check-in radius";
-    return { tone: "warn", text: `Outside ${r}${dist != null ? ` (about ${dist} m away)` : ""}. Flagged for review.` };
+    const r = radius ? formatDistance(radius) : "the check-in radius";
+    return { tone: "warn", text: `Outside ${r}${dist != null ? ` (about ${formatDistance(dist)} away)` : ""}. Flagged for review.` };
   }
   return { tone: "info", text: "Position saved. This customer has no map pin yet." };
 }

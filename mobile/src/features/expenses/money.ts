@@ -4,13 +4,27 @@ export type Currency = (typeof CURRENCIES)[number];
 
 const MAX_MINOR = 10 ** 11; // matches the server's amount_minor limit
 
+export type AmountResult = { minor: number } | { error: string };
+
+/** "1,234.5" -> 123450, with a reason when the text is not a valid amount. Commas only as thousands separators. */
+export function parseAmount(input: string): AmountResult {
+  const t = input.trim();
+  if (!t) return { error: "Enter the amount, for example 1250.00" };
+  if (t.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) {
+    return { error: "Use commas only between thousands, for example 1,234.50" };
+  }
+  const m = /^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(t.replace(/,/g, ""));
+  if (!m) return { error: "Enter the amount in numbers with up to two decimals, for example 1250.00" };
+  const minor = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  if (minor <= 0) return { error: "Amount must be more than 0" };
+  if (minor > MAX_MINOR) return { error: "That amount is too large" };
+  return { minor };
+}
+
 /** "1,234.5" -> 123450. Null unless it is a positive amount with at most two decimals. */
 export function parseMajor(input: string): number | null {
-  const s = input.replace(/[,\s]/g, "");
-  const m = /^(\d{1,9})(?:\.(\d{0,2}))?$/.exec(s);
-  if (!m) return null;
-  const minor = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
-  return minor > 0 && minor <= MAX_MINOR ? minor : null;
+  const r = parseAmount(input);
+  return "minor" in r ? r.minor : null;
 }
 
 /** 123450 -> "1234.50" (the text a form field shows). */

@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 // MOB-03 / MOB-05 visit rules: optimistic overlay of queued writes, notes validation, site notes, sorting.
-import { overlayVisit, siteNote, sortVisits, validateCancelReason, validateNotes, visitGroup, formatWhen, Visit } from "../src/features/field/visit";
+import { formatDistance, overlayVisit, siteNote, sortVisits, validateCancelReason, validateNotes, visitGroup, formatWhen, Visit } from "../src/features/field/visit";
 import { noticeFor } from "../src/features/field/notices";
 
 const planned: Visit = { id: "vis_1", customer_name: "Acme", status: "planned", notes: null };
@@ -84,4 +84,12 @@ test("notices: sent, waiting (offline wording), parked (server reason)", () => {
   expect(noticeFor({ status: "waiting" })).toEqual({ tone: "warn", text: "Saved offline, will sync" });
   expect(noticeFor({ status: "sending" }).text).toBe("Saved offline, will sync");
   expect(noticeFor({ status: "parked", error: "Visit is completed" })).toEqual({ tone: "error", text: "Visit is completed" });
+});
+
+test("distances above 1000 m read in km", () => {
+  expect(formatDistance(42)).toBe("42 m");
+  expect(formatDistance(999.6)).toBe("1000 m");
+  expect(formatDistance(1520)).toBe("1.5 km");
+  expect(formatDistance(23_400)).toBe("23 km");
+  expect(siteNote({ in_radius: false, distance_m: 12_345, radius_m: 500 })?.text).toBe("Outside 500 m (about 12 km away). Flagged for review.");
 });

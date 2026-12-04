@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 // Money parsing and formatting for claims: integer minor units, no float drift, local dates.
-import { formatMinor, isCalendarDate, localISODate, majorText, parseMajor } from "../src/features/expenses/money";
+import { formatMinor, isCalendarDate, localISODate, majorText, parseAmount, parseMajor } from "../src/features/expenses/money";
 
 test("parses major units to minor integers", () => {
   expect(parseMajor("1250")).toBe(125000);
@@ -42,4 +42,17 @@ test("calendar date checks reject impossible days", () => {
 
 test("local date uses the device's calendar day, not UTC", () => {
   expect(localISODate(new Date(2026, 11, 5, 23, 30))).toBe("2026-12-05");
+});
+
+test("commas only as thousands separators", () => {
+  expect(parseMajor("1,234.50")).toBe(123450);
+  expect(parseMajor("12,345,678")).toBe(1234567800);
+  for (const bad of ["1,2,3", "12,34", "1234,567", ",123", "1,23.4"]) expect(parseMajor(bad)).toBeNull();
+  expect(parseAmount("1,2,3")).toEqual({ error: "Use commas only between thousands, for example 1,234.50" });
+});
+
+test("zero says it must be more than 0", () => {
+  expect(parseAmount("0")).toEqual({ error: "Amount must be more than 0" });
+  expect(parseAmount("0.00")).toEqual({ error: "Amount must be more than 0" });
+  expect(parseAmount("")).toEqual({ error: "Enter the amount, for example 1250.00" });
 });

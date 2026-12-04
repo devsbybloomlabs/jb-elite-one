@@ -1,6 +1,6 @@
 // Claim form rules (EXP-01/02 on the phone): validation and what a receipt read prefills. The server stays the
 // authority; these checks only save a round trip and keep the user's typing.
-import { CURRENCIES, isCalendarDate, localISODate, majorText, parseMajor } from "./money";
+import { CURRENCIES, isCalendarDate, localISODate, majorText, parseAmount } from "./money";
 
 export type ClaimDraft = {
   merchant: string;
@@ -25,8 +25,9 @@ export function validateClaimDraft(d: ClaimDraft, today = localISODate()): { err
   else if (merchant.length > 120) errors.merchant = "Keep the merchant name under 120 characters";
   if (!isCalendarDate(d.date)) errors.date = "Use the date as YYYY-MM-DD, for example 2026-12-01";
   else if (d.date > today) errors.date = "The receipt date can't be in the future";
-  const amount_minor = parseMajor(d.amount) ?? undefined;
-  if (amount_minor === undefined) errors.amount = "Enter the amount, for example 1250.00";
+  const amount = parseAmount(d.amount);
+  const amount_minor = "minor" in amount ? amount.minor : undefined;
+  if ("error" in amount) errors.amount = amount.error;
   if (!(CURRENCIES as readonly string[]).includes(d.currency)) errors.currency = "Pick PHP, THB, SGD or USD";
   if (d.description.trim().length > 500) errors.description = "Keep the description under 500 characters";
   return { errors, amount_minor: Object.keys(errors).length ? undefined : amount_minor };

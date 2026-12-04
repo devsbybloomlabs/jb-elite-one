@@ -2,6 +2,7 @@
 import { router } from "expo-router";
 import { Card, H1, H2, P, Pill, Row, Screen } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { greetingName } from "@/lib/names";
 import { useApi } from "@/lib/useApi";
 
 export default function Today() {
@@ -14,7 +15,7 @@ export default function Today() {
   const refresh = () => { void visits.reload(); void jobs.reload(); void approvals.reload(); void unread.reload(); };
   return (
     <Screen refreshing={visits.loading || jobs.loading} onRefresh={refresh}>
-      <H1>{`Hello, ${user?.name?.split(" ")[0] || ""}`}</H1>
+      <H1>{`Hello, ${greetingName(user?.name)}`}</H1>
       {can("field") ? (
         <Card onPress={() => router.push("/visits")} label="Planned visits">
           <H2>Planned visits</H2>
