@@ -126,3 +126,36 @@ def test_ai11_usage_summary_reports_redactions(cap):
     run(llm.complete("ai11_summary_probe", "sys", "SSS 34-1234567-8", ref=ref))
     rows = run(llm.usage_summary(1))["rows"]
     assert any(r["task"] == "ai11_summary_probe" and r["redactions"] >= 1 for r in rows)
+
+
+# QA final: card shapes win over gov-id shapes, natural-language secrets, Stripe-style keys, "my tin is ..."
+@pytest.mark.parametrize("text,secret,label", [
+    ("Card 4111-1111-1111-1111 please", "4111-1111-1111-1111", "card"),
+    ("Card 4111 1111 1111 1111 please", "4111 1111 1111 1111", "card"),
+    ("pay with 5555-5555-5555-4444", "5555-5555-5555-4444", "card"),
+    ("my password is hunter2!", "hunter2", "secret"),
+    ("the OTP is 482913", "482913", "secret"),
+    ("client secret is abcDEF123xyz789", "abcDEF123xyz789", "secret"),
+    ("our pin was 4821, thanks", "4821", "secret"),
+    ("use sk_live_51HabcdefghijklmnopQRST to charge", "sk_live_51HabcdefghijklmnopQRST", "token"),
+    ("pk_test_abcdefghijklmnop1234 in the app", "pk_test_abcdefghijklmnop1234", "token"),
+    ("my tin is 123456789", "123456789", "gov_id"),
+    ("SSS number is 34-1234567-8", "34-1234567-8", "gov_id"),
+])
+def test_ai11_redact_more_sensitive_wordings(text, secret, label):
+    out, n = redact(text)
+    assert n >= 1 and secret not in out and f"[REDACTED:{label}]" in out, out
+    assert "-1111" not in out and "-4444" not in out, "a card is masked whole, never half"
+
+
+@pytest.mark.parametrize("text", [
+    "the password is required to sign in",
+    "the token is expired, sign in again",
+    "the secret is out: we ship on 2026-12-18",
+    "SO-PH-2026-0001 and quote QT-PH-2026-0042 for SKU SKT-QFN-55 qty 12",
+    "call +63 917 123 4567 or 0917-123-4567 before 2026-11-30",
+    "total PHP 1,250,000.00 due 12/18/2026, ref 2026-11-30",
+    "lot 20261205, serial TH-1824-1435132, PO-PH-2026-0012",
+])
+def test_ai11_redact_more_business_text_untouched(text):
+    assert redact(text) == (text, 0)

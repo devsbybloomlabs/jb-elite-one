@@ -27,12 +27,19 @@ _SECRET = r"(?:password|passwd|pwd|passcode|pin|otp|secret|client[_ -]?secret|ap
 _ID_LABEL = (r"(?:tin|tax\s+id(?:entification)?(?:\s+(?:no|number))?|sss|gsis|philhealth|pag-?ibig|hdmf|umid|crn|prn|"
              r"passport|driver'?s?\s+licen[cs]e|national\s+id|philsys|psn|ssn|social\s+security|nric|fin|"
              r"thai\s+id|tax\s+no|ein|itin)")
-_PATTERNS: list[tuple[str, re.Pattern]] = [
+# "password is hunter2!": the value after "is" must look like a secret (a digit or symbol, or 16+ characters), so
+# business wording like "the password is required" or "the token is expired" stays readable
+_SECRET_IS_VALUE = r"(?=\S*[\d!@#$%^&*_+=?~|\\/<>])\S{3,}|[^\s.,;]{16,}"
+_SECRETS: list[tuple[str, re.Pattern]] = [
     ("secret", re.compile(rf"(?i)\b({_SECRET})(\s*[=:]\s*)(\"[^\"]+\"|'[^']+'|\S+)")),
+    ("secret", re.compile(rf"(?i)\b({_SECRET})(\s+(?:is|was|are)\s*:?\s+)(\"[^\"]+\"|'[^']+'|(?:{_SECRET_IS_VALUE}))")),
     ("token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*")),
     ("token", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*")),  # JWT
-    ("token", re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}")),  # API keys (Anthropic, Stripe-style)
-    ("gov_id", re.compile(rf"(?i)\b({_ID_LABEL})(\s*(?:no\.?|number|#)?\s*[:#]?\s*)((?-i:[A-Z]?)\d[\d -]{{4,20}}\d(?-i:[A-Z]?))\b")),
+    # API keys: Anthropic sk-ant-..., Stripe sk_live_/pk_test_/rk_live_..., webhook secrets whsec_...
+    ("token", re.compile(r"\b(?:sk|pk|rk|whsec)[-_][A-Za-z0-9_-]{16,}")),
+]
+_PATTERNS: list[tuple[str, re.Pattern]] = [
+    ("gov_id", re.compile(rf"(?i)\b({_ID_LABEL})(\s*(?:no\.?|number|#)?\s*(?:is\s+|[:#]\s*)?)((?-i:[A-Z]?)\d[\d -]{{4,20}}\d(?-i:[A-Z]?))\b")),
     ("bank_account", re.compile(r"(?i)\b((?:bank\s+)?(?:account|acct|a/c|iban)(?:\s+(?:no\.?|number|#))?\s*[:#]?\s*)"
                                 r"([0-9][0-9 -]{6,30}[0-9])")),
     ("iban", re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b")),
@@ -70,9 +77,6 @@ def redact(text: str) -> tuple[str, int]:
             return f"{''.join(m.groups()[:-1])}[REDACTED:{label}]" if m.groups() else f"[REDACTED:{label}]"
         return repl
 
-    for label, rx in _PATTERNS:
-        text = rx.sub(sub(label), text)
-
     def card(m: re.Match) -> str:
         nonlocal count
         digits = re.sub(r"\D", "", m.group(0))
@@ -81,7 +85,13 @@ def redact(text: str) -> tuple[str, int]:
             return "[REDACTED:card]"
         return m.group(0)
 
-    return _CARD.sub(card, text), count
+    for label, rx in _SECRETS:
+        text = rx.sub(sub(label), text)
+    # cards before the bare id shapes: "4111-1111-1111-1111" would otherwise half-match the Pag-IBIG shape
+    text = _CARD.sub(card, text)
+    for label, rx in _PATTERNS:
+        text = rx.sub(sub(label), text)
+    return text, count
 
 
 _SKIP_KEYS = {"type", "role", "id", "tool_use_id", "name", "media_type", "data"}  # structure, ids, base64 payloads
