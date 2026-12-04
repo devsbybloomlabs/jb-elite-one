@@ -42,3 +42,6 @@ yarn-error.*
 
 # web exports used by the E2E specs
 dist-*/
+
+# store submission key (never commit)
+google-service-account.json
