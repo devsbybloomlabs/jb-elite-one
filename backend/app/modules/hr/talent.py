@@ -330,7 +330,7 @@ async def move_candidate(cid: str, body: StageIn, user: dict = Depends(require("
 
 class HireIn(BaseModel):
     hire_date: str
-    base_minor: int = Field(ge=0)
+    base_minor: int = Field(ge=0, le=10 ** 13)
     manager_id: str | None = None
     employment_type: str = "probationary"
 

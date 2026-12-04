@@ -26,7 +26,7 @@ router = APIRouter(prefix="/opportunities", tags=["sales"])
 
 class RfqItem(BaseModel):
     sku: str
-    qty: int = Field(..., gt=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
     note: str | None = None
 
 
@@ -40,7 +40,7 @@ class RfqIn(BaseModel):
 class OppIn(BaseModel):
     customer_code: str
     title: str = Field(..., min_length=3)
-    value_minor: int = Field(0, ge=0)
+    value_minor: int = Field(0, ge=0, le=10 ** 13)
     currency: str = Field("PHP", pattern="^(PHP|USD|THB|SGD)$")
     expected_close: date | None = None
     rfq: RfqIn | None = None
@@ -50,7 +50,7 @@ class OppIn(BaseModel):
 class OppPatch(BaseModel):
     title: str | None = None
     stage: str | None = None
-    value_minor: int | None = Field(None, ge=0)
+    value_minor: int | None = Field(None, ge=0, le=10 ** 13)
     expected_close: date | None = None
     lost_reason: str | None = None
     rfq: RfqIn | None = None

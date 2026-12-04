@@ -29,7 +29,7 @@ router = APIRouter(prefix="/purchasing", tags=["purchasing"])
 
 class ReceiptLine(BaseModel):
     sku: str
-    qty: int = Field(..., gt=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
     location: str | None = None
 
 
@@ -94,8 +94,8 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
 
 class InvoiceLine(BaseModel):
     sku: str
-    qty: int = Field(..., gt=0)
-    unit_price_minor: int = Field(..., ge=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
+    unit_price_minor: int = Field(..., ge=0, le=10 ** 13)
 
 
 class InvoiceIn(BaseModel):
@@ -103,7 +103,7 @@ class InvoiceIn(BaseModel):
     invoice_date: date | None = None
     currency: str
     lines: list[InvoiceLine] = Field(..., min_length=1)
-    total_minor: int | None = None
+    total_minor: int | None = Field(None, ge=0, le=10 ** 15)
 
 
 async def three_way(po: dict, inv: dict) -> dict:

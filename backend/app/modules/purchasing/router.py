@@ -53,7 +53,7 @@ async def suppliers(user: dict = Depends(require("purchasing")), q: str | None =
 
 class PrLine(BaseModel):
     sku: str
-    qty: int = Field(..., gt=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
     description: str | None = None
     location: str | None = None
 
@@ -155,7 +155,7 @@ async def list_rfqs(user: dict = Depends(require("purchasing")), status: str | N
 
 class QuoteLine(BaseModel):
     sku: str
-    unit_price_minor: int = Field(..., ge=0)
+    unit_price_minor: int = Field(..., ge=0, le=10 ** 13)
     lead_time_days: int = Field(..., ge=0)
 
 
@@ -293,8 +293,8 @@ async def _create_po(*, company_id: str, supplier: dict, currency: str, lines: l
 
 class PoLine(BaseModel):
     sku: str
-    qty: int = Field(..., gt=0)
-    unit_price_minor: int = Field(..., ge=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
+    unit_price_minor: int = Field(..., ge=0, le=10 ** 13)
     description: str | None = None
     lead_time_days: int | None = None
     location: str | None = None

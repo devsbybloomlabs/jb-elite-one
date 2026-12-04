@@ -604,7 +604,7 @@ async def hold_invoice(iid: str, body: HoldIn, user: dict = Depends(require("fin
 class NoteIn(BaseModel):
     text: constr(strip_whitespace=True, min_length=2, max_length=1000)
     promise_date: date | None = None
-    promise_amount_minor: int | None = Field(None, gt=0)
+    promise_amount_minor: int | None = Field(None, gt=0, le=10 ** 15)
 
 
 @router.post("/invoices/{iid}/notes")

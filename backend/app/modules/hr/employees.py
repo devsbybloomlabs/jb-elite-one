@@ -29,13 +29,13 @@ register(Dataset("employees", "Employees", "employees", "hr",
 class Allowance(BaseModel):
     code: str
     label: str
-    amount_minor: int = Field(ge=0)
+    amount_minor: int = Field(ge=0, le=10 ** 13)
     taxable: bool = True
 
 
 class Pay(BaseModel):
     basis: str = Field("monthly", pattern="^(monthly|daily)$")
-    base_minor: int = Field(ge=0)
+    base_minor: int = Field(ge=0, le=10 ** 13)
     allowances: list[Allowance] = []
 
 

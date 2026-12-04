@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core import approvals, jobs
 from app.core.db import db
@@ -19,7 +19,7 @@ def _out(d: dict) -> dict:
 
 class PreviewIn(BaseModel):
     doc_type: str
-    amount_minor: int | None = None
+    amount_minor: int | None = Field(None, ge=0, le=10 ** 15)
     currency: str = "PHP"
     pct: float | None = None
     department: str | None = None
@@ -37,7 +37,7 @@ async def preview(body: PreviewIn, user: dict = Depends(current_user)):
 class RequestIn(BaseModel):
     doc_type: str
     title: str
-    amount_minor: int | None = None
+    amount_minor: int | None = Field(None, ge=0, le=10 ** 15)
     currency: str = "PHP"
     pct: float | None = None
     company_id: str | None = None

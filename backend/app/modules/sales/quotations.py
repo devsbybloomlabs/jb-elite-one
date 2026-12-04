@@ -33,8 +33,8 @@ OPEN = ("draft", "pending_approval", "approved", "sent", "rejected")
 
 class LineIn(BaseModel):
     sku: str
-    qty: int = Field(..., gt=0)
-    unit_price_minor: int | None = Field(None, ge=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
+    unit_price_minor: int | None = Field(None, ge=0, le=10 ** 13)
     discount_pct: float | None = Field(None, ge=0, le=100)
     description: str | None = None
 

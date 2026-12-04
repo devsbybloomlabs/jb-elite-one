@@ -123,3 +123,46 @@ def test_sal01_parallel_customer_creates_get_distinct_codes():
     assert all(r.status_code == 200 for r in res), [r.text for r in res if r.status_code != 200]
     codes = [r.json()["code"] for r in res]
     assert len(set(codes)) == 6 and all(c.startswith("CUS-") for c in codes)
+
+
+# ---------- Platform: huge money values are a 422, not a 500 that reads "Can't reach the server" ----------
+
+HUGE = 10 ** 19  # past Mongo's int64
+
+
+def test_plt_money_upper_bounds_are_422():
+    rep = h("rep.ph")
+    r = requests.post(f"{BASE}/opportunities", headers=rep,
+                      json={"customer_code": "CUS-0003", "title": uniq("Huge"), "value_minor": HUGE})
+    assert r.status_code == 422, r.text
+    opp = ok(requests.post(f"{BASE}/opportunities", headers=rep, json={"customer_code": "CUS-0003", "title": uniq("Ok deal")}))
+    assert requests.patch(f"{BASE}/opportunities/{opp['id']}", headers=rep, json={"value_minor": HUGE}).status_code == 422
+    r = requests.post(f"{BASE}/quotations", headers=rep,
+                      json={"customer_code": "CUS-0003", "lines": [{"sku": SKU, "qty": 1, "unit_price_minor": HUGE}]})
+    assert r.status_code == 422, r.text
+    assert requests.post(f"{BASE}/approvals/preview", headers=h("admin"),
+                         json={"doc_type": "purchase_order", "amount_minor": HUGE}).status_code == 422
+    r = requests.post(f"{BASE}/customers", headers=h("salesmgr"),
+                      json={"name": uniq("Huge Co"), "company_id": "JBE-PH", "country": "PH", "credit_limit": HUGE})
+    assert r.status_code == 422
+
+
+def test_plt_unhandled_error_is_a_json_500_with_cors():
+    """The browser only shows "Something went wrong on the server" if the 500 carries CORS headers."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from starlette.middleware.cors import CORSMiddleware
+
+    from app.core.headers import security_headers
+
+    app = FastAPI()
+
+    @app.get("/boom")
+    async def boom():
+        raise OverflowError("MongoDB can only handle up to 8-byte ints")
+
+    app.middleware("http")(security_headers)
+    app.add_middleware(CORSMiddleware, allow_origins=["http://web.test"], allow_methods=["*"], allow_headers=["*"])
+    r = TestClient(app, raise_server_exceptions=False).get("/boom", headers={"Origin": "http://web.test"})
+    assert r.status_code == 500 and "went wrong on the server" in r.json()["detail"]
+    assert r.headers.get("access-control-allow-origin") == "http://web.test"

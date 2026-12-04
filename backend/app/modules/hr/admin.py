@@ -30,7 +30,7 @@ class AssetIn(BaseModel):
     category: str = Field("laptop", max_length=40)
     serial_no: str | None = None
     purchase_date: str | None = None
-    cost_minor: int | None = Field(None, ge=0)
+    cost_minor: int | None = Field(None, ge=0, le=10 ** 13)
     note: str | None = None
 
 

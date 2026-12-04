@@ -136,7 +136,7 @@ class TransferIn(BaseModel):
     sku: str
     from_location: str
     to_location: str
-    qty: int = Field(..., gt=0)
+    qty: int = Field(..., gt=0, le=1_000_000)
     note: str | None = None
 
 
