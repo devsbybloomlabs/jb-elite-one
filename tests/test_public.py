@@ -131,3 +131,87 @@ def test_web05_bloom_webhook_still_rejects_website_source():
     from test_marketing import event, post, lead
     r = post(event("lead.created", lead(source="website")))
     assert r.status_code == 400
+
+
+# ---- QA P8b regressions ----
+
+def test_qa_p8b_honeypot_silent_even_with_invalid_body():
+    r = send({"website": "spam", "email": "nope", "name": ""})
+    assert r.status_code == 202 and r.json()["ok"] is True
+
+
+def test_qa_p8b_whitespace_name_rejected():
+    assert send(form(name="   ")).status_code == 422
+    d = form(name="  Ana   Cruz  ")
+    assert send(d).status_code == 202
+    assert lead_for(d["email"])["name"] == "Ana Cruz"
+
+
+def test_qa_p8b_validation_errors_keep_fastapi_shape():
+    r = send(form("rfq", items=[{"part": "x", "qty": 0}]))
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", "items", 0, "qty"]
+
+
+def test_qa_p8b_domain_match_waits_for_review_not_attached():
+    """An unverified sender on a customer's domain must not write onto that customer or open a deal."""
+    t = tag()
+    dom = f"dom-{t}.example"
+    cust = ok(requests.post(f"{BASE}/customers", headers=h("salesmgr"), json={
+        "name": f"Web Domain Customer {t}", "company_id": "JBE-PH", "country": "PH", "currency": "PHP"}))
+    ok(requests.post(f"{BASE}/customers/{cust['code']}/contacts", headers=h("salesmgr"),
+                     json={"name": "Known Buyer", "email": f"known@{dom}"}))
+    d = form(email=f"stranger@{dom}")
+    assert send(d).status_code == 202
+    lead = lead_for(d["email"])
+    assert lead["status"] == "pending" and lead.get("customer_code") is None
+    assert lead["suggested_customer_code"] == cust["code"] and lead["suggested_by"] == "domain"
+    assert MONGO.marketing_activities.count_documents({"customer_code": cust["code"]}) == 0
+    assert MONGO.opportunities.count_documents({"customer_code": cust["code"]}) == 0
+
+
+def test_qa_p8b_rate_limit_uses_right_most_forwarded_address():
+    """Rotating the client-supplied part of X-Forwarded-For must not reset the per-IP cap."""
+    proxy_seen = ip()
+    emails = [f"rot.{tag()}@rot-{tag()}.example" for _ in range(12)]
+    for n, e in enumerate(emails):
+        assert send(form(email=e), f"1.2.3.{n + 1}, {proxy_seen}").status_code == 202
+    assert MONGO.marketing_leads.count_documents({"email": {"$in": emails}, "source": "website"}) == 10
+
+
+def test_qa_p8b_export_neutralises_formulas():
+    d = form(name='=HYPERLINK("http://probe.invalid","fp")', message="+cmd probe from the web form")
+    assert send(d).status_code == 202
+    r = requests.get(f"{BASE}/export/marketing_leads", headers=h("salesmgr"),
+                     params={"format": "csv"})
+    assert r.status_code == 200
+    text = r.content.decode("utf-8-sig")
+    assert "'=HYPERLINK" in text and '\n"=HYPERLINK' not in text and ",=HYPERLINK" not in text
+
+
+def test_qa_p8b_campaign_label_reads_rfq():
+    d = form("rfq", items=[{"part": "Socket", "qty": 2}])
+    assert send(d).status_code == 202
+    assert lead_for(d["email"])["campaign_name"] == "Website RFQ form"
+
+
+def test_qa_p8b_staff_attach_suggested_lead_to_customer():
+    t = tag()
+    dom = f"att-{t}.example"
+    cust = ok(requests.post(f"{BASE}/customers", headers=h("salesmgr"), json={
+        "name": f"Web Attach Customer {t}", "company_id": "JBE-PH", "country": "PH", "currency": "PHP",
+        "account_owner_email": "rep.ph@jbelite.demo"}))
+    ok(requests.post(f"{BASE}/customers/{cust['code']}/contacts", headers=h("salesmgr"),
+                     json={"name": "Known Buyer", "email": f"known@{dom}"}))
+    d = form(email=f"newbie@{dom}")
+    assert send(d).status_code == 202
+    lid = lead_for(d["email"])["_id"]
+    out = ok(requests.post(f"{BASE}/marketing/leads/{lid}/attach", headers=h("rep.ph"), json={"customer_code": cust["code"]}))
+    assert out["status"] == "matched" and out["customer_code"] == cust["code"]
+    assert MONGO.marketing_activities.count_documents({"customer_code": cust["code"], "source": "website"}) == 1
+    assert MONGO.opportunities.find_one({"customer_code": cust["code"], "source": "website"})
+    assert requests.post(f"{BASE}/marketing/leads/{lid}/attach", headers=h("rep.ph"),
+                         json={"customer_code": cust["code"]}).status_code == 409
+    assert MONGO.audit_log.find_one({"action": "marketing.lead_attached", "entity_id": lid})
+    assert requests.post(f"{BASE}/marketing/leads/{lid}/attach", headers=h("finance"),
+                         json={"customer_code": cust["code"]}).status_code == 403

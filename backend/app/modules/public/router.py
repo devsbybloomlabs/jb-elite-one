@@ -9,9 +9,10 @@ discard, exactly like BloomEngage and BloomConnect leads."""
 import logging
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app import rules
 from app.core.db import db
@@ -49,6 +50,14 @@ class InquiryIn(BaseModel):
     items: list[ItemIn] = Field(default_factory=list, max_length=50)
     website: str | None = Field(None, max_length=200)  # honeypot: people never see or fill it
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Enter your name")
+        return v
+
     @field_validator("email")
     @classmethod
     def _email(cls, v: str) -> str:
@@ -67,9 +76,11 @@ class InquiryIn(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for")
+    """The address the nearest proxy saw: the right-most X-Forwarded-For entry (the proxy appends it; anything to its
+    left is whatever the client sent and can't be trusted), else the socket peer."""
+    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
     if fwd:
-        return fwd.split(",")[0].strip()
+        return fwd[-1]
     return request.client.host if request.client else "unknown"
 
 
@@ -91,14 +102,19 @@ def _message(body: InquiryIn) -> str:
 
 
 @router.post("/inquiry", status_code=202)
-async def inquiry(body: InquiryIn, request: Request):
-    """WEB-05 contact and RFQ form. Same 202 body for every accepted request."""
+async def inquiry(request: Request, raw: dict = Body(...)):
+    """WEB-05 contact and RFQ form. Same 202 body for every accepted request. The honeypot is checked before any
+    validation, so a bot never learns anything from a 422."""
+    if raw.get("website"):  # bot filled the hidden field
+        return JSONResponse(ACCEPTED, status_code=202)
+    try:
+        body = InquiryIn.model_validate(raw)
+    except ValidationError as e:
+        raise RequestValidationError([{**err, "loc": ("body", *err["loc"])} for err in e.errors()])
     if body.kind == "rfq" and not body.items and not body.message.strip():
         raise HTTPException(422, "Add at least one item or describe what you need")
     if body.kind == "contact" and len(body.message.strip()) < 5:
         raise HTTPException(422, "Tell us a little about what you need")
-    if body.website:  # bot filled the hidden field
-        return JSONResponse(ACCEPTED, status_code=202)
     cfg = {**DEFAULT_INQUIRY, **(await rules.get("website_inquiry", {}) or {})}
     ip = _client_ip(request)
     if await _over_limit(ip, body.email, cfg):
@@ -108,11 +124,12 @@ async def inquiry(body: InquiryIn, request: Request):
     await db.public_inquiry_hits.insert_many([{"key": f"ip:{ip}", "at": t}, {"key": f"email:{body.email}", "at": t}])
 
     label = "RFQ" if body.kind == "rfq" else "Contact"
-    d = {"source": "website", "channel": body.kind, "lead_id": new_id("web"), "name": body.name.strip(),
+    d = {"source": "website", "channel": body.kind, "lead_id": new_id("web"), "name": body.name,
          "email": body.email, "phone": (body.phone or "").strip() or None, "company": (body.company or "").strip() or None,
-         "country": body.country, "message": _message(body), "campaign_name": f"Website {label.lower()} form",
+         "country": body.country, "message": _message(body), "campaign_name": f"Website {'RFQ' if body.kind == 'rfq' else 'contact'} form",
          "items": [i.model_dump() for i in body.items]}
-    result = await sync.sync_lead(d, f"website:{d['lead_id']}")
+    # unverified sender: only an exact contact email attaches it to a customer; domain/phone matches wait for review
+    result = await sync.sync_lead(d, f"website:{d['lead_id']}", auto_match=("email",))
     who = d["company"] or d["name"]
     if result.get("matched"):
         cust = await db.customers.find_one({"code": result["matched"]}, {"name": 1})

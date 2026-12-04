@@ -88,14 +88,27 @@ test.describe("P8a flow", () => {
     expect(sim.matched, JSON.stringify(sim)).toBe(cust.code);
     expect(sim.matched_by).toBe("domain");
 
-    // WEB-05: a website inquiry from the domain lands on the same customer
+    // WEB-05: a website inquiry from the domain is not trusted on its own: it waits in Leads with the customer as a
+    // possible match, and a person attaches it
     const webEmail = `web.${uid()}@${domain}`;
     const web = await request.post(`${API}/public/inquiry`, {
       headers: { "X-Forwarded-For": `10.88.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}` },
-      data: { kind: "contact", name: "Web Visitor", email: webEmail, message: "Please call me about spares" } });
+      data: { kind: "contact", name: `Web Visitor ${uid()}`, email: webEmail, message: "Please call me about spares" } });
     expect(web.status()).toBe(202);
-    const webLead = (await staff.get(`/marketing/leads?source=website&status=matched&q=${encodeURIComponent(webEmail)}`)).body.items;
-    expect(webLead.some((l) => l.customer_code === cust.code && l.status === "matched"), JSON.stringify(webLead)).toBeTruthy();
+    const queued = (await staff.get(`/marketing/leads?source=website&q=${encodeURIComponent(webEmail)}`)).body.items;
+    expect(queued.length, JSON.stringify(queued)).toBe(1);
+    expect(queued[0].suggested_customer_code).toBe(cust.code);
+    const leadsCtx = await browser.newContext();
+    const lp = await leadsCtx.newPage();
+    await loginAs(lp, request, "usr_salesmgr", "/marketing/leads");
+    await lp.getByLabel("Search leads").fill(webEmail);
+    await expect(lp.getByText(`Possible match (domain):`)).toBeVisible();
+    await lp.getByRole("button", { name: `Attach ${queued[0].name} to ${cust.name}` }).click();
+    await expect(lp.getByText(`${queued[0].name} attached to ${cust.name}`)).toBeVisible();
+    await leadsCtx.close();
+    const attached = (await staff.get(`/marketing/leads/${queued[0].id}`)).body;
+    expect(attached.status).toBe("matched");
+    expect(attached.customer_code).toBe(cust.code);
 
     // CSX-02: removing the domain cuts the customer's portal users off on their next request
     expect((await staff.put(`/portal/admin/customers/${cust.code}/domains`, { domains: [] })).status).toBe(200);
