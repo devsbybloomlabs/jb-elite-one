@@ -382,8 +382,8 @@ def test_fin09_consolidated_statements_eliminate_intercompany():
 def test_fin07_budget_vs_actual_flags_and_spending_patterns():
     bva = ok(requests.get(f"{BASE}/finance/budget-vs-actual", headers=h("finance"), params={"company_id": "JBE-PH"}))
     assert bva["items"] and bva["flagged"] >= 1  # seeded travel spike this month
-    travel = next(r for r in bva["items"] if r["account"] == "6300")
-    assert travel["flag"] and not travel["favourable"]
+    travel = [r for r in bva["items"] if r["account"] == "6300"]  # one row per department; one is over budget
+    assert any(r["flag"] and not r["favourable"] for r in travel)
     year = TODAY.year + 1
     sugg = ok(requests.get(f"{BASE}/finance/budget-suggestions", headers=h("finance"),
                            params={"company_id": "JBE-PH", "year": year}))

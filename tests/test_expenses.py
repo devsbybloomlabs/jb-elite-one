@@ -1,10 +1,13 @@
 """P5 expenses: EXP-01 receipt OCR, EXP-02 AI validation, EXP-03 cash advances and petty cash, EXP-04 budget check,
 EXP-05 approval routing, EXP-06 reimbursement to payroll, EXP-07 liquidation deadline, EXP-09 rules."""
 
+import os
 import uuid
 from datetime import date, timedelta
 
+import pytest
 import requests
+from pymongo import MongoClient
 
 from conftest import BASE
 from p1_helpers import h, ok, run_job
@@ -12,6 +15,16 @@ from p1_helpers import h, ok, run_job
 ROLE_USER = {"sales_manager": "salesmgr", "finance_manager": "finance", "ceo": "ceo", "service_manager": "service",
              "purchasing_manager": "purchasing", "accountant": "accountant"}
 PNG = b"\x89PNG\r\n\x1a\n"
+MONGO = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))[os.environ.get("DB_NAME", "jb_elite")]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _clear_overdue_advances():
+    """Advances left by earlier runs (and the P5 seed's open one) age past their cutoff in the shared dev DB and then
+    block new requests for the test users (EXP-07, by design). Close them so each run starts unblocked."""
+    users = [u["_id"] for u in MONGO.users.find({"email": {"$regex": "^(fse\\.ph|buyer|qa)@"}}, {"_id": 1})]
+    MONGO.cash_advances.update_many({"employee.id": {"$in": users}, "status": "overdue"},
+                                    {"$set": {"status": "closed", "closed_reason": "test cleanup (aged dev data)"}})
 
 
 def weekday(days_back: int = 1) -> date:

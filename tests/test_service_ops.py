@@ -367,7 +367,8 @@ def test_svc08_sla_job_flags_breach_once_and_urgent():
     for n in notes:
         per_user[n["user_id"]] = per_user.get(n["user_id"], 0) + 1
     assert set(per_user.values()) == {2}  # one per window per person, never repeated
-    br = ok(requests.get(f"{BASE}{S}/sla", headers=mgr(), params={"state": "breached"}))
+    br = ok(requests.get(f"{BASE}{S}/sla", headers=mgr(),  # dev DB piles up breached tickets; widen the page
+                         params={"state": "breached", "company_id": m["customer"]["company_id"], "limit": 1000}))
     row = next(i for i in br["items"] if i["id"] == t["id"])
     assert row["state"] == "breached" and row["minutes_left"] < 0
     assert t["id"] not in [i["id"] for i in ok(requests.get(f"{BASE}{S}/sla", headers=fse()))["items"]]
