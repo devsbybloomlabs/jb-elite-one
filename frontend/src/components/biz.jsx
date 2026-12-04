@@ -74,6 +74,8 @@ export const STATUS_LABELS = {
   in_transit: "In transit", at_port: "At port", out_for_delivery: "Out for delivery",
   // purchasing
   partially_received: "Partly received", accepted_with_variance: "Accepted with variance",
+  // client support conversations
+  waiting_staff: "Waiting on staff", waiting_client: "Waiting on client",
 };
 export const statusLabel = (s) => STATUS_LABELS[s] || label(s);
 

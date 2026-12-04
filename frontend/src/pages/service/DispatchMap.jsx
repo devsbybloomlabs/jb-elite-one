@@ -59,7 +59,7 @@ export default function DispatchMap() {
   const counts = list.reduce((a, e) => ({ ...a, [e.status]: (a[e.status] || 0) + 1 }), {});
   return (
     <>
-      <PageHeader title="Dispatch and engineer map" sub="Where engineers are, who is free, and where the open tickets are (SVC-04)." />
+      <PageHeader title="Dispatch and engineer map" sub="Where engineers are, who is free, and where the open tickets are." />
       <Alert>{error}</Alert>
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <CompanySelect all value={company} onChange={setCompany} className="w-full sm:w-56" />

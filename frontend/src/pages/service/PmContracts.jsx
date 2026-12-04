@@ -112,7 +112,7 @@ function Contracts() {
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <div className="mr-auto">
           <h2 className="card-title">Service contracts</h2>
-          <p className="card-sub">Renewal flags go up {flagged ? `(${flagged} now) ` : ""}ahead of the end date so nothing lapses (SVC-10).</p>
+          <p className="card-sub">Renewal flags go up {flagged ? `(${flagged} now) ` : ""}ahead of the end date so nothing lapses.</p>
         </div>
         <Select aria-label="Contract status" className="w-full sm:w-36" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "", label: "Any status" }, "active", "renewed", "expired", "cancelled"].map((o) => (typeof o === "string" ? { value: o, label: label(o) } : o))} />
@@ -185,7 +185,7 @@ function Pm() {
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <div className="mr-auto">
           <h2 className="card-title">Preventive maintenance</h2>
-          <p className="card-sub">Reminders go out, the PM work order opens and the parts quotation is prepared ahead of each visit (SVC-09, SVC-11).</p>
+          <p className="card-sub">Reminders go out, the PM work order opens and the parts quotation is prepared ahead of each visit.</p>
         </div>
         <Select aria-label="Due within" className="w-full sm:w-44" value={within} onChange={(e) => setWithin(e.target.value)}
           options={[{ value: "21", label: "Due in 21 days" }, { value: "60", label: "Due in 60 days" }, { value: "180", label: "Due in 180 days" }, { value: "", label: "All machines" }]} />

@@ -234,7 +234,7 @@ function PredictionCard({ serial }) {
           { key: "sku", label: "Part", className: "min-w-[150px]", render: (p) => (<><span className="font-mono text-xs text-white">{p.sku}</span><span className="block text-xs text-white/55">{p.description}</span></>) },
           { key: "last_replaced", label: "Last replaced", render: (p) => <span className="whitespace-nowrap">{p.last_replaced}{p.basis === "install" ? " (install)" : ""}</span> },
           { key: "expected_life_days", label: "Expected life", render: (p) => (
-            <span className="whitespace-nowrap">{p.expected_life_days} days<span className="block text-xs text-white/55">{p.method === "blended" ? `blended: rule ${p.rule_life_days}, seen ${p.observed_life_days}` : `rule (${p.replacements} replacement${p.replacements === 1 ? "" : "s"})`}</span></span>
+            <span className="whitespace-nowrap">{p.expected_life_days} days<span className="block text-xs text-white/55">{p.method === "blended" ? `expected ${p.rule_life_days}, seen ${p.observed_life_days}` : `expected life (${p.replacements} replacement${p.replacements === 1 ? "" : "s"} seen)`}</span></span>
           ) },
           { key: "predicted_due", label: "Predicted due", render: (p) => <span className="whitespace-nowrap">{p.predicted_due}<span className="block text-xs text-white/55">{p.days_left < 0 ? `${-p.days_left} days overdue` : `in ${p.days_left} days`}</span></span> },
           { key: "risk", label: "Risk", render: (p) => (<><Badge tone={tone[p.risk]}>{p.risk}</Badge>{p.signal && <span className="block text-xs text-amber-300">{p.signal}</span>}</>) },

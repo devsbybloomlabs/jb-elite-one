@@ -69,7 +69,7 @@ async def payroll_cfg(company_id: str) -> dict:
     cfgs = await get("payroll_config", DEFAULT_PAYROLL_CONFIG)
     cfg = cfgs.get(company_id)
     if not cfg:
-        raise HTTPException(400, f"No payroll configuration for {company_id} (super admin rules: payroll_config)")
+        raise HTTPException(400, f"No payroll settings for {company_id} yet. A super admin adds them under Rules, Payroll configuration.")
     return cfg
 
 

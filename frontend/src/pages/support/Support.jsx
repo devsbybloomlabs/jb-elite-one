@@ -68,7 +68,7 @@ function Conversations() {
   const mock = metrics?.mode === "mock";
   return (
     <>
-      <PageHeader title="Teams support" sub="Client conversations the AI answers in Microsoft Teams, with owner, status and response times (TMS-10, TMS-11)."
+      <PageHeader title="Teams support" sub="Client conversations the AI answers in Microsoft Teams, with owner, status and response times."
         actions={mock && can("support", "create") && <Button onClick={() => setSim(true)}><MessageSquare className="h-4 w-4" /> Simulate Teams message</Button>} />
       <Metrics data={metrics} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -131,7 +131,7 @@ function LinkContact({ conv, onOpenChange, onDone }) {
   };
   return (
     <FormDialog open onOpenChange={onOpenChange} title="Verify this Teams sender" busy={busy === "l"} onSubmit={submit} submitLabel="Verify and link"
-      description={`Link "${conv.sender_name}" to a client contact. From now on the AI recognises them by their Teams account, never by what they type (TMS-03).`}>
+      description={`Link "${conv.sender_name}" to a client contact. From now on the AI recognises them by their Teams account, never by what they type.`}>
       <Select label="Customer" value={code} onChange={(e) => { setCode(e.target.value); setContact(""); }} placeholder="Choose customer"
         options={customers.map(([c, n]) => ({ value: c, label: `${n} (${c})` }))} />
       <Select label="Contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Choose contact" disabled={!code}
@@ -184,7 +184,7 @@ function ConversationDetail() {
           {can("support", "edit") && (
             <div className="mt-5 border-t border-white/10 pt-4">
               <TextArea label="Reply as yourself" rows={3} value={text} onChange={(e) => setText(e.target.value)}
-                placeholder={c.ai_paused ? "You own this conversation" : "Replying pauses the AI in this conversation (TMS-09)"} />
+                placeholder={c.ai_paused ? "You own this conversation" : "Replying pauses the AI in this conversation"} />
               <div className="mt-2 flex justify-end"><Button onClick={reply} busy={busy === "r"} disabled={!text.trim()}>Send in Teams</Button></div>
             </div>
           )}
@@ -210,7 +210,7 @@ function ConversationDetail() {
               <ul className="space-y-1 text-sm">{c.tickets.map((t) => <li key={t.id}><span className="font-mono text-xs">{t.number}</span> {t.subject} <Status value={t.status} /></li>)}</ul>
             </Card>
           )}
-          <Card title="Audit trail (TMS-11)">
+          <Card title="Audit trail">
             <ol className="max-h-80 space-y-1.5 overflow-y-auto text-xs">
               {c.timeline.map((a) => (
                 <li key={a.id} className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{fmtDateTime(a.at)}</span>
@@ -238,7 +238,7 @@ function Tickets() {
   const { data, loading, error } = useApi("/support/tickets", { status: status || undefined });
   return (
     <>
-      <PageHeader title="Service tickets" sub="Tickets the Teams agent opened for clients (TMS-05). Dispatch, work orders and reports are in Service." />
+      <PageHeader title="Service tickets" sub="Tickets the Teams agent opened for clients. Dispatch, work orders and reports are in Service." />
       <Select aria-label="Ticket status" className="mb-4 w-40" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "open", label: "Open" }, { value: "", label: "All" }]} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No tickets."
@@ -268,7 +268,7 @@ function Knowledge() {
   const approve = (k) => run(k, () => api.post(`/support/knowledge/${k}/approve`), "Approved; the agent can use it").then((r) => r && reload());
   return (
     <>
-      <PageHeader title="Approved knowledge" sub="The only general information the Teams agent may use in answers (TMS-04)."
+      <PageHeader title="Approved knowledge" sub="The only general information the Teams agent may use in answers."
         actions={can("support", "edit") && <Button onClick={() => setF({ title: "", body: "" })}>Add article</Button>} />
       <Alert>{error}</Alert>
       <div className="space-y-3">

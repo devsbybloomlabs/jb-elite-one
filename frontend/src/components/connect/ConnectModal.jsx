@@ -93,8 +93,8 @@ export default function ConnectModal({ path, onClose }) {
               <div className="max-w-sm">
                 <h3 className="text-lg font-semibold">Connect didn't load in the frame</h3>
                 <p className="mt-2 text-sm text-white/55">
-                  Bloom Connect blocks being embedded on other sites. Open it in a new tab, or point
-                  REACT_APP_CONNECT_EMBED_URL at an embeddable origin.
+                  Bloom Connect can't open inside this window right now. Open it in a new tab instead,
+                  or ask your administrator to allow it here.
                 </p>
                 <div className="mt-4 flex justify-center gap-2">
                   <button onClick={() => setNonce((n) => n + 1)} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm hover:bg-white/10"><RefreshCw size={14} />Retry</button>

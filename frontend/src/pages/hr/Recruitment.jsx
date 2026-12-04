@@ -50,7 +50,7 @@ function Pipeline({ req, onChange, edit }) {
       {dlg && (
         <FormDialog open onOpenChange={() => setDlg(null)} busy={busy === "s"} onSubmit={save}
           title={dlg.kind === "add" ? "Add candidate" : `Hire ${dlg.c.name}`} submitLabel={dlg.kind === "add" ? "Add" : "Hire"}
-          description={dlg.kind === "hire" ? "Creates the employee record and the onboarding checklist from the rulebook template." : undefined}>
+          description={dlg.kind === "hire" ? "Creates the employee record and the onboarding checklist from the standard template." : undefined}>
           {dlg.kind === "add" ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label="Name" required value={dlg.name || ""} onChange={(e) => setDlg({ ...dlg, name: e.target.value })} />

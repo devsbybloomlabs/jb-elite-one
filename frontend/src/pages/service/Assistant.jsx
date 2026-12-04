@@ -22,7 +22,7 @@ export default function Assistant() {
   };
   return (
     <>
-      <PageHeader title="Technical support assistant" sub="Ask about a fault. Answers draw on past repairs, the machine's history and the manuals (AI-03)." />
+      <PageHeader title="Technical support assistant" sub="Ask about a fault. Answers draw on past repairs, the machine's history and the manuals." />
       <section className="card card-glow mb-5 p-4" aria-label="Ask the assistant">
         <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="space-y-3">
           <div className="flex items-center gap-2">

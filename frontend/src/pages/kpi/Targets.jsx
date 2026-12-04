@@ -28,7 +28,7 @@ export default function Targets() {
   const { data, error } = useApi("/kpi/targets", params);
   return (
     <>
-      <PageHeader title="Targets against actuals" sub="Sales targets (rule sales_targets) against PO value, and each person's KPI targets (rule kpi_targets). Both PLACEHOLDER until the rulebook." />
+      <PageHeader title="Targets against actuals" sub="Sales targets against PO value, and each person's KPI targets. Both use starting values until JB Elite confirms its targets." />
       <Filters />
       <Loading data={data} error={error} />
       {data && (

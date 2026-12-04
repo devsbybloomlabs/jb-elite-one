@@ -54,7 +54,7 @@ function PayableDetail({ id }) {
         ) : <p className="text-sm text-white/50">No payments yet. Payments go to the approver in the authority matrix before they can be paid.</p>}
       </Card>
       <FormDialog open={open} onOpenChange={setOpen} title="Schedule payment" busy={busy === "s"} onSubmit={schedule} submitLabel="Send for approval"
-        description="Every supplier payment needs a person's approval before it is paid (AI-07).">
+        description="Every supplier payment needs a person's approval before it is paid.">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={`Amount (${p.currency})`} required inputMode="decimal" value={f.amount || ""} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           <Input label="Pay on" type="date" required value={f.date || ""} onChange={(e) => setF({ ...f, date: e.target.value })} />

@@ -73,7 +73,7 @@ export default function Tickets() {
   const breached = (rows || []).filter((t) => slaOf(t)?.state === "breached").length;
   return (
     <>
-      <PageHeader title="Service tickets" sub={manager ? "Every machine problem from Teams, email, phone and the client portal, with its SLA clock (SVC-01, SVC-08)." : "Tickets assigned to you (SVC-01)."}
+      <PageHeader title="Service tickets" sub={manager ? "Every machine problem from Teams, email, phone and the client portal, with its SLA clock." : "Tickets assigned to you."}
         actions={can("service", "create") && <Button onClick={() => setCreating(true)}><Plus size={15} /> New ticket</Button>} />
       <Alert>{error}</Alert>
       <div className="mb-3 flex flex-wrap items-end gap-2">

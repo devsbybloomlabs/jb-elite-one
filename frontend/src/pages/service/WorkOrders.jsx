@@ -91,7 +91,7 @@ export default function WorkOrders() {
   const { data, error, loading } = useApi("/service/work-orders", { status: status || undefined, type: type || undefined, engineer_id: eng || undefined, limit: 200 });
   return (
     <>
-      <PageHeader title="Work orders" sub="Repairs, PM visits and installs booked for engineers, with on-site check-in and the after-work report (SVC-05, SVC-06)." />
+      <PageHeader title="Work orders" sub="Repairs, PM visits and installs booked for engineers, with on-site check-in and the after-work report." />
       {manager && (
         <div className="mb-4">
           <Select aria-label="Engineer" className="w-full sm:w-60" value={eng} onChange={(e) => setEng(e.target.value)}

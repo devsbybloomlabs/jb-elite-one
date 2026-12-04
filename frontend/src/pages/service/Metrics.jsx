@@ -22,7 +22,7 @@ export default function Metrics() {
   const repeats = data?.repeat_failures?.map((r) => ({ ...r, id: r.serial_no }));
   return (
     <>
-      <PageHeader title="Repair KPIs" sub="How fast the team responds and fixes, per engineer, and which machines keep failing (SVC-07)." />
+      <PageHeader title="Repair KPIs" sub="How fast the team responds and fixes, per engineer, and which machines keep failing." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Input label="From" type="date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input label="To" type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />

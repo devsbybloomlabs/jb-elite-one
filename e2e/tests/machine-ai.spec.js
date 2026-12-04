@@ -113,8 +113,8 @@ test.describe("P7 machine AI", () => {
     await loginAs(page, request, MGR, `/service/machines/${m.serial_no}`);
     const table = page.getByRole("region", { name: "Parts lifecycle" });
     await expect(table.getByText("SPR-BELT-TH")).toBeVisible();
-    await expect(table.getByText(/blended: rule 365, seen \d+/)).toBeVisible();
-    await expect(table.getByText(/rule \(0 replacements\)/).first()).toBeVisible();
+    await expect(table.getByText(/expected 365, seen \d+/)).toBeVisible();
+    await expect(table.getByText(/expected life \(0 replacements seen\)/).first()).toBeVisible();
   });
 
   test("MAI-05 recommends spares, PM, corrective actions and upgrades", async ({ page, request }) => {

@@ -65,7 +65,7 @@ function Board() {
           { key: "late", label: "Late", className: "text-right", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
           { key: "hours", label: "Hours", className: "text-right", render: (r) => r.record?.hours || "-" },
         ]} />
-      <p className="mt-3 text-xs text-white/45">CSV columns: employee_no, date (YYYY-MM-DD), time_in, time_out (HH:MM), status (optional). Clock-ins later than the shift start plus grace count as late (rule: attendance_policy).</p>
+      <p className="mt-3 text-xs text-white/45">CSV columns: employee_no, date (YYYY-MM-DD), time_in, time_out (HH:MM), status (optional). Clock-ins later than the shift start plus grace count as late (the grace minutes come from the attendance policy).</p>
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title={`Correct ${f.name}, ${day}`} busy={busy === "s"} onSubmit={save}>
           <div className="grid gap-3 sm:grid-cols-3">

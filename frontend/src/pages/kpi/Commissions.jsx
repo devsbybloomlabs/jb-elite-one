@@ -60,7 +60,7 @@ export default function Commissions() {
           <div><p className="text-2xl font-bold tabular-nums">{+(pol.rate_pct * pol.windfall_multiplier).toFixed(4)}%</p><p className="text-white/60">Windfall rate ({pol.rate_pct}% x {pol.windfall_multiplier})</p></div>
           <div><p className="text-2xl font-bold">{pol.basis === "collected" ? "When collected" : "On PO value"}</p><p className="text-white/60">Basis</p></div>
           {pol.accelerator?.enabled && <div><p className="text-2xl font-bold tabular-nums">x{pol.accelerator.multiplier}</p><p className="text-white/60">Worked, at {pol.accelerator.threshold_pct}% of target</p></div>}
-          {pol.placeholder && <Badge tone="amber">PLACEHOLDER rates until the rulebook</Badge>}
+          {pol.placeholder && <Badge tone="amber">PLACEHOLDER rates until JB Elite confirms them</Badge>}
         </section>
       )}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end">

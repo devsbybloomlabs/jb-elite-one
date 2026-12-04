@@ -27,7 +27,7 @@ export default function Machines() {
   return (
     <>
       <PageHeader title="Machines"
-        sub="Machine data uploads, fault analysis, remote diagnosis and parts predictions per handler (MAI-01 to MAI-06)." />
+        sub="Machine data uploads, fault analysis, remote diagnosis and parts predictions per handler." />
       <Alert>{error}</Alert>
       {s && (
         <Stats label="Fleet health">
