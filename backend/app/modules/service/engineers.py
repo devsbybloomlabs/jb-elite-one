@@ -1,7 +1,7 @@
 """SVC-04 engineer availability, live map and heat map, plus the engineer's own endpoints: location pings and
 "my jobs". Managers see every engineer of their companies; an engineer sees only themself and their own jobs."""
 
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -92,10 +92,17 @@ async def ping_location(body: LocationIn, user: dict = Depends(require("service"
 @router.get("/me/jobs")
 async def my_jobs(user: dict = Depends(require("service"))):
     tq = {**scope_filter(user), "assigned_to.id": user["_id"], "status": {"$in": list(common.OPEN_STATUSES)}}
+    # newest 200 first, so a backlog of old open tickets never hides a fresh assignment; re-sorted by priority below
     tickets = [out(t) async for t in db.tickets.find(tq, {"events": 0, "notes": 0, "ai.similar": 0})
-               .sort([("priority", 1), ("created_at", 1)]).limit(200)]
+               .sort("created_at", -1).limit(200)]
     order = {"critical": 0, "high": 1, "normal": 2, "low": 3}
     tickets.sort(key=lambda t: (order.get(t.get("priority"), 2), t.get("created_at")))
-    wos = [out(w) async for w in db.work_orders.find({"engineer.id": user["_id"], "status": {"$in": list(common.WO_OPEN)}})
-           .sort("scheduled_start", 1).limit(200)]
+    # today and upcoming jobs always show; past-due open jobs add the most recent 50 (a stale backlog never hides today)
+    wq = {"engineer.id": user["_id"], "status": {"$in": list(common.WO_OPEN)}}
+    day0 = datetime.combine(date.today() - timedelta(days=1), time.min, tzinfo=timezone.utc)
+    overdue = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$lt": day0}})
+               .sort("scheduled_start", -1).limit(50)]
+    upcoming = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$gte": day0}})
+                .sort("scheduled_start", 1).limit(200)]
+    wos = overdue[::-1] + upcoming
     return {"tickets": tickets, "work_orders": wos}
