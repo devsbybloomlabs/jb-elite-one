@@ -42,7 +42,8 @@ async function newPlannedVisit(rep, tag) {
   return r.body; // { id, customer_name, purpose, status, ... }
 }
 
-test.use({ viewport: { width: 390, height: 844 } });
+// Tracing is off: Playwright's trace writer failed (ENOENT) while the offline test toggled the network, and hung it.
+test.use({ viewport: { width: 390, height: 844 }, trace: "off" });
 
 test.describe("Mobile field app (P9)", () => {
   test("MOB-03 rep signs in, opens a planned visit, checks in with GPS and a photo, adds notes, checks out", async ({ page, context, request }) => {
