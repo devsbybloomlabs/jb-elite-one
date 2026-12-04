@@ -12,11 +12,13 @@ Money is PHP minor units throughout (converted at today's BSP rate). All rules a
 """
 
 import hashlib
+import re
 import statistics
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError
 
 from app.ai import gateway, llm
 from app.core import audit, jobs
@@ -97,6 +99,11 @@ async def rep_only(user: dict) -> bool:
 
 
 # ---------- closed-deal history and the probability model (FCT-03, FCT-08) ----------
+
+# Base rates come from one fixed population (every company's closed deals), never the viewer's scope, so a rep, the
+# manager and the CEO see the same probability for the same deal. Row visibility stays scoped in `compute`.
+HISTORY_POPULATION: dict = {}
+
 
 async def history(sf: dict) -> dict:
     won = lost = 0
@@ -300,7 +307,7 @@ async def compute(user: dict, start: str, end: str, dimension: str = "total", fi
         allowed = "company_id" not in sf or filters["company_id"] in sf["company_id"]["$in"]
         sf = {**sf, "company_id": filters["company_id"] if allowed else "__none__"}
     me = user["_id"] if await rep_only(user) else None
-    method, hist = await method_for(scope_filter(user), pol, None)
+    method, hist = await method_for(HISTORY_POPULATION, pol, None)
     today = date.today()
     ctx = _Ctx(user, filters)
     sc_best, sc_worst = pol["scenarios"]["best"], pol["scenarios"]["worst"]
@@ -558,7 +565,7 @@ async def accuracy_rows(user: dict, months: int = 6) -> list[dict]:
 @router.get("/method")
 async def method(user: dict = Depends(require("intel"))):
     pol = await policy()
-    m, hist = await method_for(scope_filter(user), pol)
+    m, hist = await method_for(HISTORY_POPULATION, pol)
     acc = await accuracy_rows(user)
     return {"method": m, "closed_deals": hist["closed"], "won": hist["won"], "lost": hist["lost"],
             "threshold": int(pol["ai_switch_min_closed"]),
@@ -726,11 +733,14 @@ async def shortfalls(user: dict = Depends(require("intel")), period: str = "mont
             "placeholder": True}
 
 
+REF_TYPES = ("opportunity", "quotation", "cross_sell")
+
+
 class ShortfallAction(BaseModel):
     kind: str = Field(..., pattern="^(push_deal|follow_up_quote|cross_sell)$")
     text: str = Field(..., min_length=3, max_length=300)
-    ref_type: str | None = None
-    ref_id: str | None = None
+    ref_type: str | None = Field(None, pattern="^(opportunity|quotation|cross_sell)$")
+    ref_id: str | None = Field(None, max_length=120)
     link: str | None = None
     customer_code: str | None = None
 
@@ -738,58 +748,121 @@ class ShortfallAction(BaseModel):
 class ShortfallActionsIn(BaseModel):
     rep_id: str
     actions: list[ShortfallAction] = Field(..., min_length=1, max_length=10)
+    period_start: str | None = None  # first day of the forecast period the actions are for (default: this month)
 
 
-async def _make_tasks(rep: dict, actions: list[dict], by: dict, company_id: str | None) -> list[str]:
+def _norm_text(t: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).split())
+
+
+def _claim_id(rep_id: str, period_start: str, a: dict) -> str:
+    """One task per rep, recommended record (or same action text when there is no record) and period."""
+    what = f"{a['ref_type']}:{a['ref_id']}" if a.get("ref_id") else f"text:{_norm_text(a['text'])}"
+    return hashlib.sha1(f"{rep_id}|{period_start}|{what}".encode()).hexdigest()
+
+
+async def _claim(cid: str, doc: dict) -> bool:
+    """Take the claim row atomically (unique _id). A claim whose task was deleted is released once and retaken."""
+    for _ in range(2):
+        try:
+            await db.forecast_task_claims.insert_one({"_id": cid, **doc})
+            return True
+        except DuplicateKeyError:
+            old = await db.forecast_task_claims.find_one({"_id": cid})
+            if not old or not old.get("task_id") or await db.tasks.find_one({"_id": old["task_id"]}, {"_id": 1}):
+                return False
+            await db.forecast_task_claims.delete_one({"_id": cid, "task_id": old["task_id"]})
+    return False
+
+
+async def _make_tasks(rep: dict, actions: list[dict], by: dict, company_id: str | None,
+                      period_start: str | None = None) -> list[str]:
     t = now()
+    ps = period_start or date.today().replace(day=1).isoformat()
     ids = []
     for a in actions:
-        dup = {"kind": "forecast", "assigned_to.id": rep["id"], "status": "open", "source.ref_id": a.get("ref_id"),
-               "source.action": a["kind"]}
-        if a.get("ref_id") and await db.tasks.find_one(dup, {"_id": 1}):
-            continue  # one open task per recommended record
-        cust = a.get("customer_code")
+        cid = _claim_id(rep["id"], ps, a)
+        if not await _claim(cid, {"rep_id": rep["id"], "period_start": ps, "ref_type": a.get("ref_type"),
+                                  "ref_id": a.get("ref_id"), "text": _norm_text(a["text"]), "task_id": None, "at": t}):
+            continue  # one task per recommended record (or action text) per rep and period
+        cust, co = a.get("customer_code"), company_id
         if not cust and a.get("ref_type") in ("opportunity", "quotation"):
             col = "opportunities" if a["ref_type"] == "opportunity" else "quotations"
             doc = await db[col].find_one({"_id": a["ref_id"]}, {"customer_code": 1, "company_id": 1})
             cust = (doc or {}).get("customer_code")
-            company_id = (doc or {}).get("company_id") or company_id
+            co = (doc or {}).get("company_id") or company_id
         tid = new_id("tsk")
-        await db.tasks.insert_one({"_id": tid, "title": a["text"][:160], "kind": "forecast", "customer_code": cust,
-                                   "department": "sales", "role": "sales_rep", "assigned_to": rep,
-                                   "priority": "normal", "status": "open", "due_at": t + timedelta(days=3),
-                                   "company_id": company_id, "created_by": by, "created_at": t,
-                                   "source": {"type": "forecast_shortfall", "action": a["kind"],
-                                              "ref_type": a.get("ref_type"), "ref_id": a.get("ref_id"),
-                                              "link": a.get("link")}})
+        try:
+            await db.tasks.insert_one({"_id": tid, "title": a["text"][:160], "kind": "forecast", "customer_code": cust,
+                                       "department": "sales", "role": "sales_rep", "assigned_to": rep,
+                                       "priority": "normal", "status": "open", "due_at": t + timedelta(days=3),
+                                       "company_id": co, "created_by": by, "created_at": t,
+                                       "source": {"type": "forecast_shortfall", "action": a["kind"],
+                                                  "ref_type": a.get("ref_type"), "ref_id": a.get("ref_id"),
+                                                  "link": a.get("link"), "period_start": ps}})
+        except Exception:
+            await db.forecast_task_claims.delete_one({"_id": cid, "task_id": None})
+            raise
+        await db.forecast_task_claims.update_one({"_id": cid}, {"$set": {"task_id": tid}})
         ids.append(tid)
     return ids
+
+
+async def _check_ref(user: dict, rep: dict, a: ShortfallAction) -> None:
+    """The cited record must exist, be visible to the requester and belong to one of the rep's companies."""
+    if bool(a.ref_type) != bool(a.ref_id):
+        raise HTTPException(422, "Give both ref_type and ref_id, or neither")
+    if not a.ref_id:
+        return
+    rep_cos = rep.get("company_ids") or []
+    co_ok = (lambda co: "*" in rep_cos or co in rep_cos)
+    sf = scope_filter(user)
+    if a.ref_type in ("opportunity", "quotation"):
+        col = "opportunities" if a.ref_type == "opportunity" else "quotations"
+        doc = await db[col].find_one({"_id": a.ref_id, **sf}, {"company_id": 1})
+    else:
+        typ, _, ident = a.ref_id.partition(":")
+        doc = None
+        if typ == "replacement" and ident:
+            doc = await db.installed_equipment.find_one({"serial_no": ident, **sf}, {"company_id": 1})
+        elif typ in ("kit", "spares", "contract") and ident:
+            doc = await db.customers.find_one({"code": ident, **sf}, {"company_id": 1})
+    if not doc or not co_ok(doc.get("company_id")):
+        raise HTTPException(422, f"Unknown {a.ref_type.replace('_', '-')} {a.ref_id} for this rep")
 
 
 @router.post("/shortfalls/actions")
 async def create_actions(body: ShortfallActionsIn, user: dict = Depends(require("intel"))):
     """FCT-05: turn recommended actions into tasks for the rep, through the AI gateway (forecast_shortfall).
-    Reps (create) for themselves; managers and the CEO (approve) for any rep in their companies."""
+    Reps (create) for themselves; managers and the CEO (approve) for any active sales rep in their companies."""
     if not (await can(user, "intel", "create") or await can(user, "intel", "approve")):
         raise HTTPException(403, "You don't have create access to intel")
     if await rep_only(user) and body.rep_id != user["_id"]:
         raise HTTPException(403, "You can only create tasks from your own forecast")
-    q: dict = {"_id": body.rep_id, "active": True}
+    if body.period_start:
+        try:
+            date.fromisoformat(body.period_start)
+        except ValueError:
+            raise HTTPException(422, "period_start must be a date like 2026-12-01")
+    q: dict = {"_id": body.rep_id, "active": True, "role_ids": "sales_rep"}
     companies = user.get("company_ids") or []
     if "*" not in companies:
         q["company_ids"] = {"$in": companies + ["*"]}
     rep = await db.users.find_one(q, {"name": 1, "company_ids": 1})
     if not rep:
-        raise HTTPException(404, "Rep not found in your companies")
+        raise HTTPException(404, "Sales rep not found in your companies")
+    for a in body.actions:
+        await _check_ref(user, rep, a)
     company_id = next((c for c in rep.get("company_ids") or [] if c != "*"), None)
     actions = [a.model_dump() for a in body.actions]
     decision = await gateway.decide("forecast_shortfall", confidence=0.85,
-                                    proposed={"rep_id": body.rep_id, "actions": actions},
+                                    proposed={"rep_id": body.rep_id, "actions": actions,
+                                              "period_start": body.period_start},
                                     context={"requested_by": actor(user)}, company_id=company_id,
                                     summary=f"{len(actions)} forecast action(s) for {rep['name']}")
     ids = []
     if decision["outcome"] == "auto":
-        ids = await _make_tasks(actor(rep), actions, actor(user), company_id)
+        ids = await _make_tasks(actor(rep), actions, actor(user), company_id, body.period_start)
     await audit.log(user, "forecast.actions", "user", body.rep_id,
                     after={"actions": len(actions), "tasks": ids, "outcome": decision["outcome"]},
                     company_id=company_id)
@@ -805,5 +878,6 @@ async def _resolved(review: dict, approved: bool, final, user: dict):
     rep = await db.users.find_one({"_id": p["rep_id"]}, {"name": 1})
     if not rep:
         return None
-    return {"task_ids": await _make_tasks(actor(rep), p["actions"], actor(user), review.get("company_id"))}
+    return {"task_ids": await _make_tasks(actor(rep), p["actions"], actor(user), review.get("company_id"),
+                                          p.get("period_start") or (review.get("proposed") or {}).get("period_start"))}
 

@@ -6,6 +6,7 @@ unique titles and clean up what they insert."""
 import asyncio
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import pytest
@@ -180,6 +181,112 @@ def test_fct05_shortfalls_actions_become_tasks():
             assert res["review_id"]
     finally:
         MONGO.opportunities.delete_one({"_id": opp["id"]})
+
+
+def _parallel(n, fn):
+    with ThreadPoolExecutor(n) as ex:
+        return list(ex.map(lambda _: fn(), range(n)))
+
+
+def test_fct05_parallel_actions_make_one_task_per_record_and_period():
+    """QA: parallel calls made duplicate tasks; actions without a record were never de-duplicated."""
+    year = 2031 + uuid.uuid4().int % 50
+    ps = f"{year}-0{1 + uuid.uuid4().int % 9}-01"
+    text = f"Call the buyer about {uniq('FCT')}"
+    opp = _opp(uniq("FCT Par"), [("SPR-HEATER", 1)], f"{year}-03-10")
+    acts = [{"kind": "push_deal", "text": text},
+            {"kind": "push_deal", "text": "Push the deal", "ref_type": "opportunity", "ref_id": opp["id"]}]
+    body = {"rep_id": "usr_rep_ph", "period_start": ps, "actions": acts}
+    try:
+        rs = _parallel(6, lambda: requests.post(f"{BASE}{F}/shortfalls/actions", headers=h("salesmgr"), json=body,
+                                                timeout=60))
+        res = [ok(r) for r in rs]
+        if res[0]["outcome"] != "auto":
+            pytest.skip("forecast_shortfall goes to review in this database")
+        assert sum(r["created"] for r in res) == 2 and sum(r["skipped"] for r in res) == 10
+        tasks = list(MONGO.tasks.find({"kind": "forecast", "assigned_to.id": "usr_rep_ph", "source.period_start": ps,
+                                       "$or": [{"title": text}, {"source.ref_id": opp["id"]}]}))
+        assert len(tasks) == 2
+        # same words with other case and punctuation are the same action; another period is a new one
+        again = ok(requests.post(f"{BASE}{F}/shortfalls/actions", headers=h("salesmgr"), json={
+            **body, "actions": [{"kind": "push_deal", "text": "  " + text.upper() + "!"}]}))
+        assert again["created"] == 0 and again["skipped"] == 1
+        other = ok(requests.post(f"{BASE}{F}/shortfalls/actions", headers=h("salesmgr"), json={
+            **body, "period_start": f"{year + 60}-01-01", "actions": acts[:1]}))
+        assert other["created"] == 1
+    finally:
+        MONGO.tasks.delete_many({"kind": "forecast", "assigned_to.id": "usr_rep_ph",
+                                 "$or": [{"title": text}, {"source.ref_id": opp["id"]}]})
+        MONGO.forecast_task_claims.delete_many({"rep_id": "usr_rep_ph", "$or": [{"ref_id": opp["id"]},
+                                                                                {"text": " ".join(text.lower().replace("-", " ").split())}]})
+        MONGO.opportunities.delete_one({"_id": opp["id"]})
+
+
+def test_fct05_actions_validate_ref_and_rep():
+    post = lambda who, body: requests.post(f"{BASE}{F}/shortfalls/actions", headers=h(who), json=body, timeout=60)
+    made_up = {"kind": "push_deal", "text": "Push it", "ref_type": "opportunity", "ref_id": "opp_does_not_exist"}
+    assert post("salesmgr", {"rep_id": "usr_rep_ph", "actions": [made_up]}).status_code == 422
+    assert post("salesmgr", {"rep_id": "usr_rep_ph", "actions": [{**made_up, "ref_type": "cross_sell",
+                                                                    "ref_id": "spares:CUS-NOPE"}]}).status_code == 422
+    assert post("salesmgr", {"rep_id": "usr_rep_ph", "actions": [{"kind": "push_deal", "text": "Push it",
+                                                                    "ref_id": "x"}]}).status_code == 422
+    # a TH opportunity is outside the PH manager's scope
+    th = MONGO.opportunities.find_one({"company_id": "JBE-TH"}, {"_id": 1})
+    if th:
+        assert post("salesmgr", {"rep_id": "usr_rep_ph", "actions": [{**made_up, "ref_id": th["_id"]}]}).status_code == 422
+    # tasks go to active sales reps only: not a field engineer, not a rep in another company
+    free = [{"kind": "push_deal", "text": "Push it"}]
+    assert post("salesmgr", {"rep_id": "usr_fse_ph", "actions": free}).status_code == 404
+    assert post("salesmgr", {"rep_id": "usr_rep_th", "actions": free}).status_code == 404
+    assert post("salesmgr", {"rep_id": "usr_rep_ph", "period_start": "soon", "actions": free}).status_code == 422
+
+
+def test_fct03_same_deal_same_probability_for_every_viewer():
+    """QA: base rates were computed over the viewer's scope, so the rep, manager and CEO saw different numbers."""
+    opp = _opp(uniq("FCT Same"), [("SPR-HEATER", 1)], f"{2031 + uuid.uuid4().int % 50}-04-01")
+    try:
+        seen = {}
+        for who in ("rep.ph", "salesmgr", "ceo"):
+            d = ok(get(who, f"{F}/opportunities", opp=opp["id"]))
+            assert d["total"] == 1, who
+            seen[who] = (d["method"], d["closed_deals"], d["items"][0]["probability"],
+                         d["items"][0]["predicted_po_date"])
+        assert len(set(seen.values())) == 1, seen
+        # rows stay scoped: the TH rep doesn't see it
+        assert ok(get("rep.th", f"{F}/opportunities", opp=opp["id"]))["total"] == 0
+    finally:
+        MONGO.opportunities.delete_one({"_id": opp["id"]})
+
+
+def test_fct06_cross_sell_candidate_returns_after_its_opportunity_is_lost():
+    serial = f"XL-{uuid.uuid4().hex[:8].upper()}"
+    MONGO.installed_equipment.insert_one({
+        "_id": f"eqp_{uuid.uuid4().hex[:16]}", "serial_no": serial, "customer_code": "CUS-0003", "company_id": "JBE-PH",
+        "model": "Test handler TH-5800", "install_date": "2020-01-01", "warranty_end": "2022-01-01",
+        "replacement_date": (date.today() + timedelta(days=30)).isoformat()})
+    key = f"replacement:{serial}"
+    opp_ids = []
+    try:
+        rs = _parallel(4, lambda: requests.post(f"{BASE}/intel/cross-sell/{key}/opportunity", headers=h("salesmgr"),
+                                                timeout=60))
+        made = {r.json()["opportunity"]["id"] for r in rs if r.status_code == 200}
+        opp_ids += list(made)
+        assert len(made) == 1 and sum(r.status_code == 200 and r.json()["created"] for r in rs) == 1
+        first = made.pop()
+        assert MONGO.cross_sell_claims.find_one({"_id": key})["opportunity_id"] == first
+        ok(requests.patch(f"{BASE}/opportunities/{first}", headers=h("salesmgr"),
+                          json={"stage": "lost", "lost_reason": "Bought a used machine"}))
+        listed = ok(get("salesmgr", "/intel/cross-sell", key=key))["items"][0]
+        assert listed["opportunity"] is None  # the candidate is back
+        again = ok(requests.post(f"{BASE}/intel/cross-sell/{key}/opportunity", headers=h("salesmgr")))
+        opp_ids.append(again["opportunity"]["id"])
+        assert again["created"] and again["opportunity"]["id"] != first
+        same = ok(requests.post(f"{BASE}/intel/cross-sell/{key}/opportunity", headers=h("salesmgr")))
+        assert not same["created"] and same["opportunity"]["id"] == again["opportunity"]["id"]
+    finally:
+        MONGO.installed_equipment.delete_one({"serial_no": serial})
+        MONGO.opportunities.delete_many({"_id": {"$in": opp_ids}})
+        MONGO.cross_sell_claims.delete_one({"_id": key})
 
 
 def test_fct06_cross_sell_candidate_to_opportunity_is_idempotent():

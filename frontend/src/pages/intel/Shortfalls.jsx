@@ -12,14 +12,15 @@ import { PERIODS, php, today } from "./Forecast";
 const lastDay = (end) => { const d = new Date(`${end}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 const KIND = { push_deal: "Push deal", follow_up_quote: "Follow up quote", cross_sell: "Cross-sell" };
 
-function RepCard({ rep, canCreate, onDone }) {
+function RepCard({ rep, start, canCreate, onDone }) {
   const [picked, setPicked] = useState(() => new Set(rep.actions.map((_, i) => i)));
   const [run, busy] = useAction();
   const short = rep.gap_minor > 0;
   const create = () => run("tasks", async () => (await api.post("/intel/forecast/shortfalls/actions", {
     rep_id: rep.rep_id,
+    period_start: start,
     actions: rep.actions.filter((_, i) => picked.has(i)).map(({ kind, text, ref_type, ref_id, link }) => ({ kind, text, ref_type, ref_id, link })),
-  })).data, (r) => (r.outcome === "auto" ? `${r.created} task(s) created for ${rep.rep}${r.skipped ? `, ${r.skipped} already open` : ""}` : "Sent for review before tasks are created")).then((r) => r && onDone?.());
+  })).data, (r) => (r.outcome === "auto" ? `${r.created} task(s) created for ${rep.rep}${r.skipped ? `, ${r.skipped} already created for this period` : ""}` : "Sent for review before tasks are created")).then((r) => r && onDone?.());
   return (
     <Card title={rep.rep} className="space-y-3"
       actions={short ? <Badge tone="red">{php(rep.gap_minor)} short</Badge> : <Badge tone="green">on track</Badge>}>
@@ -80,7 +81,7 @@ export default function Shortfalls() {
       {loading && !data && <p className="text-sm text-white/40">Loading...</p>}
       {data && !reps.length && <p className="text-sm text-white/40">No reps with targets in your scope.</p>}
       <div className="grid gap-4 lg:grid-cols-2">
-        {reps.map((r) => <RepCard key={`${r.rep_id}-${data.start}`} rep={r} canCreate={can("intel", "create")} onDone={reload} />)}
+        {reps.map((r) => <RepCard key={`${r.rep_id}-${data.start}`} rep={r} start={data.start} canCreate={can("intel", "create")} onDone={reload} />)}
       </div>
       {data && <p className="mt-3 text-xs text-white/40">{data.start} to {lastDay(data.end)} · targets and probabilities are placeholders until JB Elite's rulebook is confirmed.</p>}
     </>

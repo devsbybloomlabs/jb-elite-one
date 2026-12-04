@@ -160,6 +160,8 @@ test.describe("P7 competitor and market intelligence", () => {
   test("CMI-07 target accounts are ranked with a penetration plan and evidence", async ({ page, request }) => {
     const api = await apiAs(request, MGR);
     await rival(api);
+    const nesting = [];
+    page.on("console", (m) => { if (m.type() === "error" && /descendant of|validateDOMNesting/.test(m.text())) nesting.push(m.text()); });
     await loginAs(page, request, MGR, "/intel/targets");
     const list = page.getByRole("list", { name: "Ranked target accounts" });
     await expect(list.getByRole("listitem").first()).toContainText("#1");
@@ -170,6 +172,7 @@ test.describe("P7 competitor and market intelligence", () => {
     await expect(top).toContainText(CUSTOMER.name);
     await expect(top).toContainText("Lead with their pain point: Slow spare parts in the region");
     await expect(top.getByRole("list", { name: `Evidence for ${CUSTOMER.name}` }).getByRole("link").first()).toBeVisible();
+    expect(nesting, "no invalid HTML nesting on the targets page").toEqual([]);
   });
 
   test("AI-04 analyst writes a competitor brief whose citations open the records", async ({ page, request }) => {

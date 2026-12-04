@@ -80,6 +80,38 @@ COMPARE_SYSTEM = ("You write a short product comparison for JB Elite sales reps 
                   "the table; never invent specs.")
 
 
+# ISO 3166-1 alpha-2 codes (officially assigned). Competitor HQs and prospects can sit anywhere, but made-up codes
+# such as "ZZ" are rejected.
+ISO_COUNTRIES = frozenset("""
+AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC
+CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD
+GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH
+KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW
+MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC
+SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY
+UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW""".split())
+
+
+def _country(v, required: bool = False):
+    if v is None or (isinstance(v, str) and not v.strip()):
+        if required:
+            raise ValueError("country is required")
+        return None
+    code = str(v).strip().upper()
+    if code not in ISO_COUNTRIES:
+        raise ValueError(f"{code} is not a known country code (use ISO codes such as PH, TH, SG, MY)")
+    return code
+
+
+def name_key(name: str) -> str:
+    """Normalized competitor name: one competitor per name, whatever the case or spacing."""
+    return " ".join((name or "").lower().split())
+
+
+def model_key(model: str) -> str:
+    return " ".join((model or "").lower().split())
+
+
 # ---------- models ----------
 
 def _clean_list(v):
@@ -104,7 +136,12 @@ class CompetitorIn(BaseModel):
     @field_validator("name", mode="before")
     @classmethod
     def _strip(cls, v):
-        return v.strip() if isinstance(v, str) else v
+        return " ".join(v.split()) if isinstance(v, str) else v
+
+    @field_validator("hq_country", mode="before")
+    @classmethod
+    def _hq(cls, v):
+        return _country(v)
 
 
 class EquipmentIn(BaseModel):
@@ -117,6 +154,11 @@ class EquipmentIn(BaseModel):
     model: str = Field(..., min_length=1, max_length=80)
     qty: int = Field(1, ge=1, le=10_000)
     note: str | None = Field(None, max_length=1000)
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def _cty(cls, v):
+        return _country(v)
 
 
 class EquipmentPatch(BaseModel):
@@ -183,17 +225,78 @@ async def add_equipment(*, account: dict, competitor: dict, brand: str, model: s
           "customer_code": account.get("customer_code"), "customer_name": account["customer_name"],
           "prospect": bool(account.get("prospect")), "company_id": account["company_id"], "country": account["country"],
           "competitor_id": competitor["_id"], "competitor_name": competitor["name"], "brand": brand, "model": model,
-          "qty": qty, "status": "installed", "first_seen": t, "last_seen": t, "source": source, "visit_id": visit_id,
+          "model_key": model_key(model), "qty": qty, "status": "installed", "first_seen": t, "last_seen": t, "source": source, "visit_id": visit_id,
           "note": note, "created_by": who, "created_at": t, "updated_at": t}
     if seed:
         eq["seed"] = seed
-    await db.competitor_equipment.insert_one(eq)
+    await db.competitor_equipment.insert_one(eq)  # DuplicateKeyError when the account already has this model
     await log_event(eq, "added", who, 0, qty, source=source, visit_id=visit_id, at=t)
     return eq
 
 
 def _who(user: dict) -> dict:
     return actor(user) if user.get("_id") != AI_USER["_id"] else {"id": AI_USER["_id"], "name": AI_USER["name"]}
+
+
+# ---------- unique keys and duplicate cleanup (run before the unique indexes are built) ----------
+
+CLEANUP_WHO = {"id": "system", "name": "System (duplicate cleanup)"}
+
+
+async def _backfill_name_keys() -> None:
+    """Rows written without name_key (older code, seeds) get it, so the unique index covers them."""
+    async for c in db.competitors.find({"name_key": {"$exists": False}}, {"name": 1}):
+        try:
+            await db.competitors.update_one({"_id": c["_id"], "name_key": {"$exists": False}},
+                                            {"$set": {"name_key": name_key(c["name"])}})
+        except DuplicateKeyError:
+            pass  # a same-name competitor already holds the key; merge_duplicates() folds it in on the next start
+
+
+async def merge_duplicates() -> dict:
+    """Idempotent. Folds same-name competitors into the oldest one and same-model installed rows at one account into
+    the oldest row (the rest are marked `merged`, with a `removed` event so the installed-base history still nets
+    out). Called from intel.router.ensure_indexes before the unique indexes are created."""
+    merged_cmp = merged_eq = 0
+    groups: dict[str, list[dict]] = {}
+    async for c in db.competitors.find({}, {"name": 1, "created_at": 1}).sort([("created_at", 1), ("_id", 1)]):
+        groups.setdefault(name_key(c["name"]), []).append(c)
+    for key, rows in groups.items():
+        keep, dups = rows[0], rows[1:]
+        for d in dups:
+            await db.competitor_equipment.update_many({"competitor_id": d["_id"]},
+                                                      {"$set": {"competitor_id": keep["_id"],
+                                                                "competitor_name": keep["name"]}})
+            await db.installed_base_events.update_many({"competitor_id": d["_id"]},
+                                                       {"$set": {"competitor_id": keep["_id"],
+                                                                 "competitor_name": keep["name"]}})
+            await db.product_specs.update_many({"competitor_id": d["_id"]}, {"$set": {"competitor_id": keep["_id"]}})
+            await db.competitors.delete_one({"_id": d["_id"]})
+            merged_cmp += 1
+        await db.competitors.update_one({"_id": keep["_id"]}, {"$set": {"name_key": key}})
+    async for e in db.competitor_equipment.find({"model_key": {"$exists": False}}, {"model": 1}):
+        await db.competitor_equipment.update_one({"_id": e["_id"]}, {"$set": {"model_key": model_key(e["model"])}})
+    eq_groups: dict[tuple, list[dict]] = {}
+    async for e in db.competitor_equipment.find({"status": "installed"}).sort([("created_at", 1), ("_id", 1)]):
+        eq_groups.setdefault((e["account_key"], e["competitor_id"], e["model_key"]), []).append(e)
+    for rows in eq_groups.values():
+        if len(rows) < 2:
+            continue
+        keep, dups = rows[0], rows[1:]
+        for d in dups:
+            t = now()
+            res = await db.competitor_equipment.update_one(
+                {"_id": d["_id"], "status": "installed"},
+                {"$set": {"status": "merged", "merged_into": keep["_id"], "removed_at": t, "updated_at": t,
+                          "removed_reason": f"Duplicate of {keep['_id']}"}})
+            if res.modified_count:
+                await log_event(d, "removed", CLEANUP_WHO, d["qty"], 0, source="dedupe",
+                                reason=f"Duplicate record merged into {keep['_id']}")
+                merged_eq += 1
+        top = max(r["qty"] for r in rows)
+        if top != keep["qty"]:
+            await set_qty(keep, top, CLEANUP_WHO, source="dedupe", reason="Duplicate records merged")
+    return {"competitors": merged_cmp, "equipment": merged_eq}
 
 
 # ---------- competitors (CMI-01, CMI-04) ----------
@@ -218,11 +321,16 @@ async def list_competitors(q: str | None = None, user: dict = Depends(require("i
 
 @router.post("/competitors")
 async def create_competitor(body: CompetitorIn, user: dict = Depends(require("intel", "create"))):
-    if await db.competitors.find_one({"name": {"$regex": f"^{re.escape(body.name)}$", "$options": "i"}}):
+    await _backfill_name_keys()
+    if await db.competitors.find_one({"name_key": name_key(body.name)}, {"_id": 1}):
         raise HTTPException(409, "A competitor with that name already exists")
     t = now()
-    doc = {"_id": new_id("cmp"), **body.model_dump(), "created_by": actor(user), "created_at": t, "updated_at": t}
-    await db.competitors.insert_one(doc)
+    doc = {"_id": new_id("cmp"), **body.model_dump(), "name_key": name_key(body.name), "created_by": actor(user),
+           "created_at": t, "updated_at": t}
+    try:
+        await db.competitors.insert_one(doc)  # unique name_key: parallel creates of one name make one row
+    except DuplicateKeyError:
+        raise HTTPException(409, "A competitor with that name already exists")
     await audit.log(user, "competitor.created", "competitor", doc["_id"], after=body.model_dump())
     return out(doc)
 
@@ -230,11 +338,14 @@ async def create_competitor(body: CompetitorIn, user: dict = Depends(require("in
 @router.put("/competitors/{cid}")
 async def update_competitor(cid: str, body: CompetitorIn, user: dict = Depends(require("intel", "edit"))):
     before = await _competitor(cid)
-    clash = await db.competitors.find_one({"_id": {"$ne": cid},
-                                           "name": {"$regex": f"^{re.escape(body.name)}$", "$options": "i"}})
-    if clash:
+    await _backfill_name_keys()
+    if await db.competitors.find_one({"_id": {"$ne": cid}, "name_key": name_key(body.name)}, {"_id": 1}):
         raise HTTPException(409, "A competitor with that name already exists")
-    await db.competitors.update_one({"_id": cid}, {"$set": {**body.model_dump(), "updated_at": now()}})
+    try:
+        await db.competitors.update_one({"_id": cid}, {"$set": {**body.model_dump(), "name_key": name_key(body.name),
+                                                                "updated_at": now()}})
+    except DuplicateKeyError:
+        raise HTTPException(409, "A competitor with that name already exists")
     if body.name != before["name"]:
         await db.competitor_equipment.update_many({"competitor_id": cid}, {"$set": {"competitor_name": body.name}})
     await audit.log(user, "competitor.updated", "competitor", cid,
@@ -358,14 +469,17 @@ async def create_equipment(body: EquipmentIn, user: dict = Depends(require("inte
     account = await _account_for(body, user)
     brand = (body.brand or (comp.get("brands") or [comp["name"]])[0]).strip()
     model = body.model.strip()
-    existing = await db.competitor_equipment.find_one({
-        "account_key": account_key(account["customer_code"], account["customer_name"]), "competitor_id": comp["_id"],
-        "model": {"$regex": f"^{re.escape(model)}$", "$options": "i"}, "status": "installed"})
-    if existing:
-        raise HTTPException(409, f"{account['customer_name']} already has {brand} {model} on record; change its "
-                                 f"quantity instead")
-    eq = await add_equipment(account=account, competitor=comp, brand=brand, model=model, qty=body.qty,
-                             who=actor(user), note=body.note)
+    clash = HTTPException(409, f"{account['customer_name']} already has {brand} {model} on record; change its "
+                               f"quantity instead")
+    if await db.competitor_equipment.find_one({
+            "account_key": account_key(account["customer_code"], account["customer_name"]), "competitor_id": comp["_id"],
+            "model_key": model_key(model), "status": "installed"}, {"_id": 1}):
+        raise clash
+    try:  # the partial unique index makes parallel adds of one model at one account produce one row
+        eq = await add_equipment(account=account, competitor=comp, brand=brand, model=model, qty=body.qty,
+                                 who=actor(user), note=body.note)
+    except DuplicateKeyError:
+        raise clash
     await audit.log(user, "competitor_equipment.added", "competitor_equipment", eq["_id"],
                     after={"account": eq["customer_name"], "brand": brand, "model": model, "qty": body.qty},
                     company_id=eq["company_id"])
@@ -406,8 +520,21 @@ async def update_equipment(eid: str, body: EquipmentPatch, user: dict = Depends(
         if not await set_qty(eq, body.qty, actor(user)):
             raise HTTPException(409, "Someone changed this record at the same time; reload and try again")
     extra = {k: v.strip() for k, v in (("model", body.model), ("note", body.note)) if v is not None}
+    if "model" in extra:
+        if not extra["model"]:
+            raise HTTPException(422, "Model can't be blank")
+        extra["model_key"] = model_key(extra["model"])
+        rename_clash = HTTPException(409, f"{eq['customer_name']} already has {eq['brand']} {extra['model']} on "
+                                          f"record; change that row's quantity instead")
+        if await db.competitor_equipment.find_one({"_id": {"$ne": eid}, "account_key": eq["account_key"],
+                                                   "competitor_id": eq["competitor_id"], "status": "installed",
+                                                   "model_key": extra["model_key"]}, {"_id": 1}):
+            raise rename_clash
     if extra:
-        await db.competitor_equipment.update_one({"_id": eid}, {"$set": {**extra, "updated_at": now()}})
+        try:
+            await db.competitor_equipment.update_one({"_id": eid}, {"$set": {**extra, "updated_at": now()}})
+        except DuplicateKeyError:
+            raise rename_clash
     after = await db.competitor_equipment.find_one({"_id": eid})
     await audit.log(user, "competitor_equipment.updated", "competitor_equipment", eid,
                     before={k: eq.get(k) for k in ("qty", "model", "note")},
@@ -488,9 +615,9 @@ async def apply_mentions(v: dict, mentions: list[dict], who: dict) -> list[dict]
         model = (m.get("model") or "").strip() or "Unknown model"
         brand = next((b for b in comp.get("brands") or [] if b.lower() == (m.get("brand") or "").lower()),
                      (comp.get("brands") or [comp["name"]])[0])
-        existing = await db.competitor_equipment.find_one({
-            "account_key": account["customer_code"], "competitor_id": comp["_id"], "status": "installed",
-            "model": {"$regex": f"^{re.escape(model)}$", "$options": "i"}})
+        mf = {"account_key": account["customer_code"], "competitor_id": comp["_id"], "status": "installed",
+              "model_key": model_key(model)}
+        existing = await db.competitor_equipment.find_one(mf)
         qty = m.get("qty") if isinstance(m.get("qty"), int) and m.get("qty") > 0 else None
         if m.get("status") == "removed":
             if existing and await remove(existing, who, reason=f"Reported on visit {v.get('number')}",
@@ -507,8 +634,14 @@ async def apply_mentions(v: dict, mentions: list[dict], who: dict) -> list[dict]
                 await db.competitor_equipment.update_one({"_id": existing["_id"]}, {"$set": {"last_seen": now()}})
                 done.append({"change": "confirmed", "equipment_id": existing["_id"], "brand": brand, "model": model})
             continue
-        eq = await add_equipment(account=account, competitor=comp, brand=brand, model=model, qty=qty or 1, who=who,
-                                 source="visit", visit_id=v["_id"], note=(m.get("quote") or "")[:300] or None)
+        try:
+            eq = await add_equipment(account=account, competitor=comp, brand=brand, model=model, qty=qty or 1, who=who,
+                                     source="visit", visit_id=v["_id"], note=(m.get("quote") or "")[:300] or None)
+        except DuplicateKeyError:  # added by someone else a moment ago: treat it as confirmed
+            existing = await db.competitor_equipment.find_one(mf)
+            if existing:
+                done.append({"change": "confirmed", "equipment_id": existing["_id"], "brand": brand, "model": model})
+            continue
         done.append({"change": "added", "equipment_id": eq["_id"], "brand": brand, "model": model, "qty": eq["qty"]})
     return done
 

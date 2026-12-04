@@ -2,9 +2,11 @@
 found from installed equipment, purchase history and service contracts. Rule `cross_sell_policy` (PLACEHOLDER).
 
 Candidate keys are stable (`replacement:<serial>`, `kit:<customer>`, `spares:<customer>`, `contract:<customer>`) so
-turning one into an opportunity is idempotent: a claim row in `cross_sell_claims` (_id = key) is taken first."""
+turning one into an opportunity is idempotent: a claim row in `cross_sell_claims` (_id = key) is taken first. A claim
+only holds while its opportunity is live: once that opportunity is lost (or won more than CLAIM_WON_DAYS ago) the
+claim is released and the candidate comes back."""
 
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo.errors import DuplicateKeyError
@@ -26,6 +28,27 @@ EXTRA_DEFAULTS = {"kits_per_machine": 1, "spares_basket": {"SPR-VAC-PAD": 2, "SP
                                                            "PIN-POGO-38": 2},
                   "contract_value_per_machine_php_minor": 12_000_000}  # PHP 120,000 per machine per year
 OPEN_STAGES = ["lead", "rfq", "quoted"]
+CLAIM_WON_DAYS = 365      # a won cross-sell deal blocks the same candidate for a year (PLACEHOLDER)
+CLAIM_STALE_SECONDS = 120  # a claim with no opportunity after this long is a crashed attempt and can be retaken
+
+
+def _live(o: dict | None) -> bool:
+    """Does this cross-sell opportunity still hold its candidate?"""
+    if not o or o.get("stage") == "lost":
+        return False
+    if o.get("stage") == "won":
+        at = o.get("stage_changed_at") or o.get("updated_at") or o.get("created_at")
+        if at is not None and at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        return at is None or at >= now() - timedelta(days=CLAIM_WON_DAYS)
+    return True
+
+
+async def _live_opp(key: str, extra: dict | None = None) -> dict | None:
+    async for o in db.opportunities.find({"cross_sell_key": key, **(extra or {})}).sort("created_at", -1):
+        if _live(o):
+            return o
+    return None
 
 
 async def policy() -> dict:
@@ -80,9 +103,12 @@ async def candidates(user: dict, type_: str | None = None, company_id: str | Non
         if not sc.get("serials"):
             c["all"] = True
         c["serials"].update(sc.get("serials") or [])
-    open_keys = {o["cross_sell_key"]: o async for o in db.opportunities.find(
-        {"customer_code": {"$in": codes}, "cross_sell_key": {"$exists": True}},
-        {"cross_sell_key": 1, "number": 1, "stage": 1})}
+    open_keys = {}
+    async for o in db.opportunities.find({"customer_code": {"$in": codes}, "cross_sell_key": {"$exists": True}},
+                                         {"cross_sell_key": 1, "number": 1, "stage": 1, "stage_changed_at": 1,
+                                          "updated_at": 1, "created_at": 1}).sort("created_at", 1):
+        if _live(o):
+            open_keys[o["cross_sell_key"]] = o
     kit_skus = [s for s, info in (await catalog._load())["skus"].items()
                 if info["category"] in (pol.get("kit_categories") or ["kit"]) and s.startswith("KIT-")]
     kit_prices = sorted([await catalog.price_php(s) for s in kit_skus]) or [0]
@@ -170,7 +196,7 @@ async def to_opportunity(key: str, user: dict = Depends(require("intel"))):
     typ, _, ident = key.partition(":")
     if typ not in TYPES or not ident:
         raise HTTPException(400, "Unknown cross-sell candidate")
-    existing = await db.opportunities.find_one({"cross_sell_key": key, **scope_filter(user)})
+    existing = await _live_opp(key, scope_filter(user))
     if existing:
         return {"created": False, "opportunity": out(existing)}
     cust_code = ident
@@ -183,13 +209,29 @@ async def to_opportunity(key: str, user: dict = Depends(require("intel"))):
     if not found:
         raise HTTPException(404, "That cross-sell candidate no longer applies")
     c = found[0]
-    try:
-        await db.cross_sell_claims.insert_one({"_id": key, "at": now(), "by": actor(user)})
-    except DuplicateKeyError:
-        existing = await db.opportunities.find_one({"cross_sell_key": key})
-        if existing:
-            return {"created": False, "opportunity": out(existing)}
-        raise HTTPException(409, "That candidate is being turned into an opportunity right now; try again")
+    claim_at = now()
+    for attempt in range(3):
+        try:
+            await db.cross_sell_claims.insert_one({"_id": key, "at": claim_at, "by": actor(user),
+                                                   "opportunity_id": None})
+            break
+        except DuplicateKeyError:
+            existing = await _live_opp(key)
+            if existing:
+                return {"created": False, "opportunity": out(existing)}
+            old = await db.cross_sell_claims.find_one({"_id": key})
+            if not old:
+                continue
+            at = old.get("at")
+            if at is not None and at.tzinfo is None:
+                at = at.replace(tzinfo=timezone.utc)
+            in_flight = not old.get("opportunity_id") and at is not None and \
+                (now() - at).total_seconds() < CLAIM_STALE_SECONDS
+            if in_flight or attempt == 2:
+                raise HTTPException(409, "That candidate is being turned into an opportunity right now; try again")
+            # its opportunity was lost, closed long ago or never created: release that exact claim (one caller wins)
+            await db.cross_sell_claims.delete_one({"_id": key, "at": old.get("at"),
+                                                   "opportunity_id": old.get("opportunity_id")})
     cust = await db.customers.find_one({"code": c["customer_code"]})
     titles = {"replacement": f"Replacement for {', '.join(c['serials'])}", "kit": "Conversion kits for installed handlers",
               "spares": "Spare parts restock", "contract": f"Service contract for {len(c['serials'])} machine(s)"}
@@ -199,8 +241,9 @@ async def to_opportunity(key: str, user: dict = Depends(require("intel"))):
                                     extra={"cross_sell_key": key, "cross_sell_type": typ, "cross_sell_reason": c["reason"],
                                            "forecast_items": c["items"]})
     except Exception:
-        await db.cross_sell_claims.delete_one({"_id": key})
+        await db.cross_sell_claims.delete_one({"_id": key, "at": claim_at})
         raise
+    await db.cross_sell_claims.update_one({"_id": key, "at": claim_at}, {"$set": {"opportunity_id": opp["_id"]}})
     await audit.log(user, "cross_sell.opportunity", "opportunity", opp["_id"], after={"key": key, "reason": c["reason"]},
                     company_id=cust["company_id"])
     return {"created": True, "opportunity": out(opp)}

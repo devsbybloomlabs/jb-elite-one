@@ -25,3 +25,12 @@ async def ensure_indexes():
     await db.competitor_equipment.create_index([("account_key", 1), ("competitor_id", 1), ("status", 1)])
     await db.installed_base_events.create_index([("account_key", 1), ("at", -1)])
     await db.installed_base_events.create_index([("competitor_id", 1), ("at", -1)])
+    # One competitor per normalized name, one installed row per account + competitor + model (QA: parallel creates
+    # made duplicates). Existing duplicates are folded in first so the unique indexes can build.
+    await competitors.merge_duplicates()
+    await db.competitors.create_index("name_key", unique=True, name="uniq_name_key",
+                                      partialFilterExpression={"name_key": {"$type": "string"}})
+    await db.competitor_equipment.create_index(
+        [("account_key", 1), ("competitor_id", 1), ("model_key", 1)], unique=True, name="uniq_installed_model",
+        partialFilterExpression={"status": "installed"})
+    await db.forecast_task_claims.create_index([("rep_id", 1), ("period_start", 1)])

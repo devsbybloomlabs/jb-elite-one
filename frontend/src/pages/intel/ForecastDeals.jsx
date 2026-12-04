@@ -49,10 +49,10 @@ export default function ForecastDeals() {
       )}
       <Alert>{error}</Alert>
       {data && (
-        <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-white/60">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-white/60">
           <Badge tone={data.method === "history" ? "green" : "blue"}>{data.method === "history" ? "History model" : "Weighted pipeline"}</Badge>
           {data.total} deal(s) · {data.closed_deals} closed deals in the history
-        </p>
+        </div>
       )}
       <DataTable rows={data?.items} loading={loading} empty="No open deals match."
         columns={[

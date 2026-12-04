@@ -60,12 +60,15 @@ test.describe("Sales forecast", () => {
   test("FCT-03 closing probability and predicted PO date with the reasons", async ({ page, request }) => {
     const title = `E2E closing ${uid()}`;
     const opp = await newOpp(request, { title, items: [["CON-KLV-0457", 4]], close: `${farYear()}-02-10` });
+    const nesting = [];
+    page.on("console", (m) => { if (m.type() === "error" && /descendant of|validateDOMNesting/.test(m.text())) nesting.push(m.text()); });
     await loginAs(page, request, "usr_salesmgr", `/intel/deals?opp=${opp.id}`);
     await expect(page.getByText("Showing one deal.")).toBeVisible();
     await expect(page.getByText(title)).toBeVisible();
     await expect(page.getByText(/Stage rfq: 30% base probability/)).toBeVisible();
     await expect(page.getByText(`Expected close set to ${opp.expected_close}`)).toBeVisible();
     await expect(page.getByText(/^(History model|Weighted pipeline)$/)).toBeVisible();
+    expect(nesting, "no invalid HTML nesting on the deals page").toEqual([]);
   });
 
   test("FCT-05 shortfall against target with recommended actions that become tasks", async ({ page, request }) => {
@@ -81,7 +84,7 @@ test.describe("Sales forecast", () => {
     for (const box of await card.getByRole("checkbox").all()) await box.uncheck();
     await action.getByRole("checkbox").check();
     await card.getByRole("button", { name: "Create tasks" }).click();
-    await expect(page.getByText(/1 task\(s\) created for Paolo Garcia|already open|Sent for review/)).toBeVisible();
+    await expect(page.getByText(/1 task\(s\) created for Paolo Garcia|already created for this period|Sent for review/)).toBeVisible();
   });
 
   test("FCT-06 cross-sell candidate becomes one opportunity", async ({ page, request }) => {

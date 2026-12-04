@@ -5,6 +5,7 @@ competitor (unique name and brand) so it never depends on seed counts or other r
 
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import pytest
@@ -115,6 +116,60 @@ def test_cmi01_competitor_crud_and_rbac():
     add_eq(c)
     items = ok(requests.get(f"{I}/competitor-equipment?competitor_id={c['id']}", headers=h("rep.th")))["items"]
     assert items == []
+
+
+def _parallel(n, fn):
+    with ThreadPoolExecutor(n) as ex:
+        return list(ex.map(lambda _: fn(), range(n)))
+
+
+def test_cmi01_parallel_competitor_creates_make_one_row():
+    tag = uuid.uuid4().hex[:6].upper()
+    name = f"Race Rival {tag}"
+    rs = _parallel(6, lambda: requests.post(f"{I}/competitors", headers=mgr(), json={
+        "name": name, "brands": [f"Race{tag}"]}))
+    made = [r.json()["id"] for r in rs if r.status_code == 200]
+    CREATED.extend(made)
+    assert len(made) == 1 and sorted(r.status_code for r in rs) == [200] + [409] * 5
+    assert MONGO.competitors.count_documents({"name_key": name.lower()}) == 1
+    # case and spacing don't make a new competitor
+    r = requests.post(f"{I}/competitors", headers=mgr(), json={"name": f"  race   rival {tag.lower()} ", "brands": ["X"]})
+    assert r.status_code == 409
+
+
+def test_cmi01_parallel_equipment_adds_make_one_installed_row():
+    c = new_competitor()
+    rs = _parallel(6, lambda: requests.post(f"{I}/competitor-equipment", headers=mgr(), json={
+        "customer_code": CUSTOMER, "competitor_id": c["id"], "model": "ZX-100", "qty": 2}))
+    assert sorted(r.status_code for r in rs) == [200] + [409] * 5
+    rows = ok(requests.get(f"{I}/competitor-equipment?competitor_id={c['id']}", headers=mgr()))["items"]
+    assert len(rows) == 1 and rows[0]["qty"] == 2
+    assert ok(requests.get(f"{I}/competitors/{c['id']}", headers=mgr()))["units"] == 2
+    added = MONGO.installed_base_events.count_documents({"competitor_id": c["id"], "kind": "added"})
+    assert added == 1
+    # prospects race the same way
+    body = {"competitor_id": c["id"], "model": "ZX-200", "prospect_name": f"Race Fab {c['id'][-6:]}", "country": "MY",
+            "company_id": "JBE-PH"}
+    rs = _parallel(5, lambda: requests.post(f"{I}/competitor-equipment", headers=mgr(), json=body))
+    assert sum(r.status_code == 200 for r in rs) == 1
+
+
+def test_cmi01_rename_into_existing_model_and_country_codes():
+    c = new_competitor()
+    a = add_eq(c, model="ZX-100", qty=1)
+    b = add_eq(c, model="ZX-300", qty=1)
+    r = requests.patch(f"{I}/competitor-equipment/{b['id']}", headers=mgr(), json={"model": " zx-100 "})
+    assert r.status_code == 409
+    assert ok(requests.patch(f"{I}/competitor-equipment/{b['id']}", headers=mgr(), json={"model": "ZX-310"}))["model"] == "ZX-310"
+    assert ok(requests.patch(f"{I}/competitor-equipment/{a['id']}", headers=mgr(), json={"model": "ZX-100"}))["model"] == "ZX-100"
+    bad = {"competitor_id": c["id"], "model": "ZX-100", "prospect_name": "Nowhere Fab", "country": "ZZ",
+           "company_id": "JBE-PH"}
+    assert requests.post(f"{I}/competitor-equipment", headers=mgr(), json=bad).status_code == 422
+    r = requests.put(f"{I}/competitors/{c['id']}", headers=mgr(), json={"name": c["name"], "brands": c["brands"],
+                                                                         "hq_country": "ZZ"})
+    assert r.status_code == 422
+    assert ok(requests.put(f"{I}/competitors/{c['id']}", headers=mgr(), json={"name": c["name"], "brands": c["brands"],
+                                                                               "hq_country": "jp"}))["hq_country"] == "JP"
 
 
 # ---------- CMI-02 ----------

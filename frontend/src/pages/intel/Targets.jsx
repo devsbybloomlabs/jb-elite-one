@@ -33,12 +33,12 @@ export default function Targets() {
             <li key={r.account_key} className="card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-white">
+                  <div className="flex flex-wrap items-center gap-2 text-base font-semibold text-white">
                     <span className="tabular-nums text-jb-soft">#{r.rank}</span>
                     {r.customer_code ? <Link to={r.link} className="hover:underline">{r.customer_name}</Link> : r.customer_name}
                     {r.prospect && <Badge tone="blue">Prospect</Badge>}
                     <span className="text-xs font-normal text-white/45">{r.country}</span>
-                  </p>
+                  </div>
                   <p className="mt-0.5 text-sm text-white/70">{r.units} unit(s): {r.models.join(", ")}{r.our_model ? ` · offer ${r.our_model}` : ""}</p>
                 </div>
                 <div className="text-right text-sm">
