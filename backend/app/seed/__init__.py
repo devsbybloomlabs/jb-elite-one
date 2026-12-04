@@ -29,3 +29,5 @@ async def seed_all(db):
     await seed_p6(db)
     await seed_p7(db)
     await seed_p8a(db)
+    from app.rules import clear_cache
+    clear_cache()  # seeds and migrations write rules directly; drop anything read before them

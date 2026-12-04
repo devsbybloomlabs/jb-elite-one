@@ -4,6 +4,8 @@ Values the client has not confirmed carry `placeholder: True` (shown as PLACEHOL
 until JB Elite enters its rulebook (client input 3).
 """
 
+import copy
+import time
 from typing import Any, Callable
 
 from app.core import audit
@@ -21,9 +23,26 @@ def validator(key: str):
     return wrap
 
 
+# PLT-09: a short per-process cache. One CEO view read `service_sla` ~1000 times (once per ticket). Edits through
+# put() clear it at once; a change made in another worker process shows here within CACHE_SECONDS.
+CACHE_SECONDS = 2.0
+_cache: dict[str, tuple[float, Any]] = {}
+_MISSING = object()
+
+
+def clear_cache():
+    _cache.clear()
+
+
 async def get(key: str, default: Any = None) -> Any:
-    doc = await db.rules.find_one({"_id": key})
-    return doc["value"] if doc else default
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        value = hit[1]
+    else:
+        doc = await db.rules.find_one({"_id": key}, {"value": 1})
+        value = doc["value"] if doc else _MISSING
+        _cache[key] = (time.monotonic(), value)
+    return default if value is _MISSING else copy.deepcopy(value)  # callers may mutate what they get
 
 
 async def put(key: str, value: Any, user: dict, reason: str | None = None, placeholder: bool | None = None) -> dict:
@@ -35,6 +54,7 @@ async def put(key: str, value: Any, user: dict, reason: str | None = None, place
     after = {**before, "value": value, "version": before.get("version", 1) + 1, "updated_at": now(),
              "updated_by": user["_id"], "placeholder": before.get("placeholder", False) if placeholder is None else placeholder}
     await db.rules.replace_one({"_id": key}, after)
+    clear_cache()
     await db.rules_history.insert_one({**{k: v for k, v in before.items() if k != "_id"}, "key": key, "replaced_at": now()})
     await audit.log(user, "rule.updated", "rule", key, before=before, after=after, reason=reason)
     return after
