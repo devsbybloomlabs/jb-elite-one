@@ -180,7 +180,7 @@ async def add_department(body: DepartmentIn, user: dict = Depends(require("hr", 
 async def list_employees(user: dict = Depends(require("hr")), company_id: str | None = None,
                          department: str | None = None, status: str | None = "active", q: str | None = None,
                          limit: int = Query(500, ge=1, le=2000)):
-    f = {**scope_filter(user), **search(q, "name", "employee_no", "email", "position")}
+    f = {**scope_filter(user), **search(q, "name", "employee_no", "email", "position", "department")}
     if company_id:
         ensure_company(user, company_id)
         f["company_id"] = company_id

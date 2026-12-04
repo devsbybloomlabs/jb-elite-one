@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
@@ -120,10 +120,11 @@ function RunDetail({ id }) {
 /** Off-cycle runs: pick the employees to include (the API takes employee_ids). */
 function EmployeePicker({ companyId, value, onChange }) {
   const [q, setQ] = useState("");
-  const { data } = useApi("/hr/employees", { company_id: companyId, status: "active", limit: 1000 });
-  const all = data?.items || [];
-  const needle = q.trim().toLowerCase();
-  const shown = needle ? all.filter((e) => `${e.name} ${e.employee_no} ${e.department}`.toLowerCase().includes(needle)) : all;
+  const [needle, setNeedle] = useState("");
+  useEffect(() => { const t = setTimeout(() => setNeedle(q.trim()), 250); return () => clearTimeout(t); }, [q]);
+  // searched on the server: the employee list is too long to load whole
+  const { data } = useApi("/hr/employees", { company_id: companyId, status: "active", q: needle || undefined, limit: 200 });
+  const shown = data?.items || [];
   const toggle = (id, on) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
   return (
     <div className="space-y-2">
