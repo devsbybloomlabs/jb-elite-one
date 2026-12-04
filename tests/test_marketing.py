@@ -141,6 +141,24 @@ def test_mkt04_matched_by_email_creates_activity_and_opportunity():
     assert MONGO.opportunities.count_documents({"customer_code": cust["code"], "stage": {"$nin": ["won", "lost"]}}) == 1
 
 
+def test_mkt04_parallel_leads_for_one_customer_open_one_opportunity():
+    """QA P8a: two lead events for the same customer at the same moment must not open two opportunities."""
+    cust = new_customer()
+    emails = [f"p{i}.{tag()}@mkt-{tag()}.example" for i in range(4)]
+    for e in emails:
+        ok(requests.post(f"{BASE}/customers/{cust['code']}/contacts", headers=h("salesmgr"), json={"name": "Buyer", "email": e}))
+    with ThreadPoolExecutor(4) as ex:
+        results = list(ex.map(lambda e: ok(post(event("lead.created", lead(email=e)))), emails))
+    assert all(r["matched"] == cust["code"] for r in results)
+    assert sum(1 for r in results if r["opportunity_id"]) == 1
+    assert MONGO.opportunities.count_documents({"customer_code": cust["code"], "stage": {"$nin": ["won", "lost"]}}) == 1
+    # once that opportunity is lost, a new lead opens a fresh one
+    oid = next(r["opportunity_id"] for r in results if r["opportunity_id"])
+    MONGO.opportunities.update_one({"_id": oid}, {"$set": {"stage": "lost"}})
+    again = ok(post(event("lead.created", lead(email=emails[0]))))
+    assert again["opportunity_id"] and again["opportunity_id"] != oid
+
+
 def test_mkt04_matched_by_portal_domain_bloomconnect():
     cust = new_customer()
     dom = f"portal-{tag()}.example"

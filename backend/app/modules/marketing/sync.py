@@ -11,7 +11,7 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
@@ -114,10 +114,40 @@ async def open_opportunity(cust: dict, source: str, name: str) -> dict | None:
         return None
     if await db.opportunities.find_one({"customer_code": cust["code"], "stage": {"$nin": ["won", "lost"]}}, {"_id": 1}):
         return None
+    if not await _claim_opportunity(cust["code"]):  # another event for this customer is opening one right now
+        return None
     owner = await owner_for(cust["company_id"], cust.get("account_owner_email"))
-    return await pipeline.new_opportunity(BLOOM_USER, cust, title=await _opportunity_title(source, name),
-                                          currency=cust.get("currency") or "PHP", source=source, owner=owner,
-                                          extra={"marketing": True})
+    try:
+        opp = await pipeline.new_opportunity(BLOOM_USER, cust, title=await _opportunity_title(source, name),
+                                             currency=cust.get("currency") or "PHP", source=source, owner=owner,
+                                             extra={"marketing": True})
+    except Exception:
+        await db.marketing_opp_claims.delete_one({"_id": cust["code"], "opportunity_id": None})
+        raise
+    await db.marketing_opp_claims.update_one({"_id": cust["code"]}, {"$set": {"opportunity_id": opp.get("id") or opp.get("_id")}})
+    return opp
+
+
+async def _claim_opportunity(code: str) -> bool:
+    """One marketing opportunity per customer at a time, even when two lead events arrive together (insert of a claim
+    row keyed by customer code). A claim whose opportunity is closed or gone is released and taken again."""
+    for _ in range(2):
+        try:
+            await db.marketing_opp_claims.insert_one({"_id": code, "opportunity_id": None, "at": now()})
+            return True
+        except DuplicateKeyError:
+            old = await db.marketing_opp_claims.find_one({"_id": code})
+            if not old:
+                continue
+            oid = old.get("opportunity_id")
+            if not oid:
+                stale = old.get("at") and now() - old["at"] > timedelta(minutes=5)  # a crashed claim
+                if not stale:
+                    return False
+            elif await db.opportunities.find_one({"_id": oid, "stage": {"$nin": ["won", "lost"]}}, {"_id": 1}):
+                return False
+            await db.marketing_opp_claims.delete_one({"_id": code, "opportunity_id": oid})
+    return False
 
 
 async def _activity(cust: dict, kind: str, d: dict, event_id: str, matched_by: str, **extra) -> dict:
