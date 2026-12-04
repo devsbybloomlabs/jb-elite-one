@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, useAction } from "@/components/biz";
+import Tracking from "./Tracking";
 
 const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
 
@@ -144,7 +145,7 @@ function OrderDetail() {
       </Card>
       <Card className="mb-4">
         <KeyVals items={[["Committed delivery", o.committed_date], ["Originally committed", o.original_committed_date],
-          ["Supplier ETA", o.predicted_date], ["Delivered", o.delivered_date], ["Total", fmtMoney(o.total_minor, o.currency)],
+          ["Supplier ETA", o.predicted_date ? `${o.predicted_date}${o.eta_buffer?.days ? ` (incl. ${o.eta_buffer.days}-day supplier delay buffer)` : ""}` : null], ["Delivered", o.delivered_date], ["Total", fmtMoney(o.total_minor, o.currency)],
           ["Paid", fmtMoney(o.paid_minor, o.currency)], ["Quotation", o.quotation_number], ["Last customer update", o.last_customer_update_at ? fmtDateTime(o.last_customer_update_at) : "never"]]} />
       </Card>
       <DataTable rows={o.lines} rowKey="sku" columns={[
@@ -166,7 +167,10 @@ function OrderDetail() {
               <ul className="mt-2 space-y-0.5 text-xs text-white/55">
                 {[...s.status_history].reverse().map((h, i) => <li key={i}>{fmtDateTime(h.at)}: {label(h.status)}{h.location ? ` at ${h.location}` : ""}{h.note ? ` · ${h.note}` : ""}</li>)}
               </ul>
-              {s.pod && <p className="mt-2 text-xs">Proof of delivery: <FileLink file={s.pod} /> (received by {s.pod.received_by})</p>}
+              {s.pod && (s.pod.source === "carrier"
+                ? <p className="mt-2 text-xs">Proof of delivery: carrier confirmation (received by {s.pod.received_by || "consignee"})</p>
+                : <p className="mt-2 text-xs">Proof of delivery: <FileLink file={s.pod} /> (received by {s.pod.received_by})</p>)}
+              {s.tracking_no && <Tracking shipment={s} onChange={reload} />}
               {s.documents.map((d) => <p key={d.id} className="mt-1 text-xs"><FileLink file={d} /></p>)}
               {edit && s.status !== "delivered" && (
                 <div className="mt-2 flex flex-wrap gap-2">

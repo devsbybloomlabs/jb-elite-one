@@ -36,3 +36,4 @@ async def ensure_indexes():
     await db.service_reports.create_index("ticket_id")
     await db.service_reports.create_index([("engineer.id", 1), ("digest_date", -1)])
     await db.service_contracts.create_index("renewed_from")
+    await machine_ai.ensure_indexes()
