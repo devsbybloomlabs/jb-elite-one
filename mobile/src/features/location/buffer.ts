@@ -4,7 +4,10 @@
 import { storage as defaultStorage } from "@/lib/storage";
 
 export type Point = { lat: number; lng: number; accuracy_m: number | null; at: string };
-export type Consent = { userId: string; granted: boolean; version: string; maxBatch: number };
+export type Consent = {
+  userId: string; granted: boolean; version: string; maxBatch: number;
+  needsAgain?: boolean; // the server refused points (consent text changed or withdrawn elsewhere): ask again
+};
 export type KV = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; remove: (k: string) => Promise<void> };
 
 export const BUFFER_KEY = "jb_location_buffer_v1";
@@ -82,4 +85,44 @@ export function recordAndSend(opts: {
     }
     return { sent, pending: (await readBuffer(kv)).length };
   });
+}
+
+/** Sharing on this phone: "on", "off", or "renew" when the agreement on this phone no longer counts (the server refused
+ *  points, or the consent text has a new version). The phone, not the server, decides what this phone does. */
+export type PhoneState = "on" | "off" | "renew";
+
+export function phoneState(c: Consent | null, userId: string, serverVersion?: string): PhoneState {
+  if (!c || c.userId !== userId) return "off";
+  if (c.needsAgain) return "renew";
+  if (!c.granted) return "off";
+  if (serverVersion && c.version !== serverVersion) return "renew";
+  return "on";
+}
+
+/** The same batch always gets the same Idempotency-Key, so a resend after a lost answer is a replay. */
+export function batchKey(userId: string, batch: Point[]): string {
+  const t = (p: Point) => Date.parse(p.at) || 0;
+  return `pings-${userId}-${t(batch[0])}-${t(batch[batch.length - 1])}-${batch.length}`.slice(0, 100);
+}
+
+/**
+ * recordAndSend, plus what to do when the server refuses the points (403: no valid consent, e.g. a new consent
+ * version): drop the buffer, mark this phone as needing a new agreement, and stop (`onLost`). Other failures keep the
+ * points buffered for the next try.
+ */
+export async function recordGuarded(opts: Parameters<typeof recordAndSend>[0] & { onLost: () => Promise<void> }):
+  Promise<SendResult & { lost?: boolean; failed?: boolean }> {
+  const kv = opts.kv ?? defaultStorage;
+  try {
+    return await recordAndSend(opts);
+  } catch (e) {
+    if ((e as { status?: number }).status === 403) {
+      await clearBuffer(kv);
+      const c = await readConsent(kv);
+      if (c) await saveConsent({ ...c, granted: false, needsAgain: true }, kv);
+      await opts.onLost();
+      return { sent: 0, pending: 0, lost: true };
+    }
+    return { sent: 0, pending: (await readBuffer(kv)).length, failed: true };
+  }
 }

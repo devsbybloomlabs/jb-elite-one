@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 // MOB-06 phone side: no consent means nothing is stored or sent; points go in batches no bigger than the server allows;
 // a failed batch waits for the next try; withdrawing consent empties the buffer.
-import { Consent, clearBuffer, BUFFER_KEY, MAX_BUFFER, Point, readBuffer, recordAndSend, saveConsent } from "../src/features/location/buffer";
+import { Consent, clearBuffer, BUFFER_KEY, MAX_BUFFER, Point, readBuffer, readConsent, recordAndSend, recordGuarded, saveConsent, phoneState, batchKey } from "../src/features/location/buffer";
 
 const mem = new Map<string, string>();
 const kv = {
@@ -73,4 +73,41 @@ test("withdrawing consent empties the buffer so nothing is sent later", async ()
   await recordAndSend({ userId: "usr_fse_ph", points: [], maxBatch: 2, send, kv });
   expect(send).not.toHaveBeenCalled();
   expect(mem.has(BUFFER_KEY)).toBe(false);
+});
+
+test("a 403 from the server (consent no longer valid) drops the buffer, stops, and asks for agreement again", async () => {
+  await saveConsent(consent(), kv);
+  const onLost = jest.fn(async () => {});
+  const send = jest.fn(async () => { throw Object.assign(new Error("Location consent is needed first"), { status: 403 }); });
+  const r = await recordGuarded({ userId: "usr_fse_ph", points: [pt(1), pt(2), pt(3)], maxBatch: 2, send, kv, onLost });
+  expect(r.lost).toBe(true);
+  expect(onLost).toHaveBeenCalled();
+  expect(await readBuffer(kv)).toEqual([]);
+  const c = await readConsent(kv);
+  expect(c).toMatchObject({ granted: false, needsAgain: true });
+  expect(phoneState(c, "usr_fse_ph")).toBe("renew");
+});
+
+test("other failures (offline, expired session) keep the points for the next try", async () => {
+  await saveConsent(consent(), kv);
+  const send = jest.fn(async () => { throw Object.assign(new Error("Not signed in"), { status: 401 }); });
+  const r = await recordGuarded({ userId: "usr_fse_ph", points: [pt(1)], maxBatch: 2, send, kv, onLost: async () => {} });
+  expect(r).toMatchObject({ failed: true, pending: 1 });
+  expect((await readConsent(kv))?.granted).toBe(true);
+});
+
+test("the phone's own state decides sharing on this phone; a new consent version needs agreement again", () => {
+  expect(phoneState(null, "u")).toBe("off");
+  expect(phoneState(consent({ userId: "other" }), "usr_fse_ph")).toBe("off");
+  expect(phoneState(consent(), "usr_fse_ph", "v1")).toBe("on");
+  expect(phoneState(consent(), "usr_fse_ph", "v2")).toBe("renew");
+  expect(phoneState(consent({ granted: false }), "usr_fse_ph")).toBe("off");
+});
+
+test("a batch always gets the same Idempotency-Key", () => {
+  const k = batchKey("usr_fse_ph", [pt(1), pt(2)]);
+  expect(k).toBe(batchKey("usr_fse_ph", [pt(1), pt(2)]));
+  expect(k).not.toBe(batchKey("usr_fse_ph", [pt(1), pt(3)]));
+  expect(k.length).toBeGreaterThanOrEqual(8);
+  expect(k.length).toBeLessThanOrEqual(100);
 });

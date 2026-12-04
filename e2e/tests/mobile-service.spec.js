@@ -152,3 +152,25 @@ test("MOB-04 push: Settings says push is not set up on web, and a device token r
   await eng.post("/devices/unregister", { token });
   expect((await eng.get("/devices/mine")).body.items.map((d) => d.id)).not.toContain(reg.body.id);
 });
+
+test("MOB-06 the phone decides sharing on this phone; a withdrawal made offline is queued and reaches the server", async ({ page, context, request }) => {
+  test.setTimeout(120_000);
+  const eng = await apiAs(request, ENGINEER);
+  const info = (await eng.get("/location/consent")).body;
+  expect((await eng.post("/location/consent", { granted: true, version: info.version })).status).toBe(200);
+
+  // agreed on the server, but this phone has never been set up
+  await openAs(page, request, ENGINEER, "/settings");
+  await expect(page.getByText("Sharing on this phone: off. Nothing is recorded from this phone.")).toBeVisible();
+  await expect(page.getByText(/^Your agreement: given/)).toBeVisible();
+  await page.getByRole("button", { name: "Turn on location sharing on this phone" }).click();
+  await expect(page.getByText(/^Sharing on this phone: on/)).toBeVisible();
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Stop sharing my location" }).click();
+  await expect(page.getByText("Stopped on this phone. The server is told when you are back online.")).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText(/^Sharing on this phone: off/)).toBeVisible();
+  expect((await eng.get("/location/consent")).body.granted).toBe(true); // not sent yet
+  await context.setOffline(false);
+  await expect.poll(async () => (await eng.get("/location/consent")).body.granted, { timeout: 60000, intervals: [2000] }).toBe(false);
+});
