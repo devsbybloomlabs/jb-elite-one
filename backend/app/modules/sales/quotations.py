@@ -296,11 +296,35 @@ async def lose_quote(qid: str, body: LostIn, user: dict = Depends(require("sales
     qt = await get_scoped("quotations", qid, user, "Quotation")
     if qt["status"] not in OPEN:
         raise HTTPException(409, f"Quotation is {qt['status']}")
-    await stock.release(qid, by=actor(user), reason="lost")
-    await db.quotations.update_one({"_id": qid}, {"$set": {"status": "lost", "lost_reason": body.reason, "updated_at": now()}})
+    if not await close_quote(qt, "lost", user, lost_reason=body.reason):
+        raise HTTPException(409, "The quotation changed meanwhile; reload it")
     await audit.log(user, "quotation.lost", "quotation", qid, reason=body.reason, company_id=qt["company_id"])
     await _close_deal_if_lost(qt.get("opportunity_id"), body.reason, user)
     return out(await db.quotations.find_one({"_id": qid}))
+
+
+async def close_quote(qt: dict, status: str, user: dict | None, **extra) -> bool:
+    """Lost or expired: one conditional status change, then its stock goes back and the lines stop
+    claiming reserved units (SAL-05, INV-03). False when someone else changed the quotation first."""
+    lines = [{**ln, "reserved": [], "reserved_qty": 0} for ln in qt.get("lines", [])]
+    res = await db.quotations.update_one({"_id": qt["_id"], "status": qt["status"]},
+                                         {"$set": {"status": status, "lines": lines, "updated_at": now(), **extra}})
+    if not res.modified_count:
+        return False
+    await stock.release(qt["_id"], by=actor(user) if user else None, reason=status)
+    return True
+
+
+async def lose_open_for_deal(opp_id: str, reason: str, user: dict) -> int:
+    """SAL-03: a deal marked Lost takes its open quotations with it (stock released, no more follow-ups).
+    The reverse of _close_deal_if_lost; it never touches the deal, so the two can't call each other."""
+    n = 0
+    async for qt in db.quotations.find({"opportunity_id": opp_id, "status": {"$in": list(OPEN)}}):
+        if await close_quote(qt, "lost", user, lost_reason=reason):
+            await audit.log(user, "quotation.lost", "quotation", qt["_id"], reason=reason, company_id=qt["company_id"],
+                            meta={"via": "deal lost", "opportunity_id": opp_id})
+            n += 1
+    return n
 
 
 async def _close_deal_if_lost(opp_id: str | None, reason: str, user: dict):
@@ -322,9 +346,7 @@ async def follow_ups() -> dict:
     sent = queued = expired = 0
     async for qt in db.quotations.find({"status": "sent"}):
         if qt.get("valid_until") and qt["valid_until"] < today.isoformat():
-            await stock.release(qt["_id"], by=None, reason="expired")
-            await db.quotations.update_one({"_id": qt["_id"]}, {"$set": {"status": "expired", "updated_at": now()}})
-            expired += 1
+            expired += await close_quote(qt, "expired", None)
             continue
         age = (today - qt["sent_at"].date()).days
         done = {f["day"] for f in qt.get("follow_ups", [])}

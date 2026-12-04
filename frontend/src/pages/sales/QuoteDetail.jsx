@@ -64,7 +64,7 @@ export default function QuoteDetail() {
         { key: "unit", label: "Price", className: "text-right", render: (l) => fmtMoney(l.unit_price_minor, q.currency) },
         { key: "disc", label: "Disc.", className: "text-right", render: (l) => (l.discount_pct ? `${l.discount_pct}%` : "") },
         { key: "total", label: "Line total", className: "text-right", render: (l) => fmtMoney(l.line_total_minor, q.currency) },
-        { key: "stock", label: "Stock", render: (l) => (l.shortfall ? <Badge tone="amber">{l.reserved_qty} reserved, {l.shortfall} short</Badge> : <Badge tone="green">{l.reserved_qty} reserved</Badge>) },
+        { key: "stock", label: "Stock", render: (l) => (["lost", "expired"].includes(q.status) ? <Badge>released</Badge> : l.shortfall ? <Badge tone="amber">{l.reserved_qty} reserved, {l.shortfall} short</Badge> : <Badge tone="green">{l.reserved_qty} reserved</Badge>) },
         { key: "eta", label: "Lead time", render: (l) => (l.lead_time_days ? `${l.lead_time_days} days (${l.eta})` : "ex-stock") },
       ]} />
       {q.follow_ups?.length > 0 && (

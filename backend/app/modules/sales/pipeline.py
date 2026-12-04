@@ -163,4 +163,7 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
     await db.opportunities.update_one({"_id": oid}, {"$set": changes})
     after = await db.opportunities.find_one({"_id": oid})
     await audit.log(user, "opportunity.updated", "opportunity", oid, before=d, after=after, company_id=d["company_id"])
+    if changes.get("stage") == "lost" and d["stage"] != "lost":
+        from app.modules.sales.quotations import lose_open_for_deal  # late import: quotations imports pipeline
+        await lose_open_for_deal(oid, after.get("lost_reason") or "Deal lost", user)
     return out(after)
