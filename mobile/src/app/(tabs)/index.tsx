@@ -4,11 +4,12 @@ import { Card, H1, H2, P, Pill, Row, Screen } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { greetingName } from "@/lib/names";
 import { useApi } from "@/lib/useApi";
+import { workOrdersLine } from "@/features/jobs/format";
 
 export default function Today() {
   const { user, can } = useAuth();
   const visits = useApi<{ items: any[] }>(can("field") ? "/field/visits?mine=true&status=planned&limit=5" : null);
-  const jobs = useApi<{ work_orders: any[]; tickets: any[] }>(can("service") ? "/service/me/jobs" : null);
+  const jobs = useApi<{ work_orders: any[]; tickets: any[]; work_orders_total?: number }>(can("service") ? "/service/me/jobs" : null);
   const approvals = useApi<{ items: any[] } | any[]>("/approvals/inbox");
   const unread = useApi<{ count: number }>("/notifications/unread-count");
   const nApprovals = Array.isArray(approvals.data) ? approvals.data.length : approvals.data?.items?.length ?? 0;
@@ -25,7 +26,7 @@ export default function Today() {
       {can("service") ? (
         <Card onPress={() => router.push("/jobs")} label="My jobs">
           <H2>My jobs</H2>
-          <P muted>{jobs.data ? `${jobs.data.work_orders?.length ?? 0} work orders` : "Loading"}</P>
+          <P muted>{jobs.data ? workOrdersLine(jobs.data) : "Loading"}</P>
         </Card>
       ) : null}
       <Card onPress={() => router.push("/approvals")} label="Approvals waiting for me">

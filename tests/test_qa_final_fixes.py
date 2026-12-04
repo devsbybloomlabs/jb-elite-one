@@ -255,3 +255,9 @@ def test_svc05_check_in_distance_format():
     from app.modules.service.workorders import fmt_distance
     assert fmt_distance(850) == "850 m" and fmt_distance(999.4) == "999 m" and fmt_distance(999.6) == "1.0 km"
     assert fmt_distance(2_430) == "2.4 km" and fmt_distance(25_430) == "25 km"
+
+
+def test_mob03_my_jobs_reports_totals_beside_the_capped_lists():
+    r = ok(requests.get(f"{BASE}/service/me/jobs", headers=h("fse.ph")))
+    assert r["work_orders_total"] >= len(r["work_orders"]) and r["tickets_total"] >= len(r["tickets"])
+

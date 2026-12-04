@@ -109,4 +109,6 @@ async def my_jobs(user: dict = Depends(require("service"))):
     upcoming = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$gte": day0}})
                 .sort("scheduled_start", 1).limit(200)]
     wos = upcoming + overdue
-    return {"tickets": tickets, "work_orders": wos}
+    # the lists are capped; the totals let the apps say "312 work orders" instead of the page size
+    return {"tickets": tickets, "work_orders": wos, "tickets_total": await db.tickets.count_documents(tq),
+            "work_orders_total": await db.work_orders.count_documents(wq)}
