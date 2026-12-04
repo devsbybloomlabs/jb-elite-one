@@ -68,26 +68,37 @@ export default function NewClaim() {
     setBusy(submit ? "submit" : "draft");
     setNotice(null);
     try {
-      const created = await outbox.submit({
-        label: `New claim: ${draft.merchant.trim()}`,
-        group: `expense-new:${uuid()}`,
-        path: "/expenses/claims",
+      const group = `expense-new:${uuid()}`;
+      const merchant = draft.merchant.trim();
+      const createInput = {
+        label: `New claim: ${merchant}`, group, path: "/expenses/claims",
         json: {
-          receipt_id: receipt?.id, merchant: draft.merchant.trim(), date: draft.date, amount_minor,
+          receipt_id: receipt?.id, merchant, date: draft.date, amount_minor,
           currency: draft.currency, description: draft.description.trim() || undefined, settle_via: "reimbursement",
         },
-      });
+      };
+      let created;
+      if (submit) {
+        // create, then submit the claim it created: queued together so "Submit" still happens after an offline save
+        const first = await outbox.enqueue(createInput);
+        const second = await outbox.submit({ label: `Submit claim: ${merchant}`, group, path: "/expenses/claims/{id}/submit",
+          after: first.id });
+        created = outbox.get(first.id) ?? first;
+        if (created.status === "sent" && second.status === "parked") {
+          // the claim exists as a draft; the submit was refused, so open it and show why
+          router.replace(`/expenses/${(created.response as { id: string }).id}`);
+          return;
+        }
+      } else {
+        created = await outbox.submit(createInput);
+      }
       if (created.status === "parked") { setNotice(noticeFor(created)); return; }
       if (created.status !== "sent") {
-        // No connection: the draft is safe on this phone. Submit it from its page once it has synced.
-        router.replace("/expenses");
+        // No connection: everything is safe on this phone and goes in order once online.
+        router.replace({ pathname: "/expenses", params: { queued: submit ? "submit" : "draft" } });
         return;
       }
-      const id = (created.response as { id: string }).id;
-      if (submit) {
-        await outbox.submit({ label: `Submit claim: ${draft.merchant.trim()}`, group: `expense:${id}`, path: `/expenses/claims/${id}/submit` });
-      }
-      router.replace(`/expenses/${id}`);
+      router.replace(`/expenses/${(created.response as { id: string }).id}`);
     } finally {
       setBusy(null);
     }

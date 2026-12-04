@@ -1,6 +1,6 @@
 // Expenses (MOB-03 receipt capture): my claims, and a button to start a new one. Claims saved offline show here
 // until they reach the server.
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Text, View } from "react-native";
 import { Banner, Button, Card, Empty, H1, H2, P, Pill, Row, Screen } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -15,6 +15,7 @@ type Claim = { id: string; number?: string; merchant?: string | null; date?: str
 
 export default function Expenses() {
   const { can } = useAuth();
+  const { queued } = useLocalSearchParams<{ queued?: string }>();
   const claims = useApi<{ items: Claim[] }>(can("expenses") ? "/expenses/claims?scope=mine&limit=100" : null);
   const pending = usePending((i: OutboxItem) => !!i.group?.startsWith("expense"), () => { void claims.reload(); });
   const waiting = pending.filter((p) => p.status !== "parked");
@@ -27,6 +28,11 @@ export default function Expenses() {
       ) : null}
       {claims.error && !claims.data ? <Banner tone="error">{`Could not load claims: ${claims.error}`}</Banner> : null}
       {claims.stale ? <Banner tone="warn">Offline. Showing your claims from the last sync.</Banner> : null}
+      {queued && waiting.length > 0 ? (
+        <Banner tone="info">{queued === "submit"
+          ? "No connection. Your claim is saved on this phone. It will be created and submitted for approval when you are back online."
+          : "No connection. Your claim is saved on this phone as a draft. It will reach JB Elite when you are back online."}</Banner>
+      ) : null}
       {waiting.length > 0 ? (
         <Banner tone="warn">{`${waiting.length} claim ${waiting.length === 1 ? "change" : "changes"} saved offline, will sync`}</Banner>
       ) : null}
