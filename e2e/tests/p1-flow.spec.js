@@ -81,7 +81,7 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
   const ctx2 = await browser.newContext();
   const log = await ctx2.newPage();
   await loginAs(log, request, "usr_logmgr", `/logistics/orders/${so.id}`);
-  await expect(log.getByText("ready").first()).toBeVisible();
+  await expect(log.getByText("Ready to ship").first()).toBeVisible();
   await log.getByRole("button", { name: "Dispatch" }).click();
   await log.getByLabel("Carrier / shipping line").fill("2GO Express");
   await log.getByRole("dialog").getByRole("button", { name: "Save" }).click();

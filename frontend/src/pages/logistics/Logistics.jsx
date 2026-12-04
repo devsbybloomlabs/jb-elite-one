@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, useAction } from "@/components/biz";
+import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction } from "@/components/biz";
 import Tracking from "./Tracking";
 
 const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
@@ -80,8 +80,8 @@ function StatusDialog({ ship, onOpenChange, onDone }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => { if (await run("s", () => api.post(`/logistics/shipments/${ship.id}/status`, f), "Status updated; customer notified")) { onOpenChange(false); onDone(); } };
   return (
-    <FormDialog open onOpenChange={onOpenChange} title={`Shipping status: ${ship.number}`} description="As reported by the shipping line or courier (LOG-08)." busy={busy === "s"} onSubmit={submit}>
-      <Select label="Status" value={f.status} onChange={set("status")} options={SHIP_STATUSES.map((s) => ({ value: s, label: label(s) }))} />
+    <FormDialog open onOpenChange={onOpenChange} title={`Shipping status: ${ship.number}`} description="As reported by the shipping line or courier." busy={busy === "s"} onSubmit={submit}>
+      <Select label="Status" value={f.status} onChange={set("status")} options={SHIP_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
       <Input label="Where" value={f.location} onChange={set("location")} />
       <Input label="Note" value={f.note} onChange={set("note")} />
     </FormDialog>
@@ -207,7 +207,7 @@ function OrderDetail() {
               </div>
               <p className="mt-1 text-xs text-white/70">{s.lines.map((l) => `${l.qty} x ${l.sku}`).join(", ")}</p>
               <ul className="mt-2 space-y-0.5 text-xs text-white/55">
-                {[...s.status_history].reverse().map((h, i) => <li key={i}>{fmtDateTime(h.at)}: {label(h.status)}{h.location ? ` at ${h.location}` : ""}{h.note ? ` · ${h.note}` : ""}</li>)}
+                {[...s.status_history].reverse().map((h, i) => <li key={i}>{fmtDateTime(h.at)}: {statusLabel(h.status)}{h.location ? ` at ${h.location}` : ""}{h.note ? ` · ${h.note}` : ""}</li>)}
               </ul>
               {s.pod && (s.pod.source === "carrier"
                 ? <p className="mt-2 text-xs">Proof of delivery: carrier confirmation (received by {s.pod.received_by || "consignee"})</p>

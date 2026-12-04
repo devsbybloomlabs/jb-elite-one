@@ -67,8 +67,18 @@ const TONES = {
 
 export const label = (s) => (s || "").replace(/_/g, " ");
 
+/** Friendly badge text, matching the wording of the list filters. Values not listed show as plain words. */
+export const STATUS_LABELS = {
+  // customer orders and shipments
+  awaiting_stock: "Waiting for stock", ready: "Ready to ship", partially_shipped: "Partly shipped",
+  in_transit: "In transit", at_port: "At port", out_for_delivery: "Out for delivery",
+  // purchasing
+  partially_received: "Partly received", accepted_with_variance: "Accepted with variance",
+};
+export const statusLabel = (s) => STATUS_LABELS[s] || label(s);
+
 export function Status({ value }) {
-  return <Badge tone={TONES[value] || "neutral"}>{label(value)}</Badge>;
+  return <Badge tone={TONES[value] || "neutral"}>{statusLabel(value)}</Badge>;
 }
 
 export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide }) {
