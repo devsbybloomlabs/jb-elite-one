@@ -229,6 +229,12 @@ async def to_opportunity(key: str, user: dict = Depends(require("intel"))):
                 (now() - at).total_seconds() < CLAIM_STALE_SECONDS
             if in_flight or attempt == 2:
                 raise HTTPException(409, "That candidate is being turned into an opportunity right now; try again")
+            # the claim's own opportunity may have been created after our _live_opp check above (a parallel caller
+            # finished in between): never release a claim whose opportunity is still live
+            if old.get("opportunity_id"):
+                mine = await db.opportunities.find_one({"_id": old["opportunity_id"]})
+                if mine and _live(mine):
+                    return {"created": False, "opportunity": out(mine)}
             # its opportunity was lost, closed long ago or never created: release that exact claim (one caller wins)
             await db.cross_sell_claims.delete_one({"_id": key, "at": old.get("at"),
                                                    "opportunity_id": old.get("opportunity_id")})
