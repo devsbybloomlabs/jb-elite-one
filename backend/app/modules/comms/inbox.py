@@ -62,7 +62,7 @@ async def identify(address: str) -> tuple[dict, str]:
     if not EMAIL_RX.match(email):
         digits = _digits(email)
         if len(digits) >= 7:
-            async for con in db.contacts.find({"phone": {"$exists": True}}, {"phone": 1, "customer_code": 1, "name": 1,
+            async for con in db.contacts.find({"phone": {"$exists": True}, "active": {"$ne": False}}, {"phone": 1, "customer_code": 1, "name": 1,
                                                                              "company_id": 1}):
                 if _digits(con.get("phone", "")) == digits:
                     cust = await db.customers.find_one({"code": con["customer_code"]}, {"name": 1})
@@ -70,7 +70,7 @@ async def identify(address: str) -> tuple[dict, str]:
                              "customer_name": (cust or {}).get("name"), "contact_id": con["_id"], "name": con["name"]},
                             con.get("company_id") or DEFAULT_COMPANY)
         return {"type": "unknown"}, DEFAULT_COMPANY
-    con = await db.contacts.find_one({"email": email})
+    con = await db.contacts.find_one({"email": email, "active": {"$ne": False}})  # a deactivated person is no longer known
     if con:
         cust = await db.customers.find_one({"code": con["customer_code"]}, {"name": 1, "company_id": 1})
         return ({"type": "customer", "customer_code": con["customer_code"], "customer_name": (cust or {}).get("name"),

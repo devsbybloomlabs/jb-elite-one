@@ -181,3 +181,21 @@ def test_tms03_contact_search_matches_customer_name_and_skips_inactive():
     assert len(ok(requests.get(f"{BASE}/support/contacts", headers=h("service")))["items"]) <= 30
     assert requests.get(f"{BASE}/support/contacts", headers=h("service"), params={"limit": 1000}).status_code == 422
 
+
+def test_com02_tms03_deactivated_contact_email_and_phone_are_not_known_senders():
+    from test_comms import inbound
+    phone = "+63 917 " + uniq("")[-7:].replace("-", "")
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    code = ok(requests.post(f"{BASE}/customers", headers=h("salesmgr"),
+                            json={"name": f"Left Co {uniq()}", "company_id": "JBE-PH", "country": "PH"}))["code"]
+    con = ok(requests.post(f"{BASE}/customers/{code}/contacts", headers=h("salesmgr"),
+                           json={"name": f"Left Company {uniq()}", "email": f"{uniq('left').lower()}@example.com",
+                                 "phone": phone}))
+    assert inbound(from_email=con["email"], subject=f"Hi {uniq()}", body="Hello")["sender"]["type"] == "customer"
+    ok(requests.patch(f"{BASE}/contacts/{con['id']}", headers=h("salesmgr"), json={"active": False}))
+    msg = inbound(from_email=con["email"], subject=f"RFQ {uniq()}",
+                  body="Hello, please quote 10 pcs SKT-QFN-55. Thank you")
+    assert msg["sender"]["type"] != "customer" and msg["sender"].get("customer_code") is None
+    assert not (msg.get("links") or {}).get("quotation_id"), "no quote drafted for a deactivated contact"
+    by_phone = inbound(channel="viber", from_email=phone, body="Hi, where is my order?")
+    assert by_phone["sender"].get("contact_id") != con["id"], digits
