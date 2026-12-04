@@ -150,6 +150,8 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
     if "stage" in changes:
         if changes["stage"] not in STAGE_KEYS:
             raise HTTPException(400, f"stage must be one of {STAGE_KEYS}")
+        if d["stage"] == "won" and changes["stage"] != "won":
+            raise HTTPException(409, "This deal already has the customer's PO; its stage can't change")
         if changes["stage"] == "lost" and not (body.lost_reason or d.get("lost_reason")):
             raise HTTPException(400, "Give a reason when marking an opportunity lost")
         if changes["stage"] == "won" and not d.get("sales_order_id"):

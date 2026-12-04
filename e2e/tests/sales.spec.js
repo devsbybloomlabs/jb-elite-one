@@ -27,7 +27,7 @@ test.describe("Sales & CRM", () => {
     await page.getByLabel("Model").fill("Test handler TH-3200");
     await page.getByLabel("Installer").fill("JB Elite field team");
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("cell", { name: serial })).toBeVisible();
+    await expect(page.getByRole("cell", { name: serial, exact: true })).toBeVisible();
   });
 
   test("SAL-03 pipeline board shows every stage", async ({ page, request }) => {
@@ -71,6 +71,39 @@ test.describe("Sales & CRM", () => {
     await page.getByLabel("Reason").fill("e2e cleanup");
     await page.getByRole("dialog").getByRole("button", { name: "Mark lost" }).click();
     await expect(page.getByText("Marked lost, stock released")).toBeVisible();
+  });
+
+  test("SAL-01 SAL-02 edit customer, edit and deactivate a contact, edit equipment", async ({ page, request }) => {
+    const mgr = await apiAs(request, "usr_salesmgr");
+    const code = `E2E-${uid().toUpperCase()}`;
+    await mgr.post("/customers", { code, name: `E2E Edit ${code}`, company_id: "JBE-PH", country: "PH" });
+    await mgr.post(`/customers/${code}/contacts`, { name: "Carla Contact", email: `carla.${uid()}@example.com`, is_primary: true });
+    const serial = `SN-${uid()}`;
+    await mgr.post(`/customers/${code}/equipment`, { serial_no: serial, model: "TH-3200" });
+
+    await loginAs(page, request, "usr_salesmgr", `/sales/customers/${code}`);
+    await page.getByRole("button", { name: "Edit customer" }).click();
+    let dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Industry").fill("Semiconductors");
+    await dlg.getByLabel("Payment terms (days)").fill("45");
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Customer updated")).toBeVisible();
+    await expect(page.getByText("45 days")).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Carla Contact" }).click();
+    dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Job title").fill("Purchasing lead");
+    await dlg.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("cell", { name: "Purchasing lead" })).toBeVisible();
+    await page.getByRole("button", { name: "Deactivate" }).click();
+    await expect(page.getByText("Contact deactivated")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Inactive" })).toBeVisible();
+
+    await page.getByRole("tab", { name: /Installed equipment/ }).click();
+    await page.getByRole("button", { name: `Edit ${serial}` }).click();
+    await page.getByRole("dialog").getByLabel("Site / line").fill("Line 7");
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("cell", { name: "Line 7" })).toBeVisible();
   });
 
   test("SAL-06 follow-up job runs and records outcomes", async ({ request }) => {

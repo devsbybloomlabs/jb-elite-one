@@ -92,9 +92,11 @@ async def _contact(customer_code: str, contact_id: str | None) -> dict | None:
         c = await db.contacts.find_one({"_id": contact_id, "customer_code": customer_code})
         if not c:
             raise HTTPException(400, "That contact doesn't belong to this customer")
+        if c.get("active") is False:
+            raise HTTPException(400, "That contact is inactive")
     else:
-        c = await db.contacts.find_one({"customer_code": customer_code, "is_primary": True}) \
-            or await db.contacts.find_one({"customer_code": customer_code})
+        live = {"customer_code": customer_code, "active": {"$ne": False}}
+        c = await db.contacts.find_one({**live, "is_primary": True}) or await db.contacts.find_one(live)
     return {"id": c["_id"], "name": c["name"], "email": c.get("email")} if c else None
 
 

@@ -1,26 +1,62 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Plus, Star } from "lucide-react";
+import { Pencil, Plus, Star } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
+import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
 import PortalAccessCard from "@/pages/sales/PortalAccessCard";
+import { DealActions, StageBadge } from "./deals";
 
-function ContactDialog({ code, open, onOpenChange, onDone }) {
-  const [f, setF] = useState({ name: "", email: "", phone: "", title: "", is_primary: false, decision_maker: false });
+const nullIfBlank = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === "" ? null : v]));
+
+function CustomerEditDialog({ customer: c, open, onOpenChange, onDone }) {
+  const init = () => ({ name: c.name || "", industry: c.industry || "", address: c.address || "",
+    payment_terms_days: c.payment_terms_days ?? "", credit_limit: fromMinor(c.credit_limit), currency: c.currency || "PHP",
+    account_owner_email: c.account_owner_email || "" });
+  const [f, setF] = useState(init);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
-    if (await run("s", () => api.post(`/customers/${code}/contacts`, f), "Contact added")) { onOpenChange(false); onDone(); }
+    const body = { ...f, payment_terms_days: f.payment_terms_days === "" ? null : parseInt(f.payment_terms_days, 10),
+      credit_limit: f.credit_limit === "" ? null : toMinor(f.credit_limit) };
+    if (await run("s", () => api.patch(`/customers/${c.code}`, nullIfBlank(body)), "Customer updated")) { onOpenChange(false); onDone(); }
   };
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange} title="Add contact" onSubmit={submit} busy={busy === "s"}>
+    <FormDialog open={open} onOpenChange={(o) => { if (o) setF(init()); onOpenChange(o); }} title="Edit customer" onSubmit={submit} busy={busy === "s"}>
+      <Input label="Name" required minLength={2} value={f.name} onChange={set("name")} />
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Industry" value={f.industry} onChange={set("industry")} />
+        <Select label="Quote currency" value={f.currency} onChange={set("currency")} options={["PHP", "USD", "THB", "SGD"]} />
+        <Input label="Payment terms (days)" type="number" min="0" max="365" value={f.payment_terms_days} onChange={set("payment_terms_days")} />
+        <Input label="Credit limit (PHP)" inputMode="decimal" value={f.credit_limit} onChange={set("credit_limit")} />
+      </div>
+      <Input label="Address" value={f.address} onChange={set("address")} />
+      <Input label="Account owner email" type="email" value={f.account_owner_email} onChange={set("account_owner_email")} />
+    </FormDialog>
+  );
+}
+
+function ContactDialog({ code, contact, open, onOpenChange, onDone }) {
+  const init = () => (contact
+    ? { name: contact.name || "", email: contact.email || "", phone: contact.phone || "", title: contact.title || "",
+      is_primary: !!contact.is_primary, decision_maker: !!contact.decision_maker }
+    : { name: "", email: "", phone: "", title: "", is_primary: false, decision_maker: false });
+  const [f, setF] = useState(init);
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const r = await run("s", () => (contact ? api.patch(`/contacts/${contact.id}`, { ...f, phone: f.phone || null, title: f.title || null })
+      : api.post(`/customers/${code}/contacts`, f)), contact ? "Contact updated" : "Contact added");
+    if (r) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange} title={contact ? "Edit contact" : "Add contact"} onSubmit={submit} busy={busy === "s"}>
       <Input label="Name" required value={f.name} onChange={set("name")} />
       <div className="grid grid-cols-2 gap-3">
         <Input label="Email" type="email" required value={f.email} onChange={set("email")} />
@@ -35,23 +71,29 @@ function ContactDialog({ code, open, onOpenChange, onDone }) {
   );
 }
 
-function EquipmentDialog({ code, open, onOpenChange, onDone }) {
-  const [f, setF] = useState({ serial_no: "", model: "", manufacturer: "", install_date: "", installer: "", site: "", replacement_date: "", upgrade_note: "" });
+const EQUIP_FIELDS = ["serial_no", "model", "manufacturer", "install_date", "installer", "site", "warranty_end", "replacement_date", "upgrade_note"];
+
+function EquipmentDialog({ code, unit, open, onOpenChange, onDone }) {
+  const [f, setF] = useState(() => Object.fromEntries(EQUIP_FIELDS.map((k) => [k, unit?.[k] || ""])));
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     const body = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v || null]));
-    if (await run("s", () => api.post(`/customers/${code}/equipment`, body), "Equipment recorded")) { onOpenChange(false); onDone(); }
+    if (unit) delete body.serial_no; // the serial identifies the unit; record a new unit instead
+    const r = await run("s", () => (unit ? api.patch(`/equipment/${unit.id}`, body) : api.post(`/customers/${code}/equipment`, body)),
+      unit ? "Equipment updated" : "Equipment recorded");
+    if (r) { onOpenChange(false); onDone(); }
   };
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange} title="Record installed equipment" onSubmit={submit} busy={busy === "s"}>
+    <FormDialog open={open} onOpenChange={onOpenChange} title={unit ? `Edit equipment ${unit.serial_no}` : "Record installed equipment"} onSubmit={submit} busy={busy === "s"}>
       <div className="grid grid-cols-2 gap-3">
-        <Input label="Serial number" required value={f.serial_no} onChange={set("serial_no")} />
+        <Input label="Serial number" required disabled={!!unit} value={f.serial_no} onChange={set("serial_no")} />
         <Input label="Model" required value={f.model} onChange={set("model")} />
         <Input label="Manufacturer" value={f.manufacturer} onChange={set("manufacturer")} />
         <Input label="Site / line" value={f.site} onChange={set("site")} />
         <Input label="Installation date" type="date" value={f.install_date} onChange={set("install_date")} />
         <Input label="Installer" value={f.installer} onChange={set("installer")} />
+        <Input label="Warranty ends" type="date" value={f.warranty_end} onChange={set("warranty_end")} />
         <Input label="Replace or upgrade by" type="date" value={f.replacement_date} onChange={set("replacement_date")} />
         <Input label="Upgrade plan" value={f.upgrade_note} onChange={set("upgrade_note")} />
       </div>
@@ -64,13 +106,22 @@ export default function CustomerDetail() {
   const nav = useNavigate();
   const { can } = useAuth();
   const { data: c, error, reload } = useApi(`/customers/${code}`);
-  const [dlg, setDlg] = useState(null);
+  const [dlg, setDlg] = useState(null); // "contact" | "equipment" | "customer" | { contact } | { unit }
+  const [run, busy] = useAction();
   if (error) return <Alert>{error}</Alert>;
   if (!c) return null;
+  const edit = can("sales", "edit");
+  const close = (o) => !o && setDlg(null);
+  const setActive = async (x, active) => {
+    if (await run(`act-${x.id}`, () => api.patch(`/contacts/${x.id}`, { active }), active ? "Contact reactivated" : "Contact deactivated")) reload();
+  };
   return (
     <>
       <PageHeader title={c.name} sub={`${c.code} · ${c.prospect ? "Prospect" : c.industry || "Customer"} · ${c.country}`}
-        actions={can("sales", "create") && <Button onClick={() => nav(`/sales/quotations/new?customer=${c.code}`)}><Plus size={15} /> New quotation</Button>} />
+        actions={<>
+          {edit && <Button variant="ghost" onClick={() => setDlg("customer")}><Pencil size={14} /> Edit customer</Button>}
+          {can("sales", "create") && <Button onClick={() => nav(`/sales/quotations/new?customer=${c.code}`)}><Plus size={15} /> New quotation</Button>}
+        </>} />
       <Card className="mb-4">
         <KeyVals items={[["Company", c.company_id], ["Quote currency", c.currency], ["Payment terms", c.payment_terms_days ? `${c.payment_terms_days} days` : null],
           ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner_email], ["Address", c.address]]} />
@@ -87,11 +138,19 @@ export default function CustomerDetail() {
         <TabsContent value="contacts">
           {can("sales", "create") && <div className="mb-3"><Button variant="ghost" onClick={() => setDlg("contact")}><Plus size={14} /> Add contact</Button></div>}
           <DataTable rows={c.contacts} empty="No contacts yet." columns={[
-            { key: "name", label: "Name", render: (x) => <span className="flex items-center gap-1.5">{x.is_primary && <Star size={12} className="text-jb" aria-label="Primary" />}{x.name}</span> },
+            { key: "name", label: "Name", render: (x) => <span className={`flex items-center gap-1.5 ${x.active === false ? "text-white/40" : ""}`}>{x.is_primary && <Star size={12} className="text-jb" aria-label="Primary" />}{x.name}</span> },
             { key: "title", label: "Title" },
-            { key: "dm", label: "Role", render: (x) => (x.decision_maker ? <Badge tone="blue">Decision-maker</Badge> : "") },
+            { key: "dm", label: "Role", render: (x) => (x.active === false ? <Badge tone="neutral">Inactive</Badge> : x.decision_maker ? <Badge tone="blue">Decision-maker</Badge> : "") },
             { key: "email", label: "Email" }, { key: "phone", label: "Phone" },
-          ]} />
+            edit && { key: "actions", label: "", render: (x) => (
+              <span className="flex justify-end gap-1">
+                <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Edit ${x.name}`} onClick={() => setDlg({ contact: x })}>Edit</Button>
+                <Button variant="ghost" className="px-2.5 py-1 text-xs" busy={busy === `act-${x.id}`} onClick={() => setActive(x, x.active === false)}>
+                  {x.active === false ? "Reactivate" : "Deactivate"}
+                </Button>
+              </span>
+            ) },
+          ].filter(Boolean)} />
         </TabsContent>
         <TabsContent value="equipment">
           {can("sales", "create") && <div className="mb-3"><Button variant="ghost" onClick={() => setDlg("equipment")}><Plus size={14} /> Record equipment</Button></div>}
@@ -99,13 +158,17 @@ export default function CustomerDetail() {
             { key: "serial_no", label: "Serial", className: "font-mono text-xs" }, { key: "model", label: "Model" },
             { key: "site", label: "Site" }, { key: "install_date", label: "Installed" }, { key: "installer", label: "Installer" },
             { key: "replacement_date", label: "Replace / upgrade by" }, { key: "upgrade_note", label: "Plan" },
-          ]} />
+            edit && { key: "actions", label: "", render: (x) => (
+              <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Edit ${x.serial_no}`} onClick={() => setDlg({ unit: x })}>Edit</Button>
+            ) },
+          ].filter(Boolean)} />
         </TabsContent>
         <TabsContent value="deals">
           <DataTable rows={c.opportunities} empty="No deals yet." columns={[
             { key: "number", label: "No.", className: "font-mono text-xs" }, { key: "title", label: "Title" },
-            { key: "stage", label: "Stage", render: (o) => <Status value={o.stage} /> },
+            { key: "stage", label: "Stage", render: (o) => <StageBadge stage={o.stage} /> },
             { key: "value", label: "Value", className: "text-right", render: (o) => fmtMoney(o.value_minor, o.currency) },
+            { key: "actions", label: "", render: (o) => <DealActions deal={o} onChanged={reload} compact /> },
           ]} />
         </TabsContent>
         <TabsContent value="quotes">
@@ -127,8 +190,11 @@ export default function CustomerDetail() {
           <PortalAccessCard customer={c} />
         </TabsContent>
       </Tabs>
-      <ContactDialog code={code} open={dlg === "contact"} onOpenChange={(o) => setDlg(o ? "contact" : null)} onDone={reload} />
-      <EquipmentDialog code={code} open={dlg === "equipment"} onOpenChange={(o) => setDlg(o ? "equipment" : null)} onDone={reload} />
+      {dlg === "contact" && <ContactDialog code={code} open onOpenChange={close} onDone={reload} />}
+      {dlg?.contact && <ContactDialog code={code} contact={dlg.contact} open onOpenChange={close} onDone={reload} />}
+      {dlg === "equipment" && <EquipmentDialog code={code} open onOpenChange={close} onDone={reload} />}
+      {dlg?.unit && <EquipmentDialog code={code} unit={dlg.unit} open onOpenChange={close} onDone={reload} />}
+      {dlg === "customer" && <CustomerEditDialog customer={c} open onOpenChange={close} onDone={reload} />}
     </>
   );
 }

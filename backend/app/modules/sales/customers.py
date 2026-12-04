@@ -50,14 +50,14 @@ class CustomerIn(BaseModel):
 
 
 class CustomerPatch(BaseModel):
-    name: str | None = None
+    name: str | None = Field(None, min_length=2)
     country: str | None = None
     industry: str | None = None
     address: str | None = None
-    payment_terms_days: int | None = None
-    credit_limit: int | None = None
+    payment_terms_days: int | None = Field(None, ge=0, le=365)
+    credit_limit: int | None = Field(None, ge=0, description="minor units")
     currency: str | None = None
-    account_owner_email: str | None = None
+    account_owner_email: str | None = Field(None, pattern=EMAIL)
     active: bool | None = None
     lat: float | None = Field(None, ge=-90, le=90)  # map pin (SAL-11, INT-04)
     lng: float | None = Field(None, ge=-180, le=180)
@@ -125,6 +125,10 @@ async def update_customer(code: str, body: CustomerPatch, user: dict = Depends(r
     changes = body.model_dump(exclude_none=True)
     if not changes:
         return out(c)
+    if changes.get("currency") and changes["currency"] not in CURRENCIES:
+        raise HTTPException(400, "Unknown currency")
+    if "account_owner_email" in changes:
+        changes["account_owner_email"] = changes["account_owner_email"].lower()
     await db.customers.update_one({"_id": c["_id"]}, {"$set": {**changes, "updated_at": now()}})
     after = await db.customers.find_one({"_id": c["_id"]})
     await audit.log(user, "customer.updated", "customer", code, before=c, after=after, company_id=c["company_id"])
@@ -147,6 +151,7 @@ class ContactPatch(BaseModel):
     title: str | None = None
     is_primary: bool | None = None
     decision_maker: bool | None = None
+    active: bool | None = None  # deactivate instead of delete: quotes and visits keep pointing at the contact
 
 
 @router.post("/customers/{code}/contacts")
@@ -165,6 +170,14 @@ async def add_contact(code: str, body: ContactIn, user: dict = Depends(require("
 async def update_contact(cid: str, body: ContactPatch, user: dict = Depends(require("sales", "edit"))):
     con = await get_scoped("contacts", cid, user, "Contact")
     changes = body.model_dump(exclude_none=True)
+    if "email" in changes:
+        changes["email"] = changes["email"].lower()
+    if changes.get("active") is False:
+        changes["is_primary"] = False  # an inactive contact can't stay the default quote recipient
+    elif changes.get("is_primary") and changes.get("active", con.get("active", True)) is False:
+        raise HTTPException(409, "Reactivate the contact before making it primary")
+    if not changes:
+        return out(con)
     if changes.get("is_primary"):
         await db.contacts.update_many({"customer_code": con["customer_code"]}, {"$set": {"is_primary": False}})
     await db.contacts.update_one({"_id": cid}, {"$set": changes})
