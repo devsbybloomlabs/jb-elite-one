@@ -33,7 +33,8 @@ export function LocationSettings() {
     try { setCount(await recordedToday()); } catch { setCount(null); }
   }
 
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [user?.id]);
+  // wait for the session: a request sent before the token is loaded is refused as "Not signed in"
+  useEffect(() => { if (user) void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [user?.id]);
 
   if (!info) {
     return (
@@ -119,8 +120,7 @@ export function LocationSettings() {
             Your phone asks for location while the app is closed, so dispatch sees where field staff are during working hours.
             Android and iOS then ask for &quot;Always&quot; location. We ask only after you agree here, and you can stop at any time.
           </P>
-          <Button title="Agree and continue" label="Agree to share location at work" busy={busy} disabled={web}
-            onPress={agree} />
+          <Button title="Agree and continue" label="Agree to share location at work" busy={busy} onPress={agree} />
           <Button title="Not now" variant="ghost" label="Do not share location" onPress={() => setExplain(false)} />
         </Card>
       ) : null}

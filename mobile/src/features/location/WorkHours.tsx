@@ -15,7 +15,8 @@ export function WorkHours() {
     setClockedIn(now);
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  // wait for the session (see LocationSettings): the clock is read only once the user is known
+  useEffect(() => { if (user) void refresh(); }, [user?.id, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function toggle() {
     if (!user) return;
