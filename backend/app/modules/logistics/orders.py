@@ -83,22 +83,32 @@ async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | Non
 
 
 async def assess_risk(so_id: str) -> bool:
-    """LOG-03: an order is at risk when items are still short and the supplier's current date
-    (plus 3 days to dispatch) lands after the date promised to the customer. Returns True if newly at risk."""
+    """LOG-03: an order is at risk when items are still short and the supplier's current date, plus 3 days to
+    dispatch, plus the supplier's delay buffer (PUR-04, learned from its delivery history), lands after the date
+    promised to the customer. Returns True if newly at risk."""
+    from app.modules.purchasing.supplier_intel import delay_buffer
     so = await db.sales_orders.find_one({"_id": so_id})
     if not so or so["status"] in ("delivered", "closed", "cancelled"):
         return False
     short = any(ln.get("shortfall") for ln in so["lines"])
-    latest = None
+    latest, predicted, buffer_days, buffer_supplier = None, None, 0, None
     async for po in db.purchase_orders.find({"sales_order_ids": so_id, "status": {"$nin": ["received", "cancelled"]}},
-                                            {"committed_date": 1}):
-        latest = max(latest or po["committed_date"], po["committed_date"])
-    predicted = (date.fromisoformat(latest) + timedelta(days=3)).isoformat() if (short and latest) else None
+                                            {"committed_date": 1, "supplier_code": 1}):
+        buf = (await delay_buffer(po["supplier_code"]))["buffer_days"] if po.get("supplier_code") else 0
+        eta = (date.fromisoformat(po["committed_date"]) + timedelta(days=3 + buf)).isoformat()
+        if predicted is None or eta > predicted:
+            latest, predicted, buffer_days, buffer_supplier = po["committed_date"], eta, buf, po.get("supplier_code")
+    if not short:
+        predicted, buffer_days = None, 0
     risk = bool(predicted and predicted > so["committed_date"])
-    if risk != bool(so.get("at_risk")) or predicted != so.get("predicted_date"):
-        await db.sales_orders.update_one({"_id": so_id}, {"$set": {"at_risk": risk, "predicted_date": predicted}})
+    if risk != bool(so.get("at_risk")) or predicted != so.get("predicted_date") or \
+            buffer_days != (so.get("eta_buffer") or {}).get("days", 0):
+        await db.sales_orders.update_one({"_id": so_id}, {"$set": {
+            "at_risk": risk, "predicted_date": predicted,
+            "eta_buffer": {"days": buffer_days, "supplier_code": buffer_supplier} if predicted else None}})
         if risk and not so.get("at_risk"):
-            await add_event(so_id, "delay", f"At risk: supplier date {latest} puts delivery around {predicted}, "
+            extra = f" (incl. {buffer_days}-day supplier delay buffer)" if buffer_days else ""
+            await add_event(so_id, "delay", f"At risk: supplier date {latest} puts delivery around {predicted}{extra}, "
                                             f"after the committed {so['committed_date']}")
             return True
     return False
