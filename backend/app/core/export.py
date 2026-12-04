@@ -43,7 +43,21 @@ def _get(doc, key):
     return doc
 
 
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_text(v: str) -> str:
+    """CSV/formula injection guard: text a spreadsheet would run as a formula gets a leading apostrophe. Public forms
+    (website inquiries, portal requests) put untrusted text into exported lists."""
+    return "'" + v if v.startswith(FORMULA_START) else v
+
+
 def cell(doc: dict, col: tuple):
+    v = _cell(doc, col)
+    return safe_text(v) if isinstance(v, str) else v
+
+
+def _cell(doc: dict, col: tuple):
     key, kind = col[0], (col[2] if len(col) > 2 else None)
     v = _get(doc, key)
     if v is None:
