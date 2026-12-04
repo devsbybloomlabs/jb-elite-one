@@ -23,6 +23,15 @@ router = APIRouter()
 TZ = ZoneInfo(config.TIMEZONE)
 TYPES = ("repair", "pm", "install")
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
+
+
+def fmt_distance(m: float) -> str:
+    """Metres under 1 km ("850 m"), kilometres above ("25 km", "2.4 km"), as the web and mobile apps show them."""
+    if round(m) < 1000:
+        return f"{round(m)} m"
+    return f"{m / 1000:.1f} km" if m < 10_000 else f"{m / 1000:.0f} km"
+
+
 MAX_ACCURACY_SLACK_M = 100  # most a poor GPS fix can add to the check-in radius
 MAX_PIN_ACCURACY_M = 150  # a fix vaguer than this never sets a customer's map pin (as for field visits)
 MAX_DAYS = 62
@@ -397,7 +406,8 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
     t = now()
     pin_set = bool(cust) and not has_pin and not low_accuracy
     # SVC-05: outside the radius is allowed but flagged; the warning goes back to the web and mobile apps
-    warning = (f"You checked in {dist:,} m from the customer's location, outside the {radius:,} m check-in radius. "
+    warning = (f"You checked in {fmt_distance(dist)} from the customer's location, outside the {fmt_distance(radius)} "
+               "check-in radius. "
                "The check-in is flagged for your manager.") if in_radius is False else None
     checkin = {"at": t, "lat": lat, "lng": lng, "accuracy_m": accuracy_m, "distance_m": dist, "in_radius": in_radius,
                "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy, "warning": warning}

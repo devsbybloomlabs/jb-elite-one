@@ -20,3 +20,10 @@ export const roleLabel = (id) => ROLE_NAMES[id] || id.replace(/_/g, " ").replace
 // Today's date (YYYY-MM-DD) in the user's own time zone. toISOString() is UTC, which in Manila is still "yesterday"
 // until 08:00 and made default dates (receipts, claims) fall before the documents they belong to.
 export const localToday = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/** Distances: metres under 1 km ("850 m"), kilometres above ("25 km", "2.4 km"); same rule as the mobile app. */
+export const fmtDistance = (m) => {
+  if (m == null) return "";
+  if (Math.round(m) < 1000) return `${Math.round(m)} m`;
+  return `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
+};

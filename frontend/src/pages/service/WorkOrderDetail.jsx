@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Camera, Check, ClipboardCheck, LocateFixed, Navigation, Plus, Trash2 } from "lucide-react";
 import { API, api, getToken } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtDistance } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -240,8 +240,8 @@ export default function WorkOrderDetail() {
         <div className="min-w-0 space-y-5">
           {ci?.in_radius === false && (
             <Alert kind="warning">
-              {mine ? "You" : w.engineer?.name} checked in {Math.round(ci.distance_m).toLocaleString()} m from the customer's location,
-              outside the {(ci.radius_m || 0).toLocaleString()} m check-in radius. The check-in was allowed but is flagged.
+              {mine ? "You" : w.engineer?.name} checked in {fmtDistance(ci.distance_m)} from the customer's location,
+              outside the {fmtDistance(ci.radius_m || 0)} check-in radius. The check-in was allowed but is flagged.
             </Alert>
           )}
           {ci && ci.in_radius == null && ci.pin_set && <Alert kind="info">The customer had no map location yet, so this check-in set it.</Alert>}
@@ -260,7 +260,7 @@ export default function WorkOrderDetail() {
               ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
               ["Ticket", w.ticket_number || w.ticket?.number || null],
               ["Checked in", ci ? fmtDateTime(ci.at) : null],
-              ["Distance", ci?.distance_m != null ? `${Math.round(ci.distance_m).toLocaleString()} m from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
+              ["Distance", ci?.distance_m != null ? `${fmtDistance(ci.distance_m)} from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
               ["Repair start", w.repair_start ? fmtDateTime(w.repair_start) : null],
               ["Address", cust.address],
             ]} />

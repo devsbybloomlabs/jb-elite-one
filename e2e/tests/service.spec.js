@@ -168,7 +168,7 @@ test.describe("P6 service", () => {
     await expect(page.getByText(/Got your position/)).toBeVisible();
     await page.locator("#wo-photo").setInputFiles({ name: "arrival.png", mimeType: "image/png", buffer: PNG });
     await page.getByRole("button", { name: "Check in", exact: true }).click();
-    await expect(page.getByText(/You checked in .* m from the customer's location, outside the .* m check-in radius/).first()).toBeVisible();
+    await expect(page.getByText(/You checked in \d+(\.\d)? km from the customer's location, outside the [\d,]+ m check-in radius/).first()).toBeVisible();
     await expect(page.getByText(/The check-in was allowed but is flagged/)).toBeVisible();
     // the manager sees the flag on the work order list too
     await loginAs(page, request, "usr_svcmgr", `/service/work-orders/${wo.body.id}`);

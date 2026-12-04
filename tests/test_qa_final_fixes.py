@@ -248,3 +248,10 @@ def test_plt03_feature_flags_description_mentions_the_api():
     rule = MONGO.rules.find_one({"_id": "feature_flags"})
     assert "API" in rule["description"] and "only" not in rule["description"].split(":")[0]
 
+
+# ---------- SVC-05: check-in distances read in km above 1000 m ----------
+
+def test_svc05_check_in_distance_format():
+    from app.modules.service.workorders import fmt_distance
+    assert fmt_distance(850) == "850 m" and fmt_distance(999.4) == "999 m" and fmt_distance(999.6) == "1.0 km"
+    assert fmt_distance(2_430) == "2.4 km" and fmt_distance(25_430) == "25 km"
