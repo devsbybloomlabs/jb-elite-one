@@ -52,7 +52,14 @@ async function toFormData(parts: Multipart): Promise<FormData> {
   return fd;
 }
 
-export type RequestOpts = { method?: string; json?: unknown; form?: Multipart; headers?: Record<string, string>; timeoutMs?: number };
+export type RequestOpts = {
+  method?: string; json?: unknown; form?: Multipart; headers?: Record<string, string>; timeoutMs?: number;
+  /** Background calls: a 401 is just an error here and does not end the session in the app. */
+  quiet401?: boolean;
+};
+
+/** What a screen shows when the server could not be reached at all (instead of the browser's "Failed to fetch"). */
+export const NO_CONNECTION = "Couldn't reach JB Elite. Check your connection and try again.";
 
 export async function request<T = any>(path: string, opts: RequestOpts = {}): Promise<{ data: T; status: number; replay: boolean }> {
   const headers: Record<string, string> = { Accept: "application/json", ...(opts.headers || {}) };
@@ -65,15 +72,15 @@ export async function request<T = any>(path: string, opts: RequestOpts = {}): Pr
   let res: Response;
   try {
     res = await fetch(`${API}${path}`, { method: opts.method || (body ? "POST" : "GET"), headers, body, signal: ctrl.signal });
-  } catch (e) {
-    throw new NetworkError(e instanceof Error ? e.message : "Network error");
+  } catch {
+    throw new NetworkError(NO_CONNECTION);
   } finally {
     clearTimeout(timer);
   }
   const text = await res.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (res.status === 401 && token && onUnauthorized) onUnauthorized();
+  if (res.status === 401 && token && onUnauthorized && !opts.quiet401) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, errorText(data?.detail, `Request failed (${res.status})`), data?.detail);
   return { data, status: res.status, replay: res.headers.get("Idempotent-Replay") === "true" };
 }

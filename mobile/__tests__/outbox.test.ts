@@ -1,23 +1,23 @@
 /// <reference types="jest" />
 // MOB-05 offline queue: order, idempotency keys, parking on refusals, retry after reconnect, file clean-up.
 import { ApiError, NetworkError } from "../src/lib/api";
-import { Outbox } from "../src/lib/outbox";
+import { FILE_GONE, MAX_FAILURES, Outbox, SESSION_EXPIRED } from "../src/lib/outbox";
 
 jest.mock("../src/lib/storage", () => {
   const mem = new Map<string, string>();
   return { storage: { get: async (k: string) => mem.get(k) ?? null, set: async (k: string, v: string) => { mem.set(k, v); },
     remove: async (k: string) => { mem.delete(k); }, _mem: mem } };
 });
-jest.mock("../src/lib/files", () => ({ keepFile: async (uri: string) => `kept:${uri}`, dropFile: async () => {} }));
+jest.mock("../src/lib/files", () => ({ keepFile: async (uri: string) => `kept:${uri}`, dropFile: async () => {}, fileReadable: async () => true }));
 
 const ok = (data: unknown = { ok: true }) => ({ data, status: 200, replay: false });
 
-function setup(handler: (path: string, opts: any) => Promise<any>) {
+function setup(handler: (path: string, opts: any) => Promise<any>, readable: (uri: string) => Promise<boolean> = async () => true) {
   const calls: { path: string; key: string; opts: any }[] = [];
   const dropped: string[] = [];
   let t = 1_000_000;
   const box = new Outbox(async (path, opts: any) => { calls.push({ path, key: opts.headers["Idempotency-Key"], opts }); return handler(path, opts); },
-    () => t, async (uri) => `kept:${uri}`, async (uri) => { dropped.push(uri); });
+    () => t, async (uri) => `kept:${uri}`, async (uri) => { dropped.push(uri); }, readable);
   return { box, calls, dropped, advance: (ms: number) => { t += ms; } };
 }
 
@@ -101,4 +101,101 @@ test("steps for one record never overtake each other, even when the first is bac
   advance(10 * 60_000);
   await box.flush();
   expect(calls.map((c) => c.path).slice(1)).toEqual(["/wo/1/en-route", "/wo/1/check-in"]);
+});
+
+// ---- session binding (QA blocker: an expired session must never lose the queue) ----
+
+test("a 401 pauses sending and keeps the item; the same user signing in again sends it with the same key", async () => {
+  let expired = true;
+  const { box, calls } = setup(async () => { if (expired) throw new ApiError(401, "Not signed in"); return ok(); });
+  await box.bind("u1");
+  const r = await box.submit({ label: "Notes", path: "/notes" });
+  expect(r.status).toBe("waiting");
+  expect(r.error).toBe(SESSION_EXPIRED);
+  expect(box.paused).toBe(true);
+  await box.flush(); // nothing goes while paused
+  expect(calls).toHaveLength(1);
+  expired = false;
+  await box.bind("u1");
+  await box.flush();
+  expect(box.list()).toHaveLength(0);
+  expect(calls[1].key).toBe(calls[0].key);
+});
+
+test("items belong to the user who queued them: another user's session never sends them", async () => {
+  const { box, calls } = setup(async () => { throw new NetworkError("offline"); });
+  await box.bind("u1");
+  await box.submit({ label: "Mine", path: "/u1" });
+  box.pause();
+  expect(await box.othersCount("u2")).toBe(1);
+  expect(await box.othersCount("u1")).toBe(0);
+  const before = calls.length;
+  await box.bind("u2");
+  await box.flush();
+  expect(calls).toHaveLength(before);
+  await box.clear(); // discarded on purpose
+  expect(await box.othersCount("u2")).toBe(0);
+});
+
+test("signed out (unbound) sends nothing", async () => {
+  const { box, calls } = setup(async () => ok());
+  box.unbind();
+  const r = await box.submit({ label: "A", path: "/a" }, 50);
+  expect(r.status).toBe("waiting");
+  expect(calls).toHaveLength(0);
+});
+
+// ---- MOB-05: items that can never go ----
+
+test("any waiting item can be removed", async () => {
+  const { box } = setup(async () => { throw new NetworkError("offline"); });
+  const r = await box.submit({ label: "A", path: "/a" });
+  expect(r.status).toBe("waiting");
+  await box.remove(r.id);
+  expect(box.list()).toHaveLength(0);
+});
+
+test(`an item that keeps failing is parked after ${MAX_FAILURES} tries`, async () => {
+  const { box, advance } = setup(async () => { throw new ApiError(500, "Internal error"); });
+  const r = await box.submit({ label: "A", path: "/a" }, 50);
+  for (let n = 0; n < MAX_FAILURES + 2; n += 1) { advance(10 * 60_000); await box.flush(); }
+  const [item] = box.list();
+  expect(item.status).toBe("parked");
+  expect(item.error).toMatch(/Tried 8 times/);
+  expect(item.id).toBe(r.id);
+});
+
+test("an item whose photo is gone from the phone is parked with a clear message", async () => {
+  const { box, calls } = setup(async () => ok(), async () => false);
+  const r = await box.submit({ label: "Photo", path: "/photo", form: { photo: { uri: "blob:x", name: "p.jpg", type: "image/jpeg" } } });
+  expect(r.status).toBe("parked");
+  expect(r.error).toBe(FILE_GONE);
+  expect(calls).toHaveLength(0);
+});
+
+// ---- dependent steps (offline "Submit claim") ----
+
+test("a dependent step is sent after its earlier step, with the created id in its path", async () => {
+  let online = false;
+  const { box, calls, advance } = setup(async (path) => {
+    if (!online) throw new NetworkError("offline");
+    return ok(path === "/claims" ? { id: "exp_9" } : { status: "submitted" });
+  });
+  const create = await box.enqueue({ label: "New claim", group: "g", path: "/claims", json: { a: 1 } });
+  const submit = await box.submit({ label: "Submit claim", group: "g", path: "/claims/{id}/submit", after: create.id });
+  expect(submit.status).toBe("waiting");
+  online = true;
+  advance(10 * 60_000);
+  await box.flush();
+  expect(calls.filter((c) => !!c.path).map((c) => c.path).slice(-2)).toEqual(["/claims", "/claims/exp_9/submit"]);
+  expect(box.list()).toHaveLength(0);
+  expect(box.get(create.id)?.response).toEqual({ id: "exp_9" });
+});
+
+test("removing a step removes the steps that depend on it", async () => {
+  const { box } = setup(async () => { throw new NetworkError("offline"); });
+  const create = await box.enqueue({ label: "New claim", group: "g", path: "/claims" });
+  await box.enqueue({ label: "Submit claim", group: "g", path: "/claims/{id}/submit", after: create.id });
+  await box.remove(create.id);
+  expect(box.list()).toHaveLength(0);
 });

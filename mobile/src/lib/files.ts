@@ -23,3 +23,12 @@ export async function dropFile(uri: string): Promise<void> {
     // already gone
   }
 }
+
+/** False when a queued photo or recording is gone (deleted, or the app's storage was cleared). */
+export async function fileReadable(uri: string): Promise<boolean> {
+  try {
+    return new File(uri).exists;
+  } catch {
+    return false;
+  }
+}

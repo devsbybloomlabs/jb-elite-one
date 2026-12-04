@@ -177,4 +177,58 @@ test.describe("Mobile field app (P9)", () => {
     expect(claim.receipt).toBeTruthy();
     await page.screenshot({ path: `/private/tmp/claude-501/s/292769134490/scratchpad/mobile-shots/field-claim-submitted.png`, fullPage: true });
   });
+
+  test("MOB-05 an expired session keeps the queue: sign in again as the same user sends it; another user cannot take over", async ({ page, request }) => {
+    const rep = await api(request, "usr_rep_ph");
+    const visit = await newPlannedVisit(rep, "expiry");
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/visits/${visit.id}`);
+    await expect(page.getByRole("heading", { name: visit.customer_name })).toBeVisible();
+
+    // the server says the session has expired for this write
+    const cancelUrl = `**/api/field/visits/${visit.id}/cancel`;
+    await page.route(cancelUrl, (r) => r.fulfill({ status: 401, contentType: "application/json", body: '{"detail":"Session expired"}' }));
+    await page.getByLabel("Reason for cancelling").fill("Customer moved the meeting");
+    await page.getByRole("button", { name: "Cancel visit" }).click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 20000 });
+    await expect(page.getByText("Your session ended. Sign in again as Paolo Garcia to send 1 saved change.")).toBeVisible();
+    await page.unroute(cancelUrl);
+    expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned");
+
+    // a different person is refused while Paolo's change is unsent
+    await page.getByRole("button", { name: "Demo sign in as Sales Manager" }).click();
+    await expect(page.getByText(/This phone has 1 saved change from Paolo Garcia that was not sent/)).toBeVisible();
+    await page.getByRole("button", { name: "Cancel sign-in" }).click();
+    expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned");
+
+    // the same user signs in again: the queued cancel goes out once
+    await page.getByRole("button", { name: "Demo sign in as Paolo Garcia" }).click();
+    await expect(page.getByText(/^Hello, /)).toBeVisible({ timeout: 20000 });
+    await expect.poll(async () => (await rep.get(`/field/visits/${visit.id}`)).status, { timeout: 30000 }).toBe("cancelled");
+  });
+
+  test("MOB-05 sign-out with unsent changes warns first; cached screens are per user and removed on sign-out", async ({ page, context, request }) => {
+    const rep = await api(request, "usr_rep_ph");
+    const visit = await newPlannedVisit(rep, "signout");
+    await signInAs(page, "Paolo Garcia");
+    await page.goto(`${APP}/visits/${visit.id}`);
+    await expect(page.getByRole("heading", { name: visit.customer_name })).toBeVisible();
+    const cacheKeys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("jb_cache:")));
+    expect((await cacheKeys()).length).toBeGreaterThan(0);
+    expect((await cacheKeys()).every((k) => k.startsWith("jb_cache:usr_rep_ph:"))).toBe(true);
+
+    await context.setOffline(true);
+    await page.getByLabel("Reason for cancelling").fill("Offline cancel that gets discarded");
+    await page.getByRole("button", { name: "Cancel visit" }).click();
+    await expect(page.getByText(/Saved offline, will sync/).first()).toBeVisible({ timeout: 20000 });
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByText(/This phone still has 1 unsent change/)).toBeVisible();
+    await page.getByRole("button", { name: "Sign out anyway and discard 1 unsent change" }).click();
+    await context.setOffline(false);
+    await expect(page).toHaveURL(/\/login/, { timeout: 20000 });
+    expect(await cacheKeys()).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem("jb_outbox_v1"))).toBe("[]");
+    expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned");
+  });
 });

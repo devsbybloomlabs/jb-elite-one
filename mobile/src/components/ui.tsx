@@ -1,5 +1,5 @@
 // Shared building blocks for every screen: consistent spacing, 44pt touch targets, labelled inputs.
-import { ReactNode } from "react";
+import { ComponentRef, ReactNode, Ref } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius, space } from "@/lib/theme";
@@ -55,11 +55,11 @@ export function Button({ title, onPress, busy, disabled, variant = "primary", la
   );
 }
 
-export function Field({ label, error, hint, ...props }: TextInputProps & { label: string; error?: string | null; hint?: string }) {
+export function Field({ label, error, hint, ref, ...props }: TextInputProps & { label: string; error?: string | null; hint?: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   return (
     <View style={{ gap: space(1) }}>
       <Text style={s.label} nativeID={`lbl-${label}`}>{label}</Text>
-      <TextInput accessibilityLabel={label} aria-label={label} placeholderTextColor={colors.muted}
+      <TextInput ref={ref} accessibilityLabel={label} aria-label={label} placeholderTextColor={colors.muted}
         style={[s.input, props.multiline && { minHeight: 110, textAlignVertical: "top" }, error ? { borderColor: colors.danger } : null]} {...props} />
       {hint && !error ? <Text style={s.hint}>{hint}</Text> : null}
       {error ? <Text style={s.error} accessibilityLiveRegion="polite">{error}</Text> : null}
