@@ -183,8 +183,18 @@ async def _store_lead(doc: dict) -> tuple[dict, bool]:
         return existing, False
 
 
-async def sync_lead(d: dict, event_id: str) -> dict:
+async def sync_lead(d: dict, event_id: str, *, auto_match: tuple[str, ...] = ("email", "domain", "phone")) -> dict:
+    """`auto_match` limits which kinds of match attach the lead to a customer on their own. Unverified senders (the
+    public website form) attach only on an exact contact email; a domain or phone match waits in the queue with the
+    customer as a suggestion, so an outsider can't write onto a customer's timeline or open a deal for it."""
     cust, by, _con = await match(d.get("email"), d.get("phone"))
+    if cust and by not in auto_match:
+        lead, is_new = await _store_lead({**_lead_doc(d, event_id, "pending"), "suggested_customer_code": cust["code"],
+                                          "suggested_customer_name": cust["name"], "suggested_by": by})
+        if is_new:
+            await audit.log(BLOOM_USER, "marketing.lead_queued", "marketing_lead", lead["_id"], after=lead,
+                            company_id=lead["company_id"])
+        return {"lead_id": lead["_id"], "queued": True, "duplicate_lead": not is_new}
     if cust:
         lead, is_new = await _store_lead(_lead_doc(d, event_id, "matched", cust, by))
         if not is_new:

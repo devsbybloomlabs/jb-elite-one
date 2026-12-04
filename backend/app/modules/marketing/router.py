@@ -239,6 +239,41 @@ async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(
     return {**out(after), "customer": out(cust), "opportunity_id": opp["_id"], "opportunity_number": opp["number"]}
 
 
+class AttachIn(BaseModel):
+    customer_code: str = Field(..., min_length=3, max_length=40)
+
+
+@router.post("/leads/{lid}/attach")
+async def attach(lid: str, body: AttachIn, user: dict = Depends(require("marketing", "create"))):
+    """Queued lead -> an existing customer (usually the suggested one from a domain or phone match on an unverified
+    website sender). Same effect as an automatic match: activity, plus a lead-stage deal if the customer has none."""
+    lead = await _lead(lid, user)
+    cust = await db.customers.find_one({"code": body.customer_code, **scope_filter(user)})
+    if not cust:
+        raise HTTPException(404, "Customer not found")
+    claim = await db.marketing_leads.update_one({"_id": lid, "status": "pending"},
+                                                {"$set": {"status": "attaching", "claimed_by": actor(user), "updated_at": now()}})
+    if claim.modified_count != 1:
+        raise HTTPException(409, f"Lead is already {lead['status']}")
+    try:
+        d = {**lead, "text": lead.get("message"), "lead_id": lid}
+        opp = await sync.open_opportunity(cust, lead["source"], lead["name"])
+        act = await sync._activity(cust, "lead", d, (lead.get("event_ids") or [lid])[0], "staff",
+                                   opportunity_id=opp["_id"] if opp else None)
+    except Exception:
+        await db.marketing_leads.update_one({"_id": lid, "status": "attaching"},
+                                            {"$set": {"status": "pending"}, "$unset": {"claimed_by": ""}})
+        raise
+    await db.marketing_leads.update_one({"_id": lid}, {"$set": {
+        "status": "matched", "customer_code": cust["code"], "customer_name": cust["name"], "matched_by": "staff",
+        "activity_id": act["_id"], "opportunity_id": opp["_id"] if opp else None, "company_id": cust["company_id"],
+        "attached_by": actor(user), "updated_at": now()}})
+    after = await db.marketing_leads.find_one({"_id": lid})
+    await audit.log(user, "marketing.lead_attached", "marketing_lead", lid, before=lead, after=after,
+                    company_id=cust["company_id"])
+    return out(after)
+
+
 class DiscardIn(BaseModel):
     reason: str | None = Field(None, max_length=500)
 

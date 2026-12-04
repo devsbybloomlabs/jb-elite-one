@@ -67,6 +67,13 @@ export default function Leads() {
   const counts = data?.counts || {};
   const canWork = can("marketing", "create");
 
+  // An unverified sender (website form) whose domain or phone matched a customer waits here; staff attach it once checked.
+  const attach = async (r) => {
+    const res = await run(`a-${r.id}`, () => api.post(`/marketing/leads/${r.id}/attach`, { customer_code: r.suggested_customer_code }),
+      `${r.name} attached to ${r.suggested_customer_name || r.suggested_customer_code}`);
+    if (res) reload();
+  };
+
   const simulate = async () => {
     const r = await run("sim", () => api.post("/marketing/mock/event", { type: "lead.created" }),
       (res) => (res.data.matched ? `Lead matched ${res.data.matched}` : "New lead added to the queue"));
@@ -75,7 +82,7 @@ export default function Leads() {
 
   return (
     <>
-      <PageHeader title="Leads" sub="Leads and replies from BloomEngage and BloomConnect that matched no customer. Convert them into Sales or discard them."
+      <PageHeader title="Leads" sub="Leads and replies from BloomEngage, BloomConnect and the website that matched no customer. Convert them into Sales or discard them."
         actions={mode.data?.mode === "mock" && canWork && (
           <Button onClick={simulate} busy={busy === "sim"}><Sparkles className="h-4 w-4" aria-hidden="true" /> Simulate lead</Button>)} />
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Lead status">
@@ -104,10 +111,15 @@ export default function Leads() {
           { key: "status", label: "Status", render: (r) => (r.customer_code
             ? <div className="flex flex-col gap-1"><Status value={r.status} />
                 <Link className="text-xs text-jb-soft hover:underline" to={`/sales/customers/${r.customer_code}`}>{r.customer_name || r.customer_code}</Link></div>
-            : <Status value={r.status} />) },
+            : <div className="flex flex-col gap-1"><Status value={r.status} />
+                {r.suggested_customer_code && <span className="text-xs text-white/50">Possible match ({r.suggested_by}):{" "}
+                  <Link className="text-jb-soft hover:underline" to={`/sales/customers/${r.suggested_customer_code}`}>{r.suggested_customer_name || r.suggested_customer_code}</Link></span>}</div>) },
           { key: "actions", label: <span className="sr-only">Actions</span>, className: "w-0 whitespace-nowrap", render: (r) => (r.status === "pending" && canWork ? (
             <div className="flex justify-end gap-2">
-              <Button onClick={() => setConverting(r)} aria-label={`Convert ${r.name}`}>Convert</Button>
+              {r.suggested_customer_code && (
+                <Button busy={busy === `a-${r.id}`} aria-label={`Attach ${r.name} to ${r.suggested_customer_name || r.suggested_customer_code}`}
+                        onClick={() => attach(r)}>Attach</Button>)}
+              <Button variant={r.suggested_customer_code ? "ghost" : undefined} onClick={() => setConverting(r)} aria-label={`Convert ${r.name}`}>Convert</Button>
               <Button variant="ghost" onClick={() => setDiscarding(r)} aria-label={`Discard ${r.name}`}>Discard</Button>
             </div>) : null) },
         ]} />
