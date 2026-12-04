@@ -14,7 +14,7 @@ import { FormDialog, Status, TextArea, label, useAction } from "@/components/biz
 import { CHANNEL_LABEL } from "./Campaigns";
 
 const FILTERS = [["pending", "To review"], ["matched", "Matched"], ["converted", "Converted"], ["discarded", "Discarded"], ["all", "All"]];
-const SOURCE = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect" };
+const SOURCE = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect", website: "Website" };
 const COMPANIES = [{ value: "JBE-PH", label: "JB Elite Philippines" }, { value: "JBE-TH", label: "JB Elite Thailand" },
   { value: "JBE-SG", label: "JB Elite Singapore" }, { value: "JBE-US", label: "JB Elite USA" }];
 

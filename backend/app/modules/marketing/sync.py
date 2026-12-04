@@ -25,7 +25,8 @@ from app.modules.marketing import credits
 
 log = logging.getLogger(__name__)
 
-SOURCES = {"bloomengage": "BloomEngage", "bloomconnect": "BloomConnect"}
+SOURCES = {"bloomengage": "BloomEngage", "bloomconnect": "BloomConnect"}  # sources Bloom may sign webhooks for
+SOURCE_LABELS = {**SOURCES, "website": "Website"}  # every lead source, incl. the public site form (WEB-05)
 EVENT_TYPES = ("lead.created", "reply.received", "credits.used", "credits.reloaded")
 MAX_AGE_S = 300
 # Free-mail and ISP domains never identify a company (PLACEHOLDER list, extend as needed).
@@ -96,9 +97,9 @@ async def owner_for(company_id: str, account_owner_email: str | None = None) -> 
 async def _opportunity_title(source: str, name: str) -> str:
     tpl = (await rules.get("bloom_sync", {}) or {}).get("opportunity_title") or "{source} lead: {name}"
     try:
-        return tpl.format(source=SOURCES.get(source, source), name=name)
+        return tpl.format(source=SOURCE_LABELS.get(source, source), name=name)
     except (KeyError, IndexError, ValueError):
-        return f"{SOURCES.get(source, source)} lead: {name}"
+        return f"{SOURCE_LABELS.get(source, source)} lead: {name}"
 
 
 async def open_opportunity(cust: dict, source: str, name: str) -> dict | None:

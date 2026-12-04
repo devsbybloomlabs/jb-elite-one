@@ -215,7 +215,7 @@ async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(
         cust["code"] = await _new_customer_code()
         await db.customers.insert_one(cust)
         await audit.log(user, "customer.created", "customer", cust["code"], after=cust, company_id=company_id,
-                        reason=f"Converted {sync.SOURCES[lead['source']]} lead")
+                        reason=f"Converted {sync.SOURCE_LABELS.get(lead['source'], lead['source'])} lead")
         con = {"_id": new_id("con"), "name": lead["name"], "email": lead.get("email"), "phone": lead.get("phone"),
                "title": lead.get("title"), "is_primary": True, "decision_maker": False, "customer_code": cust["code"],
                "company_id": company_id, "source": lead["source"], "created_at": t}
