@@ -57,7 +57,9 @@ async def load_permissions(user: dict) -> dict:
 
 
 async def can(user: dict, module: str, action: str) -> bool:
-    return _allows(await load_permissions(user), module, action)
+    """Role allows it and the module isn't switched off (PLT-03), so routes that check `can()` directly
+    (export, approvals, files) close with the feature flag like `require()` routes do."""
+    return _allows(await load_permissions(user), module, action) and await module_enabled(module)
 
 
 # PLT-03 feature flags: a module switched off in the `feature_flags` rule is closed in the API too, not only hidden
@@ -85,7 +87,7 @@ async def module_enabled(module: str) -> bool:
 
 def require(module: str, action: str = "view"):
     async def dep(user: dict = Depends(current_user)) -> dict:
-        if not await can(user, module, action):
+        if not _allows(await load_permissions(user), module, action):
             raise HTTPException(403, f"You don't have {action} access to {module}")
         if not await module_enabled(module):
             raise HTTPException(403, "This part of the system is switched off")

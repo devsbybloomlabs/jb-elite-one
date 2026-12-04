@@ -43,3 +43,21 @@ def test_sal05_lost_quotation_lines_show_nothing_reserved():
     assert lost["lines"][0]["reserved_qty"] == 0 and _active_reserved(q["id"]) == 0
     assert requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"),
                          json={"reason": "again"}).status_code == 409
+
+
+# ---------- PLT-03: a switched-off module can't be exported either ----------
+
+def test_plt03_feature_flag_off_closes_export():
+    admin = h("admin")
+    flags = ok(requests.get(f"{BASE}/admin/rules/feature_flags", headers=admin))["value"]
+    assert requests.get(f"{BASE}/export/opportunities", headers=admin).status_code == 200
+    ok(requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin,
+                    json={"value": {**flags, "sales": False}, "reason": "test: switch sales off"}))
+    try:
+        r = requests.get(f"{BASE}/export/opportunities", headers=admin)
+        assert r.status_code == 403 and "switched off" in r.text
+        names = [d["name"] for d in ok(requests.get(f"{BASE}/export", headers=admin))["items"]]
+        assert "opportunities" not in names and "users" in names
+    finally:
+        ok(requests.put(f"{BASE}/admin/rules/feature_flags", headers=admin, json={"value": flags, "reason": "test: restore"}))
+    assert requests.get(f"{BASE}/export/opportunities", headers=admin).status_code == 200

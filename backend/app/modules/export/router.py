@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from app.core import audit
 from app.core.db import db
 from app.core.export import DATASETS, Dataset, register, to_csv, to_xlsx
-from app.core.rbac import can, scope_filter
+from app.core.rbac import can, module_enabled, scope_filter
 from app.modules.auth.deps import current_user
 
 register(Dataset("users", "Users", "users", "admin",
@@ -39,6 +39,8 @@ async def export(name: str, format: str = "csv", user: dict = Depends(current_us
     ds = DATASETS.get(name)
     if not ds:
         raise HTTPException(404, "Unknown dataset")
+    if not await module_enabled(ds.module):
+        raise HTTPException(403, "This part of the system is switched off")
     if not await can(user, ds.module, "export"):
         raise HTTPException(403, f"You don't have export access to {ds.module}")
     if format not in ("csv", "xlsx"):
