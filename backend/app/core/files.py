@@ -42,7 +42,8 @@ bucket = AsyncIOMotorGridFSBucket(db, bucket_name="files")
 async def save(upload: UploadFile, *, user: dict, module: str, entity: str, entity_id: str, kind: str,
                company_id: str | None, allowed: set[str] | None = None, max_bytes: int = MAX_BYTES,
                data: bytes | None = None) -> dict:
-    data = data if data is not None else await upload.read()
+    # read at most one byte past the limit, so an oversized upload is refused without loading it all into memory
+    data = data if data is not None else await upload.read(max_bytes + 1)
     if not data:
         raise HTTPException(400, "Empty file")
     if len(data) > max_bytes:

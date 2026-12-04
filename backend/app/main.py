@@ -49,6 +49,8 @@ from version import RELEASE
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.core.startup_checks import enforce
+    enforce()  # PLT-08: no dev secrets outside DEMO_LOGIN environments
     await ensure_indexes()
     await seed_all(db)
     jobs.start()
