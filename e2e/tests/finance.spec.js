@@ -144,6 +144,13 @@ test.describe("Finance: collections and bank", () => {
     await expect(page.getByText("Matched", { exact: true }).last()).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: ref })).toHaveCount(0);
     await page.getByRole("row").filter({ hasText: "SERVICE CHARGE" }).getByRole("button", { name: "Post to account" }).first().click();
+    // FIN-04 the account comes from the company's chart of accounts, searchable (not a fixed short list)
+    const dlg = page.getByRole("dialog");
+    await expect(dlg.getByRole("button", { name: "Account" })).toContainText("6600 Bank charges");
+    await dlg.getByRole("button", { name: "Account" }).click();
+    await page.getByPlaceholder("Search account code or name").fill("office");
+    await page.getByRole("option", { name: /6700 Office, communication and supplies/ }).click();
+    await expect(dlg.getByRole("button", { name: "Account" })).toContainText("6700 Office");
     await page.getByRole("button", { name: "Post", exact: true }).click();
     await expect(page.getByText("Posted to the ledger")).toBeVisible();
     await page.getByRole("row").filter({ hasText: "UNKNOWN CREDIT" }).getByRole("button", { name: "Set aside" }).first().click();

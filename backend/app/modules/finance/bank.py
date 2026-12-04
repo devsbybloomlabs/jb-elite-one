@@ -430,7 +430,7 @@ async def post_line(lid: str, body: PostIn, user: dict = Depends(require("financ
     line = await get_scoped("bank_lines", lid, user, "Bank line")
     accs = await ledger.accounts_map(line["company_id"])
     acc = accs.get(body.account)
-    if not acc or acc["type"] not in ("income", "expense") or acc.get("intercompany"):
+    if not acc or acc["type"] not in ("income", "expense") or acc.get("intercompany") or acc.get("active") is False:
         raise HTTPException(400, "Choose an income or expense account (for example 6600 Bank charges)")
     line = await _claim(lid)
     try:

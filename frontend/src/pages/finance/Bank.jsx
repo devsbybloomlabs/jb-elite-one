@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, useAction } from "@/components/biz";
+import SearchPicker from "@/components/SearchPicker";
 import { money } from "./common";
 
 function Summary({ accountId, version }) {
@@ -23,6 +24,26 @@ function Summary({ accountId, version }) {
         {data.statement_end && <p className="text-xs text-white/45">Statement to {data.statement_end}</p>}</div>
       <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{data.book_receipts_not_on_statement}</p><p className="text-sm text-white/70">Receipts in the books, not yet on a statement</p></div>
     </section>
+  );
+}
+
+/** FIN-04: any active income or expense account in the line's company's chart of accounts, searchable by code or name. */
+function PostingAccount({ companyId, value, onChange, selectedLabel }) {
+  const [all, setAll] = useState(null);
+  const load = async (q) => {
+    let rows = all;
+    if (!rows) {
+      rows = (await api.get("/finance/accounts", { params: { company_id: companyId } })).data.items
+        .filter((a) => ["income", "expense"].includes(a.type) && !a.intercompany && a.active !== false);
+      setAll(rows);
+    }
+    const t = (q || "").trim().toLowerCase();
+    return t ? rows.filter((a) => a.code.toLowerCase().includes(t) || a.name.toLowerCase().includes(t)) : rows;
+  };
+  return (
+    <SearchPicker label="Account" value={value} onChange={onChange} load={load} getKey={(a) => a.code}
+      getLabel={(a) => `${a.code} ${a.name}`} getSub={(a) => (a.type === "income" ? "Income" : "Expense")}
+      selectedLabel={selectedLabel} placeholder="Search account code or name" emptyText="No matching income or expense account." />
   );
 }
 
@@ -95,7 +116,7 @@ export default function Bank() {
                     </div>
                   )) : <p className="text-sm text-white/50">No match in the books.</p>}
                   {edit && <div className="flex gap-2 pt-1">
-                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ account: l.amount_minor < 0 ? "6600" : "4100", memo: l.description }); setDialog({ line: l, kind: "post" }); }}>Post to account</Button>
+                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ account: l.amount_minor < 0 ? "6600" : "4100", accountName: l.amount_minor < 0 ? "Bank charges" : "Service revenue", memo: l.description }); setDialog({ line: l, kind: "post" }); }}>Post to account</Button>
                     <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ reason: "" }); setDialog({ line: l, kind: "ignore" }); }}>Set aside</Button>
                   </div>}
                 </div>
@@ -109,8 +130,8 @@ export default function Bank() {
         description={dialog && `${dialog.line.description} · ${money(dialog.line.amount_minor, dialog.line.currency)}`}>
         {dialog?.kind === "post" ? (
           <>
-            <Select label="Account" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}
-              options={[{ value: "6600", label: "6600 Bank charges" }, { value: "4100", label: "4100 Service revenue" }, { value: "7100", label: "7100 Foreign exchange gain/loss" }, { value: "6200", label: "6200 Rent and utilities" }]} />
+            <PostingAccount companyId={dialog.line.company_id} value={f.account} onChange={(a) => setF({ ...f, account: a.code, accountName: a.name })}
+              selectedLabel={f.accountName ? `${f.account} ${f.accountName}` : f.account} />
             <Input label="Memo" required value={f.memo || ""} onChange={(e) => setF({ ...f, memo: e.target.value })} />
           </>
         ) : <Input label="Reason" required value={f.reason || ""} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Asked the bank to trace this deposit" />}
