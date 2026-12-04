@@ -240,3 +240,11 @@ def test_sup04_dispatch_section_shows_the_dispatch_screenshot():
     for _, name in imgs:
         r = requests.get(f"{BASE}/help/img/{name}", headers=h("qa"))
         assert r.status_code == 200 and len(r.content) < 120_000, (name, len(r.content))
+
+
+# ---------- PLT-03: the feature_flags rule says what it really does ----------
+
+def test_plt03_feature_flags_description_mentions_the_api():
+    rule = MONGO.rules.find_one({"_id": "feature_flags"})
+    assert "API" in rule["description"] and "only" not in rule["description"].split(":")[0]
+

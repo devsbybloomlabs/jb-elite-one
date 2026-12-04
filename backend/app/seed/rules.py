@@ -10,6 +10,11 @@ from app.rules import seed
 from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX, DOC_TYPES
 
 
+FEATURE_FLAGS_DESCRIPTION = ("Switch a module off in this environment by setting it to false: its tab is hidden and "
+                             "its API, exports and files are closed too (admin stays on).")
+OLD_FEATURE_FLAGS_DESCRIPTIONS = {"Hide a module tab in this environment by setting it to false."}
+
+
 async def seed_rules(db):
     await seed(db, "authority_matrix", DEFAULT_MATRIX, category="approvals", label="Authority matrix",
                description="Approval limits (PHP) per document type, plus reminder and escalation timing.",
@@ -27,7 +32,7 @@ async def seed_rules(db):
                description="Named person (user id) per role for AI reviews. Empty = first active user in the role.",
                placeholder=True)
     await seed(db, "feature_flags", {}, category="platform", label="Feature flags",
-               description="Hide a module tab in this environment by setting it to false.", placeholder=False)
+               description=FEATURE_FLAGS_DESCRIPTION, placeholder=False)
     await seed(db, "branding", {"app_name": "JB Elite One", "primary_color": "#1F99DD", "logo_url": "/jb-logo.png",
                                 "powered_by": "Powered by Bloom DevLabs", "powered_by_modules": ["marketing"]},
                category="platform", label="Branding",
@@ -128,6 +133,9 @@ async def seed_rules(db):
         for key, cfg in DEFAULT_SUPPORT_MATRIX.items():
             if key not in (sup.get("value") or {}):
                 await db.rules.update_one({"_id": "support_matrix"}, {"$set": {f"value.{key}": cfg}})
+    # PLT-03: feature flags close the module in the API too; refresh the stored description unless someone edited it
+    await db.rules.update_one({"_id": "feature_flags", "description": {"$in": list(OLD_FEATURE_FLAGS_DESCRIPTIONS)}},
+                              {"$set": {"description": FEATURE_FLAGS_DESCRIPTION}})
     # automation matrix stored before P2 lacks the new actions; add them without touching edited ones
     stored = await db.rules.find_one({"_id": "automation_matrix"}, {"value": 1})
     if stored:
