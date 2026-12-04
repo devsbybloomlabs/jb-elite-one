@@ -1,6 +1,6 @@
 /** Shared pieces for the Finance pages (P4): company picker, periods, figures and money formats. */
 import { useEffect } from "react";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ export const compact = (m) => {
 };
 export const money = (m, c) => fmtMoney(m, c);
 export const whole = (m, c) => fmtMoney(m, c).replace(/\.\d\d$/, "");
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => localToday();
 
 export function useCompanies() {
   const { data } = useApi("/finance/companies");

@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, ChevronRight, Circle, XCircle } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, localToday } from "@/lib/format";
 import { Badge } from "@/components/ui";
 import { Card, Status, label } from "@/components/biz";
 import { cn } from "@/lib/utils";
 
 export const money = (m, c) => fmtMoney(m, c);
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => localToday();
 export const CURRENCIES = ["PHP", "THB", "SGD", "USD"];
 
 export function useRoles() {

@@ -1,7 +1,7 @@
 /** Shared pieces for the HR pages (P5): companies, figures, payslip view and small formatters. */
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, localToday } from "@/lib/format";
 import { Select } from "@/components/ui";
 import { Status } from "@/components/biz";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ export const COMPANIES = [
 export const money = (m, c) => fmtMoney(m, c || "PHP");
 export const whole = (m, c) => money(m, c).replace(/\.\d\d$/, "");
 export const thisMonth = () => new Date().toISOString().slice(0, 7);
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+export const todayIso = () => localToday();
 export const lastMonth = () => {
   const d = new Date();
   d.setDate(1);

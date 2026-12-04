@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -12,7 +12,7 @@ import DataTable from "@/components/ui/DataTable";
 
 export const php = (m) => (m == null ? "-" : fmtMoney(m, "PHP").replace(/\.\d\d$/, ""));
 export const pct = (p) => (p == null ? "-" : `${Math.round(p * 100)}%`);
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => localToday();
 
 export const PERIODS = [
   { value: "week", label: "Week" }, { value: "month", label: "Month" },

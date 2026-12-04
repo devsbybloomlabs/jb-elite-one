@@ -16,3 +16,7 @@ export const timeAgo = (iso) => {
 
 const ROLE_NAMES = { ceo: "CEO", hr_officer: "HR Officer", super_admin: "Super Admin" };
 export const roleLabel = (id) => ROLE_NAMES[id] || id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Today's date (YYYY-MM-DD) in the user's own time zone. toISOString() is UTC, which in Manila is still "yesterday"
+// until 08:00 and made default dates (receipts, claims) fall before the documents they belong to.
+export const localToday = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
