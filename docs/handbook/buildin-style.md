@@ -33,14 +33,13 @@ The repo is the source of truth: `docs/handbook/` for the handbook, and `backend
 - **Other sections:** summary callout, then a two-column grid of cards (icon, page mention, one-line description).
 - **Product & Decisions:** cards for the overview, client blockers and the Decision Log database, plus a status legend (Accepted, Default (unconfirmed), Superseded).
 
-## Screenshots
+## Pushing to Buildin
 
-Upload each `backend/app/modules/help/guides/img/*.jpg` with `buildin_create_file_upload` (parent: its guide page), PUT the bytes to the returned URL, then record `{"<file>.jpg": {"oss_name": ..., "size": ...}}` in `docs/handbook/buildin-images.json`. The renderer skips images not in that file.
+Use the Buildin CLI (`buildin`, signed in once with `buildin login --browser`), never agents copying block JSON (they rebuilt pages inexactly from compressed tool output).
 
-## Re-syncing a page
-
-1. Edit the markdown (handbook file or guide).
-2. `python3 scripts/buildin_sync.py --out <dir> --only help-center/finance.md` writes the block JSON (chunks of at most 90 blocks). `--list` prints every page path.
-3. Replace pages whole: create a new page under the same parent with the same title and icon, append each chunk with `buildin_append_block_children`, trash the old page, and update its id in `docs/handbook/buildin-ids.json`.
-4. Landing pages: append the new blocks with `"after": <first block id>` so they sit above the child pages, then trash the old blocks (never child pages or databases).
-5. Decisions: each one is a row in the Decision Log database (ID, Date, Area, Status, Source). Add a row when you add a decision to `product/decisions.md`.
+- `python3 scripts/buildin_push.py rebuild [--only <handbook path> ...]`: creates a fresh page beside each old one, uploads its screenshots, appends the exact render, checks the block count, repoints landing page mentions and rewrites `buildin-ids.json` / `buildin-images.json`. Resumable via its state file.
+- `python3 scripts/buildin_push.py trash-old`: moves the replaced pages to Buildin's trash (recoverable).
+- `python3 scripts/buildin_push.py verify`: compares every page's block count with the render.
+- The CLI cannot delete blocks, which is why pages are replaced rather than cleared. Landing pages (root, sections) are only repointed; re-render them by hand if their text changes.
+- `python3 scripts/buildin_sync.py --out <dir> [--split]` still writes the block JSON for inspection.
+- The Decision Log is a database: add or edit rows when `product/decisions.md` changes.
