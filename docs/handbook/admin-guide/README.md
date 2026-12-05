@@ -1,4 +1,4 @@
-# Admin Guide
+# Overview and roles
 
 Index of the internal guide to every staff module, grouped like the sidebar (JB Elite admins and managers, plus the Bloom DevLabs team).
 

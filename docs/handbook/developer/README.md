@@ -1,4 +1,4 @@
-# Developer Docs
+# Overview
 
 Index of the developer docs for JB Elite One, the ERP and AI platform Bloom DevLabs builds for JB Elite (staff app, customer portal, Teams agent, mobile app and public website).
 
