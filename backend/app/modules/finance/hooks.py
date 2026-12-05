@@ -3,8 +3,9 @@ transactions posted automatically). A failure here never blocks the source docum
 the nightly `finance_sync` job (idempotent) picks the document up again."""
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 
+from app.core import fx
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -38,6 +39,25 @@ async def so_delivered(so_id: str, by: dict | None = None, on: str | None = None
         return
     on = on or so.get("delivered_date") or local_today().isoformat()
     await _safe("so_delivered", so_id, inv_mod.run_trigger(so, "delivered", by=by or SYSTEM, on=on))
+
+
+async def record_customer_payment(pay_id: str, so: dict, *, invoice_no: str, method: str, currency: str,
+                                  amount_minor: int, bank_reference: str, received_date: str, proof: dict,
+                                  by: dict) -> dict:
+    """A customer payment logged against a sales order (LOG-07): stored with its PHP equivalent, then applied to the
+    order's invoice. Logistics records payments only through this."""
+    try:
+        conv = await fx.convert(amount_minor, currency, "PHP", date.fromisoformat(received_date))
+    except LookupError:
+        conv = {"amount_minor": None, "rate": None, "rate_date": None}
+    pay = {"_id": pay_id, "so_id": so["_id"], "so_number": so["number"], "company_id": so["company_id"],
+           "customer_code": so["customer_code"], "customer_name": so["customer_name"], "invoice_no": invoice_no,
+           "method": method, "currency": currency, "amount_minor": amount_minor, "bank_reference": bank_reference,
+           "received_date": received_date, "php_equivalent_minor": conv["amount_minor"], "fx_rate": conv["rate"],
+           "fx_rate_date": conv["rate_date"], "proof": proof, "recorded_by": by, "created_at": now()}
+    await db.payments.insert_one(pay)
+    await payment_recorded(pay_id, by)
+    return pay
 
 
 async def payment_recorded(pay_id: str, by: dict | None = None):

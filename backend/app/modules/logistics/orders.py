@@ -22,6 +22,19 @@ async def add_event(so_id: str, kind: str, text: str, by: dict | None = None, st
     await db.sales_orders.update_one({"_id": so_id}, upd)
 
 
+async def change_committed_date(so: dict, new_date: date, *, reason: str, by: dict, audit_by: dict | None = None,
+                                event_kind: str = "commit_date", event_text: str | None = None) -> dict:
+    """Move an order's committed delivery date (Logistics edit, or a client reschedule the AI approved)."""
+    old = so["committed_date"]
+    await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {
+        "committed_date": new_date.isoformat(), "delayed": new_date < local_today(), "delay_alerted": False,
+        "updated_at": now()}})
+    await add_event(so["_id"], event_kind, event_text or f"Committed date {old} -> {new_date}: {reason}", by)
+    await audit.log(audit_by or by, "sales_order.commit_changed", "sales_order", so["_id"], before={"committed_date": old},
+                    after={"committed_date": new_date.isoformat()}, reason=reason, company_id=so["company_id"])
+    return await db.sales_orders.find_one({"_id": so["_id"]})
+
+
 async def refresh_allocation(so: dict) -> dict:
     """Recompute reserved vs short per line; flips awaiting_stock -> ready when everything is reserved."""
     reserved = await stock.reserved_for(so["reservation_ref"])

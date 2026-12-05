@@ -19,7 +19,7 @@ from app.integrations.messaging import send_email
 from app.core.auth import current_user
 from app.modules.common import actor, get_scoped, out, search
 from app.modules.inventory import stock
-from app.modules.logistics.orders import add_event, assess_risk, refresh_allocation
+from app.modules.logistics.orders import add_event, assess_risk, change_committed_date, refresh_allocation
 from app.rules import get
 
 register(Dataset("sales_orders", "Sales orders", "sales_orders", "logistics",
@@ -114,12 +114,7 @@ class CommitIn(BaseModel):
 @router.post("/orders/{sid}/commit-date")
 async def change_commit(sid: str, body: CommitIn, user: dict = Depends(require("logistics", "edit"))):
     so = await get_scoped("sales_orders", sid, user, "Sales order")
-    await db.sales_orders.update_one({"_id": sid}, {"$set": {"committed_date": body.committed_date.isoformat(),
-                                                             "delayed": body.committed_date < local_today(), "delay_alerted": False}})
-    await add_event(sid, "commit_date", f"Committed date {so['committed_date']} -> {body.committed_date}: {body.reason}", actor(user))
-    await audit.log(user, "sales_order.commit_changed", "sales_order", sid, before={"committed_date": so["committed_date"]},
-                    after={"committed_date": body.committed_date.isoformat()}, reason=body.reason, company_id=so["company_id"])
-    return out(await db.sales_orders.find_one({"_id": sid}))
+    return out(await change_committed_date(so, body.committed_date, reason=body.reason, by=actor(user), audit_by=user))
 
 
 # ---------- customer updates (LOG-04) ----------
@@ -371,19 +366,12 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
     pay_id = new_id("pay")
     ref = await files.save(file, user=user, module="logistics", entity="payment", entity_id=pay_id, kind="proof_of_transfer",
                            company_id=so["company_id"])
-    try:
-        conv = await fx.convert(minor, currency, "PHP", date.fromisoformat(rdate))
-    except LookupError:
-        conv = {"amount_minor": None, "rate": None, "rate_date": None}
-    pay = {"_id": pay_id, "so_id": sid, "so_number": so["number"], "company_id": so["company_id"],
-           "customer_code": so["customer_code"], "customer_name": so["customer_name"], "invoice_no": invoice_no,
-           "method": method, "currency": currency, "amount_minor": minor, "bank_reference": bank_reference,
-           "received_date": rdate, "php_equivalent_minor": conv["amount_minor"], "fx_rate": conv["rate"],
-           "fx_rate_date": conv["rate_date"], "proof": ref, "recorded_by": actor(user), "created_at": now()}
-    await db.payments.insert_one(pay)
+    # finance owns payments: it stores this one and applies it to the order's invoice (FIN-02)
+    from app.modules.finance import hooks
+    pay = await hooks.record_customer_payment(
+        pay_id, so, invoice_no=invoice_no, method=method, currency=currency, amount_minor=minor,
+        bank_reference=bank_reference, received_date=rdate, proof=ref, by=actor(user))
     await db.sales_orders.update_one({"_id": sid}, {"$push": {"payment_ids": pay_id}})
-    from app.modules.finance import hooks  # FIN-02: apply the wire to the order's invoice
-    await hooks.payment_recorded(pay_id, actor(user))
     await add_event(sid, "payment", f"Payment {currency} {from_minor(minor, currency):,.2f} received ({bank_reference})", actor(user))
     await audit.log(user, "payment.recorded", "sales_order", sid, after={k: pay[k] for k in ("amount_minor", "currency", "method", "invoice_no",
                                                                                               "bank_reference", "received_date")},

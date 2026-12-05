@@ -205,15 +205,12 @@ async def request_reschedule(client: dict, reference: str = "", requested_date: 
         "company_id": so["company_id"], "old_date": old, "requested_date": new_date.isoformat(), "reason": reason[:500],
         "status": "approved", "approved_by": approved_by, "source": "teams", "created_at": now()})
     # same effect as Logistics "change committed date"
-    await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"committed_date": new_date.isoformat(), "delayed": False,
-                                                                   "delay_alerted": False, "updated_at": now()}})
-    from app.modules.logistics.orders import add_event
-    await add_event(so["_id"], "reschedule", f"Client asked to move delivery {old} -> {new_date.isoformat()} "
-                    f"(approved by {by.get('name')}): {reason[:200]}", by)
-    await audit.log(approved_by and {"type": "user", **approved_by} or AI_USER, "sales_order.commit_changed",
-                    "sales_order", so["_id"], before={"committed_date": old},
-                    after={"committed_date": new_date.isoformat()}, reason="Client reschedule via Teams",
-                    company_id=so["company_id"])
+    from app.modules.logistics.orders import change_committed_date
+    await change_committed_date(so, new_date, reason="Client reschedule via Teams", by=by,
+                                audit_by=approved_by and {"type": "user", **approved_by} or AI_USER,
+                                event_kind="reschedule",
+                                event_text=f"Client asked to move delivery {old} -> {new_date.isoformat()} "
+                                           f"(approved by {by.get('name')}): {reason[:200]}")
     await notify(title=f"Delivery moved for {so['number']}", body=f"{old} -> {new_date.isoformat()} at the client's request",
                  roles=["logistics_manager"], link=f"/logistics/orders/{so['_id']}", entity="sales_order",
                  entity_id=so["_id"])
