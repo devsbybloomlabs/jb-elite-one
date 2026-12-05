@@ -10,7 +10,7 @@ import { buildSections } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
-import { DUR, EASE_IN_OUT, dur, gsap, useRouteEnter } from "@/lib/motion";
+import { dur, gsap, useRouteEnter } from "@/lib/motion";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
@@ -36,13 +36,15 @@ export default function AppShell() {
 
   // Sidebar width: animate between the full panel and the icon rail (no tween on first paint).
   const asideRef = useRef(null);
+  // Fixed at mount: React must never rewrite the width, or it would cut the GSAP tween short.
+  const [initialWidth] = useState(() => (navState.collapsed ? 100 : 292));
   const firstWidth = useRef(true);
   useEffect(() => {
     const el = asideRef.current;
     if (!el) return;
     const w = navState.collapsed ? 100 : 292;
     if (firstWidth.current) { firstWidth.current = false; gsap.set(el, { width: w }); return; }
-    gsap.to(el, { width: w, duration: dur(DUR.panel), ease: EASE_IN_OUT });
+    gsap.to(el, { width: w, duration: dur(0.4), ease: "power3.inOut", overwrite: true });
   }, [navState.collapsed]);
 
   // Content enters when the module changes (first path segment), never on sub-tab switches.
@@ -71,7 +73,7 @@ export default function AppShell() {
 
   return (
     <div className="board-glow flex min-h-screen">
-      <aside ref={asideRef} style={{ width: navState.collapsed ? 100 : 292 }} className="sticky top-0 hidden h-screen shrink-0 p-3 lg:block">
+      <aside ref={asideRef} style={{ width: initialWidth }} className="sticky top-0 hidden h-screen shrink-0 p-3 lg:block">
         <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} />
         </div>

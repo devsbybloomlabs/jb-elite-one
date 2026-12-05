@@ -213,7 +213,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
 
   return (
     <NavCtx.Provider value={ctx}>
-      <div data-sidebar data-collapsed={rail} style={rail || mobile ? undefined : { minWidth: 244 }} className="flex h-full min-h-0 flex-col">
+      <div data-sidebar data-collapsed={rail} style={mobile ? undefined : rail ? { width: 52 } : { minWidth: 244 }} className="flex h-full min-h-0 flex-col">
         <div className={`mb-5 flex items-center ${rail ? "flex-col gap-3" : "gap-3"}`}>
           <img src="/jb-logo.png" alt="JB Elite" className="h-10 w-10 shrink-0 rounded-full" />
           {!rail && <span data-nav-fade className="flex-1 whitespace-nowrap text-[15px] font-extrabold tracking-wide">JB ELITE ONE</span>}
