@@ -9,7 +9,7 @@ the `payment` approval chain (AI-07) before they can be marked paid."""
 
 import datetime as dt
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, constr, field_validator
@@ -286,11 +286,14 @@ async def apply_receipt(inv: dict, *, amount_minor: int, on: str, by: dict, meth
            "functional_minor": bank_f, "fx_diff_minor": diff, "entry_id": je["_id"], "reconciled": bool(bank_line_id),
            "recorded_by": by, "created_at": now()}
     await db.receipts.insert_one(rcp)
-    balance = res["balance_minor"] - amount_minor
-    await db.invoices.update_one({"_id": inv["_id"]}, {
-        "$set": {"status": "paid" if balance == 0 else "partially_paid", "updated_at": now(),
-                 **({"paid_date": je["date"]} if balance == 0 else {})},
-        "$inc": {"functional.relieved_minor": relieve}})
+    await db.invoices.update_one({"_id": inv["_id"]}, {"$inc": {"functional.relieved_minor": relieve}})
+    # status from the stored balance, not this receipt's snapshot: two receipts finishing out of order must
+    # still leave a fully paid invoice "paid"
+    zero = {"$lte": ["$balance_minor", 0]}
+    await db.invoices.update_one({"_id": inv["_id"], "status": {"$in": [*OPEN, "paid"]}}, [{"$set": {
+        "status": {"$cond": [zero, "paid", "partially_paid"]},
+        "paid_date": {"$cond": [zero, {"$ifNull": ["$paid_date", je["date"]]}, "$$REMOVE"]},
+        "updated_at": now()}}])
     await audit.log(by, "receipt.applied", "invoice", inv["_id"], after={"amount_minor": amount_minor, "reference": reference,
                                                                         "receipt": rcp_id}, company_id=inv["company_id"])
     return rcp
@@ -299,8 +302,25 @@ async def apply_receipt(inv: dict, *, amount_minor: int, on: str, by: dict, meth
 async def apply_payment_record(pay: dict, by: dict | None = None) -> dict | None:
     """A LOG-07 payment (USD wire recorded by logistics) applied to the order's invoice. Unmatched payments
     stay 'unapplied' for finance to place by hand."""
-    if pay.get("receipt_id") or pay.get("finance_status") == "applied":
+    if pay.get("receipt_id") or pay.get("finance_status") in ("applied", "unapplied"):
         return None
+    # claim the payment first, so the hook and the nightly sync (or a retry) can't both apply it
+    stale = now() - timedelta(minutes=10)
+    claim = await db.payments.update_one(
+        {"_id": pay["_id"], "receipt_id": None,
+         "$or": [{"finance_status": None}, {"finance_status": "applying", "applying_at": {"$lt": stale}}]},
+        {"$set": {"finance_status": "applying", "applying_at": now()}})
+    if not claim.modified_count:
+        return None
+    try:
+        return await _apply_payment_record(pay, by)
+    except BaseException:
+        await db.payments.update_one({"_id": pay["_id"], "finance_status": "applying"},
+                                     {"$unset": {"finance_status": "", "applying_at": ""}})
+        raise
+
+
+async def _apply_payment_record(pay: dict, by: dict | None) -> dict | None:
     f = {"company_id": pay["company_id"], "status": {"$in": list(OPEN)}, "currency": pay["currency"]}
     inv = None
     if pay.get("invoice_no"):
@@ -309,14 +329,16 @@ async def apply_payment_record(pay: dict, by: dict | None = None) -> dict | None
         inv = await db.invoices.find_one({**f, "so_id": pay["so_id"], "balance_minor": {"$gte": pay["amount_minor"]}},
                                          sort=[("issue_date", 1)])
     if not inv or inv["balance_minor"] < pay["amount_minor"]:
-        await db.payments.update_one({"_id": pay["_id"]}, {"$set": {"finance_status": "unapplied"}})
+        await db.payments.update_one({"_id": pay["_id"]}, {"$set": {"finance_status": "unapplied"},
+                                                            "$unset": {"applying_at": ""}})
         return None
     on = min(pay["received_date"], today())  # a wire dated ahead is booked today, never in the future
     rcp = await apply_receipt(inv, amount_minor=pay["amount_minor"], on=max(on, inv["issue_date"]),
                               by=by or pay.get("recorded_by") or SYSTEM, method=pay.get("method") or "wire",
                               reference=pay.get("bank_reference"), payment_id=pay["_id"])
     await db.payments.update_one({"_id": pay["_id"]}, {"$set": {"finance_status": "applied", "receipt_id": rcp["_id"],
-                                                                "applied_invoice": inv["number"]}})
+                                                                "applied_invoice": inv["number"]},
+                                                       "$unset": {"applying_at": ""}})
     return rcp
 
 
@@ -401,11 +423,11 @@ async def settle_ap_payment(pmt: dict, *, on: str, by: dict, bank_line_id: str |
     await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {
         "status": "paid", "paid_date": je["date"], "entry_id": je["_id"], "bank_line_id": bank_line_id,
         "reconciled": bool(bank_line_id), "paid_by": by}})
-    bal = inv["ap"]["balance_minor"] - amt
-    left = await db.supplier_invoices.find_one({"_id": inv["_id"]}, {"ap.scheduled_minor": 1})
-    status = "paid" if bal == 0 else "scheduled" if (left["ap"].get("scheduled_minor") or 0) > 0 else "partially_paid"
-    await db.supplier_invoices.update_one({"_id": inv["_id"]}, {
-        "$set": {"ap.status": status}, "$inc": {"ap.functional.relieved_minor": relieve}})
+    await db.supplier_invoices.update_one({"_id": inv["_id"]}, {"$inc": {"ap.functional.relieved_minor": relieve}})
+    # status from the stored balances (not this payment's snapshot), so racing payments can't leave it wrong
+    await db.supplier_invoices.update_one({"_id": inv["_id"]}, [{"$set": {"ap.status": {"$cond": [
+        {"$lte": ["$ap.balance_minor", 0]}, "paid",
+        {"$cond": [{"$gt": [{"$ifNull": ["$ap.scheduled_minor", 0]}, 0]}, "scheduled", "partially_paid"]}]}}}])
     await audit.log(by, "ap_payment.paid", "supplier_invoice", inv["_id"], after={"payment": pmt["number"],
                                                                                  "amount_minor": pmt["amount_minor"]},
                     company_id=inv["company_id"])

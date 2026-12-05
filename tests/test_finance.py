@@ -650,3 +650,44 @@ def test_qa_fin02_concurrent_settlements_clear_exactly_the_booked_payable():
     p = ok(requests.get(f"{BASE}/finance/payables/{si['id']}", headers=h("accountant")))
     cleared = sum(ln["debit_minor"] for x in p["payments"] for ln in entry(x["entry_id"])["lines"] if ln["account"] == "2000")
     assert p["ap"]["balance_minor"] == 0 and cleared == p["ap"]["functional"]["total_minor"]
+
+
+def test_audit_fin02_parallel_receipts_that_settle_the_invoice_leave_it_paid():
+    """Each receipt used to write its status from its own snapshot, so out-of-order finishes left a zero
+    balance marked partially paid (and then nothing could close it)."""
+    from concurrent.futures import ThreadPoolExecutor
+    for _ in range(3):
+        inv = issued_invoice(400_000)
+        total = inv["total_minor"]
+        parts = [total // 4] * 3 + [total - 3 * (total // 4)]
+        url = f"{BASE}/finance/invoices/{inv['id']}/receipts"
+        with ThreadPoolExecutor(4) as ex:
+            list(ex.map(lambda a: ok(requests.post(url, headers=h("accountant"),
+                                                   json={"amount_minor": a, "reference": uniq("PR")})), parts))
+        d = ok(requests.get(f"{BASE}/finance/invoices/{inv['id']}", headers=h("accountant")))
+        assert d["balance_minor"] == 0 and d["status"] == "paid", d["status"]
+
+
+def test_audit_fin02_payment_record_applies_once_when_hook_and_sync_race():
+    import asyncio
+    from app.core.db import db
+    from app.core.ids import new_id, now
+    from app.modules.finance import invoices as inv_mod
+    inv = issued_invoice(250_000)
+    pid = new_id("pay")
+    pay = {"_id": pid, "company_id": "JBE-PH", "currency": "PHP", "amount_minor": inv["total_minor"],
+           "invoice_no": inv["number"], "received_date": TODAY.isoformat(), "method": "wire",
+           "bank_reference": uniq("FT"), "created_at": now()}
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        async def go():
+            await db.payments.insert_one(pay)
+            return await asyncio.gather(inv_mod.apply_payment_record(dict(pay)), inv_mod.apply_payment_record(dict(pay)))
+        res = loop.run_until_complete(go())
+    finally:
+        asyncio.set_event_loop(None)
+        loop.close()
+    assert sum(1 for r in res if r) == 1
+    d = ok(requests.get(f"{BASE}/finance/invoices/{inv['id']}", headers=h("accountant")))
+    assert d["status"] == "paid" and len(d["receipts"]) == 1

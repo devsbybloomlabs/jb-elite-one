@@ -3,7 +3,7 @@ transactions posted automatically). A failure here never blocks the source docum
 the nightly `finance_sync` job (idempotent) picks the document up again."""
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -249,6 +249,7 @@ async def sync_p5() -> dict:
 async def sync(full: bool = False) -> dict:
     """Catch up anything a hook missed. Every step is idempotent (keys on the source document)."""
     n = {"billing": 0, "delivered": 0, "payments": 0, "receipts_grni": 0, "payables": 0}
+    started = now()
     live = {} if full else {"history": {"$ne": True}}
     async for so in db.sales_orders.find({**live, "status": {"$ne": "cancelled"}, "billing": {"$exists": False}}):
         await so_created(so)
@@ -266,9 +267,16 @@ async def sync(full: bool = False) -> dict:
                                               {"_id": 1}):
         await supplier_invoice_changed(si["_id"])
         n["payables"] += 1
-    async for p in db.payments.find({"finance_status": {"$exists": False}}, {"_id": 1}):
+    stale = now() - timedelta(minutes=10)  # an apply that died mid-way (process restart) is retried
+    async for p in db.payments.find({"$or": [{"finance_status": {"$exists": False}},
+                                             {"finance_status": "applying", "applying_at": {"$lt": stale}}]}, {"_id": 1}):
         await payment_recorded(p["_id"])
         n["payments"] += 1
     n.update(await sync_p5())
-    await db.finance_hook_failures.update_many({"resolved": False}, {"$set": {"resolved": True, "resolved_at": now()}})
+    # older failures count as fixed only when their source didn't fail again during this catch-up
+    again = [{"kind": f["kind"], "ref": f["ref"]} async for f in db.finance_hook_failures.find(
+        {"at": {"$gte": started}}, {"kind": 1, "ref": 1})]
+    await db.finance_hook_failures.update_many(
+        {"resolved": False, "at": {"$lt": started}, **({"$nor": again} if again else {})},
+        {"$set": {"resolved": True, "resolved_at": now()}})
     return n
