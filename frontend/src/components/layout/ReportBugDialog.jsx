@@ -135,7 +135,7 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
 
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="Report a bug"
-                description="Tell us what went wrong. We'll attach this page's address, your name and your browser."
+                description="Tell us what went wrong. We'll attach a snapshot of this screen, its address, your name and your browser."
                 onSubmit={submit} submitLabel="Send report" busy={busy}
                 submitDisabled={!text.trim() || state.paused} secondaryAction={pinButton}>
       <div className="space-y-4" onPaste={onPaste}>

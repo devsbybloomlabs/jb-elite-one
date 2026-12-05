@@ -64,7 +64,7 @@ No. Every figure is synthetic demo data until JB Elite's exports are imported be
 Use the **CSV** or **Excel** button above a list. Set filters first. The file only contains what your role can see. Text that starts with `=`, `+`, `-` or `@` shows an apostrophe in front; this is a safety measure so spreadsheets do not run it as a formula.
 
 ### How do I report a bug or suggest a change?
-During review rounds, click **Report a bug** at the bottom of the sidebar. Pick what kind of report it is, say what you did and what happened, and add a screenshot if you have one (you can paste it). Click **Send report**, or **Point at it on the page** to click the exact spot that's wrong. Reports include the page address, your name and your browser. If you don't see **Report a bug**, feedback collection is switched off.
+During review rounds, click **Report a bug** at the bottom of the sidebar. Pick what kind of report it is, say what you did and what happened, and add a screenshot if you have one (you can paste it). Click **Send report**, or **Point at it on the page** to click the exact spot that's wrong. Reports include a snapshot of the screen you're on, its address, your name and your browser. If you don't see **Report a bug**, feedback collection is switched off.
 
 ### What are the notification tiers?
 **admin** (system notices, in the app and by email), **urgent** (needs action soon: in the app, by email and to your phone) and **standard** (everyday updates, in the app only). Click the bell, then **See all** to filter. Some events always reach the phone app, such as approvals and job assignments.
