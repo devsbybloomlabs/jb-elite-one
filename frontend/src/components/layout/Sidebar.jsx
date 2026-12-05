@@ -1,10 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 
 const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
@@ -165,23 +164,36 @@ function Section({ section, isOpen, isActive, onToggle, onNavigate }) {
   );
 }
 
-function RailTile({ section, isActive, onNavigate }) {
+// Rail tile: a plain button. Its flyout is one lightweight fixed-position panel shared by all tiles (rendered only while open),
+// so collapsing mounts no popover machinery. Closes on outside click, Escape and navigation.
+function RailTile({ section, isActive, isFlyOpen, onOpenFly }) {
   const { badges } = useContext(NavCtx);
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" aria-label={section.label} title={section.label} className="group rounded-2xl p-1 transition-colors active:scale-95">
-          <Tile icon={section.icon} active={isActive} count={sectionCount(section, badges)} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="right" align="start" sideOffset={14}
-                      className="w-60 rounded-2xl border-white/10 bg-[#141414] p-2 text-white">
-        <p className="px-3 pb-1 pt-1 text-xs font-semibold text-white/45">{section.label}</p>
-        <nav aria-label={`${section.label} modules`} className="flex flex-col gap-0.5">
-          {section.items.map((item) => <ModuleRow key={item.key} item={item} onNavigate={onNavigate} />)}
-        </nav>
-      </PopoverContent>
-    </Popover>
+    <button type="button" aria-label={section.label} title={section.label} aria-expanded={isFlyOpen} aria-haspopup="menu"
+            onClick={(e) => onOpenFly(section.key, e.currentTarget.getBoundingClientRect().top)}
+            className="group rounded-2xl p-1 transition-colors active:scale-95">
+      <Tile icon={section.icon} active={isActive} count={sectionCount(section, badges)} />
+    </button>
+  );
+}
+
+function Flyout({ section, top, onClose, onNavigate }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target) && !e.target.closest?.("[aria-haspopup='menu']")) onClose(); };
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [onClose]);
+  return (
+    <div ref={ref} className="nav-in fixed left-[92px] z-50 max-h-[70vh] w-60 overflow-y-auto rounded-2xl border border-white/10 bg-[#141414] p-2 text-white shadow-2xl"
+         style={{ top: Math.max(12, Math.min(top, window.innerHeight - 320)) }}>
+      <p className="px-3 pb-1 pt-1 text-xs font-semibold text-white/45">{section.label}</p>
+      <nav aria-label={`${section.label} modules`} className="flex flex-col gap-0.5">
+        {section.items.map((item) => <ModuleRow key={item.key} item={item} onNavigate={() => { onClose(); onNavigate?.(); }} />)}
+      </nav>
+    </div>
   );
 }
 
@@ -189,6 +201,9 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;
+  const [fly, setFly] = useState(null);
+  const closeFly = useCallback(() => setFly(null), []);
+  useEffect(() => { if (!rail) setFly(null); }, [rail]);
 
   // "Pinned" leads the list once the user has starred something.
   const sections = useMemo(() => {
@@ -218,7 +233,8 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
         <div key={rail ? "rail" : "full"} className="nav-in min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>
             {sections.map((s) => (rail
-              ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} onNavigate={onNavigate} />
+              ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} isFlyOpen={fly?.key === s.key}
+                          onOpenFly={(key, top) => setFly((f) => (f?.key === key ? null : { key, top }))} />
               : <Section key={s.key} section={s} isOpen={open.includes(s.key)} isActive={s.key === activeKey}
                          onToggle={() => toggle(s.key)} onNavigate={onNavigate} />))}
           </nav>
@@ -252,6 +268,9 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
           )}
         </div>
       </div>
+      {rail && fly && sections.find((s) => s.key === fly.key) && (
+        <Flyout section={sections.find((s) => s.key === fly.key)} top={fly.top} onClose={closeFly} onNavigate={onNavigate} />
+      )}
     </NavCtx.Provider>
   );
 }

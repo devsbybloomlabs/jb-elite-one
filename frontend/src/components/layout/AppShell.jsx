@@ -41,6 +41,11 @@ export default function AppShell() {
   const readHash = () => window.location.hash.match(/^#connect=(\/[a-z]*)/)?.[1] ?? null;
   const [connectPath, setConnectPath] = useState(readHash);
   const openConnect = useCallback((p) => { window.location.hash = `connect=${p}`; }, []);
+  // Memoised so sidebar toggles, the palette and the badge polling re-render the shell without re-rendering the page
+  // (Outlet reads the route from context itself, so navigation still updates it).
+  const outletCtx = useMemo(() => ({ openConnect }), [openConnect]);
+  const outlet = useMemo(() => <Outlet context={outletCtx} />, [outletCtx]);
+
   const closeConnect = useCallback(() => {
     window.history.pushState(null, "", window.location.pathname + window.location.search);
     setConnectPath(null);
@@ -62,7 +67,7 @@ export default function AppShell() {
     <div className="board-glow flex min-h-screen overflow-x-clip">
       {/* One in-flow sidebar whose width is a CSS transition (compositor-friendly easing, no JS per frame). Its contents have fixed
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
-      <aside className={`sticky top-0 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
+      <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
         <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} />
         </div>
@@ -104,9 +109,7 @@ export default function AppShell() {
             <LogOut size={17} />
           </button>
         </header>
-        <div ref={contentRef}>
-          <Outlet context={{ openConnect }} />
-        </div>
+        <div ref={contentRef}>{outlet}</div>
       </main>
       <CommandPalette open={palette} onOpenChange={setPalette} lastPaths={navState.lastPaths} />
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
