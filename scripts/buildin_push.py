@@ -100,14 +100,15 @@ def rebuild(a):
     for rel in pages:
         if rel in state["new"]:
             continue
-        old = state["old"].setdefault(rel, ids[rel])
+        old = state["old"].setdefault(rel, ids.get(rel))  # None for a brand new page
         title, _s, _b, _f = bs.read_source(rel)
         icon = bs.style(rel)[0]
         parent = ids[PARENT[rel.split("/")[0]]]
         d = cli("page", "create", body={"parent": {"page_id": parent}, "icon": {"type": "emoji", "emoji": icon},
                                        "properties": {"title": {"type": "title", "title": [{"type": "text", "text": {"content": title}}]}}})
         state["new"][rel] = d["id"]
-        cli("page", "move", d["id"], body={"parent": {"page_id": parent}, "after": old})
+        if old:
+            cli("page", "move", d["id"], body={"parent": {"page_id": parent}, "after": old})
         save(a.state, state)
         print(f"created {rel} -> {d['id']}")
 
@@ -152,7 +153,7 @@ def rebuild(a):
         print(f"pushed {rel}: {got} blocks ok")
 
     # 4. landing pages: repoint mentions old -> new
-    swap = {state["old"][r]: state["new"][r] for r in state["new"]}
+    swap = {state["old"][r]: state["new"][r] for r in state["new"] if state["old"].get(r)}
     for key in ["root"] + [f"section:{k}" for k in bs.SECTION_META]:
         n = repoint(ids[key], swap)
         print(f"{key}: repointed {n} block(s)")
@@ -195,7 +196,7 @@ def repoint(block_id, swap):
 def trash_old(a):
     state = load(a.state, {})
     for rel, old in state.get("old", {}).items():
-        if rel in state.get("pushed", []):
+        if old and rel in state.get("pushed", []):
             cli("api", "call", "PATCH", "/v2/pages/:page_id", "--param", f"page_id={old}", body={"in_trash": True})
             print(f"trashed old {rel} ({old})")
 

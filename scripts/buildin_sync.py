@@ -47,7 +47,7 @@ ICONS = {
     "expenses": "🧾", "hr-payroll": "👥", "kpi-commissions": "🎯", "service": "🔧",
     "intelligence": "🧠", "ceo-dashboard": "📊", "marketing": "📣", "customer-portal": "🪟",
     "mobile-app": "📱", "system": "⚙️",
-    "architecture": "🏗️", "local-setup": "💻", "backend": "🐍", "frontend": "⚛️", "ai": "✨",
+    "architecture": "🏗️", "system-map": "🗺️", "local-setup": "💻", "backend": "🐍", "frontend": "⚛️", "ai": "✨",
     "integrations": "🔌", "jobs-and-rules": "⏱️", "mobile-and-website": "🌐", "testing": "🧪",
     "deploy-and-ops": "🚢", "env-vars": "🔑", "security": "🔒",
     "overview": "🏢", "client-blockers": "📝", "decisions": "🗂️",
@@ -91,17 +91,25 @@ def section_files(folder):
     else:
         order = {n: i for i, n in enumerate([
             "overview.md", "client-blockers.md", "decisions.md",
-            "architecture.md", "local-setup.md", "backend.md", "frontend.md", "ai.md", "integrations.md",
+            "architecture.md", "system-map.md", "local-setup.md", "backend.md", "frontend.md", "ai.md", "integrations.md",
             "jobs-and-rules.md", "mobile-and-website.md", "testing.md", "deploy-and-ops.md", "env-vars.md",
             "sales.md", "field-sales.md", "inventory.md", "purchasing.md", "logistics.md", "inbox-and-tasks.md",
             "client-support.md", "finance.md", "expenses.md", "hr-payroll.md", "kpi-commissions.md", "service.md",
             "intelligence.md", "ceo-dashboard.md", "marketing.md", "customer-portal.md", "system.md"])}
-        files += [f"{folder}/{f}" for f in sorted(own, key=lambda f: (order.get(f, 99), f)) if f != "README.md"]
+        extra = [k.split("/", 1)[1] for k in SOURCE_OVERRIDES if k.startswith(folder + "/")]
+        names = sorted(set(own) | set(extra), key=lambda f: (order.get(f, 99), f))
+        files += [f"{folder}/{f}" for f in names if f != "README.md"]
     return files
 
 
+# Handbook pages rendered straight from a doc that lives elsewhere (single source of truth).
+SOURCE_OVERRIDES = {"developer/system-map.md": "docs/SYSTEM_MAP.md"}
+
+
 def source_path(rel):
-    """Handbook path -> real file. Help Center guide pages come from the app's guides folder."""
+    """Handbook path -> real file. Guide pages come from the app's guides folder; overrides from their doc."""
+    if rel in SOURCE_OVERRIDES:
+        return os.path.join(ROOT, SOURCE_OVERRIDES[rel])
     folder, name = rel.split("/", 1)
     if folder == "help-center" and name[:-3] in GUIDE_ORDER:
         return os.path.join(GUIDES, name)
@@ -162,6 +170,11 @@ class Ctx:
         target = os.path.normpath(os.path.join(os.path.dirname(self.rel), path))
         if target in self.ids:
             return self.ids[target]
+        # A link to a doc that is rendered as a handbook page (SOURCE_OVERRIDES) becomes that page.
+        absolute = os.path.normpath(os.path.join(os.path.dirname(source_path(self.rel)), path))
+        for rel, src in SOURCE_OVERRIDES.items():
+            if absolute == os.path.normpath(os.path.join(ROOT, src)) and rel in self.ids:
+                return self.ids[rel]
         # A guide linking to a sibling guide by bare filename.
         if "/" not in path:
             return self.ids.get(f"help-center/{path}")
