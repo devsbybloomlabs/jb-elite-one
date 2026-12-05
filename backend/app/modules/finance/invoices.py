@@ -138,10 +138,16 @@ async def invoice_milestone(so: dict, key: str, *, by: dict, on: str | None = No
         m = next(m for m in fresh["billing"]["milestones"] if m["key"] == key)
         return await db.invoices.find_one({"_id": m["invoice_id"]}) if m.get("invoice_id") else None
     last = ms is ms_list[-1]
-    inv = await _new_invoice(company_id=so["company_id"], customer_code=so["customer_code"],
-                             customer_name=so["customer_name"], currency=so["currency"],
-                             lines=_milestone_lines(so, ms, last), so=so,
-                             milestone={k: ms[k] for k in ("key", "label", "pct", "trigger")}, by=by, issue_date=on)
+    try:
+        inv = await _new_invoice(company_id=so["company_id"], customer_code=so["customer_code"],
+                                 customer_name=so["customer_name"], currency=so["currency"],
+                                 lines=_milestone_lines(so, ms, last), so=so,
+                                 milestone={k: ms[k] for k in ("key", "label", "pct", "trigger")}, by=by, issue_date=on)
+    except BaseException:  # give the claim back, so the trigger or the nightly sync can invoice it later
+        await db.sales_orders.update_one(
+            {"_id": so["_id"], "billing.milestones": {"$elemMatch": {"key": key, "status": "invoicing"}}},
+            {"$set": {"billing.milestones.$.status": "pending"}})
+        raise
     await db.sales_orders.update_one({"_id": so["_id"], "billing.milestones.key": key},
                                      {"$set": {"billing.milestones.$.status": "invoiced",
                                                "billing.milestones.$.invoice_id": inv["_id"]}})
@@ -574,7 +580,12 @@ async def void_invoice(iid: str, body: ReasonIn, user: dict = Depends(ledger.fin
         raise HTTPException(409, "The invoice changed; reload and try again")
     credit_note = None
     if inv.get("entry_id"):
-        rev = await ledger.reverse(inv["entry_id"], reason=f"Credit note for {inv['number']}: {body.reason}", by=actor(user))
+        try:
+            rev = await ledger.reverse(inv["entry_id"], reason=f"Credit note for {inv['number']}: {body.reason}",
+                                       by=actor(user))
+        except BaseException:  # e.g. no open period: the invoice stays as it was instead of stuck "voiding"
+            await db.invoices.update_one({"_id": iid, "status": "voiding"}, {"$set": {"status": inv["status"]}})
+            raise
         credit_note = {"number": await seq.next_number("CN", inv["company_id"]), "entry_id": rev["_id"]}
     await db.invoices.update_one({"_id": iid}, {"$set": {"status": "void", "balance_minor": 0, "credit_note": credit_note,
                                                          "void_reason": body.reason.strip(), "updated_at": now()}})

@@ -30,3 +30,19 @@ def totp(secret: str) -> str:
 @pytest.fixture(scope="session")
 def admin():
     return headers_for("admin@jbelite.demo")
+
+
+@pytest.fixture(scope="session")
+def run():
+    """Run a coroutine against the backend in-process (race tests). One loop for the whole session: Motor binds
+    its client to the first loop it is used on."""
+    import asyncio
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
+    async def _wrap(aw):
+        return await aw
+
+    yield lambda aw: loop.run_until_complete(_wrap(aw))
+    asyncio.set_event_loop(None)
+    loop.close()

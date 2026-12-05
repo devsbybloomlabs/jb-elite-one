@@ -9,19 +9,6 @@ import pytest
 from conftest import BASE  # noqa: F401  (also puts backend/ on sys.path)
 
 
-@pytest.fixture(scope="module")
-def run():
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)  # Motor resolves its loop per call from the current loop
-
-    async def _wrap(aw):
-        return await aw
-
-    yield lambda aw: loop.run_until_complete(_wrap(aw))
-    asyncio.set_event_loop(None)
-    loop.close()
-
-
 def uniq(p="t"):
     return f"{p}-{uuid.uuid4().hex[:8]}"
 

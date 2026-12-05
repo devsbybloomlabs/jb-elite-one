@@ -668,7 +668,7 @@ def test_audit_fin02_parallel_receipts_that_settle_the_invoice_leave_it_paid():
         assert d["balance_minor"] == 0 and d["status"] == "paid", d["status"]
 
 
-def test_audit_fin02_payment_record_applies_once_when_hook_and_sync_race():
+def test_audit_fin02_payment_record_applies_once_when_hook_and_sync_race(run):
     import asyncio
     from app.core.db import db
     from app.core.ids import new_id, now
@@ -678,16 +678,27 @@ def test_audit_fin02_payment_record_applies_once_when_hook_and_sync_race():
     pay = {"_id": pid, "company_id": "JBE-PH", "currency": "PHP", "amount_minor": inv["total_minor"],
            "invoice_no": inv["number"], "received_date": TODAY.isoformat(), "method": "wire",
            "bank_reference": uniq("FT"), "created_at": now()}
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        async def go():
-            await db.payments.insert_one(pay)
-            return await asyncio.gather(inv_mod.apply_payment_record(dict(pay)), inv_mod.apply_payment_record(dict(pay)))
-        res = loop.run_until_complete(go())
-    finally:
-        asyncio.set_event_loop(None)
-        loop.close()
+    async def go():
+        await db.payments.insert_one(pay)
+        return await asyncio.gather(inv_mod.apply_payment_record(dict(pay)), inv_mod.apply_payment_record(dict(pay)))
+    res = run(go())
     assert sum(1 for r in res if r) == 1
     d = ok(requests.get(f"{BASE}/finance/invoices/{inv['id']}", headers=h("accountant")))
     assert d["status"] == "paid" and len(d["receipts"]) == 1
+
+
+def test_audit_fin02_failed_void_leaves_the_invoice_open(monkeypatch, run):
+    from fastapi import HTTPException
+    from app.core.db import db
+    from app.modules.finance import invoices as inv_mod, ledger
+    inv = issued_invoice(120_000)
+
+    async def boom(*a, **k):
+        raise HTTPException(409, "No open period")
+    monkeypatch.setattr(ledger, "reverse", boom)
+    user = {"_id": "usr_finance", "name": "Finance", "company_ids": ["*"], "roles": ["finance_manager"]}
+    try:
+        run(inv_mod.void_invoice(inv["id"], inv_mod.ReasonIn(reason="Wrong customer"), user))
+    except HTTPException:
+        pass
+    assert run(db.invoices.find_one({"_id": inv["id"]}))["status"] == "issued"
