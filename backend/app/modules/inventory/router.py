@@ -9,6 +9,7 @@ from app.core.export import Dataset, register
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.inventory import stock
+from app.modules.inventory.stock import tier
 
 register(Dataset("inventory", "Inventory", "inventory_items", "inventory",
                  [("sku", "SKU"), ("description", "Description"), ("category", "Category"), ("location", "Location"),
@@ -27,13 +28,7 @@ jobs.register("reservation_expiry", stock.expire_reservations, description="Rele
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
 
-def tier(row: dict) -> str | None:
-    avail = row.get("qty_on_hand", 0) - row.get("qty_reserved", 0)
-    if avail <= 0 or avail <= row.get("safety_stock", 0):
-        return "urgent"
-    if avail <= row.get("reorder_point", 0):
-        return "standard"
-    return None
+
 
 
 def _row(r: dict) -> dict:

@@ -1,10 +1,13 @@
 """Request authentication. `current_user` is the dependency every protected route uses."""
 
+from datetime import timedelta
+
 import jwt
 from fastapi import Depends, HTTPException, Request
 
 from app.core import config
 from app.core.db import db
+from app.core.ids import now
 from app.core.security import read_token
 
 
@@ -85,3 +88,22 @@ async def portal_user(request: Request) -> dict:
     user["customer"] = {"code": user["customer_code"], "name": cust.get("name"), "company_id": cust.get("company_id")}
     request.state.user = user
     return user
+
+
+# ---------- login lockout (staff and portal logins share it) ----------
+
+MAX_FAILURES = 5
+LOCK_MINUTES = 15
+
+
+async def check_login_lock(email: str):
+    since = now() - timedelta(minutes=LOCK_MINUTES)
+    fails = await db.login_attempts.count_documents({"email": email, "ok": False, "at": {"$gte": since}})
+    if fails >= MAX_FAILURES:
+        raise HTTPException(429, f"Too many failed attempts. Try again in {LOCK_MINUTES} minutes.")
+
+
+async def record_login_attempt(email: str, ok: bool):
+    await db.login_attempts.insert_one({"email": email, "ok": ok, "at": now()})
+    if ok:
+        await db.login_attempts.delete_many({"email": email, "ok": False})

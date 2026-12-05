@@ -7,16 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.core import audit, config
+from app.core.auth import check_login_lock, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
 from app.core.db import db
 from app.core.ids import now
 from app.core.security import decrypt, encrypt, hash_password, make_token, read_token, verify_password
-from app.core.auth import current_user_allow_setup, mfa_required_for, public_user
 from app.seed.org import DEMO_ACCOUNTS
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-MAX_FAILURES = 5
-LOCK_MINUTES = 15
 
 
 class LoginIn(BaseModel):
@@ -51,17 +49,10 @@ async def _session(user: dict, mfa: bool) -> dict:
     }
 
 
-async def _check_lock(email: str):
-    since = now() - timedelta(minutes=LOCK_MINUTES)
-    fails = await db.login_attempts.count_documents({"email": email, "ok": False, "at": {"$gte": since}})
-    if fails >= MAX_FAILURES:
-        raise HTTPException(429, f"Too many failed attempts. Try again in {LOCK_MINUTES} minutes.")
 
 
-async def _record(email: str, ok: bool):
-    await db.login_attempts.insert_one({"email": email, "ok": ok, "at": now()})
-    if ok:
-        await db.login_attempts.delete_many({"email": email, "ok": False})
+
+
 
 
 def _totp_ok(secret_enc: str | None, code: str) -> bool:
@@ -71,15 +62,15 @@ def _totp_ok(secret_enc: str | None, code: str) -> bool:
 @router.post("/login")
 async def login(body: LoginIn):
     email = body.email.strip().lower()
-    await _check_lock(email)
+    await check_login_lock(email)
     user = await db.users.find_one({"email": email, "kind": {"$ne": "customer"}})  # customers use /portal/login
     if not user or not user.get("active", True) or not verify_password(body.password, user.get("password_hash")):
-        await _record(email, False)
+        await record_login_attempt(email, False)
         await audit.log(None, "auth.login_failed", "user", user["_id"] if user else None, meta={"email": email})
         raise HTTPException(401, "Wrong email or password")
     if user.get("mfa_enabled"):
         return {"mfa_required": True, "mfa_token": make_token(user["_id"], "mfa_pending", 5)}
-    await _record(email, True)
+    await record_login_attempt(email, True)
     await audit.log(user, "auth.login", "user", user["_id"])
     return await _session(user, mfa=False)
 
@@ -93,12 +84,12 @@ async def mfa_verify(body: MfaVerifyIn):
     user = await db.users.find_one({"_id": data["sub"]})
     if not user:
         raise HTTPException(401, "Sign-in expired. Start again.")
-    await _check_lock(user["email"])
+    await check_login_lock(user["email"])
     if not _totp_ok(user.get("mfa_secret_enc"), body.code):
-        await _record(user["email"], False)
+        await record_login_attempt(user["email"], False)
         await audit.log(user, "auth.mfa_failed", "user", user["_id"])
         raise HTTPException(401, "Wrong code")
-    await _record(user["email"], True)
+    await record_login_attempt(user["email"], True)
     await audit.log(user, "auth.login", "user", user["_id"], meta={"mfa": True})
     return await _session(user, mfa=True)
 

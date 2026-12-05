@@ -16,7 +16,7 @@ from app.core.ids import now
 from app.core.money import from_minor
 from app.core.rbac import can, require, scope_filter
 from app.modules.common import PhpConverter
-from app.modules.inventory.router import tier
+from app.modules.inventory.stock import tier
 
 router = APIRouter(tags=["dashboard"])
 OPEN_Q = ["draft", "pending_approval", "approved", "sent"]

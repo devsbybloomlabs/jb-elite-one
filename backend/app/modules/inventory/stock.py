@@ -26,6 +26,16 @@ async def log_movement(kind: str, row: dict, qty: int, *, by: dict | None, ref_t
     })
 
 
+def tier(row: dict) -> str | None:
+    """Reorder urgency of a stock row: "urgent" at or below safety stock, "standard" at the reorder point."""
+    avail = row.get("qty_on_hand", 0) - row.get("qty_reserved", 0)
+    if avail <= 0 or avail <= row.get("safety_stock", 0):
+        return "urgent"
+    if avail <= row.get("reorder_point", 0):
+        return "standard"
+    return None
+
+
 async def availability(sku: str, company_id: str | None = None) -> dict:
     q = {"sku": sku}
     rows = [r async for r in db.inventory_items.find(q)]

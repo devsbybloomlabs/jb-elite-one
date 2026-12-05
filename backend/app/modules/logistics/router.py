@@ -6,7 +6,6 @@ from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from app.ai import gateway
 from app.core import audit, files, fx, jobs, seq
 from app.core.dates import local_today
 from app.core.db import db
@@ -15,11 +14,11 @@ from app.core.ids import new_id, now
 from app.core.money import CURRENCIES, from_minor, to_minor
 from app.core.notifications import notify
 from app.core.rbac import can, require, scope_filter
-from app.integrations.messaging import send_email
 from app.core.auth import current_user
 from app.modules.common import actor, get_scoped, out, search
 from app.modules.inventory import stock
-from app.modules.logistics.orders import add_event, assess_risk, change_committed_date, refresh_allocation
+from app.modules.logistics.orders import (add_event, assess_risk, change_committed_date, customer_update,
+                                          refresh_allocation, set_status)
 from app.rules import get
 
 register(Dataset("sales_orders", "Sales orders", "sales_orders", "logistics",
@@ -41,8 +40,7 @@ register(Dataset("payments", "Payments received", "payments", "logistics",
 router = APIRouter(prefix="/logistics", tags=["logistics"])
 SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "delivered", "exception"]
 DONE = ("delivered", "closed", "cancelled")
-STATUS_TEXT = {"awaiting_stock": "Waiting for stock from our supplier", "ready": "Packed and ready to ship",
-               "partially_shipped": "Partly shipped", "shipped": "Shipped", "delivered": "Delivered"}
+
 
 
 def _iso_date(v: str | None, field: str) -> str:
@@ -119,30 +117,7 @@ async def change_commit(sid: str, body: CommitIn, user: dict = Depends(require("
 
 # ---------- customer updates (LOG-04) ----------
 
-async def customer_update(so: dict, reason: str, by: dict | None = None) -> dict:
-    """Send the customer an order update. While waiting on a supplier the status holds until a new
-    supplier update arrives (from email; CSX-06 automates the reading later)."""
-    held = so["status"] == "awaiting_stock" and not so.get("supplier_update_pending") and so.get("last_customer_status")
-    status_line = so.get("last_customer_status") if held else STATUS_TEXT.get(so["status"], so["status"])
-    eta = so["predicted_date"] if so.get("at_risk") and so.get("predicted_date") else so["committed_date"]
-    to = (so.get("contact") or {}).get("email")
-    body = (f"Dear {(so.get('contact') or {}).get('name', 'customer')},\n\nUpdate on your order {so['number']} "
-            f"(your PO {so['customer_po']}): {status_line}. Expected delivery: {eta}.\n")
-    ship = await db.shipments.find_one({"so_id": so["_id"]}, sort=[("created_at", -1)])
-    if ship:
-        body += f"Shipment {ship['number']} via {ship.get('carrier') or 'carrier'} ({ship['status'].replace('_', ' ')}).\n"
-    decision = await gateway.decide("status_update", confidence=0.92, proposed={"to": to, "body": body},
-                                    summary=f"Order update for {so['customer_name']} ({so['number']})",
-                                    context={"sales_order_id": so["_id"], "reason": reason}, company_id=so["company_id"])
-    if decision["outcome"] == "auto" and to:
-        await send_email(to, f"Order update: {so['number']}", body, {"sales_order_id": so["_id"]})
-        text = f"Customer update sent ({reason})" + (" - status held, no new supplier update" if held else "")
-    else:
-        text = f"Customer update queued for review ({reason})"
-    await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"last_customer_update_at": now(), "last_customer_status": status_line,
-                                                                    "supplier_update_pending": False}})
-    await add_event(so["_id"], "customer_update", text, by)
-    return {"outcome": decision["outcome"], "held": bool(held), "body": body}
+
 
 
 @router.post("/orders/{sid}/customer-update")
@@ -151,10 +126,7 @@ async def send_update_now(sid: str, user: dict = Depends(require("logistics", "e
     return await customer_update(so, "sent manually", actor(user))
 
 
-async def _set_status(so_id: str, status: str, text: str, by: dict | None):
-    await add_event(so_id, "status", text, by, status=status)
-    so = await db.sales_orders.find_one({"_id": so_id})
-    await customer_update(so, "status change", by)
+
 
 
 async def customer_updates_job() -> dict:
@@ -252,7 +224,7 @@ async def dispatch(sid: str, body: ShipmentIn, user: dict = Depends(require("log
     await db.sales_orders.update_one({"_id": sid}, {"$set": {"lines": so["lines"]}, "$push": {"shipment_ids": ship_id}})
     await audit.log(user, "shipment.dispatched", "sales_order", sid, after={"shipment": ship["number"], "lines": lines},
                     company_id=so["company_id"])
-    await _set_status(sid, "shipped" if all_shipped else "partially_shipped",
+    await set_status(sid, "shipped" if all_shipped else "partially_shipped",
                       f"{ship['number']} dispatched via {body.carrier or body.mode}", by)
     return out(ship)
 
@@ -302,7 +274,7 @@ async def proof_of_delivery(shid: str, file: UploadFile = File(...), received_by
     others = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$ne": "delivered"}})
     if not others and all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"]):
         await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"delivered_date": ddate, "delayed": False}})
-        await _set_status(so["_id"], "delivered", f"Delivered, received by {received_by} (POD on file)", actor(user))
+        await set_status(so["_id"], "delivered", f"Delivered, received by {received_by} (POD on file)", actor(user))
         from app.modules.finance import hooks  # FIN-01 delivery milestone + cost of sales
         await hooks.so_delivered(so["_id"], actor(user), ddate)
         if so.get("opportunity_id"):

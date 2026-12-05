@@ -2,11 +2,13 @@
 
 from datetime import date, timedelta
 
+from app.ai import gateway
 from app.core import audit, seq
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
+from app.integrations.messaging import send_email
 from app.modules.inventory import stock
 from app.modules.purchasing.service import raise_request
 
@@ -20,6 +22,13 @@ async def add_event(so_id: str, kind: str, text: str, by: dict | None = None, st
     if status:
         upd["$set"].update(status=status, last_status_change_at=now())
     await db.sales_orders.update_one({"_id": so_id}, upd)
+
+
+async def supplier_update_arrived(so_id: str, text: str, by: dict, supplier_committed_date: str | None):
+    """A supplier sent news on a PO feeding this order: log it, release the LOG-04 status hold, re-check the ETA."""
+    await add_event(so_id, "supplier_update", text, by, supplier_committed_date=supplier_committed_date)
+    await db.sales_orders.update_one({"_id": so_id}, {"$set": {"supplier_update_pending": True}})
+    await assess_risk(so_id)
 
 
 async def change_committed_date(so: dict, new_date: date, *, reason: str, by: dict, audit_by: dict | None = None,
@@ -143,3 +152,41 @@ async def allocate_received(sku: str, company_id: str) -> int:
                     await add_event(so["_id"], "stock", f"{qty} x {sku} received and reserved")
         await refresh_allocation(await db.sales_orders.find_one({"_id": so["_id"]}))
     return n
+
+
+# ---------- customer updates (LOG-04) and status changes ----------
+
+STATUS_TEXT = {"awaiting_stock": "Waiting for stock from our supplier", "ready": "Packed and ready to ship",
+               "partially_shipped": "Partly shipped", "shipped": "Shipped", "delivered": "Delivered"}
+
+
+async def customer_update(so: dict, reason: str, by: dict | None = None) -> dict:
+    """Send the customer an order update. While waiting on a supplier the status holds until a new
+    supplier update arrives (from email; CSX-06 automates the reading later)."""
+    held = so["status"] == "awaiting_stock" and not so.get("supplier_update_pending") and so.get("last_customer_status")
+    status_line = so.get("last_customer_status") if held else STATUS_TEXT.get(so["status"], so["status"])
+    eta = so["predicted_date"] if so.get("at_risk") and so.get("predicted_date") else so["committed_date"]
+    to = (so.get("contact") or {}).get("email")
+    body = (f"Dear {(so.get('contact') or {}).get('name', 'customer')},\n\nUpdate on your order {so['number']} "
+            f"(your PO {so['customer_po']}): {status_line}. Expected delivery: {eta}.\n")
+    ship = await db.shipments.find_one({"so_id": so["_id"]}, sort=[("created_at", -1)])
+    if ship:
+        body += f"Shipment {ship['number']} via {ship.get('carrier') or 'carrier'} ({ship['status'].replace('_', ' ')}).\n"
+    decision = await gateway.decide("status_update", confidence=0.92, proposed={"to": to, "body": body},
+                                    summary=f"Order update for {so['customer_name']} ({so['number']})",
+                                    context={"sales_order_id": so["_id"], "reason": reason}, company_id=so["company_id"])
+    if decision["outcome"] == "auto" and to:
+        await send_email(to, f"Order update: {so['number']}", body, {"sales_order_id": so["_id"]})
+        text = f"Customer update sent ({reason})" + (" - status held, no new supplier update" if held else "")
+    else:
+        text = f"Customer update queued for review ({reason})"
+    await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"last_customer_update_at": now(), "last_customer_status": status_line,
+                                                                    "supplier_update_pending": False}})
+    await add_event(so["_id"], "customer_update", text, by)
+    return {"outcome": decision["outcome"], "held": bool(held), "body": body}
+
+
+async def set_status(so_id: str, status: str, text: str, by: dict | None):
+    await add_event(so_id, "status", text, by, status=status)
+    so = await db.sales_orders.find_one({"_id": so_id})
+    await customer_update(so, "status change", by)

@@ -14,7 +14,7 @@ from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, get_scoped, out
 from app.modules.inventory import stock
-from app.modules.inventory.router import tier
+from app.modules.inventory.stock import tier
 from app.modules.logistics.orders import add_event, allocate_received
 from app.modules.purchasing.service import open_request_skus, raise_request
 from app.rules import get

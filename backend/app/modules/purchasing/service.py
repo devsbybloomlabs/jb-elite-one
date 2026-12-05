@@ -1,9 +1,15 @@
 """Purchase requests raised by people, sales-order shortfalls and reorder alerts (PUR-01, INV-06)."""
 
+from datetime import date
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
 from app.core import audit, seq
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
+from app.modules.common import actor
 from app.rules import get
 
 OPEN_PR = ["submitted", "approved", "rfq"]
@@ -50,3 +56,41 @@ async def open_request_skus(company_id: str) -> set[str]:
                                             {"lines.sku": 1}):
         out |= {ln["sku"] for ln in po["lines"]}
     return out
+
+
+# ---------- supplier commitments (PUR-03, COM-08, CSX-06) ----------
+
+class SupplierUpdateIn(BaseModel):
+    committed_date: date | None = None
+    note: str = Field(..., min_length=3)
+    source: str = "email"
+
+
+async def apply_supplier_update(po: dict, body: SupplierUpdateIn, user: dict) -> dict:
+    """Shared by the manual 'Log supplier update' and AI supplier-email tracking (COM-08, CSX-06)."""
+    pid = po["_id"]
+    if po["status"] not in ("sent", "partially_received", "approved"):
+        raise HTTPException(409, f"PO is {po['status']}")
+    entry = {"at": now(), "note": body.note, "source": body.source, "by": actor(user),
+             "old_committed_date": po["committed_date"],
+             "committed_date": body.committed_date.isoformat() if body.committed_date else po["committed_date"]}
+    upd = {"$push": {"supplier_updates": entry}, "$set": {"updated_at": now(), "last_supplier_update_at": now(),
+                                                          "delay_alerted": False}}
+    if body.committed_date:
+        # PO date tracks the supplier's current promise; line dates keep the original commitment so
+        # on-time rates (PUR-03) are measured against what the supplier first committed to.
+        upd["$set"]["committed_date"] = entry["committed_date"]
+        for i, ln in enumerate(po["lines"]):
+            if ln["received_qty"] < ln["qty"]:
+                upd["$set"][f"lines.{i}.revised_date"] = entry["committed_date"]
+    await db.purchase_orders.update_one({"_id": pid}, upd)
+    from app.modules.logistics.orders import supplier_update_arrived  # late import: logistics imports this module
+    for so_id in po.get("sales_order_ids", []):
+        await supplier_update_arrived(so_id, f"Supplier update on {po['number']}: {body.note}", actor(user),
+                                      entry["committed_date"])
+        if body.committed_date and entry["committed_date"] > entry["old_committed_date"]:
+            await notify(title=f"Supplier pushed {po['number']} to {entry['committed_date']}",
+                         body=body.note, tier="urgent", roles=["logistics_manager", "sales_manager"],
+                         link=f"/logistics/orders/{so_id}", entity="sales_order", entity_id=so_id)
+    await audit.log(user, "purchase_order.supplier_update", "purchase_order", pid, after=entry, company_id=po["company_id"])
+    return await db.purchase_orders.find_one({"_id": pid})

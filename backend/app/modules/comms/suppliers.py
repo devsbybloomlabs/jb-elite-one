@@ -15,7 +15,7 @@ from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.modules.common import AI_USER
-from app.modules.purchasing.router import SupplierUpdateIn, apply_supplier_update
+from app.modules.purchasing.service import SupplierUpdateIn, apply_supplier_update
 
 SCHEMA = {
     "type": "object",

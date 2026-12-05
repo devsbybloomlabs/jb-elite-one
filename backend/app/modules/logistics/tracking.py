@@ -23,6 +23,7 @@ from app.core.ids import now
 from app.core.rbac import require, scope_filter
 from app.integrations.couriers import base as couriers
 from app.modules.common import AI_USER, actor, get_scoped
+from app.modules.logistics import orders
 from app.modules.logistics.orders import add_event
 
 router = APIRouter(prefix="/logistics", tags=["logistics"])
@@ -75,7 +76,6 @@ def _iso_day(v) -> str | None:
 async def mark_delivered(ship: dict, ddate: str, received_by: str, by: dict, source: str) -> bool:
     """The proof-of-delivery path (logistics/router.py proof_of_delivery) for a carrier-confirmed delivery.
     Single conditional update: only the first caller delivers."""
-    from app.modules.logistics.router import _set_status
     entry = {"at": now(), "status": "delivered", "note": f"Carrier confirmed delivery, signed by {received_by}",
              "by": by, "source": source}
     claim = await db.shipments.update_one(
@@ -92,7 +92,7 @@ async def mark_delivered(ship: dict, ddate: str, received_by: str, by: dict, sou
     others = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$ne": "delivered"}})
     if not others and all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"]):
         await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"delivered_date": ddate, "delayed": False}})
-        await _set_status(so["_id"], "delivered", f"Delivered, carrier confirmation signed by {received_by}", by)
+        await orders.set_status(so["_id"], "delivered", f"Delivered, carrier confirmation signed by {received_by}", by)
         from app.modules.finance import hooks  # FIN-01 delivery milestone + cost of sales
         await hooks.so_delivered(so["_id"], by, ddate)
         if so.get("opportunity_id"):

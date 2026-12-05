@@ -14,7 +14,7 @@ from app.core.ids import now
 from app.core.notifications import notify
 from app.core.auth import portal_user
 from app.modules.common import actor, search
-from app.modules.logistics.router import STATUS_TEXT
+from app.modules.logistics.orders import STATUS_TEXT
 from app.modules.logistics.tracking import view as tracking_view
 from app.modules.portal import common as pc
 from app.modules.sales.pipeline import new_opportunity
