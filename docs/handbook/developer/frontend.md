@@ -1,0 +1,69 @@
+# Frontend
+
+The React app in `frontend/`: one SPA that serves the staff platform and, under `/portal`, the customer portal.
+
+Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn start`, `yarn build`, `yarn test`), axios, shadcn/ui on Radix, sonner toasts, recharts, Leaflet maps, GSAP motion. The `@` alias maps to `frontend/src` (`craco.config.js`). Run it as in [local-setup.md](local-setup.md).
+
+## Structure
+
+| Path | Holds |
+|---|---|
+| `src/App.js` | Routes, lazy page imports, `Protected` and `Guard` |
+| `src/lib/api.js` | axios instance, token storage, error wording, portal client |
+| `src/lib/auth.jsx` | `AuthProvider`, `useAuth()` (`status`, `modules`, `can`, `reload`) |
+| `src/lib/useApi.js` | `useApi(path, params)` data hook and `useDebounced` |
+| `src/lib/` | `format.js`, `companies.js`, `geo.js`, `leaflet.js`, `motion.js`, `utils.js` |
+| `src/components/layout/` | `AppShell`, `Sidebar`, `Breadcrumb`, `CommandPalette`, `NotificationBell`, `nav.js` |
+| `src/components/ui/index.jsx` | Wrappers: `Button`, `Input`, `Select`, `Alert`, `Badge`, `PageHeader`, `Empty` |
+| `src/components/ui/shadcn/` | Generated shadcn primitives (alert, badge, button, checkbox, command, dialog, input, label, popover, select, sheet, sonner, switch, tabs) |
+| `src/components/ui/DataTable.jsx` | Shared table |
+| `src/components/biz.jsx` | Business building blocks (below) |
+| `src/components/bloom/`, `connect/` | BloomEngage and BloomConnect embeds |
+| `src/pages/<module>/` | One folder per module, mirroring the backend |
+| `src/pages/portal/` | Customer portal (own shell) |
+
+## Routing and guards
+
+- Every module page is `lazy()` loaded and mounted at `<module>/*` inside `<Protected>` (renders `AppShell`).
+- `Protected` handles auth states: `loading` (splash), `error` (server unreachable, "Try again"), `anon` (redirect to `/login?next=`), `mfa_setup` (redirect to `/mfa-setup`).
+- `Guard module="x"` opens a page only when the role can view the module and `/api/meta/nav` lists it (so feature flags hide tabs). `admin` is always listed.
+- Routes outside modules: `/notifications`, `/approvals/:id?`, `/ai/reviews`, `/account`, `/help/*`, `/me/*` (HR self-service), `/m/:key` (placeholder for unfinished modules). Unknown paths go home, the first permitted module.
+- The sidebar, command palette and breadcrumbs read `components/layout/nav.js`. A new module needs an entry there as well as a route in `App.js`.
+
+## Auth tokens
+
+| Session | localStorage key | Set by | 401 behaviour |
+|---|---|---|---|
+| Staff | `jb_token` | `setToken` in `lib/api.js` | clears token, redirects to `/login?next=` |
+| Customer portal | `jb_portal_token` | `portalApi` in `lib/api.js` | clears token, redirects to `/portal/login?next=` (not on the public portal pages) |
+
+- Requests carry `Authorization: Bearer <token>`. A 403 with detail `mfa_setup_required` redirects to `/mfa-setup`.
+- Staff and portal JWTs are different kinds (`typ: "portal"`); neither works on the other side's routes.
+- File and export downloads opened in a new tab can pass `?token=` (backend allows it only for `/api/export/` and `/api/files/`).
+- axios timeout is 60 s. Validation errors are turned into plain wording in one place (`lib/api.js`), so pages show `err` text directly.
+
+## UI conventions
+
+- **Wrappers first.** Pages import `Button`, `Input`, `Select`, `Alert`, `Badge` from `components/ui/index.jsx`, not from `ui/shadcn/` directly. Toasts use `sonner`.
+- **Adding a shadcn component:** `npx shadcn@2.3.0 add <name>` (Tailwind v3 version; `components.json` style new-york, JS not TS, aliases to `@/components/ui/shadcn`).
+- **`components/biz.jsx`** is shared by module pages: `SectionTabs`, `Status` and `statusLabel`, `FormDialog`, `useAction` (busy and toast around a call), `KeyVals`, `Figure`, `Tile`, `Card`, `Money`, `SkuPicker`, `CustomerPicker`, `FileInput`, `FileLink`, `TextArea`, `toMinor` and `fromMinor`.
+- **Pickers search server-side.** The dev database holds hundreds of customers, so never load a fixed page into a dropdown.
+- **Money** is minor units on the wire; convert with `toMinor` and `fromMinor`.
+- Brand: JB blue `#1F99DD` on black and white; logo in `assets/` and `frontend/public/jb-logo.png`.
+
+## Customer portal shell
+
+`pages/portal/Portal.jsx` is its own shell with its own routes, sign-in and token (`AuthPages.jsx`, `Orders.jsx`, `Machines.jsx`, `Pricing.jsx`, `Tickets.jsx`, `Users.jsx`, `ui.jsx`). Sections show or hide by the `portal_visibility` rule returned by the API. The portal never reuses the staff `AuthProvider`.
+
+## Maps and embeds
+
+- `MapView.jsx` uses Leaflet with OpenStreetMap tiles by default; override with `REACT_APP_MAP_TILES_URL`.
+
+> **Warning** Tiles from tile.openstreetmap.org are for dev and demo only. CARTO now needs a key. Pick a licensed tile source before go-live.
+
+- Bloom embeds read `REACT_APP_ENGAGE_EMBED_URL` and `REACT_APP_CONNECT_EMBED_URL`. `frontend/scripts/connect-proxy.js` is a local-demo proxy that lets the CEO dashboard frame the real Bloom Connect app (untracked in git, never deploy it).
+
+## Tests and motion notes
+
+- E2E lives in `e2e/` ([testing.md](testing.md)); there is a Playwright axe contrast check (`a11y.spec.js`).
+- Recent commits tuned layout performance (memoised outlet, sidebar width by one CSS transition, chart redraws held during the sidebar tween). Keep new heavy pages cheap to re-render while the sidebar animates.
