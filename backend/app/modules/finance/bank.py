@@ -190,10 +190,11 @@ async def suggestions(line: dict, acct: dict) -> list[dict]:
 
 async def _apply_match(line: dict, acct: dict, mtype: str, target_id: str, by: dict) -> dict:
     if mtype == "receipt":
-        r = await db.receipts.find_one({"_id": target_id, "company_id": acct["company_id"]})
-        if not r or r.get("reconciled"):
+        r = await db.receipts.find_one_and_update(  # one conditional update: two lines can't take one receipt
+            {"_id": target_id, "company_id": acct["company_id"], "reconciled": {"$ne": True}},
+            {"$set": {"reconciled": True, "bank_line_id": line["_id"]}})
+        if not r:
             raise HTTPException(409, "That receipt is already reconciled or doesn't exist")
-        await db.receipts.update_one({"_id": target_id}, {"$set": {"reconciled": True, "bank_line_id": line["_id"]}})
         return {"type": "receipt", "id": target_id, "label": f"Receipt for {r['invoice_number']}"}
     if mtype == "invoice":
         inv = await db.invoices.find_one({"_id": target_id, "company_id": acct["company_id"]})
@@ -217,8 +218,9 @@ async def _apply_match(line: dict, acct: dict, mtype: str, target_id: str, by: d
         if p["status"] == "approved":
             await inv_mod.settle_ap_payment(p, on=line["date"], by=by, bank_line_id=line["_id"])
             return {"type": "ap_payment", "id": target_id, "label": f"{p['number']} to {p['supplier_name']}", "created": True}
-        if p["status"] == "paid" and not p.get("reconciled"):
-            await db.ap_payments.update_one({"_id": target_id}, {"$set": {"reconciled": True, "bank_line_id": line["_id"]}})
+        if p["status"] == "paid" and (await db.ap_payments.update_one(
+                {"_id": target_id, "status": "paid", "reconciled": {"$ne": True}},
+                {"$set": {"reconciled": True, "bank_line_id": line["_id"]}})).modified_count:
             return {"type": "ap_payment", "id": target_id, "label": f"{p['number']} to {p['supplier_name']}"}
         raise HTTPException(409, "That payment isn't approved yet, or is already reconciled")
     raise HTTPException(400, "Unknown match type")
@@ -359,11 +361,13 @@ async def sync_from_bank(aid: str, user: dict = Depends(require("finance", "edit
     if not acct.get("api"):
         raise HTTPException(409, "This bank account has no API connection; import a statement file instead")
     since = acct.get("synced_through") or (date.today() - timedelta(days=30)).isoformat()
+    through = date.today().isoformat()
     rows = await get_bank(acct["api"]).fetch(acct, since)
-    await db.bank_accounts.update_one({"_id": aid}, {"$set": {"synced_through": date.today().isoformat()}})
-    if not rows:
-        return {"lines": 0, "duplicates": 0, "auto_matched": 0}
-    return await ingest(acct, rows, by=actor(user), source=f"api:{acct['api']}")
+    res = await ingest(acct, rows, by=actor(user), source=f"api:{acct['api']}") if rows else \
+        {"lines": 0, "duplicates": 0, "auto_matched": 0}
+    # only after the lines are in: a failed ingest re-fetches the same window next time (ingest dedupes)
+    await db.bank_accounts.update_one({"_id": aid}, {"$set": {"synced_through": through}})
+    return res
 
 
 @router.get("/accounts/{aid}/lines")

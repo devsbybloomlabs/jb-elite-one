@@ -144,3 +144,21 @@ def test_exp01_patch_does_not_overwrite_a_claim_submitted_meanwhile(run, monkeyp
 
 async def _dict(d):
     return d
+
+
+# ---------- FIN-04: one receipt can't be reconciled against two bank lines at once ----------
+
+def test_fin04_parallel_matches_take_a_receipt_once(run):
+    from fastapi import HTTPException
+    from app.core.db import db
+    from app.modules.finance import bank
+    rid = uniq("rcp")
+    run(db.receipts.insert_one({"_id": rid, "company_id": "JBE-PH", "invoice_number": "INV-TEST", "reconciled": False}))
+    acct = {"company_id": "JBE-PH"}
+
+    async def both():
+        return await asyncio.gather(*(bank._apply_match({"_id": uniq("bl")}, acct, "receipt", rid, by={"id": "t"})
+                                      for _ in range(2)), return_exceptions=True)
+    res = run(both())
+    assert sum(isinstance(r, dict) for r in res) == 1
+    assert sum(isinstance(r, HTTPException) and r.status_code == 409 for r in res) == 1
