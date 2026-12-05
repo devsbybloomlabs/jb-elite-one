@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { Badge } from "@/components/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
@@ -55,7 +56,8 @@ export default function NotificationBell() {
         <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
           <p className="text-sm font-semibold">Notifications</p>
           <button className="text-xs text-white/50 hover:text-white"
-                  onClick={async () => { await api.post("/notifications/read-all"); setItems((i) => i.map((n) => ({ ...n, read: true }))); refresh(); }}>
+                  onClick={() => api.post("/notifications/read-all").then(() => { setItems((i) => i.map((n) => ({ ...n, read: true }))); refresh(); },
+                    (e) => toast.error(errorText(e)))}>
             Mark all read
           </button>
         </div>

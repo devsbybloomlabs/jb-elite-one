@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Badge, Button, PageHeader } from "@/components/ui";
@@ -23,7 +24,7 @@ export default function Notifications() {
           {["", "admin", "urgent", "standard"].map((t) => (
             <Button key={t || "all"} variant={tier === t ? "primary" : "ghost"} onClick={() => setTier(t)}>{t || "All"}</Button>
           ))}
-          <Button variant="ghost" onClick={async () => { await api.post("/notifications/read-all"); reload(); }}>Mark all read</Button>
+          <Button variant="ghost" onClick={() => api.post("/notifications/read-all").then(reload, (e) => toast.error(errorText(e)))}>Mark all read</Button>
         </>} />
       <DataTable loading={loading} error={error} rows={data?.items} onRowClick={open} empty="No notifications."
         columns={[

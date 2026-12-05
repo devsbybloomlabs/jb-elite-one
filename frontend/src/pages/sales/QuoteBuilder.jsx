@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, CustomerPicker, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
@@ -34,7 +34,7 @@ export default function QuoteBuilder() {
       setLines(q.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, list: l.list_price_minor, available: null,
         discount_pct: l.pricing_exception || !l.discount_pct ? "" : String(l.discount_pct),
         price: l.pricing_exception || l.unit_price_minor > l.list_price_minor ? fromMinor(l.unit_price_minor) : "" })));
-    });
+    }).catch((e) => setErr(errorText(e, "Could not load this quotation.")));
   }, [id]);
   useEffect(() => {
     if (!customer) { setDetail(null); return; }

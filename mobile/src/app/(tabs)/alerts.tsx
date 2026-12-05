@@ -17,7 +17,7 @@ export default function Alerts() {
     <Screen refreshing={loading} onRefresh={reload}>
       {stale ? <P muted>Offline: showing the last list</P> : null}
       {data?.items?.length ? (
-        <Button variant="ghost" title="Mark all read" onPress={async () => { await request("/notifications/read-all", { method: "POST" }); void reload(); }} />
+        <Button variant="ghost" title="Mark all read" onPress={() => { request("/notifications/read-all", { method: "POST" }).then(() => reload(), () => undefined); }} />
       ) : null}
       {!data?.items?.length ? <Empty>No alerts</Empty> : data.items.map((n) => (
         <Card key={n.id} onPress={() => open(n)} label={n.title}>
