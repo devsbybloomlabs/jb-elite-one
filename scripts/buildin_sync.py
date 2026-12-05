@@ -81,15 +81,22 @@ def section_files(folder):
     files = []
     d = os.path.join(HANDBOOK, folder)
     own = sorted(f for f in os.listdir(d) if f.endswith(".md")) if os.path.isdir(d) else []
-    if "README.md" in own:
+    # The Help Center README is the repo index; the Buildin section page already lists every guide.
+    if "README.md" in own and folder != "help-center":
         files.append(f"{folder}/README.md")
     if folder == "help-center":
         files += [f"help-center/{g}.md" for g in GUIDE_ORDER if os.path.exists(os.path.join(GUIDES, f"{g}.md"))]
         files += [f"help-center/{f}" for f in ("faq.md", "troubleshooting.md") if f in own]
-        files += [f"help-center/{f}" for f in own if f"help-center/{f}" not in files]
+        files += [f"help-center/{f}" for f in own if f"help-center/{f}" not in files and f != "README.md"]
     else:
-        order = {"overview.md": 0, "client-blockers.md": 1, "decisions.md": 2}
-        files += [f"{folder}/{f}" for f in sorted(own, key=lambda f: (order.get(f, 5), f)) if f != "README.md"]
+        order = {n: i for i, n in enumerate([
+            "overview.md", "client-blockers.md", "decisions.md",
+            "architecture.md", "local-setup.md", "backend.md", "frontend.md", "ai.md", "integrations.md",
+            "jobs-and-rules.md", "mobile-and-website.md", "testing.md", "deploy-and-ops.md", "env-vars.md",
+            "sales.md", "field-sales.md", "inventory.md", "purchasing.md", "logistics.md", "inbox-and-tasks.md",
+            "client-support.md", "finance.md", "expenses.md", "hr-payroll.md", "kpi-commissions.md", "service.md",
+            "intelligence.md", "ceo-dashboard.md", "marketing.md", "customer-portal.md", "system.md"])}
+        files += [f"{folder}/{f}" for f in sorted(own, key=lambda f: (order.get(f, 99), f)) if f != "README.md"]
     return files
 
 
@@ -422,6 +429,8 @@ def read_source(rel):
         title, body = front["title"], lines
     else:
         title, body = lines[0].lstrip("# ").strip(), lines[1:]
+        # Short sidebar titles: "Admin guide: Finance (sidebar "Finance")" -> "Finance".
+        title = re.sub(r"\s*\((sidebar|no sidebar)[^)]*\)$", "", re.sub(r"^Admin guide:\s*", "", title))
     if front.get("summary"):
         return title, [front["summary"]], body, front
     j = 0
