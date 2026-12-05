@@ -76,6 +76,9 @@ Required column: "yes" means the app fails without it, "staging" means required 
 | `REACT_APP_CONNECT_EMBED_URL` | BloomConnect embed in Marketing | no |
 | `REACT_APP_ENGAGE_EMBED_URL` | BloomEngage embed in Marketing | no |
 | `REACT_APP_MAP_TILES_URL` | Map tile source, default OpenStreetMap | no |
+| `REACT_APP_BUGSMASH_ENABLED` | `true` loads the BugSmash review widget (staff app only) | no, off |
+| `REACT_APP_BUGSMASH_PROJECT_ID` | Bloom's BugSmash project; the widget stays off without it | no |
+| `REACT_APP_BUGSMASH_VERSION` | BugSmash version (number, label or name); default latest | no |
 
 ## Website (`website/`, build time)
 

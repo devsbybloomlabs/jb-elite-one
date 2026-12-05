@@ -48,7 +48,7 @@ cd frontend && yarn && yarn start                                       # http:/
 REACT_APP_BACKEND_URL=http://localhost:8011 PORT=3011 yarn start      # fallback ports
 ```
 
-Frontend vars are baked in at build time: `REACT_APP_BACKEND_URL`, `REACT_APP_CONNECT_EMBED_URL`, `REACT_APP_ENGAGE_EMBED_URL`, optional `REACT_APP_MAP_TILES_URL`. There is no `frontend/.env.example`; `frontend/.env` holds the first two names (unconfirmed whether it is meant to be committed).
+Frontend vars are baked in at build time: `REACT_APP_BACKEND_URL`, `REACT_APP_CONNECT_EMBED_URL`, `REACT_APP_ENGAGE_EMBED_URL`, optional `REACT_APP_MAP_TILES_URL`, optional `REACT_APP_BUGSMASH_ENABLED` / `REACT_APP_BUGSMASH_PROJECT_ID` / `REACT_APP_BUGSMASH_VERSION`. There is no `frontend/.env.example`; `frontend/.env` holds the first two names (unconfirmed whether it is meant to be committed).
 
 ## Mobile
 

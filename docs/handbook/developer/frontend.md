@@ -63,6 +63,13 @@ Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn s
 
 - Bloom embeds read `REACT_APP_ENGAGE_EMBED_URL` and `REACT_APP_CONNECT_EMBED_URL`. `frontend/scripts/connect-proxy.js` is a local-demo proxy that lets the CEO dashboard frame the real Bloom Connect app (untracked in git, never deploy it).
 
+## BugSmash review widget
+
+- `src/lib/bugsmash.js` (npm `bugsmash-widget`) loads only when `REACT_APP_BUGSMASH_ENABLED=true` and `REACT_APP_BUGSMASH_PROJECT_ID` are set; optional `REACT_APP_BUGSMASH_VERSION`. Started in `AppShell` (staff only, never the portal) with the signed-in user's name and email, so reviewers are never asked their name.
+- Its floating button is hidden; **Report a bug** in the sidebar's personal group opens it. The widget has no theming options, so one style inside its open shadow root (`#bugsmash-widget-root`) swaps its accent for JB blue and Manrope. If a widget update changes its markup, the style matches nothing and the stock launcher and colours come back.
+
+> **Warning** The widget sends a copy of the page DOM to BugSmash, and JB pages hold finance, HR and payroll data. Enable it only for a bounded review window and keep it off at go-live.
+
 ## Tests and motion notes
 
 - E2E lives in `e2e/` ([testing.md](testing.md)); there is a Playwright axe contrast check (`a11y.spec.js`).
