@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronDown, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { Bug, ChevronDown, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
@@ -197,7 +197,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
   );
 }
 
-export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConnect, showConnect, poweredBy, onLogout }) {
+export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConnect, showConnect, poweredBy, onLogout, onReportBug }) {
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;
@@ -245,6 +245,13 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
             {[{ to: "/me", label: "My HR", icon: IdCard }, { to: "/help", label: "Help", icon: LifeBuoy }].map(({ to, label, icon: Icon }) => (
               <PersonalLink key={to} to={to} label={label} icon={Icon} rail={rail} onNavigate={onNavigate} />
             ))}
+            {onReportBug && (
+              <button type="button" onClick={onReportBug} aria-label={rail ? "Report a bug" : undefined} title={rail ? "Report a bug" : "Pin feedback on this page"}
+                      className={rowClass(false).replace("flex-1", "")}>
+                <Bug size={17} className="shrink-0" />
+                {!rail && "Report a bug"}
+              </button>
+            )}
           </nav>
           {showConnect && (
             <button type="button" onClick={() => { onNavigate?.(); onOpenConnect("/chats"); }}

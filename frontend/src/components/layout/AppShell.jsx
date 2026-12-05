@@ -11,6 +11,8 @@ import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { useRouteEnter } from "@/lib/motion";
+import { bugsmashEnabled, openBugSmash, startBugSmash } from "@/lib/bugsmash";
+import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
@@ -56,6 +58,16 @@ export default function AppShell() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden and the
+  // sidebar's "Report a bug" item opens it. The signed-in user is passed so it never asks for a name.
+  useEffect(() => startBugSmash(process.env, user && { name: user.name, email: user.email }), [user?.name, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reportBug = useMemo(() => (bugsmashEnabled() ? () => {
+    setDrawer(false);
+    const r = openBugSmash();
+    if (r === "paused") toast.info("Feedback is paused for this review round.");
+    else if (r === "missing") toast.error("The feedback tool hasn't loaded yet. Try again in a moment.");
+  } : null), []);
+
   const showConnect = can("marketing") || can("sales");
   // PLT-11: the powered-by line comes from the branding rule (super admin can change it)
   const [poweredBy, setPoweredBy] = useState("Powered by Bloom DevLabs");
@@ -69,7 +81,7 @@ export default function AppShell() {
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
       <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
         <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
-          <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} />
+          <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
         </div>
       </aside>
 
@@ -77,7 +89,7 @@ export default function AppShell() {
         <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-[#0f0f10] p-4 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
-          <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} />
+          <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
         </SheetContent>
       </Sheet>
 
