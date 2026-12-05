@@ -613,3 +613,22 @@ def test_qa_hr10_hr_officer_cannot_change_own_bank_details():
     me = MONGO.employees.find_one({"user_id": "usr_hr"})
     r = requests.patch(f"{BASE}/hr/employees/{me['_id']}", headers=h("hr"), json={"bank": {"account_no": "999000111"}})
     assert r.status_code == 403 and "bank" in r.text
+
+
+def test_audit_hr04_submit_refuses_while_a_recompute_is_running():
+    """A submit landing during a recompute used to overwrite it, and the compute's fallback then freed the
+    inputs and employees of a run awaiting approval (paid twice by the next run)."""
+    from app.core.ids import now
+    emp, _ = new_person()
+    queue_input(emp, "reimbursement", 200_00)
+    run = _run_for(emp)
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
+    MONGO.payroll_runs.update_one({"_id": run["id"]}, {"$set": {"computing_at": now()}})
+    r = requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr"))
+    assert r.status_code == 409, r.text
+    assert MONGO.payroll_runs.find_one({"_id": run["id"]})["status"] == "computed"
+    assert not MONGO.approvals.count_documents({"doc_type": "payroll", "doc_id": run["id"]})
+    MONGO.payroll_runs.update_one({"_id": run["id"]}, {"$unset": {"computing_at": ""}})
+    assert ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/submit", headers=h("hr")))["status"] in (
+        "pending_approval", "approved")
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/cancel", headers=h("hr"), json={"reason": "test"}))

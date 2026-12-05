@@ -323,14 +323,29 @@ async def submit(run_id: str, user: dict) -> dict:
         run = await compute(run_id, user)
     if not check_balance(run)["balanced"]:
         raise HTTPException(409, "The run's totals don't balance; recompute it")
-    apr = await approvals.request(
-        doc_type="payroll", doc_id=run_id, requester=user, amount_minor=max(run["totals"]["net_minor"], 0),
-        currency=run["currency"], company_id=run["company_id"], department="Finance",
-        title=f"Payroll {run['number']} {run['period']}" + (f" cycle {run['cycle']}" if run["cycle"] else "")
-              + f" ({run['employee_count']} employees)",
-        link=f"/hr/payroll/{run_id}")
-    await db.payroll_runs.update_one({"_id": run_id}, {"$set": {"status": "pending_approval", "approval_id": apr["_id"],
-                                                                "submitted_at": now(), "updated_at": now()}})
+    # claim the run first: one conditional update, so a recompute or cancel in flight can't be overwritten
+    claimed = await db.payroll_runs.update_one(
+        {"_id": run_id, "status": "computed", "computed_at": run.get("computed_at"),
+         "$or": [{"computing_at": None}, {"computing_at": {"$lt": now() - timedelta(minutes=2)}}]},
+        {"$set": {"status": "pending_approval", "approval_id": None, "submitted_at": now(), "updated_at": now()}})
+    if not claimed.modified_count:
+        raise HTTPException(409, "The run changed while submitting (recomputed or cancelled); reload it")
+    try:
+        apr = await approvals.request(
+            doc_type="payroll", doc_id=run_id, requester=user, amount_minor=max(run["totals"]["net_minor"], 0),
+            currency=run["currency"], company_id=run["company_id"], department="Finance",
+            title=f"Payroll {run['number']} {run['period']}" + (f" cycle {run['cycle']}" if run["cycle"] else "")
+                  + f" ({run['employee_count']} employees)",
+            link=f"/hr/payroll/{run_id}")
+    except BaseException:
+        await db.payroll_runs.update_one({"_id": run_id, "status": "pending_approval", "approval_id": None},
+                                         {"$set": {"status": "computed", "updated_at": now()}})
+        raise
+    linked = await db.payroll_runs.update_one({"_id": run_id, "status": "pending_approval"},
+                                              {"$set": {"approval_id": apr["_id"]}})
+    if not linked.modified_count:  # cancelled while the approval was being raised: withdraw it
+        await db.approvals.update_one({"_id": apr["_id"], "status": "pending"}, {"$set": {"status": "cancelled"}})
+        raise HTTPException(409, "The run was cancelled while submitting")
     await audit.log(user, "payroll.submitted", "payroll_run", run_id, before={"status": run["status"]},
                     after={"status": "pending_approval"}, company_id=run["company_id"])
     if apr["status"] == "approved":
