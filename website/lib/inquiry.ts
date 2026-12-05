@@ -72,15 +72,18 @@ export function validate(v: InquiryValues): FieldErrors {
     if (message.length < LIMITS.contactMessageMin) e.message = `Tell us a little about what you need (at least ${LIMITS.contactMessageMin} characters).`;
   } else {
     const rows: NonNullable<FieldErrors["itemRows"]> = {};
-    const filled = v.items.filter((i) => i.part.trim() || i.qty.trim());
+    // a row without a part is left out of the request (toPayload), so it only counts once a part is typed
+    const filled = v.items.filter((i) => i.part.trim());
     if (v.items.length > LIMITS.itemsMax) e.items = `Add up to ${LIMITS.itemsMax} items per request.`;
     v.items.forEach((item, idx) => {
       const r: { part?: string; qty?: string } = {};
       const part = item.part.trim();
-      if (!part && (item.qty.trim() || v.items.length > 1)) r.part = "Enter the part number or product name.";
+      // the starting row has qty "1" and no part: untouched, it is blank (a message alone is enough)
+      const qtyTouched = item.qty.trim() !== "" && item.qty.trim() !== "1";
+      if (!part && qtyTouched) r.part = "Enter the part number or product name.";
       else if (part.length > LIMITS.partMax) r.part = `Keep part names under ${LIMITS.partMax} characters.`;
       const qtyNum = Number(item.qty);
-      if (part || item.qty.trim()) {
+      if (part || qtyTouched) {
         if (!item.qty.trim() || !Number.isInteger(qtyNum) || qtyNum < LIMITS.qtyMin || qtyNum > LIMITS.qtyMax)
           r.qty = `Enter a whole quantity from ${LIMITS.qtyMin} to ${LIMITS.qtyMax.toLocaleString("en-US")}.`;
       }

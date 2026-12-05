@@ -100,6 +100,17 @@ test.describe("Contact and RFQ form (WEB-05)", () => {
       .toBeTruthy();
   });
 
+  test("WEB-05 RFQ with only a message (untouched part row) sends", async ({ page }) => {
+    await freshClient(page);
+    await page.goto(`${SITE}/contact?type=rfq`);
+    await page.getByLabel("Full name").fill(`Web RFQ Msg ${uid()}`);
+    await page.getByLabel("Work email").fill(`web.rfqmsg.${uid()}@example.com`);
+    await page.locator("#f-message").fill("E2E: we need a quote for a contactor set, part number unknown.");
+    await page.getByRole("button", { name: "Send quote request" }).click();
+    await expect(page.getByText("Enter the part number or product name.")).toHaveCount(0);
+    await expect(page.getByRole("status")).toContainText(/.+/, { timeout: 15_000 });
+  });
+
   test("WEB-05 honeypot field is hidden from people and screen readers", async ({ page }) => {
     await page.goto(`${SITE}/contact`);
     const honeypot = page.locator("input[name='website']");
