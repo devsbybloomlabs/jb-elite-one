@@ -7,6 +7,7 @@ Start with [local-setup.md](local-setup.md), then read [architecture.md](archite
 | Doc | What it covers |
 |---|---|
 | [architecture.md](architecture.md) | System diagram, deployment shape, modules P0 to P10, seams between modules, data flow |
+| [System map](../../SYSTEM_MAP.md) | One-page map of the whole platform: flow diagram, modules, seams, adapters (live or mock) and jobs. Also the best file to paste into a fresh Claude session |
 | [local-setup.md](local-setup.md) | Mongo, backend, frontend, mobile, website, ports (including the :8011/:3011 fallback), venv trap, demo logins |
 | [backend.md](backend.md) | Folder layout, how to add a module, shared helpers, module seams |
 | [frontend.md](frontend.md) | Structure, routing and guards, shadcn wrappers, `biz.jsx`, portal shell, auth tokens |

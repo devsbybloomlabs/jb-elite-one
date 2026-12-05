@@ -24,7 +24,7 @@
   "help-center/mobile-app.md": "b2f9de64-e315-4507-bf17-4c11cedf4150",
   "help-center/faq.md": "18a2da97-e970-4cb3-b72f-dd808187a652",
   "help-center/troubleshooting.md": "2d617803-e08b-4aa6-91d9-a0e72930849a",
-  "developer/README.md": "ea0615ed-2caf-4da4-a6df-e5b75a29a5ef",
+  "developer/README.md": "da4b9d5a-c92b-421a-8984-023e2d9b07e9",
   "developer/architecture.md": "ce17b14d-bb12-43eb-8cc6-a478d2939dd5",
   "developer/local-setup.md": "4f64b651-4777-4144-8d3c-4e602f173f46",
   "developer/backend.md": "6e8a3509-74c7-4a9d-ace3-afb73ac7680e",
@@ -56,5 +56,6 @@
   "admin-guide/ceo-dashboard.md": "5857b507-8267-48d8-98d8-ee917b7ce93a",
   "admin-guide/marketing.md": "895ac411-e383-4e4f-927d-f422ce96f1dd",
   "admin-guide/customer-portal.md": "9856fa0e-b446-47d8-a4cf-966ac2f9e66d",
-  "admin-guide/system.md": "bf4f4457-adbe-45a6-980d-87633a78ed1c"
+  "admin-guide/system.md": "bf4f4457-adbe-45a6-980d-87633a78ed1c",
+  "developer/system-map.md": "54e1f4b5-c460-4b39-8b90-f836a948fe8e"
 }
