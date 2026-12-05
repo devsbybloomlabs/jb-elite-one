@@ -158,11 +158,12 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
   const [items, setItems] = useState([]);
   useEffect(() => {
     if (!open) return undefined;
+    let live = true; // a slower, older search must not overwrite the newer one's results
     const t = setTimeout(() => {
       api.get("/catalog", { params: { q, company_id: companyId, currency } })
-        .then((r) => setItems(r.data.items)).catch(() => setItems([]));
+        .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
     }, 180);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q, open, companyId, currency]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -219,11 +220,12 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return undefined;
+    let live = true;
     const t = setTimeout(() => {
       api.get("/customers", { params: { q: q || undefined, limit: 25 } })
-        .then((r) => setItems(r.data.items)).catch(() => setItems([]));
+        .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q, open]);
   const shown = picked && picked.code === value ? `${picked.name}${picked.name !== picked.code ? ` (${picked.code})` : ""}` : "";
   return (

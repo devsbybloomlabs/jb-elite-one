@@ -23,11 +23,15 @@ export default function ReportScreen() {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) { setFound([]); setSearchNote(null); return; }
+    let live = true; // an older, slower search must not overwrite the newer one
     const t = setTimeout(() => {
-      searchParts(q).then((r) => { setFound(r); setSearchNote(r.length ? null : "No parts match"); })
-        .catch(() => { setFound([]); setSearchNote("Part search needs a connection. Type the SKU in the part line instead."); });
+      searchParts(q).then((r) => { if (!live) return; setFound(r); setSearchNote(r.length ? null : "No parts match"); })
+        .catch(() => {
+          if (!live) return;
+          setFound([]); setSearchNote("Part search needs a connection. Type the SKU in the part line instead.");
+        });
     }, 300);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [query]);
 
   const set = <K extends keyof ReportForm>(k: K, v: ReportForm[K]) => setForm((f) => ({ ...f, [k]: v }));
