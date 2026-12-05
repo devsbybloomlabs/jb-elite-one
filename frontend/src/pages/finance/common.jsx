@@ -1,20 +1,15 @@
 /** Shared pieces for the Finance pages (P4): company picker, periods, figures and money formats. */
 import { useEffect } from "react";
-import { fmtMoney, localToday } from "@/lib/format";
+import { fmtCompact, fmtMoney, fmtWhole, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-export const php = (m) => fmtMoney(m, "PHP").replace(/\.\d\d$/, "");
+export const php = (m) => fmtWhole(m, "PHP");
 /** PHP 103.4M / PHP 845K for headline figures; the exact amount goes in the title. */
-export const compact = (m) => {
-  const v = (m || 0) / 100;
-  const a = Math.abs(v);
-  const s = a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.round(v).toLocaleString();
-  return `PHP ${s}`;
-};
+export const compact = (m) => fmtCompact(m, "PHP");
 export const money = (m, c) => fmtMoney(m, c);
-export const whole = (m, c) => fmtMoney(m, c).replace(/\.\d\d$/, "");
+export const whole = fmtWhole;
 export const today = () => localToday();
 
 export function useCompanies() {
@@ -52,16 +47,7 @@ export function periodOptions() {
 }
 
 /** A large figure with its name underneath: the overview's main read. */
-export function Figure({ label, value, note, tone, title }) {
-  return (
-    <div className="min-w-0" title={title}>
-      <p className={cn("truncate text-3xl font-bold tracking-tight tabular-nums sm:text-4xl",
-        tone === "red" ? "text-red-300" : tone === "blue" ? "text-jb-soft" : "text-white")}>{value}</p>
-      <p className="mt-1 text-sm text-white/70">{label}</p>
-      {note && <p className="text-xs text-white/45">{note}</p>}
-    </div>
-  );
-}
+export { Figure } from "@/components/biz";
 
 /** Statement row: name on the left, amount on the right; `strong` for subtotals. */
 export function Row({ name, amount, strong, indent, muted }) {

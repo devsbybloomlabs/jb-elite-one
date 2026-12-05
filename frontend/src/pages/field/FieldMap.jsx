@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtWhole } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -14,7 +14,7 @@ const METRICS = [
   { key: "visits", label: "Visits (90d)" },
   { key: "missed", label: "Missed opportunities" },
 ];
-const php = (m) => fmtMoney(Math.round((m || 0) / 100) * 100, "PHP").replace(/\.00$/, "");
+const php = (m) => fmtWhole(m, "PHP");
 
 function NewTerritory({ open, onOpenChange, onDone }) {
   const { user } = useAuth();

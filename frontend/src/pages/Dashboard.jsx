@@ -10,8 +10,8 @@ import AskPanel from "./dashboard/AskPanel";
 import CeoView, { EMPTY_FILTERS, FilterBar } from "./dashboard/CeoView";
 import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";
+import { php } from "./dashboard/util";
 
-const php = (minor) => "PHP " + new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format((minor || 0) / 100);
 const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
 const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
 const KPI_MODULE = { sales_mtd: "logistics", open_quotes: "sales", open_pos: "purchasing", deliveries: "logistics", inventory: "inventory" };

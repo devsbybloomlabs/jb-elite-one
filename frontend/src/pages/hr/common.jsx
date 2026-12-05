@@ -1,10 +1,11 @@
 /** Shared pieces for the HR pages (P5): companies, figures, payslip view and small formatters. */
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
-import { fmtMoney, localToday } from "@/lib/format";
+import { fmtMoney, fmtWhole, localToday } from "@/lib/format";
 import { Select } from "@/components/ui";
 import { Status } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { Figure as BizFigure } from "@/components/biz";
 
 export const COMPANIES = [
   { value: "JBE-PH", label: "JB Elite Philippines", currency: "PHP" },
@@ -13,7 +14,7 @@ export const COMPANIES = [
   { value: "JBE-US", label: "JB Elite USA", currency: "USD" },
 ];
 export const money = (m, c) => fmtMoney(m, c || "PHP");
-export const whole = (m, c) => money(m, c).replace(/\.\d\d$/, "");
+export const whole = fmtWhole;
 // local dates, not toISOString (UTC): in Manila before 08:00 on the 1st, UTC is still last month
 export const thisMonth = () => localToday().slice(0, 7);
 export const todayIso = () => localToday();
@@ -43,16 +44,7 @@ export function CompanySelect({ value, onChange, all, className = "w-56", label 
   return <Select label={label} className={className} value={value} onChange={(e) => onChange(e.target.value)} options={opts} />;
 }
 
-export function Figure({ label, value, note, tone }) {
-  return (
-    <div className="min-w-0">
-      <p className={cn("break-words text-xl font-bold tracking-tight tabular-nums sm:text-2xl xl:text-3xl",
-        tone === "red" ? "text-red-300" : tone === "blue" ? "text-jb-soft" : "text-white")}>{value}</p>
-      <p className="mt-1 text-sm text-white/70">{label}</p>
-      {note && <p className="text-xs text-white/45">{note}</p>}
-    </div>
-  );
-}
+export const Figure = (p) => <BizFigure size="md" {...p} />;
 
 export function Figures({ children, label }) {
   return <section aria-label={label} className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4">{children}</section>;

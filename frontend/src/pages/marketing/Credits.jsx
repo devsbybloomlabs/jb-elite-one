@@ -2,23 +2,13 @@
 // the bloom_credits rule (PLACEHOLDER until confirmed, editable in Super Admin).
 import { AlertTriangle, BadgeCheck } from "lucide-react";
 import { Badge, PageHeader } from "@/components/ui";
-import { Card, KeyVals, Money } from "@/components/biz";
+import { Card, KeyVals, Money, Tile } from "@/components/biz";
 import { PoweredBy } from "@/components/bloom/BloomEmbed";
 import { useApi } from "@/lib/useApi";
 
 const n = (v) => (v ?? 0).toLocaleString("en-US");
 const fmtDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-PH", { dateStyle: "medium" }) : "Not projected");
 const PRODUCT = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect" };
-
-function Tile({ title, value, sub, tone }) {
-  return (
-    <div className="card p-4">
-      <p className="text-xs text-white/50">{title}</p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${tone === "warn" ? "text-amber-300" : ""}`}>{value}</p>
-      {sub && <p className="mt-1 text-xs text-white/50">{sub}</p>}
-    </div>
-  );
-}
 
 export default function Credits({ poweredBy }) {
   const { data: s, error } = useApi("/marketing/credits");
@@ -36,12 +26,12 @@ export default function Credits({ poweredBy }) {
             </div>
           )}
           <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Tile title="Credits left" value={n(s.balance)} sub={`of ${n(s.available_credits)} (${n(s.starting_credits)} starting${s.reloaded_credits ? `, ${n(s.reloaded_credits)} reloaded` : ""})`} />
-            <Tile title="Used this month" value={n(s.used_this_month)} tone={s.month_pct >= s.warn_pct ? "warn" : undefined}
+            <Tile label="Credits left" value={n(s.balance)} sub={`of ${n(s.available_credits)} (${n(s.starting_credits)} starting${s.reloaded_credits ? `, ${n(s.reloaded_credits)} reloaded` : ""})`} />
+            <Tile label="Used this month" value={n(s.used_this_month)} tone={s.month_pct >= s.warn_pct ? "warn" : undefined}
               sub={`${s.month_pct}% of the ${n(s.monthly_allowance)} monthly allowance`} />
-            <Tile title="Projected run-out" value={fmtDate(s.projected_run_out)} tone={s.on_track ? undefined : "warn"}
+            <Tile label="Projected run-out" value={fmtDate(s.projected_run_out)} tone={s.on_track ? undefined : "warn"}
               sub={`${s.on_track ? "On track" : "Earlier than planned"}: starting credits cover ${s.months_covered} months, to ${fmtDate(s.plan_end)}`} />
-            <Tile title="Reload pack" value={`${n(s.reload_pack_credits)} credits`} sub={<>for <Money minor={s.reload_price_minor} currency={s.currency} />, paid by JB Elite</>} />
+            <Tile label="Reload pack" value={`${n(s.reload_pack_credits)} credits`} sub={<>for <Money minor={s.reload_price_minor} currency={s.currency} />, paid by JB Elite</>} />
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="Usage" actions={s.placeholder && <Badge tone="amber">PLACEHOLDER</Badge>}>

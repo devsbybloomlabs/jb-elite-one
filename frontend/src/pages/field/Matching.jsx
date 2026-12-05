@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog, Status, useAction } from "@/components/biz";
+import { FormDialog, Status, Tile, useAction } from "@/components/biz";
 
 const php = (m) => fmtMoney(m, "PHP");
 
@@ -26,16 +26,6 @@ function Override({ so, onOpenChange, onDone }) {
           ...(so?.deal?.override ? [{ value: "auto", label: "Automatic (remove my correction)" }] : [])]} />
       <Input label="Reason" required minLength={3} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
     </FormDialog>
-  );
-}
-
-function Tile({ label, value, sub, tone }) {
-  return (
-    <div className="card p-4">
-      <p className="text-xs text-white/50">{label}</p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${tone || ""}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
-    </div>
   );
 }
 

@@ -2,6 +2,23 @@
 export const fmtMoney = (minor, currency) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "PHP", currencyDisplay: "code" }).format((minor || 0) / 100);
 
+const wholeFmt = {};
+/** Whole units, rounded (not truncated): "PHP 1,235" for 1,234.99. For big dashboard figures. */
+export const fmtWhole = (minor, currency) => {
+  const cur = currency || "PHP";
+  wholeFmt[cur] ||= new Intl.NumberFormat("en-US", { style: "currency", currency: cur, currencyDisplay: "code",
+    minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return wholeFmt[cur].format((minor || 0) / 100);
+};
+
+/** "PHP 103.4M" / "PHP 845K" for headline figures; put the exact amount in the title. */
+export const fmtCompact = (minor, currency) => {
+  const v = (minor || 0) / 100;
+  const a = Math.abs(v);
+  const s = a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.round(v).toLocaleString();
+  return `${currency || "PHP"} ${s}`;
+};
+
 export const fmtDateTime = (iso) =>
   iso ? new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "";
 

@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney, localToday } from "@/lib/format";
+import { fmtWhole, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, useAction } from "@/components/biz";
+import { Card, Tile, useAction } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
 
 /** Sales forecast by period and dimension with best / most likely / worst (FCT-01/02/04/07/08, SAL-13). */
 
-export const php = (m) => (m == null ? "-" : fmtMoney(m, "PHP").replace(/\.\d\d$/, ""));
+export const php = (m) => (m == null ? "-" : fmtWhole(m, "PHP"));
 export const pct = (p) => (p == null ? "-" : `${Math.round(p * 100)}%`);
 export const today = () => localToday();
 
@@ -31,15 +31,6 @@ export function companyOptions(user) {
   return [{ value: "", label: "All companies" }, ...mine.map((c) => ({ value: c, label: c }))];
 }
 
-export function Tile({ label, value, sub, tone }) {
-  return (
-    <div className="card p-4">
-      <p className="text-xs text-white/50">{label}</p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${tone || ""}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
-    </div>
-  );
-}
 
 export async function download(path, params, filename) {
   const r = await api.get(path, { params, responseType: "blob" });

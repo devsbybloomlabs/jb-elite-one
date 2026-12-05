@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { fmtMoney } from "@/lib/format";
+import { fmtWhole } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 
-const php = (m) => fmtMoney(m, "PHP").replace(/\.\d\d$/, "");
+const php = (m) => fmtWhole(m, "PHP");
 
 function periods() {
   const d = new Date();

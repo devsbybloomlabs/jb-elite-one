@@ -3,26 +3,18 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
-import { fmtMoney } from "@/lib/format";
+import { fmtCompact, fmtMoney, fmtWhole } from "@/lib/format";
 import { Alert, Select } from "@/components/ui";
 import { Card, label as human } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { Figure as BizFigure } from "@/components/biz";
 
-const whole = {};
 /** Whole units, rounded (not truncated): for big dashboard figures. */
-export const php = (m, cur = "PHP") => {
-  whole[cur] ||= new Intl.NumberFormat("en-US", { style: "currency", currency: cur, currencyDisplay: "code", minimumFractionDigits: 0, maximumFractionDigits: 0 });
-  return whole[cur].format((m || 0) / 100);
-};
+export const php = fmtWhole;
 /** Exact to the centavo: commission amounts. */
 export const money = (m, c = "PHP") => fmtMoney(m, c);
 /** PHP 103.4M / PHP 845K for headline figures; the exact amount goes in the title. */
-export const compact = (m, cur = "PHP") => {
-  const v = (m || 0) / 100;
-  const a = Math.abs(v);
-  const s = a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.round(v).toLocaleString();
-  return `${cur} ${s}`;
-};
+export const compact = fmtCompact;
 export const pct = (v) => (v == null ? "-" : `${v}%`);
 export const num = (v) => (v == null ? "-" : Number(v).toLocaleString());
 
@@ -88,17 +80,7 @@ export function Filters({ department = true, company = true, periods }) {
 }
 
 /** A large figure with its name underneath. */
-export function Figure({ label, value, note, tone, title, small }) {
-  return (
-    <div className="min-w-0" title={title}>
-      <p className={cn("font-bold leading-tight tracking-tight tabular-nums",
-        small ? "text-xl sm:text-2xl" : "truncate text-[1.65rem] sm:text-4xl",
-        tone === "red" ? "text-red-300" : tone === "blue" ? "text-jb-soft" : tone === "green" ? "text-emerald-300" : "text-white")}>{value}</p>
-      <p className="mt-1 text-sm text-white/70">{label}</p>
-      {note && <p className="text-xs text-white/45">{note}</p>}
-    </div>
-  );
-}
+export const Figure = ({ small, ...p }) => <BizFigure size={small ? "sm" : "lg"} {...p} />;
 
 /** Progress against a target; 100% marks the target. */
 export function Meter({ value, className }) {

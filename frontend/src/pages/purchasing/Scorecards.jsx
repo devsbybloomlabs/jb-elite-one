@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtWhole } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
@@ -12,7 +12,7 @@ import DataTable from "@/components/ui/DataTable";
 
 const BAND = { A: "green", B: "amber", C: "red" };
 const score = (v) => (v == null ? "-" : Math.round(v));
-const php = (m) => fmtMoney(m, "PHP").replace(/\.\d\d$/, "");
+const php = (m) => fmtWhole(m, "PHP");
 
 function Resolve({ flag, onOpenChange, onDone }) {
   const [note, setNote] = useState("");

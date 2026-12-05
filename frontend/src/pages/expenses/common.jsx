@@ -7,6 +7,7 @@ import { fmtMoney, localToday } from "@/lib/format";
 import { Badge } from "@/components/ui";
 import { Card, Status, label } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { Figure as BizFigure } from "@/components/biz";
 
 export const money = (m, c) => fmtMoney(m, c);
 export const today = () => localToday();
@@ -161,11 +162,4 @@ export function ApprovalChain({ approval }) {
 }
 
 /** A large figure with its name underneath. */
-export function Figure({ value, name, tone }) {
-  return (
-    <div className="min-w-0">
-      <p className={cn("text-xl font-bold tracking-tight tabular-nums sm:text-3xl", tone === "red" ? "text-red-300" : tone === "amber" ? "text-amber-300" : "text-white")}>{value}</p>
-      <p className="mt-1 text-sm text-white/60">{name}</p>
-    </div>
-  );
-}
+export const Figure = ({ name, ...p }) => <BizFigure size="md" label={name} {...p} />;

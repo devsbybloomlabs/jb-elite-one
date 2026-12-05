@@ -135,6 +135,36 @@ export function KeyVals({ items, narrow }) {
   );
 }
 
+const FIGURE_TONE = { red: "text-red-300", blue: "text-jb-soft", green: "text-emerald-300", amber: "text-amber-300" };
+const FIGURE_SIZE = {
+  lg: "truncate text-[1.65rem] sm:text-4xl", // headline dashboards (KPI, finance)
+  md: "break-words text-xl sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
+  sm: "text-xl sm:text-2xl",
+};
+
+/** A headline number with its label: one style for every module's figure row. */
+export function Figure({ label, value, note, tone, title, size = "lg" }) {
+  return (
+    <div className="min-w-0" title={title}>
+      <p className={cn("font-bold leading-tight tracking-tight tabular-nums", FIGURE_SIZE[size], FIGURE_TONE[tone] || "text-white")}>{value}</p>
+      <p className="mt-1 text-sm text-white/70">{label}</p>
+      {note && <p className="text-xs text-white/45">{note}</p>}
+    </div>
+  );
+}
+
+/** A small stat card. `tone` is a figure tone ("warn" means amber) or a text class. */
+export function Tile({ label, value, sub, tone }) {
+  const cls = tone === "warn" ? FIGURE_TONE.amber : FIGURE_TONE[tone] || tone || "";
+  return (
+    <div className="card p-4">
+      <p className="text-xs text-white/50">{label}</p>
+      <p className={cn("mt-1 text-2xl font-bold tabular-nums", cls)}>{value}</p>
+      {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
+    </div>
+  );
+}
+
 export function Card({ title, actions, children, className }) {
   return (
     <section className={cn("card p-5", className)}>
