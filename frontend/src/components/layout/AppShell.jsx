@@ -91,7 +91,7 @@ export default function AppShell() {
             <Menu size={20} />
           </button>
           <div className="flex min-w-0 flex-1 items-center"><Breadcrumb /></div>
-          <button type="button" onClick={() => setPalette(true)} aria-label="Search and jump" aria-keyshortcuts="Control+K Meta+K"
+          <button type="button" onClick={() => setPalette(true)} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"
                   className="hidden items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/55 transition hover:bg-white/10 hover:text-white sm:flex">
             <Search size={14} />
             <span>Search</span>
