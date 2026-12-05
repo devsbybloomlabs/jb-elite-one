@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMap } from "react-leaflet";
-import L, { DARKEN_TILES, TILES_ATTRIBUTION, TILES_URL } from "./leaflet";
+import L, { DARKEN_TILES, TILES_ATTRIBUTION, TILES_URL } from "@/lib/leaflet";
 
 function HeatLayer({ points }) {
   const map = useMap();

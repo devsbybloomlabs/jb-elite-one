@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorText, getToken, API } from "@/lib/api";
+import { api, errorText, fileUrl } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { Badge, Button } from "@/components/ui";
 import {
@@ -296,7 +296,7 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
 
 export function FileLink({ file }) {
   if (!file?.id) return null;
-  const href = `${API}/files/${file.id}?token=${encodeURIComponent(getToken() || "")}`;
+  const href = fileUrl(file.id);
   return (
     <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-jb-soft hover:underline">
       <Paperclip size={13} /> {file.name}

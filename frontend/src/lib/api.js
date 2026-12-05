@@ -90,6 +90,9 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
 export const exportUrl = (dataset, format = "csv") =>
   `${API}/export/${dataset}?format=${format}&token=${encodeURIComponent(getToken() || "")}`;
 
+/** A stored file (photo, attachment) the browser opens directly, so the token rides in the query string. */
+export const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
+
 
 /* ---------- Customer portal (P8a): its own token so a staff session and a portal session never mix ---------- */
 const PORTAL_TOKEN_KEY = "jb_portal_token";

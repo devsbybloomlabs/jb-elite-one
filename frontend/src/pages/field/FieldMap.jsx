@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, useAction } from "@/components/biz";
-import MapView from "./MapView";
+import MapView from "@/components/MapView";
 
 const METRICS = [
   { key: "revenue", label: "Revenue (12m)" },

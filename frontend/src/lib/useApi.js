@@ -22,3 +22,13 @@ export function useApi(path, params) {
   useEffect(() => { reload(); }, [reload]);
   return { ...state, reload };
 }
+
+/** `value`, but only once it has stopped changing for `ms`: search boxes query the server per pause, not per key. */
+export function useDebounced(value, ms = 250) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}

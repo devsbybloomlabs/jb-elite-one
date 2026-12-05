@@ -1,18 +1,9 @@
 /** Shared pieces for the HR pages (P5): companies, figures, payslip view and small formatters. */
-import { useEffect } from "react";
-import { useAuth } from "@/lib/auth";
 import { fmtMoney, fmtWhole, localToday } from "@/lib/format";
-import { Select } from "@/components/ui";
 import { Status } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { Figure as BizFigure } from "@/components/biz";
 
-export const COMPANIES = [
-  { value: "JBE-PH", label: "JB Elite Philippines", currency: "PHP" },
-  { value: "JBE-TH", label: "JB Elite Thailand", currency: "THB" },
-  { value: "JBE-SG", label: "JB Elite Singapore", currency: "SGD" },
-  { value: "JBE-US", label: "JB Elite USA", currency: "USD" },
-];
 export const money = (m, c) => fmtMoney(m, c || "PHP");
 export const whole = fmtWhole;
 // local dates, not toISOString (UTC): in Manila before 08:00 on the 1st, UTC is still last month
@@ -27,22 +18,8 @@ export const lastMonth = () => {
 export const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }) : "-");
 export const cycleLabel = (r) => (r.cycle === 1 ? "1st to 15th" : r.cycle === 2 ? "16th to end" : "Monthly");
 
-/** Companies this user can see. */
-export function useMyCompanies() {
-  const { user } = useAuth();
-  const ids = user?.company_ids || [];
-  return ids.includes("*") ? COMPANIES : COMPANIES.filter((c) => ids.includes(c.value));
-}
-
-export function CompanySelect({ value, onChange, all, className = "w-56", label = "Company" }) {
-  const cos = useMyCompanies();
-  const opts = [...(all && cos.length > 1 ? [{ value: "", label: "All companies" }] : []), ...cos];
-  useEffect(() => {
-    if (!all && opts.length && !opts.some((o) => o.value === value)) onChange(opts[0].value);
-  }, [opts.length, value, all]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (cos.length <= 1 && (all || opts.length <= 1)) return null; // one company: nothing to choose
-  return <Select label={label} className={className} value={value} onChange={(e) => onChange(e.target.value)} options={opts} />;
-}
+export { default as CompanySelect } from "@/components/CompanySelect";
+export { useMyCompanies } from "@/lib/companies";
 
 export const Figure = (p) => <BizFigure size="md" {...p} />;
 

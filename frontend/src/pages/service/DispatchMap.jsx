@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { Card, Status, label } from "@/components/biz";
-import MapView from "@/pages/field/MapView";
-import { CompanySelect } from "@/pages/hr/common";
+import MapView from "@/components/MapView";
+import CompanySelect from "@/components/CompanySelect";
 import { Priority, fmtMinutes, listOf } from "./common";
 
 const ENG_COLOR = { available: "#17C964", on_job: "#1F99DD", on_leave: "#8A8F98", absent: "#F31260" };

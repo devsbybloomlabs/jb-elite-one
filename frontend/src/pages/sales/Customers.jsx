@@ -2,18 +2,16 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Input, PageHeader, Select, Button } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, useAction } from "@/components/biz";
-
-const COMPANIES = ["JBE-PH", "JBE-TH", "JBE-SG", "JBE-US"];
+import { useMyCompanies } from "@/lib/companies";
 
 function NewCustomer({ open, onOpenChange, onDone }) {
-  const { user } = useAuth();
-  const own = (user?.company_ids || []).filter((c) => c !== "*");
-  const [f, setF] = useState({ name: "", company_id: own[0] || "JBE-PH", country: "PH", industry: "", currency: "USD", payment_terms_days: 30 });
+  const own = useMyCompanies();
+  const [f, setF] = useState({ name: "", company_id: own[0]?.value || "JBE-PH", country: "PH", industry: "", currency: "USD", payment_terms_days: 30 });
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
@@ -24,7 +22,7 @@ function NewCustomer({ open, onOpenChange, onDone }) {
     <FormDialog open={open} onOpenChange={onOpenChange} title="New customer" onSubmit={submit} busy={busy === "s"}>
       <Input label="Name" required value={f.name} onChange={set("name")} />
       <div className="grid grid-cols-2 gap-3">
-        <Select label="JB Elite company" value={f.company_id} onChange={set("company_id")} options={own.length ? own : COMPANIES} />
+        <Select label="JB Elite company" value={f.company_id} onChange={set("company_id")} options={own} />
         <Select label="Country" value={f.country} onChange={set("country")} options={["PH", "TH", "SG", "US", "MY", "VN", "CN", "TW", "JP", "KR", "OTHER"]} />
         <Input label="Industry" value={f.industry} onChange={set("industry")} />
         <Select label="Quote currency" value={f.currency} onChange={set("currency")} options={["PHP", "USD", "THB", "SGD"]} />
@@ -38,7 +36,8 @@ export default function Customers() {
   const nav = useNavigate();
   const { can } = useAuth();
   const [q, setQ] = useState("");
-  const { data, loading, error } = useApi("/customers", { q: q || undefined, limit: 500 });
+  const dq = useDebounced(q);
+  const { data, loading, error } = useApi("/customers", { q: dq || undefined, limit: 500 });
   const [open, setOpen] = useState(false);
   return (
     <>

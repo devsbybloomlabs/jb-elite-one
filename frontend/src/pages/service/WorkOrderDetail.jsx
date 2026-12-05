@@ -1,29 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Camera, Check, ClipboardCheck, LocateFixed, Navigation, Plus, Trash2 } from "lucide-react";
-import { API, api, getToken } from "@/lib/api";
+import { api, fileUrl } from "@/lib/api";
 import { fmtDateTime, fmtDistance } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, label, useAction } from "@/components/biz";
-import MapView from "@/pages/field/MapView";
+import MapView from "@/components/MapView";
 import { toast } from "sonner";
 import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
+import { locate } from "@/lib/geo";
 
-const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
-
-function locate() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject(new Error("This device has no location service.")); return; }
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy || 0) }),
-      (e) => reject(new Error(e.code === 1 ? "Location permission is off. Allow location for this site to check in." : "Could not get your location. Try again outside or near a window.")),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
-    setTimeout(() => reject(new Error("Still waiting for location. Allow location for this site, then try again.")), 25000);
-  });
-}
 
 /** SVC-05: on-site check-in with device GPS and an arrival photo; starts the repair clock. */
 function CheckIn({ wo, reload }) {

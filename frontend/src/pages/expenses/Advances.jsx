@@ -10,6 +10,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { ApprovalChain, Figure, money, today, useRoles } from "./common";
 import { DecideButtons } from "./ClaimDetail";
+import { useMyCompanies } from "@/lib/companies";
 
 function AdvanceRow({ a, showWho }) {
   return (
@@ -36,7 +37,8 @@ function Funds() {
   const [run, busy] = useAction();
   const [dlg, setDlg] = useState(null);
   const [f, setF] = useState({});
-  const companies = (user?.company_ids || []).filter((c) => c !== "*");
+  const allCos = useMyCompanies();
+  const companies = allCos.map((c) => c.value);
   if (!data?.items?.length && !finance) return null;
   const submit = async () => {
     const calls = {
@@ -86,7 +88,7 @@ function Funds() {
         {dlg?.kind === "new" && <>
           <Input label="Name" required value={f.name || ""} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <div className="grid grid-cols-2 gap-3">
-            <Select label="Company" value={f.company_id} onChange={(e) => setF({ ...f, company_id: e.target.value })} options={companies.length ? companies : ["JBE-PH", "JBE-TH", "JBE-SG", "JBE-US"]} />
+            <Select label="Company" value={f.company_id} onChange={(e) => setF({ ...f, company_id: e.target.value })} options={allCos} />
             <Input label="Department" value={f.department || ""} onChange={(e) => setF({ ...f, department: e.target.value })} />
           </div>
           <SearchPicker label="Custodian" value={f.custodian} selectedLabel={f.custodianName} placeholder="Search staff by name, email or department"

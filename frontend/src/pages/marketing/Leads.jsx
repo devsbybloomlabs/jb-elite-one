@@ -5,22 +5,20 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/useApi";
-import { useAuth } from "@/lib/auth";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { timeAgo } from "@/lib/format";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
 import { CHANNEL_LABEL } from "./Campaigns";
+import { useAuth } from "@/lib/auth";
+import { useMyCompanies } from "@/lib/companies";
 
 const FILTERS = [["pending", "To review"], ["matched", "Matched"], ["converted", "Converted"], ["discarded", "Discarded"], ["all", "All"]];
 const SOURCE = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect", website: "Website" };
-const COMPANIES = [{ value: "JBE-PH", label: "JB Elite Philippines" }, { value: "JBE-TH", label: "JB Elite Thailand" },
-  { value: "JBE-SG", label: "JB Elite Singapore" }, { value: "JBE-US", label: "JB Elite USA" }];
 
 function ConvertDialog({ lead, onOpenChange, onDone }) {
-  const { user } = useAuth();
-  const allowed = (user?.company_ids || []).includes("*") ? COMPANIES : COMPANIES.filter((c) => (user?.company_ids || []).includes(c.value));
+  const allowed = useMyCompanies();
   const [f, setF] = useState({ customer_name: lead.company || lead.name, company_id: lead.company_id || allowed[0]?.value || "JBE-PH" });
   const [run, busy] = useAction();
   const submit = async () => {
@@ -35,7 +33,7 @@ function ConvertDialog({ lead, onOpenChange, onDone }) {
     <FormDialog open onOpenChange={onOpenChange} title={`Convert ${lead.name}`} busy={busy === "c"} onSubmit={submit} submitLabel="Convert to customer"
       description="Creates a prospect customer with this person as its contact, and a lead-stage opportunity owned by you.">
       <Input label="Customer name" required minLength={2} value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} />
-      <Select label="JB Elite company" value={f.company_id} onChange={(e) => setF({ ...f, company_id: e.target.value })} options={allowed.length ? allowed : COMPANIES} />
+      <Select label="JB Elite company" value={f.company_id} onChange={(e) => setF({ ...f, company_id: e.target.value })} options={allowed} />
     </FormDialog>
   );
 }
@@ -62,7 +60,8 @@ export default function Leads() {
   const [converting, setConverting] = useState(null);
   const [discarding, setDiscarding] = useState(null);
   const [run, busy] = useAction();
-  const { data, loading, error, reload } = useApi("/marketing/leads", { status, q: q || undefined });
+  const dq = useDebounced(q);
+  const { data, loading, error, reload } = useApi("/marketing/leads", { status, q: dq || undefined });
   const mode = useApi("/marketing/status");
   const counts = data?.counts || {};
   const canWork = can("marketing", "create");

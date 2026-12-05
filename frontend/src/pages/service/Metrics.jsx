@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card } from "@/components/biz";
-import { CompanySelect } from "@/pages/hr/common";
+import CompanySelect from "@/components/CompanySelect";
 import { Stat, Stats, fmtMinutes, isoDay, num, pct } from "./common";
 
 const hours = (h) => (h == null ? "-" : `${num(h)} h`);
