@@ -162,3 +162,20 @@ def test_fin04_parallel_matches_take_a_receipt_once(run):
     res = run(both())
     assert sum(isinstance(r, dict) for r in res) == 1
     assert sum(isinstance(r, HTTPException) and r.status_code == 409 for r in res) == 1
+
+
+# ---------- KPI-03: a recompute never rewrites a run that left draft meanwhile ----------
+
+def test_kpi03_recompute_of_a_run_submitted_meanwhile_is_refused(run):
+    from fastapi import HTTPException
+    from app.core.db import db
+    from app.modules.kpi import commissions
+    rid = uniq("cmr")
+    doc = {"_id": rid, "company_id": "JBE-ZZ", "period": "2026-01", "status": "submitted", "currency": "PHP",
+           "lines": [{"frozen": True}], "total_minor": 123}
+    run(db.commission_runs.insert_one(doc))
+    with pytest.raises(HTTPException) as e:
+        run(commissions.compute({**doc, "status": "draft"}))  # what the nightly job read before the submit
+    assert e.value.status_code == 409
+    assert run(db.commission_runs.find_one({"_id": rid}))["total_minor"] == 123
+    run(db.commission_runs.delete_one({"_id": rid}))

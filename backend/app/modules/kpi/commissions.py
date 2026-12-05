@@ -226,7 +226,11 @@ async def compute(run: dict) -> dict:
            "worked_minor": sum(ln["worked_minor"] for ln in ordered),
            "windfall_minor": sum(ln["windfall_minor"] for ln in ordered),
            "computed_at": now(), "updated_at": now()}
-    await db.commission_runs.update_one({"_id": run["_id"]}, {"$set": upd})
+    # only onto the run as it was read (draft, or submitting for submit): a nightly recompute must not rewrite
+    # the lines of a run that was submitted or cancelled meanwhile
+    res = await db.commission_runs.update_one({"_id": run["_id"], "status": run["status"]}, {"$set": upd})
+    if not res.matched_count:
+        raise HTTPException(409, "The run changed while computing; reload it")
     run = await db.commission_runs.find_one({"_id": run["_id"]})
     await sync_lines(run)
     return run
@@ -503,9 +507,12 @@ async def submit(run_id: str, user: dict = Depends(require("kpi", "edit"))):
 
 @router.post("/runs/{run_id}/cancel")
 async def cancel(run_id: str, body: ReasonIn, user: dict = Depends(require("kpi", "edit"))):
-    run = await _run(run_id, user)
-    if run["status"] != "draft":
+    await _run(run_id, user)
+    # draft -> cancelled in one conditional update, so a submit in flight keeps its deal locks
+    if not await db.commission_runs.find_one_and_update({"_id": run_id, "status": "draft"},
+                                                        {"$set": {"status": "cancelled", "updated_at": now()}}):
         raise HTTPException(409, "Only a draft can be cancelled; a submitted run is rejected in Approvals")
+    run = await db.commission_runs.find_one({"_id": run_id})
     freed = await release_deals(run_id)
     await _event(run_id, "cancelled", user.get("name"), body.reason, status="cancelled")
     await sync_lines(await db.commission_runs.find_one({"_id": run_id}))
@@ -524,8 +531,11 @@ async def draft_current_month() -> dict:
     async for co in db.companies.find({}, {"_id": 1}):
         run = await db.commission_runs.find_one({"company_id": co["_id"], "period": period, "status": "draft"})
         if run:
-            await compute(run)
-            res["recomputed"] += 1
+            try:
+                await compute(run)
+                res["recomputed"] += 1
+            except HTTPException:  # submitted or cancelled while recomputing
+                pass
             continue
         orders = await candidate_orders(co["_id"], period, pol["basis"])
         held = {d["_id"] async for d in db.commission_deals.find({"_id": {"$in": [o["_id"] for o in orders]}}, {"_id": 1})}
