@@ -3,7 +3,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -49,7 +49,8 @@ function Inbox() {
   const [status, setStatus] = useState("");
   const [mine, setMine] = useState(false);
   const [sim, setSim] = useState(false);
-  const { data, loading, error, reload } = useApi("/comms/messages", { q: q || undefined, category: category || undefined,
+  const dq = useDebounced(q);
+  const { data, loading, error, reload } = useApi("/comms/messages", { q: dq || undefined, category: category || undefined,
     status: status || undefined, mine: mine || undefined });
   const stats = useApi("/comms/stats");
   const counts = stats.data?.by_category || {};

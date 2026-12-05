@@ -3,7 +3,7 @@ import { Route, Routes, useSearchParams } from "react-router-dom";
 import { ArrowLeftRight, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -112,7 +112,8 @@ function Stock() {
   const { can } = useAuth();
   const [params] = useSearchParams();
   const [f, setF] = useState({ q: "", location: "", country: "", low: params.get("low") === "1" });
-  const { data, loading, error, reload } = useApi("/inventory/items", { q: f.q || undefined, location: f.location || undefined, country: f.country || undefined, low: f.low || undefined });
+  const dq = useDebounced(f.q);
+  const { data, loading, error, reload } = useApi("/inventory/items", { q: dq || undefined, location: f.location || undefined, country: f.country || undefined, low: f.low || undefined });
   const { data: locs } = useApi("/inventory/locations");
   const { data: sum, reload: reloadSum } = useApi("/inventory/summary");
   const refresh = () => { reload(); reloadSum(); };

@@ -3,12 +3,13 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, ScanSearch } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, TextArea, useAction } from "@/components/biz";
 import { COUNTRIES } from "./Briefs";
+import { useCompanies } from "@/lib/companies";
 
 const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const date = (iso) => (iso ? iso.slice(0, 10) : "-");
@@ -55,12 +56,12 @@ export function CompetitorForm({ open, onOpenChange, initial, onDone }) {
 
 function AddEquipment({ open, onOpenChange, competitors, onDone }) {
   const [q, setQ] = useState("");
-  const [deb, setDeb] = useState("");
-  useEffect(() => { const t = setTimeout(() => setDeb(q), 250); return () => clearTimeout(t); }, [q]);
+  const deb = useDebounced(q);
   const { data: customers } = useApi(open && deb.length >= 2 ? "/customers" : null, { q: deb, limit: 20 });
   const blank = { mode: "customer", customer_code: "", prospect_name: "", country: "", company_id: "", competitor_id: "", model: "", qty: "1" };
   const [f, setF] = useState(blank);
   const [run, busy] = useAction();
+  const companies = useCompanies();
   useEffect(() => { if (!open) { setF(blank); setQ(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const custs = customers?.items || customers || [];
@@ -86,7 +87,7 @@ function AddEquipment({ open, onOpenChange, competitors, onDone }) {
           <Input label="Prospect name" required value={f.prospect_name} onChange={set("prospect_name")} className="sm:col-span-3" />
           <Input label="Country" required maxLength={2} placeholder="e.g. MY" value={f.country} onChange={set("country")} />
           <Select label="Covering company" className="sm:col-span-2" value={f.company_id} onChange={set("company_id")} placeholder="Choose"
-            options={["JBE-PH", "JBE-TH", "JBE-SG", "JBE-US"]} />
+            options={companies} />
         </div>
       )}
       <Select label="Competitor" value={f.competitor_id} onChange={set("competitor_id")} placeholder="Choose a competitor"

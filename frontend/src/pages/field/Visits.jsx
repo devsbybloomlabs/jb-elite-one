@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CalendarPlus, MapPin, Navigation } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -21,7 +21,8 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
   const manager = can("field", "approve");
   const [q, setQ] = useState("");
   // searched server-side: a fixed first page hides customers further down the alphabet
-  const { data: customers } = useApi(open ? "/customers" : null, { q: q || undefined, limit: 100 });
+  const dq = useDebounced(q);
+  const { data: customers } = useApi(open ? "/customers" : null, { q: dq || undefined, limit: 100 });
   const { data: reps } = useApi(open && manager ? "/field/visits/reps" : null);
   const [f, setF] = useState({ customer_code: "", planned_at: localInput(new Date()), purpose: "", rep_id: "" });
   const [run, busy] = useAction();
@@ -83,7 +84,8 @@ export default function Visits() {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState(null);
-  const { data, error, loading } = useApi("/field/visits", { status: status || undefined, q: q || undefined, limit: 200 });
+  const dq = useDebounced(q);
+  const { data, error, loading } = useApi("/field/visits", { status: status || undefined, q: dq || undefined, limit: 200 });
   const today = new Date().toDateString();
   const soon = (data?.items || []).filter((v) => v.status !== "cancelled" &&
     (new Date(v.planned_at).toDateString() === today || v.status === "checked_in"));

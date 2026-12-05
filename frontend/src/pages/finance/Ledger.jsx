@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -52,7 +52,8 @@ function Journal({ company }) {
   const [source, setSource] = useState("");
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [open, setOpen] = useState(null);
-  const { data, loading, error, reload } = useApi("/finance/journals", { company_id: company, source: source || undefined, q: q || undefined });
+  const dq = useDebounced(q);
+  const { data, loading, error, reload } = useApi("/finance/journals", { company_id: company, source: source || undefined, q: dq || undefined });
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end gap-3">

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime, roleLabel } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { toast } from "sonner";
@@ -103,8 +103,7 @@ function UserForm({ user, roles, companies, departments, onDone }) {
 
 export default function Users() {
   const [q, setQ] = useState("");
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => { const t = setTimeout(() => setDebounced(q), 250); return () => clearTimeout(t); }, [q]);
+  const debounced = useDebounced(q);
   const users = useApi("/admin/users", { q: debounced || undefined });
   const roles = useApi("/admin/roles");
   const companies = useApi("/meta/companies");

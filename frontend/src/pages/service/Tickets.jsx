@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -13,8 +13,7 @@ import { PRIORITIES, Priority, SlaChip, STATUSES, listOf, slaOf, useIsManager } 
 /** SVC-01: open a ticket for a customer's machine (staff, email or phone). */
 export function NewTicket({ open, onOpenChange, onDone }) {
   const [q, setQ] = useState("");
-  const [deb, setDeb] = useState("");
-  useEffect(() => { const t = setTimeout(() => setDeb(q), 250); return () => clearTimeout(t); }, [q]);
+  const deb = useDebounced(q);
   const { data: customers } = useApi(open ? "/service/customers" : null, { q: deb || undefined });
   const empty = { customer_code: "", serial_no: "", subject: "", description: "", priority: "normal", source: "staff" };
   const [f, setF] = useState(empty);

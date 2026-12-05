@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -13,7 +13,8 @@ export default function Quotations() {
   const { can } = useAuth();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
-  const { data, loading, error } = useApi("/quotations", { q: q || undefined, status: status || undefined });
+  const dq = useDebounced(q);
+  const { data, loading, error } = useApi("/quotations", { q: dq || undefined, status: status || undefined });
   return (
     <>
       <PageHeader title="Quotations" sub="Priced from the approved list with live stock and lead times."

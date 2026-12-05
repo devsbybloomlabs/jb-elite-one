@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { Alert, Badge, Input, PageHeader, Select } from "@/components/ui";
@@ -19,9 +19,8 @@ export default function Machines() {
   const nav = useNavigate();
   const { can } = useAuth();
   const [q, setQ] = useState("");
-  const [deb, setDeb] = useState("");
+  const deb = useDebounced(q.trim());
   const [risk, setRisk] = useState("");
-  useEffect(() => { const t = setTimeout(() => setDeb(q.trim()), 250); return () => clearTimeout(t); }, [q]);
   const { data, error, loading } = useApi("/service/machines", { q: deb || undefined, risk: risk || undefined });
   const s = data?.summary;
   return (

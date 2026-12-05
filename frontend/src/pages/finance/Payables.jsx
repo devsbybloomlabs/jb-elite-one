@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -70,7 +70,8 @@ export default function Payables() {
   const nav = useNavigate();
   const [status, setStatus] = useState("open");
   const [q, setQ] = useState("");
-  const { data, loading, error } = useApi(id ? null : "/finance/payables", { status: status === "all" ? undefined : status, q: q || undefined });
+  const dq = useDebounced(q);
+  const { data, loading, error } = useApi(id ? null : "/finance/payables", { status: status === "all" ? undefined : status, q: dq || undefined });
   if (id) return <PayableDetail id={id} />;
   return (
     <>

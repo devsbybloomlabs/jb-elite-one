@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -161,7 +161,8 @@ export default function Employees() {
   const [company, setCompany] = useState("");
   const [status, setStatus] = useState("active");
   const [q, setQ] = useState("");
-  const { data, loading, error, reload } = useApi(id ? null : "/hr/employees", { company_id: company || undefined, status, q: q || undefined });
+  const dq = useDebounced(q);
+  const { data, loading, error, reload } = useApi(id ? null : "/hr/employees", { company_id: company || undefined, status, q: dq || undefined });
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
   if (id) return <EmployeeDetail id={id} />;
