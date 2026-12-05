@@ -48,15 +48,16 @@ def test_inv03_parallel_release_returns_units_once(run):
 
 def test_inv03_release_racing_consume_never_goes_negative(run):
     from app.modules.inventory import stock
-    sku, _, ref, _ = _stock_fixture(run)
+    for qty in (5, 3, 5, 2, 5, 4, 5, 1):  # several interleavings, including a partial shipment
+        sku, _, ref, _ = _stock_fixture(run)
 
-    async def both():
-        return await asyncio.gather(stock.release(ref, by=None),
-                                    stock.consume(ref, sku, 5, by=None, ref_type="shipment", ship_ref=uniq("shp")))
-    released, issued = run(both())
-    assert released + issued == 5
-    assert _item(run, sku)["qty_reserved"] == 0
-    assert _item(run, sku)["qty_on_hand"] == 5 - issued
+        async def both():
+            return await asyncio.gather(stock.release(ref, by=None),
+                                        stock.consume(ref, sku, qty, by=None, ref_type="shipment", ship_ref=uniq("shp")))
+        released, issued = run(both())
+        assert released + issued == 5, (qty, released, issued)
+        assert _item(run, sku)["qty_reserved"] == 0
+        assert _item(run, sku)["qty_on_hand"] == 5 - issued
 
 
 def test_inv03_expiry_releases_only_expired_rows(run):
@@ -174,8 +175,10 @@ def test_kpi03_recompute_of_a_run_submitted_meanwhile_is_refused(run):
     doc = {"_id": rid, "company_id": "JBE-ZZ", "period": "2026-01", "status": "submitted", "currency": "PHP",
            "lines": [{"frozen": True}], "total_minor": 123}
     run(db.commission_runs.insert_one(doc))
-    with pytest.raises(HTTPException) as e:
-        run(commissions.compute({**doc, "status": "draft"}))  # what the nightly job read before the submit
-    assert e.value.status_code == 409
-    assert run(db.commission_runs.find_one({"_id": rid}))["total_minor"] == 123
-    run(db.commission_runs.delete_one({"_id": rid}))
+    try:
+        with pytest.raises(HTTPException) as e:
+            run(commissions.compute({**doc, "status": "draft"}))  # what the nightly job read before the submit
+        assert e.value.status_code == 409
+        assert run(db.commission_runs.find_one({"_id": rid}))["total_minor"] == 123
+    finally:  # a stray run would skew the CEO commission counts
+        run(db.commission_runs.delete_one({"_id": rid}))

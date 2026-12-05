@@ -84,13 +84,14 @@ async def reserve(sku: str, qty: int, *, company_id: str, ref_type: str, ref_id:
 async def _release_one(r: dict, *, by: dict | None, reason: str) -> int:
     """Close one reservation and give its units back. The reservation is claimed first (still active), so two
     callers racing (expiry job vs. a cancel) never return the same units twice."""
-    res = await db.stock_reservations.update_one({"_id": r["_id"], "status": "active"},
-                                                 {"$set": {"status": reason, "closed_at": now()}})
-    if not res.modified_count:
+    cur = await db.stock_reservations.find_one_and_update({"_id": r["_id"], "status": "active"},
+                                                          {"$set": {"status": reason, "closed_at": now()}})
+    if not cur or cur["qty"] <= 0:  # gone, or a shipment drew it down to nothing meanwhile
         return 0
-    await db.inventory_items.update_one({"sku": r["sku"], "location": r["location"]}, {"$inc": {"qty_reserved": -r["qty"]}})
-    await log_movement("release", r, r["qty"], by=by, ref_type=r["ref_type"], ref_id=r["ref_id"], note=reason)
-    return r["qty"]
+    qty = cur["qty"]  # what was still held at the claim, not the (possibly stale) row we were handed
+    await db.inventory_items.update_one({"sku": cur["sku"], "location": cur["location"]}, {"$inc": {"qty_reserved": -qty}})
+    await log_movement("release", cur, qty, by=by, ref_type=cur["ref_type"], ref_id=cur["ref_id"], note=reason)
+    return qty
 
 
 async def release(ref_id: str, *, by: dict | None, reason: str = "released", sku: str | None = None) -> int:
@@ -121,14 +122,15 @@ async def consume(ref_id: str, sku: str, qty: int, *, by: dict | None, ref_type:
         if left <= 0:
             break
         n = min(r["qty"], left)
-        cur = await db.stock_reservations.find_one_and_update(
-            {"_id": r["_id"], "status": "active", "qty": {"$gte": n}}, {"$inc": {"qty": -n}},
+        drained = {"$lte": ["$qty", 0]}
+        cur = await db.stock_reservations.find_one_and_update(  # draw down and close in one update
+            {"_id": r["_id"], "status": "active", "qty": {"$gte": n}},
+            [{"$set": {"qty": {"$subtract": ["$qty", n]}}},
+             {"$set": {"status": {"$cond": [drained, "consumed", "$status"]},
+                       "closed_at": {"$cond": [drained, now(), "$$REMOVE"]}}}],
             return_document=ReturnDocument.AFTER)
         if not cur:  # released or drawn down by someone else meanwhile
             continue
-        if cur["qty"] <= 0:
-            await db.stock_reservations.update_one({"_id": r["_id"], "status": "active", "qty": {"$lte": 0}},
-                                                   {"$set": {"status": "consumed", "closed_at": now()}})
         await db.inventory_items.update_one({"sku": sku, "location": r["location"]},
                                             {"$inc": {"qty_on_hand": -n, "qty_reserved": -n}})
         await log_movement("issue", r, n, by=by, ref_type=ref_type, ref_id=ship_ref)
