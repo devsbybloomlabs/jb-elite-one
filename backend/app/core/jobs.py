@@ -21,26 +21,30 @@ scheduler = AsyncIOScheduler(timezone=config.TIMEZONE)
 JOBS: dict[str, dict] = {}
 
 
-async def _acquire(name: str, ttl_seconds: int) -> bool:
+async def _acquire(name: str, ttl_seconds: int) -> str | None:
+    """Take the job's lock if it is free or expired. Returns a token for _release, or None when held.
+    The lock is not re-entrant: a manual "run now" during the scheduled run (same process) is skipped."""
     t = now()
+    token = new_id("lock")
     try:
         await db.locks.find_one_and_update(
-            {"_id": f"job:{name}", "$or": [{"until": {"$lt": t}}, {"owner": OWNER}]},
-            {"$set": {"owner": OWNER, "until": t + timedelta(seconds=ttl_seconds)}},
+            {"_id": f"job:{name}", "until": {"$lt": t}},
+            {"$set": {"owner": OWNER, "token": token, "until": t + timedelta(seconds=ttl_seconds)}},
             upsert=True,
         )
-        return True
+        return token
     except DuplicateKeyError:
-        return False
+        return None
 
 
-async def _release(name: str):
-    await db.locks.update_one({"_id": f"job:{name}", "owner": OWNER}, {"$set": {"until": now()}})
+async def _release(name: str, token: str):
+    await db.locks.update_one({"_id": f"job:{name}", "token": token}, {"$set": {"until": now()}})
 
 
 async def run_job(name: str, triggered_by: str = "schedule") -> dict:
     job = JOBS[name]
-    if not await _acquire(name, job["ttl"]):
+    token = await _acquire(name, job["ttl"])
+    if not token:
         return {"status": "skipped", "reason": "another instance holds the lock"}
     run = {"_id": new_id("run"), "job": name, "started_at": now(), "triggered_by": triggered_by, "owner": OWNER}
     try:
@@ -52,7 +56,7 @@ async def run_job(name: str, triggered_by: str = "schedule") -> dict:
     finally:
         run["finished_at"] = now()
         await db.job_runs.insert_one(run)
-        await _release(name)
+        await _release(name, token)
     return {k: v for k, v in run.items() if k != "_id"}
 
 

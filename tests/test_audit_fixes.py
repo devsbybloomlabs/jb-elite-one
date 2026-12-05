@@ -85,3 +85,26 @@ def test_inv03_expiry_releases_only_expired_rows(run):
     run(stock.expire_reservations())
     assert run(db.stock_reservations.find_one({"_id": held}))["status"] == "active"
     assert _item(run, sku)["qty_reserved"] == 3
+
+
+# ---------- PLT: a job never runs twice at once, even when "run now" hits the same process ----------
+
+def test_plt_job_lock_is_not_reentrant(run):
+    from app.core import jobs
+    name = uniq("job")
+    started = []
+
+    async def slow():
+        started.append(1)
+        await asyncio.sleep(0.3)
+        return {"ok": True}
+    jobs.register(name, slow, description="test", ttl=60, hour=3)
+    try:
+        async def both():
+            return await asyncio.gather(jobs.run_job(name), jobs.run_job(name, triggered_by="admin"))
+        a, b = run(both())
+        assert len(started) == 1
+        assert sorted([a["status"], b["status"]]) == ["ok", "skipped"]
+        assert run(jobs.run_job(name))["status"] == "ok", "the lock is released after the run"
+    finally:
+        jobs.JOBS.pop(name, None)
