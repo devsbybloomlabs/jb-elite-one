@@ -78,10 +78,39 @@ export function openBugSmash(doc = document) {
 // always follows the init it cancels, and an init cancelled before it starts never runs.
 let lifecycle = Promise.resolve();
 
+/**
+ * Esc fix. In pin mode the widget swallows every keydown at the window (capture phase) unless the event
+ * comes from inside the widget, its own Esc handler included. Opened from its own launcher, focus sits
+ * inside the widget; opened from our sidebar or form, focus is on the page, so Esc did nothing. Inside
+ * the comment box, editor extensions (Grammarly) can also eat Esc before the widget sees it. This
+ * listener is registered before the widget's blocker (same target and phase run in order), so while pin
+ * mode is on it takes every Esc first and presses the widget's own exit button.
+ */
+// Pin mode (and its comment box) shows the blue viewport frame; the exit button hides while the box is open.
+const pinModeOn = (doc) => {
+  const frame = widgetRoot(doc)?.querySelector(".bs-viewport-border");
+  return Boolean(frame) && getComputedStyle(frame).display !== "none";
+};
+
+export function escapeBridge(doc = document) {
+  return (e) => {
+    if (e.key !== "Escape") return;
+    if (!pinModeOn(doc)) return;
+    const exit = widgetRoot(doc)?.querySelector(".bs-exit-btn");
+    if (!exit) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    exit.click();
+  };
+}
+
 /** Load the widget when enabled. Returns a cleanup function (always safe to call). */
 export function startBugSmash(env = process.env, user = null, doc = document) {
   const config = bugsmashConfig(env, user);
   if (!config) return () => {};
+  const onKey = escapeBridge(doc);
+  const win = doc.defaultView;
+  win.addEventListener("keydown", onKey, true);
   let live = true;
   lifecycle = lifecycle
     .then(() => (live ? BugSmash.init(config) : undefined))
@@ -90,6 +119,7 @@ export function startBugSmash(env = process.env, user = null, doc = document) {
   return () => {
     if (!live) return;
     live = false;
+    win.removeEventListener("keydown", onKey, true);
     lifecycle = lifecycle.then(() => {
       try { BugSmash.destroy(); } catch { /* widget already gone */ }
     });
@@ -179,6 +209,14 @@ export async function sendReport({ type, text, file, user, context }, { env = pr
   return j.data?.number ?? null;
 }
 
+let prefill = null;
+function stopPrefill() {
+  if (!prefill) return;
+  prefill.obs.disconnect();
+  clearTimeout(prefill.timer);
+  prefill = null;
+}
+
 /**
  * Start pin mode with the widget's comment box pre-filled once it opens. Returns openBugSmash's result.
  * If the widget's markup changes, the box simply opens empty.
@@ -187,6 +225,7 @@ export function pinWithText(text, doc = document) {
   const result = openBugSmash(doc);
   const root = widgetRoot(doc);
   if (result !== "opened" || !root || !text) return result;
+  stopPrefill();
   const fill = () => {
     const editor = root.querySelector(".bs-editor");
     if (!editor) return false;
@@ -196,9 +235,11 @@ export function pinWithText(text, doc = document) {
     }
     return true;
   };
-  const obs = new MutationObserver(() => { if (fill()) obs.disconnect(); });
-  obs.observe(root, { childList: true, subtree: true });
-  setTimeout(() => obs.disconnect(), 120000); // gave up pinning
+  // One pending prefill at a time; it ends when the box opens or pin mode is left without one.
+  const obs = new MutationObserver(() => { if (fill() || !pinModeOn(doc)) stopPrefill(); });
+  obs.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+  const timer = setTimeout(stopPrefill, 120000);
+  prefill = { obs, timer };
   return result;
 }
 

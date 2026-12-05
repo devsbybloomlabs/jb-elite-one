@@ -70,12 +70,14 @@ test("StrictMode start, stop, start with a slow init leaves one widget: destroy 
   const stop1 = startBugSmash(ON);
   await tick();                       // init1 is in flight
   stop1();
-  startBugSmash(ON);
+  const stop2 = startBugSmash(ON);
   await tick();
   expect(order).toEqual(["init1"]);   // nothing overlaps the pending init
   release();
   await bugsmashSettled();
   expect(order).toEqual(["init1", "destroy", "init2"]);
+  stop2();
+  await bugsmashSettled();
   BugSmash.destroy.mockReset();
 });
 
@@ -163,6 +165,23 @@ test("sendReport refuses when comments are paused and surfaces HTTP errors", asy
   await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ ok: false }) })).rejects.toThrow("HTTP 500");
 });
 
+test("a pin left without opening a box does not prefill the next one", async () => {
+  const { root } = fakeWidget();
+  const frame = document.createElement("div");
+  frame.className = "bs-viewport-border";
+  root.appendChild(frame);
+  pinWithText("old text");
+  frame.style.display = "none";                     // pin mode left with Esc, no box opened
+  await tick();
+  frame.style.display = "";
+  pinWithText("new text");
+  const editor = document.createElement("div");
+  editor.className = "bs-editor";
+  root.appendChild(editor);
+  await tick();
+  expect(editor.textContent).toBe("new text");
+});
+
 test("pinWithText opens pin mode and fills the comment box once it appears", async () => {
   const { root, btn } = fakeWidget();
   expect(pinWithText("[Idea] Bigger totals")).toBe("opened");
@@ -172,4 +191,34 @@ test("pinWithText opens pin mode and fills the comment box once it appears", asy
   root.appendChild(editor);
   await tick();
   expect(editor.textContent).toBe("[Idea] Bigger totals");
+});
+
+test("Esc leaves pin mode through the widget's exit button, from the page or inside the widget", async () => {
+  const { root } = fakeWidget();
+  const frame = document.createElement("div");
+  frame.className = "bs-viewport-border";
+  root.appendChild(frame);
+  const exit = document.createElement("button");
+  exit.className = "bs-exit-btn";
+  exit.style.display = "none";                      // the widget hides it while the comment box is open
+  exit.onclick = jest.fn();
+  root.appendChild(exit);
+  BugSmash.init.mockResolvedValue(undefined);
+  const stop = startBugSmash(ON);
+  await bugsmashSettled();
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+  expect(exit.onclick).toHaveBeenCalledTimes(1);
+  const inner = jest.fn();
+  exit.addEventListener("keydown", inner);
+  exit.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+  expect(exit.onclick).toHaveBeenCalledTimes(2);
+  expect(inner).not.toHaveBeenCalled();             // nothing below sees it, so nothing can eat it first
+  frame.style.display = "none";
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+  expect(exit.onclick).toHaveBeenCalledTimes(2);    // not in pin mode: left alone
+  stop();
+  frame.style.display = "";
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+  expect(exit.onclick).toHaveBeenCalledTimes(2);    // listener removed with the widget
+  await bugsmashSettled();
 });
