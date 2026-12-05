@@ -142,6 +142,7 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
     today = date.today()
     f = {**scope_filter(user), "active": {"$ne": False}}
     if company_id:
+        ensure_company(user, company_id)
         f["company_id"] = company_id
     if country:
         f["country"] = country

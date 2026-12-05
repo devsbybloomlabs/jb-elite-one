@@ -3,14 +3,14 @@
 
 from datetime import date, datetime, time, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.core import audit
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
-from app.modules.common import out
+from app.modules.common import ensure_company, out
 from app.modules.service import common
 from app.modules.service.dispatch import engineer_state
 
@@ -20,9 +20,7 @@ HEAT_DAYS = 90
 
 async def _engineers(user: dict, company_id: str | None = None) -> list[dict]:
     if company_id:
-        companies = user.get("company_ids") or []
-        if "*" not in companies and company_id not in companies:
-            raise HTTPException(403, f"You don't have access to {company_id}")
+        ensure_company(user, company_id)
     users = await common.engineers(company_id)
     if not common.is_manager(user):
         users = [u for u in users if u["_id"] == user["_id"]]

@@ -381,6 +381,7 @@ async def list_runs(user: dict = Depends(require("kpi")), company_id: str | None
                     status: str | None = None, limit: int = Query(100, ge=1, le=500)):
     f = scope_filter(user)
     if company_id:
+        ensure_company(user, company_id)
         f["company_id"] = company_id
     if period:
         f["period"] = period

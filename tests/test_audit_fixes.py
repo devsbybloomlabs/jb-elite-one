@@ -108,3 +108,17 @@ def test_plt_job_lock_is_not_reentrant(run):
         assert run(jobs.run_job(name))["status"] == "ok", "the lock is released after the run"
     finally:
         jobs.JOBS.pop(name, None)
+
+
+# ---------- PLT-04: an explicit company_id can't widen a user's company scope ----------
+
+@pytest.mark.parametrize("who,path", [
+    ("salesmgr", "/kpi/commissions/runs"),
+    ("rep.ph", "/field/map"),
+    ("rep.ph", "/expenses/funds/options"),
+])
+def test_plt04_company_param_cannot_escape_scope(who, path):
+    import requests
+    from p1_helpers import h
+    r = requests.get(f"{BASE}{path}", headers=h(who), params={"company_id": "JBE-TH"})
+    assert r.status_code == 403, (path, r.status_code, r.text[:200])

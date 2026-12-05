@@ -16,7 +16,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
-from app.modules.common import actor, get_scoped, out, search
+from app.modules.common import actor, ensure_company, get_scoped, out, search
 from app.modules.expenses.common import (default_company, is_finance, month_end, person, require_finance,
                                          visibility)
 from app.modules.expenses.rules import DEFAULT_LIQUIDATION, DEFAULT_PETTY_CASH
@@ -141,6 +141,7 @@ async def list_funds(user: dict = Depends(require("expenses"))):
 @router.get("/funds/options")
 async def fund_options(company_id: str, user: dict = Depends(require("expenses"))):
     """Funds a claim can be paid from (any staff member can pick one)."""
+    ensure_company(user, company_id)
     return {"items": [{"id": f["_id"], "name": f["name"], "balance_minor": f["balance_minor"], "currency": f["currency"]}
                       async for f in db.petty_cash_funds.find({"company_id": company_id, "active": True})]}
 
