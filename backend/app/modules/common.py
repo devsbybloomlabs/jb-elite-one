@@ -6,6 +6,7 @@ from datetime import date, datetime
 from fastapi import HTTPException
 
 from app.core.db import db
+from app.core import fx
 from app.core.rbac import scope_filter
 
 
@@ -59,3 +60,20 @@ def ensure_company(user: dict, company_id: str):
     companies = user.get("company_ids") or []
     if "*" not in companies and company_id not in companies:
         raise HTTPException(403, f"You don't have access to {company_id}")
+
+
+class PhpConverter:
+    """Converts minor units to PHP minor units at today's BSP rate, one rate lookup per currency."""
+
+    def __init__(self):
+        self.rates: dict[str, float | None] = {"PHP": 1.0}
+
+    async def __call__(self, minor: int | None, currency: str | None) -> int:
+        cur = currency or "PHP"
+        if cur not in self.rates:
+            try:
+                self.rates[cur] = (await fx.convert(10 ** 8, cur, "PHP", date.today()))["amount_minor"] / 10 ** 8
+            except (LookupError, KeyError, ValueError):
+                self.rates[cur] = None
+        rate = self.rates[cur]
+        return int(round((minor or 0) * rate)) if rate is not None else 0

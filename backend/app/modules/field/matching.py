@@ -14,7 +14,8 @@ from app.core.ids import now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, out
-from app.modules.field.common import DEFAULT_MATCH_WINDOW_DAYS, PhpConverter, is_manager
+from app.modules.common import PhpConverter
+from app.modules.field.common import DEFAULT_MATCH_WINDOW_DAYS, is_manager
 from app.rules import get
 
 router = APIRouter(prefix="/field/matching", tags=["field"])

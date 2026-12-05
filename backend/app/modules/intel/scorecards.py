@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.db import db
 from app.core.rbac import require, scope_filter
-from app.modules.field.common import PhpConverter
+from app.modules.common import PhpConverter
 from app.modules.purchasing.supplier_intel import band, scorecard_policy
 
 router = APIRouter(prefix="/scorecards", tags=["intel"])

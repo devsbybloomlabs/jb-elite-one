@@ -19,7 +19,7 @@ from app.core.db import db
 from app.core.rbac import can, require, scope_filter
 from app.modules.dashboard import ceo, common as c
 from app.modules.dashboard import router as v1
-from app.modules.field.common import PhpConverter
+from app.modules.common import PhpConverter
 
 router = APIRouter(tags=["dashboard"])
 SCHEMA = {"type": "object", "properties": {

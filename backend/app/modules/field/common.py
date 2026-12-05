@@ -4,7 +4,6 @@ import math
 import re
 from datetime import date
 
-from app.core import fx
 from app.core.rbac import can, scope_filter
 from app.rules import validator
 
@@ -37,23 +36,6 @@ async def visit_filter(user: dict) -> dict:
     if not await is_manager(user):
         f["rep.id"] = user["_id"]
     return f
-
-
-class PhpConverter:
-    """Converts minor units to PHP minor units at today's BSP rate, one rate lookup per currency."""
-
-    def __init__(self):
-        self.rates: dict[str, float | None] = {"PHP": 1.0}
-
-    async def __call__(self, minor: int | None, currency: str | None) -> int:
-        cur = currency or "PHP"
-        if cur not in self.rates:
-            try:
-                self.rates[cur] = (await fx.convert(10 ** 8, cur, "PHP", date.today()))["amount_minor"] / 10 ** 8
-            except (LookupError, KeyError, ValueError):
-                self.rates[cur] = None
-        rate = self.rates[cur]
-        return int(round((minor or 0) * rate)) if rate is not None else 0
 
 
 def period_range(period: str | None) -> tuple[str, str, int, str]:

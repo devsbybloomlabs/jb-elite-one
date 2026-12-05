@@ -14,8 +14,8 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out
-from app.modules.field.common import (DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, PhpConverter, is_manager,
-                                      period_range)
+from app.modules.common import PhpConverter
+from app.modules.field.common import DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, is_manager, period_range
 from app.rules import get
 
 register(Dataset("territories", "Sales territories", "territories", "field",

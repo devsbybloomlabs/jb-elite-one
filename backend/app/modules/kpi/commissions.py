@@ -21,7 +21,8 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out
-from app.modules.field.common import DEFAULT_COMMISSION, PhpConverter
+from app.modules.common import PhpConverter
+from app.modules.field.common import DEFAULT_COMMISSION
 from app.modules.finance import hooks
 from app.modules.hr import inputs
 from app.modules.kpi import metrics

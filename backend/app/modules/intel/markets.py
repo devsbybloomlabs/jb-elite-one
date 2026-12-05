@@ -17,7 +17,7 @@ from app.core.rbac import require
 from app.integrations.market import get_source
 from app.integrations.market.base import KINDS
 from app.modules.common import out, search
-from app.modules.field.common import PhpConverter
+from app.modules.common import PhpConverter
 from app.modules.intel.rules import DEFAULT_MARKET_FEED
 from app.rules import get
 

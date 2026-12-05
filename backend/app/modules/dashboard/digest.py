@@ -84,7 +84,7 @@ async def build(day: date, user: dict) -> dict:
             r["engineer"] = r["engineer"].get("name") if isinstance(r.get("engineer"), dict) else r.get("engineer")
             r["link"] = source("service_report", r["id"], r["number"], work_order_id=r.get("work_order_id"),
                                ticket_id=r.get("ticket_id"))["link"]
-    from app.modules.field.common import PhpConverter
+    from app.modules.common import PhpConverter
     php, signals = PhpConverter(), 0
     s, e = _utc_range(day)
     async for sg in db.forecast_signals.find({**scope, "created_at": {"$gte": s, "$lt": e}}, {"value_minor": 1, "currency": 1}):

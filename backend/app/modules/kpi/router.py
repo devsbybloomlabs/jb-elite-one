@@ -13,7 +13,7 @@ from app.core.export import to_csv
 from app.core.rbac import require
 from app.modules.auth.deps import current_user
 from app.modules.common import ensure_company
-from app.modules.field.common import PhpConverter
+from app.modules.common import PhpConverter
 from app.modules.kpi import metrics as m
 from app.modules.kpi.commissions import EARNED, FREED, PENDING
 from app.modules.kpi.commissions import router as commissions_router

@@ -7,38 +7,20 @@ reports (`reports.py`); this file keeps the v1 figures they build on.
 
 import re
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends
 
-from app.core import fx
 from app.core.db import db
 from app.core.ids import now
 from app.core.money import from_minor
 from app.core.rbac import can, require, scope_filter
+from app.modules.common import PhpConverter
 from app.modules.inventory.router import tier
 
 router = APIRouter(tags=["dashboard"])
 OPEN_Q = ["draft", "pending_approval", "approved", "sent"]
 OPEN_PO = ["draft", "pending_approval", "approved", "sent", "partially_received"]
 OPEN_SO = ["awaiting_stock", "ready", "partially_shipped", "shipped"]
-
-
-class Php:
-    def __init__(self):
-        self.rates: dict[str, Decimal] = {}
-
-    async def __call__(self, minor: int | None, cur: str) -> int:
-        if not minor:
-            return 0
-        if cur == "PHP":
-            return minor
-        if cur not in self.rates:
-            try:
-                self.rates[cur] = (await fx.rate_on(cur, date.today()))[0]
-            except LookupError:
-                self.rates[cur] = Decimal(0)
-        return int(Decimal(minor) * self.rates[cur])
 
 
 def _month_start(d: date, back: int = 0) -> date:
@@ -55,7 +37,7 @@ def _dt(d: date) -> datetime:
 
 async def metrics(user: dict) -> dict:
     scope = scope_filter(user)
-    php = Php()
+    php = PhpConverter()  # rounds, and respects each currency's minor-unit exponent
     today = date.today()
     this_m, last_m = _month_start(today), _month_start(today, 1)
 

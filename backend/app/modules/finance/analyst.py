@@ -16,7 +16,7 @@ from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import AI_USER, out
-from app.modules.field.common import PhpConverter
+from app.modules.common import PhpConverter
 from app.modules.finance import ledger
 from app.modules.finance.common import ACC, DEFAULT_FINANCE_ALERTS
 from app.modules.finance.reports import GROUP, budget_vs_actual_data

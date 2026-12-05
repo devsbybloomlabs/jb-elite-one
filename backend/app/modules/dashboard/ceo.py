@@ -18,7 +18,8 @@ from app.core.db import db
 from app.core.rbac import can, require
 from app.modules.dashboard import common as c
 from app.modules.dashboard.common import Filters
-from app.modules.field.common import DEFAULT_TARGETS, PhpConverter
+from app.modules.common import PhpConverter
+from app.modules.field.common import DEFAULT_TARGETS
 from app.modules.finance import ledger
 from app.modules.finance.common import DEFAULT_FINANCE_ALERTS, average_rate, translate
 from app.rules import get

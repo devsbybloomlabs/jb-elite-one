@@ -847,7 +847,7 @@ def bucket(days: int) -> str:
 async def aging(kind: str = Query("ar", pattern="^(ar|ap)$"), company_id: str | None = None,
                 user: dict = Depends(require("finance"))):
     """Receivables or payables by age, per counterparty, in PHP at today's BSP rate (and per currency)."""
-    from app.modules.field.common import PhpConverter
+    from app.modules.common import PhpConverter
     php = PhpConverter()
     t = today()
     f = scope_filter(user)

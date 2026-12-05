@@ -12,7 +12,8 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from app.core.db import db
 from app.core.rbac import can
-from app.modules.field.common import DEFAULT_TARGETS, PhpConverter, period_range
+from app.modules.common import PhpConverter
+from app.modules.field.common import DEFAULT_TARGETS, period_range
 from app.modules.kpi.rules import DEFAULT_KPI_TARGETS, LOWER_IS_BETTER
 from app.rules import get
 from app.rules.authority import DEFAULT_DEPT_HEADS

@@ -20,7 +20,8 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.common import AI_USER, actor, ensure_company, out, search
-from app.modules.field.common import PhpConverter, visit_filter
+from app.modules.common import PhpConverter
+from app.modules.field.common import visit_filter
 from app.rules import get
 
 router = APIRouter()

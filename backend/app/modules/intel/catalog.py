@@ -62,7 +62,7 @@ async def price_php(sku: str) -> int:
     usd = info["list_price"].get("USD")
     if not usd:
         return 0
-    from app.modules.field.common import PhpConverter
+    from app.modules.common import PhpConverter
     return await PhpConverter()(usd, "USD")
 
 
