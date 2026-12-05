@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.ai import gateway, llm
 from app.core import audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import notify
@@ -97,7 +98,7 @@ async def run(as_of: date | None = None) -> dict:
     cfg = await get("collection_reminders", DEFAULT_REMINDERS)
     if not cfg.get("enabled", True):
         return {"skipped": "disabled"}
-    t = as_of or date.today()
+    t = as_of or local_today()
     sent = escalated = skipped = 0
     async for inv in db.invoices.find({"status": {"$in": ["issued", "partially_paid"]}, "due_date": {"$ne": None}}):
         if inv.get("hold") or (inv.get("promise_date") and inv["promise_date"] >= t.isoformat()):
@@ -130,7 +131,7 @@ jobs.register("collection_reminders", run, description="Payment reminders and ov
 @router.get("/collections")
 async def collections_board(user: dict = Depends(require("finance"))):
     """Open invoices with their reminder history, worst first."""
-    t = date.today()
+    t = local_today()
     items = []
     async for inv in db.invoices.find({**scope_filter(user), "status": {"$in": ["issued", "partially_paid"]}}):
         d = out(inv)
@@ -150,6 +151,6 @@ async def remind_now(iid: str, user: dict = Depends(require("finance", "edit")))
         raise HTTPException(409, "Only an unpaid issued invoice gets reminders")
     if inv.get("hold"):
         raise HTTPException(409, "Reminders are paused for this invoice; resume them first")
-    days_rel = (date.today() - date.fromisoformat(inv["due_date"])).days
+    days_rel = (local_today() - date.fromisoformat(inv["due_date"])).days
     stage = 1000 + len(inv.get("reminders", []))  # manual reminders never collide with scheduled stages
     return await remind(inv, stage, days_rel)

@@ -7,7 +7,8 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.core import audit, config, files, seq
+from app.core import audit, files, seq
+from app.core.dates import local_today, TZ
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -20,7 +21,6 @@ from app.modules.service.text import invalid, stripped
 from app.rules import get
 
 router = APIRouter()
-TZ = ZoneInfo(config.TIMEZONE)
 TYPES = ("repair", "pm", "install")
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
 
@@ -441,7 +441,7 @@ async def schedule(user: dict = Depends(require("service")), from_: date | None 
                    to: date | None = None, engineer_id: str | None = None, company_id: str | None = None,
                    include_cancelled: bool = False):
     """SVC-05: one row per engineer per day with that day's work orders and booked hours."""
-    start = from_ or (date.today() - timedelta(days=date.today().weekday()))
+    start = from_ or (local_today() - timedelta(days=local_today().weekday()))
     end = to or (start + timedelta(days=6))
     if end < start or (end - start).days > MAX_DAYS:
         raise HTTPException(400, f"Pick a range of 1-{MAX_DAYS} days")

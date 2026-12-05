@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 
 from app.ai import llm
 from app.core import audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -50,7 +51,7 @@ async def projection(user: dict, weeks: int = 13) -> dict:
     """13-week cash view: open receivables by due week in, open payables and approved payments by due week out.
     Anything already overdue lands in week one."""
     php = PhpConverter()
-    t = date.today()
+    t = local_today()
     start = t - timedelta(days=t.weekday())
     rows = [{"week": i, "start": (start + timedelta(weeks=i)).isoformat(), "in_minor": 0, "out_minor": 0}
             for i in range(weeks)]
@@ -79,17 +80,17 @@ async def projection(user: dict, weeks: int = 13) -> dict:
 async def compute_flags(user: dict) -> dict:
     alerts = await get("finance_alerts", DEFAULT_FINANCE_ALERTS)
     php = PhpConverter()
-    t = date.today().isoformat()
+    t = local_today().isoformat()
     sf = scope_filter(user)
     overdue = []
     async for inv in db.invoices.find({**sf, "status": {"$in": ["issued", "partially_paid"]}, "due_date": {"$lt": t}}):
-        days = (date.today() - date.fromisoformat(inv["due_date"])).days
+        days = (local_today() - date.fromisoformat(inv["due_date"])).days
         if days >= alerts["overdue_days"]:
             overdue.append({"invoice_id": inv["_id"], "number": inv["number"], "customer": inv["customer_name"],
                             "company_id": inv["company_id"], "days": days,
                             "php_minor": await php(inv["balance_minor"], inv["currency"]), "hold": inv.get("hold", False)})
     overdue.sort(key=lambda x: -x["php_minor"])
-    bva = await budget_vs_actual_data(user, GROUP, f"{date.today().year}-{date.today().month:02d}")
+    bva = await budget_vs_actual_data(user, GROUP, f"{local_today().year}-{local_today().month:02d}")
     variances = [{"account": r["account"], "name": r["name"], "department": r["department"], "type": r["type"],
                   "budget_minor": r["budget_minor"], "actual_minor": r["actual_minor"], "variance_pct": r["variance_pct"]}
                  for r in bva["items"] if r["flag"]]
@@ -155,7 +156,7 @@ jobs.register("finance_analyst", nightly, description="Financial analyst flags (
 async def latest(user: dict = Depends(require("finance"))):
     """Latest analyst run for exactly this user's companies (a run is never shown to a wider or narrower
     scope); made on demand when none exists yet today."""
-    since = datetime.combine(date.today(), time.min, tzinfo=timezone.utc)
+    since = datetime.combine(local_today(), time.min, tzinfo=timezone.utc)
     doc = await db.finance_insights.find_one({"scope_key": scope_key(user), "at": {"$gte": since}}, sort=[("at", -1)])
     if not doc:
         doc = await run(user)
@@ -171,7 +172,7 @@ async def run_now(user: dict = Depends(require("finance"))):
 async def overview(user: dict = Depends(require("finance"))):
     php = PhpConverter()
     sf = scope_filter(user)
-    t = date.today().isoformat()
+    t = local_today().isoformat()
     ar = ar_overdue = 0
     async for inv in db.invoices.find({**sf, "status": {"$in": ["issued", "partially_paid"]}},
                                       {"balance_minor": 1, "currency": 1, "due_date": 1}):
@@ -180,7 +181,7 @@ async def overview(user: dict = Depends(require("finance"))):
         if inv["due_date"] < t:
             ar_overdue += p
     ap = ap_due_30 = 0
-    soon = (date.today() + timedelta(days=30)).isoformat()
+    soon = (local_today() + timedelta(days=30)).isoformat()
     async for si in db.supplier_invoices.find({**sf, "ap.status": {"$in": ["open", "scheduled", "partially_paid"]}},
                                               {"ap": 1, "currency": 1}):
         p = await php(si["ap"]["balance_minor"], si["currency"])

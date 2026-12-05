@@ -14,7 +14,8 @@ from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import ensure_company, out
-from app.modules.hr.common import emp_ref, get_employee, local_today, parse_day
+from app.core.dates import local_today
+from app.modules.hr.common import emp_ref, get_employee, parse_day
 from app.modules.hr.rules import DEFAULT_HR_ALERTS, DEFAULT_ONBOARDING
 from app.rules import get
 

@@ -1,12 +1,13 @@
 """SVC-04 engineer availability, live map and heat map, plus the engineer's own endpoints: location pings and
 "my jobs". Managers see every engineer of their companies; an engineer sees only themself and their own jobs."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.core import audit
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
@@ -101,7 +102,7 @@ async def my_jobs(user: dict = Depends(require("service"))):
     tickets.sort(key=lambda t: (order.get(t.get("priority"), 2), t.get("created_at")))
     # today and upcoming jobs first, then the 50 most recent past-due open jobs (a stale backlog never hides today)
     wq = {"engineer.id": user["_id"], "status": {"$in": list(common.WO_OPEN)}}
-    day0 = datetime.combine(date.today() - timedelta(days=1), time.min, tzinfo=timezone.utc)
+    day0 = datetime.combine(local_today() - timedelta(days=1), time.min, tzinfo=timezone.utc)
     overdue = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$lt": day0}})
                .sort("scheduled_start", -1).limit(50)]
     upcoming = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$gte": day0}})

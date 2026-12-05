@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway, llm, safety
 from app.core import audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import require, scope_filter
@@ -199,7 +200,7 @@ async def refresh_tracking(shid: str, user: dict = Depends(require("logistics", 
 async def read_email(from_email: str, subject: str, body: str, *, company_id: str | None, ref: str | None) -> dict | None:
     carrier = couriers.carrier_for_sender(from_email)
     prompt = (f"Carrier: {couriers.CARRIERS[carrier]['label'] if carrier else 'unknown'}\nSender: {from_email}\n"
-              f"Subject: {subject}\nToday: {date.today().isoformat()}\n\n" + safety.untrusted(body, "carrier email"))
+              f"Subject: {subject}\nToday: {local_today().isoformat()}\n\n" + safety.untrusted(body, "carrier email"))
     return await llm.structured("carrier_email", EMAIL_SYSTEM, prompt, EMAIL_SCHEMA, fast=True,
                                 company_id=company_id, ref=ref)
 
@@ -270,7 +271,7 @@ async def from_message(msg: dict) -> dict | None:
         return None
     text = _norm(f"{msg.get('subject', '')} {msg.get('body', '')}")
     async for ship in db.shipments.find({"status": {"$ne": "delivered"}, "tracking_no": {"$nin": [None, ""]},
-                                         "dispatched_date": {"$gte": (date.today() - timedelta(days=SWEEP_DAYS)).isoformat()}},
+                                         "dispatched_date": {"$gte": (local_today() - timedelta(days=SWEEP_DAYS)).isoformat()}},
                                         {"tracking_no": 1}).limit(2000):
         tn = _norm(ship["tracking_no"])
         if len(tn) >= 5 and tn in text:
@@ -315,7 +316,7 @@ async def parse_email(shid: str, body: EmailIn, user: dict = Depends(require("lo
 
 async def sweep() -> dict:
     """Poll the courier for every open shipment with a tracking number dispatched in the last SWEEP_DAYS."""
-    since = (date.today() - timedelta(days=SWEEP_DAYS)).isoformat()
+    since = (local_today() - timedelta(days=SWEEP_DAYS)).isoformat()
     n = moved = delivered = 0
     async for ship in db.shipments.find({"status": {"$ne": "delivered"}, "tracking_no": {"$nin": [None, ""]},
                                          "dispatched_date": {"$gte": since}}).sort("dispatched_date", 1).limit(SWEEP_LIMIT):

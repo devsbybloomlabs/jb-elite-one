@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.rbac import require, scope_filter
 from app.modules.common import PhpConverter
@@ -22,7 +23,7 @@ async def customer_scorecards(user: dict = Depends(require("intel")), company_id
                               q: str | None = None, limit: int = Query(200, ge=1, le=1000)):
     pol = await scorecard_policy()
     w = pol["customer"]
-    today = date.today()
+    today = local_today()
     y1 = (today - timedelta(days=365)).isoformat()
     y2 = (today - timedelta(days=730)).isoformat()
     sf = scope_filter(user)

@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.ai import gateway, llm
 from app.ai.safety import UNTRUSTED_RULE, untrusted
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.modules.common import AI_USER
@@ -55,7 +56,7 @@ async def track(msg: dict) -> dict:
         committed_d = date.fromisoformat(committed) if committed else None
     except ValueError:
         committed_d, why = None, why or "Date in the email could not be read"
-    if committed_d and committed_d < date.today():
+    if committed_d and committed_d < local_today():
         why = why or f"Date {committed_d.isoformat()} is in the past"
     proposed = {"po_id": po["_id"] if po else None, "po_number": ex.get("po_number"),
                 "committed_date": committed_d.isoformat() if committed_d else None,

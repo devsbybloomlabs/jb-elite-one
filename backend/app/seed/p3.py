@@ -11,6 +11,7 @@ from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 
 from app.ai import mock_rules, safety
 from app.ai.transcribe import mock_transcript
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.modules.common import AI_USER
 
@@ -125,7 +126,7 @@ async def seed_p3(db):
     draft = await visit(customers["CUS-0006"], t0 - timedelta(hours=5), status="checked_in",
                         purpose="Handler uptime review")
     # planned for today and tomorrow so the check-in flow can be shown
-    today9 = datetime.combine(date.today(), time(1), tzinfo=timezone.utc)  # 09:00 Manila
+    today9 = datetime.combine(local_today(), time(1), tzinfo=timezone.utc)  # 09:00 Manila
     await visit(customers["CUS-0002"], today9, status="planned", purpose="Change kit trial follow-up")
     await visit(customers["CUS-0003"], today9 + timedelta(days=1), status="planned", purpose="Contactor yield issue")
     await visit(customers["CUS-0009"], today9 + timedelta(days=1), status="planned", purpose="Quarterly business review")

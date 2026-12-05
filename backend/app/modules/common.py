@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from fastapi import HTTPException
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core import fx
 from app.core.rbac import scope_filter
@@ -72,7 +73,7 @@ class PhpConverter:
         cur = currency or "PHP"
         if cur not in self.rates:
             try:
-                self.rates[cur] = (await fx.convert(10 ** 8, cur, "PHP", date.today()))["amount_minor"] / 10 ** 8
+                self.rates[cur] = (await fx.convert(10 ** 8, cur, "PHP", local_today()))["amount_minor"] / 10 ** 8
             except (LookupError, KeyError, ValueError):
                 self.rates[cur] = None
         rate = self.rates[cur]

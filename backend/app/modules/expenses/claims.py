@@ -6,7 +6,6 @@ in_payroll -> reimbursed. A rejected claim stays rejected; the person files a ne
 
 import hashlib
 import re
-from datetime import date
 from datetime import date as Date
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -14,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway
 from app.core import approvals, audit, files, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -341,7 +341,7 @@ async def post_submit(cid: str, user: dict = Depends(require("expenses", "create
 async def finalize(c: dict, *, on: str | None = None, period: str | None = None, by: dict | None = None):
     """Approved: post the journal, then settle: reimbursement to payroll (Accounting notified), or record the
     liquidation of the advance, or the petty cash disbursement."""
-    on = on or date.today().isoformat()
+    on = on or local_today().isoformat()
     # one conditional update: only the call that moves the claim off submitted posts, queues and moves petty cash
     won = await db.expense_claims.update_one({"_id": c["_id"], "status": "submitted"},
                                              {"$set": {"status": "approved", "approved_on": on, "updated_at": now()},

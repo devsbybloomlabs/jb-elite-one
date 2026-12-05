@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core import audit, jobs, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -111,7 +112,7 @@ async def create_contract(by: dict, cust: dict, *, serials: list[str], start: da
            "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
            "serials": [e["serial_no"] for e in eqs] if serials else [], "start": start.isoformat(),
            "end": end.isoformat(), "tier": tier, "pm_interval_days": pm_interval_days, "value_minor": value_minor,
-           "currency": currency, "notes": notes, "status": "expired" if end < date.today() else "active",
+           "currency": currency, "notes": notes, "status": "expired" if end < local_today() else "active",
            "renewal": {"stages": []}, "renewed_from": renewed_from, "renewed_to": None,
            "created_by": actor(by), "created_at": t, "updated_at": t}
     if seed:
@@ -140,10 +141,10 @@ async def list_contracts(user: dict = Depends(require("service")), status: str |
     if expiring_within is not None:
         f["status"] = "active"
         f["renewed_to"] = None  # already renewed: nothing left to do before it ends
-        f["end"] = {"$lte": (date.today() + timedelta(days=expiring_within)).isoformat()}
+        f["end"] = {"$lte": (local_today() + timedelta(days=expiring_within)).isoformat()}
     res = await page("service_contracts", f, [("end", 1)], limit, skip)
     for it in res["items"]:
-        it["days_left"] = (date.fromisoformat(it["end"]) - date.today()).days
+        it["days_left"] = (date.fromisoformat(it["end"]) - local_today()).days
     return res
 
 
@@ -154,7 +155,7 @@ async def new_contract(body: ContractIn, user: dict = Depends(require("service",
     if not cust:
         raise HTTPException(404, "Customer not found")
     ensure_company(user, cust["company_id"])
-    if body.end < date.today():
+    if body.end < local_today():
         raise HTTPException(400, "The end date has already passed")
     doc = await create_contract(user, cust, serials=body.serials, start=body.start, end=body.end, tier=body.tier,
                                 value_minor=body.value_minor, currency=body.currency,
@@ -164,7 +165,7 @@ async def new_contract(body: ContractIn, user: dict = Depends(require("service",
 
 async def _detail(c: dict) -> dict:
     d = out(c)
-    d["days_left"] = (date.fromisoformat(c["end"]) - date.today()).days
+    d["days_left"] = (date.fromisoformat(c["end"]) - local_today()).days
     serials = c["serials"] or [e["serial_no"] async for e in
                                db.installed_equipment.find({"customer_code": c["customer_code"]}, {"serial_no": 1})]
     d["machines"] = [out(e) async for e in db.installed_equipment.find({"serial_no": {"$in": serials}},
@@ -219,7 +220,7 @@ async def renew_contract(cid: str, body: RenewIn, user: dict = Depends(require("
     start = body.start or date.fromisoformat(c["end"]) + timedelta(days=1)
     if body.end <= start:
         raise HTTPException(400, "The end must be after the start")
-    if body.end < date.today():
+    if body.end < local_today():
         raise HTTPException(400, "The renewal's end date has already passed")
     cust = await db.customers.find_one({"code": c["customer_code"]})
     if not cust:
@@ -229,7 +230,7 @@ async def renew_contract(cid: str, body: RenewIn, user: dict = Depends(require("
     t = now()
     # an early renewal leaves the old contract active (and covering) until its end; the renewal job then marks it
     # renewed. One that already ended is marked renewed now.
-    still_running = c["status"] == "active" and date.fromisoformat(c["end"]) >= date.today()
+    still_running = c["status"] == "active" and date.fromisoformat(c["end"]) >= local_today()
     res = await db.service_contracts.update_one({"_id": cid, "status": c["status"], "renewed_to": None},
                                                 {"$set": {"status": "active" if still_running else "renewed",
                                                           "renewed_at": t, "updated_at": t,
@@ -272,7 +273,7 @@ async def cancel_contract(cid: str, body: ReasonIn, user: dict = Depends(require
 
 async def renewal_job() -> dict:
     stages = sorted((await get("contract_renewal", DEFAULT_CONTRACT_RENEWAL)).get("days_before") or [])
-    today = date.today()
+    today = local_today()
     flagged = expired = 0
     async for c in db.service_contracts.find({"status": "active", "end": {"$lt": today.isoformat()}}):
         renewed = bool(c.get("renewed_to"))  # renewed early: it covered until its end, now the renewal takes over

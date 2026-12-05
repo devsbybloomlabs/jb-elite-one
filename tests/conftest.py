@@ -32,17 +32,22 @@ def admin():
     return headers_for("admin@jbelite.demo")
 
 
+# One event loop for every in-process test (race tests, unit tests that touch the DB). Motor binds its client to
+# the first loop it is used on, so a test that opens its own loop (asyncio.run, new_event_loop) breaks the rest.
+import asyncio  # noqa: E402
+
+LOOP = asyncio.new_event_loop()
+asyncio.set_event_loop(LOOP)
+
+
+async def _wrap(aw):
+    return await aw
+
+
+def run_async(aw):
+    return LOOP.run_until_complete(_wrap(aw))
+
+
 @pytest.fixture(scope="session")
 def run():
-    """Run a coroutine against the backend in-process (race tests). One loop for the whole session: Motor binds
-    its client to the first loop it is used on."""
-    import asyncio
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-
-    async def _wrap(aw):
-        return await aw
-
-    yield lambda aw: loop.run_until_complete(_wrap(aw))
-    asyncio.set_event_loop(None)
-    loop.close()
+    return run_async

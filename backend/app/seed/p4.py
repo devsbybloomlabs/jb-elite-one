@@ -7,6 +7,7 @@ PH -> SG, budgets for this year, bank accounts and a bank statement with lines t
 import random
 from datetime import date, timedelta
 
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.modules.finance import hooks, ledger
 from app.modules.finance import invoices as inv_mod
@@ -34,7 +35,7 @@ def _local(php: float, cur: str) -> int:
 
 
 def _month_starts(n: int) -> list[date]:
-    t = date.today()
+    t = local_today()
     out, y, m = [], t.year, t.month
     for _ in range(n):
         out.append(date(y, m, 1))
@@ -75,7 +76,7 @@ async def seed_p4(db):
         for co, n, b, cur, l4, api in BANKS])
 
     # monthly operating costs (an import from the current accounting tool, INT-06 parallel run)
-    today = date.today()
+    today = local_today()
     for c in companies:
         s, cur = SIZE.get(c["_id"], 0.2), c["currency"]
         for i, m in enumerate(months):

@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from fastapi import HTTPException
 
 from app.core.db import db
-from app.modules.field.common import period_range
+from app.core.dates import local_today, period_range
 
 PERIODS = ("month", "quarter", "year")
 OPEN_Q = ["draft", "pending_approval", "approved", "sent"]
@@ -84,7 +84,7 @@ async def build_filters(user: dict, period: str = "month", start: str | None = N
     if period not in PERIODS:
         raise HTTPException(400, f"period must be one of {', '.join(PERIODS)}")
     try:
-        anchor = date.fromisoformat(start) if start else date.today()
+        anchor = date.fromisoformat(start) if start else local_today()
     except ValueError:
         raise HTTPException(400, "start must be a date like 2026-12-01")
     if not 2000 <= anchor.year <= 2100:

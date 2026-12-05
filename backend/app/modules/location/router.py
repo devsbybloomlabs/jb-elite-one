@@ -26,7 +26,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.modules.auth.deps import current_user
 from app.modules.devices.rules import DEFAULT_LOCATION
-from app.modules.hr.common import TZ
+from app.core.dates import TZ
 
 router = APIRouter(prefix="/location", tags=["location"])
 CONSENT_VERSION = "2026-12-05.2"  # bump when the consent text changes; older consents must be renewed

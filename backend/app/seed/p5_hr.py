@@ -8,7 +8,8 @@ from datetime import date, datetime, time, timedelta
 
 from app.core import approvals
 from app.core.ids import new_id, now
-from app.modules.hr.common import TZ, local_today, working_days
+from app.core.dates import local_today, TZ
+from app.modules.hr.common import working_days
 
 SEED = "p5"
 ROLE_POS = {

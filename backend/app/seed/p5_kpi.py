@@ -7,6 +7,7 @@ import random
 from datetime import date, datetime, timedelta, timezone
 
 from app.core import approvals, seq
+from app.core.dates import local_today
 from app.core.ids import new_id
 from app.modules.kpi import commissions
 
@@ -42,7 +43,7 @@ async def _tickets(db):
     if await db.tickets.find_one({"seed": "p5"}, {"_id": 1}):
         return
     rnd = random.Random(55)
-    today = date.today()
+    today = local_today()
     docs = []
     for uid, name, company in ENGINEERS:
         customers = [c async for c in db.customers.find({"company_id": company}, {"code": 1, "name": 1}).limit(6)]
@@ -68,7 +69,7 @@ async def seed(db):
     await _tickets(db)
     if await db.commission_runs.find_one({"seed": "p5"}, {"_id": 1}):
         return
-    today = date.today()
+    today = local_today()
     last = _month(today.replace(day=1) - timedelta(days=1))
     current = _month(today)
     async for co in db.companies.find({}, {"_id": 1}).sort("_id", 1):

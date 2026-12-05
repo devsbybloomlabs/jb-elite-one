@@ -123,7 +123,7 @@ def test_plt08_mkt04_startup_refuses_dev_webhook_secrets_in_every_mode():
     assert not problems(jwt_secret=strong, demo_login=False, env=good) and not webhook_warnings(good)
 
 
-def test_mkt04_plt08_webhooks_refuse_dev_secret_without_demo_login(monkeypatch):
+def test_mkt04_plt08_webhooks_refuse_dev_secret_without_demo_login(monkeypatch, run):
     import asyncio
     import json as _json
     from fastapi import HTTPException
@@ -137,14 +137,11 @@ def test_mkt04_plt08_webhooks_refuse_dev_secret_without_demo_login(monkeypatch):
         return None
     monkeypatch.setattr(audit, "log", _no_log)
     body = _json.dumps({"event_id": uniq("ev"), "type": "lead.created", "timestamp": 0, "data": {}}).encode()
-    loop = asyncio.new_event_loop()  # own loop, so the process-wide current loop is left alone
     try:
-        loop.run_until_complete(sync.process(body, sign(body)))
+        run(sync.process(body, sign(body)))
         raise AssertionError("a forged event signed with the public dev secret was accepted")
     except HTTPException as e:
         assert e.status_code == 401
-    finally:
-        loop.close()
 
 
 def test_mkt04_dev_secret_still_works_on_demo_hosts():

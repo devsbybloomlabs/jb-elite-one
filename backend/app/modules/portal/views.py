@@ -8,6 +8,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import notify
@@ -187,7 +188,7 @@ async def create_rfq(body: RfqIn, user: dict = Depends(portal_user)):
     owner = await db.users.find_one({"email": cust.get("account_owner_email"), "kind": {"$ne": "customer"}, "active": True}) \
         if cust.get("account_owner_email") else None
     owner = owner or await db.users.find_one({"role_ids": "sales_manager", "active": True}, sort=[("created_at", 1)])
-    rfq = {"reference": (body.reference or "").strip() or None, "received_at": date.today().isoformat(),
+    rfq = {"reference": (body.reference or "").strip() or None, "received_at": local_today().isoformat(),
            "needed_by": body.needed_by.isoformat() if body.needed_by else None, "notes": (body.notes or "").strip() or None,
            "items": [{"sku": (i.sku or "").strip().upper() or None, "qty": i.qty, "note": i.description.strip()} for i in body.items],
            "channel": "portal"}

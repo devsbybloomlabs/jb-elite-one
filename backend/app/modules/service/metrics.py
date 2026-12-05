@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.rbac import require
@@ -93,7 +94,7 @@ async def repeat_failures(scope: dict, start: datetime, end: datetime, window_da
 @router.get("/metrics")
 async def metrics(user: dict = Depends(require("service")), from_: date | None = Query(None, alias="from"),
                   to: date | None = None, company_id: str | None = None):
-    end_d = to or date.today()
+    end_d = to or local_today()
     start_d = from_ or (end_d - timedelta(days=29))
     if start_d > end_d:
         raise HTTPException(400, "The start date must be on or before the end date")
@@ -107,7 +108,7 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
     cfg = await get("service_sla", DEFAULT_SLA)
     warn = float(cfg.get("warn_at_pct", 75))
     policy = await get("repair_policy", DEFAULT_REPAIR)
-    days = _workdays(start_d, min(end_d, date.today()) if start_d <= date.today() else end_d)
+    days = _workdays(start_d, min(end_d, local_today()) if start_d <= local_today() else end_d)
     total, by_eng = _bucket(), {}
     breaches = met = closed = 0
     # same population as KPI-06 (kpi/metrics.ticket_rows): every non-cancelled ticket, imported history included;

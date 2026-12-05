@@ -1,9 +1,9 @@
 """Helpers shared by the field sales module (P3): distance, visit scoping, money in PHP, rule defaults."""
 
 import math
-import re
 from datetime import date
 
+from app.core.dates import local_today
 from app.core.rbac import can, scope_filter
 from app.rules import validator
 
@@ -38,33 +38,9 @@ async def visit_filter(user: dict) -> dict:
     return f
 
 
-def period_range(period: str | None) -> tuple[str, str, int, str]:
-    """'2026-11' (month), '2026-Q4' (quarter) or '2026' (year) -> (start, end_exclusive, months, label)."""
-    today = date.today()
-    p = (period or f"{today.year}-{today.month:02d}").strip().upper()
-    if not re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2])|-Q[1-4])?", p):
-        raise ValueError("period must look like 2026-11, 2026-Q4 or 2026")
-    try:
-        if "-Q" in p:
-            y, q = int(p[:4]), int(p[-1])
-            if not 1 <= q <= 4:
-                raise ValueError
-            start, months = date(y, 3 * (q - 1) + 1, 1), 3
-        elif len(p) == 4:
-            start, months = date(int(p), 1, 1), 12
-        else:
-            y, m = int(p[:4]), int(p[5:7])
-            start, months = date(y, m, 1), 1
-    except (ValueError, IndexError):
-        raise ValueError("period must look like 2026-11, 2026-Q4 or 2026")
-    m_end = start.month - 1 + months
-    end = date(start.year + m_end // 12, m_end % 12 + 1, 1)
-    return start.isoformat(), end.isoformat(), months, p
-
-
 def period_start(kind: str, today: date | None = None) -> str:
     """Start date of a forecast period named in visit minutes."""
-    d = today or date.today()
+    d = today or local_today()
     if kind == "next_month":
         return date(d.year + d.month // 12, d.month % 12 + 1, 1).isoformat()
     q0 = 3 * ((d.month - 1) // 3) + 1

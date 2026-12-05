@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, constr, field_validator
 from pymongo.errors import DuplicateKeyError
 
 from app.core import approvals, audit, jobs, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -111,7 +112,7 @@ async def post(*, company_id: str, on: str, lines: list[dict], memo: str, source
     except ValueError:
         raise LedgerError(f"Entry date must be YYYY-MM-DD, got {on!r}", 400)
     on = day.isoformat()
-    if not (date(2000, 1, 1) <= day <= date.today() + timedelta(days=366)):
+    if not (date(2000, 1, 1) <= day <= local_today() + timedelta(days=366)):
         raise LedgerError(f"Entry date {on} is outside the allowed range (2000-01-01 to a year ahead)", 400)
     if await is_closed(company_id, on):
         if not auto:
@@ -159,7 +160,7 @@ async def reverse(entry_id: str, *, reason: str, by: dict, on: str | None = None
         raise LedgerError("A reversal can't be reversed; post a new entry instead", 409)
     lines = [{"account": ln["account"], "debit_minor": ln["credit_minor"], "credit_minor": ln["debit_minor"],
               "dims": ln.get("dims"), "memo": ln.get("memo")} for ln in je["lines"]]
-    rev = await post(company_id=je["company_id"], on=on or max(date.today().isoformat(), je["date"]), lines=lines,
+    rev = await post(company_id=je["company_id"], on=on or max(local_today().isoformat(), je["date"]), lines=lines,
                      memo=f"Reversal of {je['number']}: {reason}",
                      source={"type": "reversal", "id": je["_id"], "number": je["number"]},
                      idempotency_key=f"reverse:{je['_id']}", by=by, auto=True, reversal_of=je["_id"])
@@ -350,7 +351,7 @@ async def request_manual_journal(body: ManualJournalIn, user: dict = Depends(req
             raise HTTPException(400, f"Account {ln.account} doesn't exist or is inactive")
     if dr != cr:
         raise HTTPException(400, f"Entry doesn't balance: debits {dr / 100:,.2f} vs credits {cr / 100:,.2f}")
-    if body.date > date.today():
+    if body.date > local_today():
         raise HTTPException(400, "A journal can't be dated in the future")
     if body.date < date(2000, 1, 1):
         raise HTTPException(400, "A journal can't be dated before 2000-01-01")
@@ -434,7 +435,7 @@ async def trial_balance(company_id: str, as_of: date | None = None, user: dict =
     if as_of and not 1900 <= as_of.year <= 2100:
         raise HTTPException(400, "as_of must be a real date between 1900 and 2100")
     co = await company(company_id)
-    end = ((as_of or date.today()) + timedelta(days=1)).isoformat()
+    end = ((as_of or local_today()) + timedelta(days=1)).isoformat()
     rows = await balances(company_id, end=end)
     accs = await accounts_map(company_id)
     items, dr, cr = [], 0, 0
@@ -445,7 +446,7 @@ async def trial_balance(company_id: str, as_of: date | None = None, user: dict =
         items.append({"account": r["account"], "name": accs.get(r["account"], {}).get("name", r["name"]),
                       "type": r["type"], "debit_minor": max(net, 0), "credit_minor": max(-net, 0)})
         dr, cr = dr + max(net, 0), cr + max(-net, 0)
-    return {"company_id": company_id, "currency": co["currency"], "as_of": (as_of or date.today()).isoformat(),
+    return {"company_id": company_id, "currency": co["currency"], "as_of": (as_of or local_today()).isoformat(),
             "items": items, "total_debit_minor": dr, "total_credit_minor": cr, "balanced": dr == cr}
 
 
@@ -487,7 +488,7 @@ async def list_periods(company_id: str, user: dict = Depends(require("finance"))
 @router.post("/periods/close")
 async def close_period(body: PeriodIn, user: dict = Depends(finance_manager)):
     ensure_company(user, body.company_id)
-    if body.period >= date.today().isoformat()[:7]:
+    if body.period >= local_today().isoformat()[:7]:
         raise HTTPException(409, "Only past months can be closed")
     await db.periods.update_one({"_id": f"{body.company_id}:{body.period}"},
                                 {"$set": {"company_id": body.company_id, "period": body.period, "status": "closed",

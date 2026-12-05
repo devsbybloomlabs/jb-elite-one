@@ -25,7 +25,8 @@ from app.core.rbac import require, scope_filter
 from app.modules.common import ensure_company, out
 from app.modules.finance import hooks
 from app.modules.hr import inputs as pin
-from app.modules.hr.common import company_currency, local_today, month_bounds, payroll_cfg, working_days
+from app.core.dates import local_today
+from app.modules.hr.common import company_currency, month_bounds, payroll_cfg, working_days
 from app.modules.hr.statutory import payslip as compute_slip
 from app.modules.hr.time import month_summary
 

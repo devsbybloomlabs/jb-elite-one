@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core import approvals, audit, fx, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -130,7 +131,7 @@ async def create_rfq(body: RfqIn, user: dict = Depends(require("purchasing", "cr
     rfq = {"_id": new_id("rfq"), "number": await seq.next_number("RFQ", pr["company_id"]), "company_id": pr["company_id"],
            "purchase_request_id": pr["_id"], "lines": [{"sku": ln["sku"], "qty": ln["qty"], "description": ln["description"]}
                                                       for ln in pr["lines"]],
-           "due_date": (body.due_date or date.today() + timedelta(days=5)).isoformat(),
+           "due_date": (body.due_date or local_today() + timedelta(days=5)).isoformat(),
            "suppliers": [{"supplier_code": s["code"], "name": s["name"], "email": s.get("email"),
                           "currency": s.get("currency", "USD"), "status": "requested", "quotes": [], "quoted_at": None}
                          for s in sups],
@@ -269,7 +270,7 @@ async def _create_po(*, company_id: str, supplier: dict, currency: str, lines: l
         ln["location"] = ln.get("location") or loc
         lt = ln.get("lead_time_days") or supplier.get("lead_time_days") or 30
         ln["lead_time_days"] = lt
-        ln["committed_date"] = (date.today() + timedelta(days=lt)).isoformat()
+        ln["committed_date"] = (local_today() + timedelta(days=lt)).isoformat()
     so_ids = [pr["source_id"]] if pr and pr.get("source") == "sales_order" else []
     po = {"_id": new_id("po"), "number": await seq.next_number("PO", company_id), "company_id": company_id,
           "supplier_code": supplier["code"], "supplier_name": supplier["name"], "supplier_email": supplier.get("email"),

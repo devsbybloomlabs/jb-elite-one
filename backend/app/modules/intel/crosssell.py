@@ -6,12 +6,13 @@ turning one into an opportunity is idempotent: a claim row in `cross_sell_claims
 only holds while its opportunity is live: once that opportunity is lost (or won more than CLAIM_WON_DAYS ago) the
 claim is released and the candidate comes back."""
 
-from datetime import date, timedelta, timezone
+from datetime import timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo.errors import DuplicateKeyError
 
 from app.core import audit
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import can, require, scope_filter
@@ -63,7 +64,7 @@ async def _rep_only(user: dict) -> bool:
 async def candidates(user: dict, type_: str | None = None, company_id: str | None = None,
                      customer_code: str | None = None) -> dict:
     pol = await policy()
-    today = date.today()
+    today = local_today()
     cf = {**scope_filter(user), "active": {"$ne": False}}
     if company_id:
         ensure_company(user, company_id)

@@ -6,10 +6,11 @@ reports (`reports.py`); this file keeps the v1 figures they build on.
 """
 
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 
+from app.core.dates import local_today, month_start, utc_midnight
 from app.core.db import db
 from app.core.ids import now
 from app.core.money import from_minor
@@ -23,31 +24,23 @@ OPEN_PO = ["draft", "pending_approval", "approved", "sent", "partially_received"
 OPEN_SO = ["awaiting_stock", "ready", "partially_shipped", "shipped"]
 
 
-def _month_start(d: date, back: int = 0) -> date:
-    y, m = d.year, d.month - back
-    while m <= 0:
-        m += 12
-        y -= 1
-    return date(y, m, 1)
 
 
-def _dt(d: date) -> datetime:
-    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
 
 
 async def metrics(user: dict) -> dict:
     scope = scope_filter(user)
     php = PhpConverter()  # rounds, and respects each currency's minor-unit exponent
-    today = date.today()
-    this_m, last_m = _month_start(today), _month_start(today, 1)
+    today = local_today()
+    this_m, last_m = month_start(today), month_start(today, 1)
 
-    months = [_month_start(today, i) for i in range(11, -1, -1)]
+    months = [month_start(today, i) for i in range(11, -1, -1)]
     sales_by_month = {m.isoformat(): 0 for m in months}
     sales_mtd = sales_last = sales_last_same = 0
-    async for so in db.sales_orders.find({**scope, "created_at": {"$gte": _dt(months[0])}}, {"total_minor": 1, "currency": 1, "created_at": 1}):
+    async for so in db.sales_orders.find({**scope, "created_at": {"$gte": utc_midnight(months[0])}}, {"total_minor": 1, "currency": 1, "created_at": 1}):
         v = await php(so["total_minor"], so["currency"])
         d = so["created_at"].date()
-        sales_by_month[_month_start(d).isoformat()] += v
+        sales_by_month[month_start(d).isoformat()] += v
         if d >= this_m:
             sales_mtd += v
         elif d >= last_m:
@@ -140,7 +133,7 @@ async def service_fields(user: dict) -> dict:
     from app.modules.service import reports, sla  # late import: service imports sales, which the dashboard predates
     scope = scope_filter(user)
     c = await sla.counts(scope)
-    from app.modules.hr.common import local_today
+    from app.core.dates import local_today
     today = local_today().isoformat()  # reports carry digest_date in the company timezone
     return {"service_reports_today": await reports.digest_items(today, scope, limit=10),
             "service_reports_today_count": await db.service_reports.count_documents({**scope, "digest_date": today}),

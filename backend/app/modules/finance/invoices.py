@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, constr, field_validator
 
 from app.core import approvals, audit, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -45,7 +46,7 @@ AP_READY = ("matched", "accepted_with_variance")
 
 
 def today() -> str:
-    return date.today().isoformat()
+    return local_today().isoformat()
 
 
 def share(total_f: int, total: int, paid_before: int, amount: int) -> int:
@@ -607,7 +608,7 @@ class ReceiptIn(BaseModel):
 @router.post("/invoices/{iid}/receipts")
 async def record_receipt(iid: str, body: ReceiptIn, user: dict = Depends(require("finance", "edit"))):
     inv = await get_scoped("invoices", iid, user, "Invoice")
-    on = (body.date or date.today()).isoformat()
+    on = (body.date or local_today()).isoformat()
     if on > today():
         raise HTTPException(400, "Receipt date can't be in the future")
     if inv.get("issue_date") and on < inv["issue_date"]:
@@ -781,7 +782,7 @@ async def request_payment(iid: str, body: PayIn, user: dict = Depends(require("f
     pmt = {"_id": new_id("app"), "number": await seq.next_number("PAY", inv["company_id"]), "company_id": inv["company_id"],
            "supplier_invoice_id": iid, "invoice_no": inv["invoice_no"], "supplier_code": inv["supplier_code"],
            "supplier_name": inv["supplier_name"], "currency": inv["currency"], "amount_minor": body.amount_minor,
-           "pay_date": (body.pay_date or date.today()).isoformat(), "bank_account_id": body.bank_account_id,
+           "pay_date": (body.pay_date or local_today()).isoformat(), "bank_account_id": body.bank_account_id,
            "note": body.note, "status": "pending_approval", "requested_by": actor(user), "created_at": now()}
     await db.ap_payments.insert_one(pmt)
     apr = await approvals.request(doc_type="payment", doc_id=pmt["_id"],

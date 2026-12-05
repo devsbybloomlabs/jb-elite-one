@@ -3,8 +3,9 @@ transactions posted automatically). A failure here never blocks the source docum
 the nightly `finance_sync` job (idempotent) picks the document up again."""
 
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.modules.finance import invoices as inv_mod
@@ -35,7 +36,7 @@ async def so_delivered(so_id: str, by: dict | None = None, on: str | None = None
     so = await db.sales_orders.find_one({"_id": so_id})
     if not so:
         return
-    on = on or so.get("delivered_date") or date.today().isoformat()
+    on = on or so.get("delivered_date") or local_today().isoformat()
     await _safe("so_delivered", so_id, inv_mod.run_trigger(so, "delivered", by=by or SYSTEM, on=on))
 
 
@@ -78,7 +79,7 @@ async def _post_expense(claim: dict, by: dict | None):
     credit = {"advance": ACC["advances"], "petty_cash": ACC["petty_cash"]}.get(claim.get("settle_via"), ACC["reimb_payable"])
     amt = int(claim["amount_minor"])
     return await ledger.post(
-        company_id=claim["company_id"], on=claim.get("approved_on") or date.today().isoformat(),
+        company_id=claim["company_id"], on=claim.get("approved_on") or local_today().isoformat(),
         memo=f"Expense {claim.get('number', claim['_id'])}: {cat['label']}", by=by,
         source={"type": "expense_claim", "id": claim["_id"], "number": claim.get("number")},
         idempotency_key=f"exp:{claim['_id']}",
@@ -96,7 +97,7 @@ async def _post_advance(adv: dict, by: dict | None):
     src = ACC["petty_cash"] if adv.get("source") == "petty_cash" else ACC["bank"]
     amt = int(adv["amount_minor"])
     return await ledger.post(
-        company_id=adv["company_id"], on=adv.get("released_on") or date.today().isoformat(),
+        company_id=adv["company_id"], on=adv.get("released_on") or local_today().isoformat(),
         memo=f"Cash advance {adv.get('number', adv['_id'])} released", by=by,
         source={"type": "cash_advance", "id": adv["_id"], "number": adv.get("number")},
         idempotency_key=f"adv:{adv['_id']}",
@@ -119,7 +120,7 @@ async def advance_cash_returned(adv_id: str, amount_minor: int, *, ref: str, on:
         return None
     dest = ACC["petty_cash"] if adv.get("source") == "petty_cash" else ACC["bank"]
     return await _safe("advance_return", adv_id, ledger.post(
-        company_id=adv["company_id"], on=on or date.today().isoformat(), by=by,
+        company_id=adv["company_id"], on=on or local_today().isoformat(), by=by,
         memo=f"Cash advance {adv.get('number', adv_id)}: unspent cash returned",
         source={"type": "cash_advance", "id": adv_id, "number": adv.get("number")},
         idempotency_key=f"advret:{adv_id}:{ref}",
@@ -133,7 +134,7 @@ async def petty_cash_replenished(fund: dict, amount_minor: int, *, ref: str, on:
     if amount_minor <= 0:
         return None
     return await _safe("petty_cash", fund["_id"], ledger.post(
-        company_id=fund["company_id"], on=on or date.today().isoformat(), by=by,
+        company_id=fund["company_id"], on=on or local_today().isoformat(), by=by,
         memo=f"Petty cash fund {fund.get('name', fund['_id'])} replenished",
         source={"type": "petty_cash_fund", "id": fund["_id"]}, idempotency_key=f"pcf:{fund['_id']}:{ref}",
         lines=[{"account": ACC["petty_cash"], "debit_minor": int(amount_minor), "dims": {"department": fund.get("department")}},
@@ -151,7 +152,7 @@ async def _post_commission(run: dict, by: dict | None):
     if not lines:
         return None
     return await ledger.post(
-        company_id=run["company_id"], on=run.get("approved_on") or date.today().isoformat(), by=by,
+        company_id=run["company_id"], on=run.get("approved_on") or local_today().isoformat(), by=by,
         memo=f"Commissions {run.get('period')} ({run.get('number', run['_id'])})",
         source={"type": "commission_run", "id": run["_id"], "number": run.get("number")},
         idempotency_key=f"comm:{run['_id']}", lines=lines)
@@ -189,7 +190,7 @@ def payroll_lines(run: dict) -> list[dict]:
 
 async def _post_payroll(run: dict, by: dict | None):
     # accrue on the pay date, or today when the run is approved early, so pay never precedes its accrual
-    on = min(run.get("pay_date") or date.today().isoformat(), date.today().isoformat())
+    on = min(run.get("pay_date") or local_today().isoformat(), local_today().isoformat())
     return await ledger.post(
         company_id=run["company_id"], on=on, by=by,
         memo=f"Payroll {run.get('period')} ({run.get('number', run['_id'])})",
@@ -206,7 +207,7 @@ async def payroll_approved(run_id: str, by: dict | None = None):
 async def _post_payroll_paid(run: dict, by: dict | None, on: str | None):
     net = int(run["totals"].get("net_minor") or 0)
     return await ledger.post(
-        company_id=run["company_id"], on=on or run.get("paid_on") or date.today().isoformat(), by=by,
+        company_id=run["company_id"], on=on or run.get("paid_on") or local_today().isoformat(), by=by,
         memo=f"Payroll {run.get('period')} paid", source={"type": "payroll_run", "id": run["_id"], "number": run.get("number")},
         idempotency_key=f"paypaid:{run['_id']}",
         lines=[{"account": ACC["salaries_payable"], "debit_minor": net}, {"account": ACC["bank"], "credit_minor": net}])

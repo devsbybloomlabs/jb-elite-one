@@ -22,6 +22,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.ai import gateway, llm
 from app.core import audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register, to_csv, to_xlsx
 from app.core.ids import new_id, now
@@ -61,7 +62,7 @@ def period_bounds(period: str = "month", start: str | None = None) -> tuple[str,
     if period not in PERIODS:
         raise ValueError(f"period must be one of {', '.join(PERIODS)}")
     try:
-        d = date.fromisoformat(start) if start else date.today()
+        d = date.fromisoformat(start) if start else local_today()
     except ValueError:
         raise ValueError("start must be a date like 2026-12-01")
     if period == "week":
@@ -309,7 +310,7 @@ async def compute(user: dict, start: str, end: str, dimension: str = "total", fi
         sf = {**sf, "company_id": filters["company_id"] if allowed else "__none__"}
     me = user["_id"] if await rep_only(user) else None
     method, hist = await method_for(HISTORY_POPULATION, pol, None)
-    today = date.today()
+    today = local_today()
     ctx = _Ctx(user, filters)
     sc_best, sc_worst = pol["scenarios"]["best"], pol["scenarios"]["worst"]
 
@@ -543,7 +544,7 @@ async def accuracy_rows(user: dict, months: int = 6) -> list[dict]:
     companies = [c for c in (user.get("company_ids") or []) if c != "*"]
     dim = companies[0] if len(companies) == 1 and "*" not in (user.get("company_ids") or []) else "total"
     out = []
-    today = date.today()
+    today = local_today()
     d = date(today.year, today.month, 1)
     for _ in range(months):
         d = (d - timedelta(days=1)).replace(day=1)
@@ -779,7 +780,7 @@ async def _claim(cid: str, doc: dict) -> bool:
 async def _make_tasks(rep: dict, actions: list[dict], by: dict, company_id: str | None,
                       period_start: str | None = None) -> list[str]:
     t = now()
-    ps = period_start or date.today().replace(day=1).isoformat()
+    ps = period_start or local_today().replace(day=1).isoformat()
     ids = []
     for a in actions:
         cid = _claim_id(rep["id"], ps, a)

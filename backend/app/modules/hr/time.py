@@ -18,8 +18,8 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.common import ensure_company, out
-from app.modules.hr.common import (TZ, attendance_policy, get_employee, leave_types, local_now, local_today,
-                                   month_bounds, parse_day, working_days)
+from app.core.dates import local_now, local_today, TZ
+from app.modules.hr.common import attendance_policy, get_employee, leave_types, month_bounds, parse_day, working_days
 
 router = APIRouter()
 STATUSES = ("present", "late", "absent", "leave", "holiday", "rest_day")

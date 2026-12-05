@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core import audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import notify
@@ -98,7 +99,7 @@ async def run_all(unclassified_only: bool = False, full: bool = False) -> dict:
     if unclassified_only:
         q["deal"] = None
     elif not full:
-        recent = (date.today() - timedelta(days=window + 30)).isoformat()
+        recent = (local_today() - timedelta(days=window + 30)).isoformat()
         q["$or"] = [{"deal": None}, {"po_date": {"$gte": recent}}]
     n = {"worked": 0, "windfall": 0}
     async for so in db.sales_orders.find(q):
@@ -128,7 +129,7 @@ async def list_matches(user: dict = Depends(require("field")), type: str | None 
         f["deal.rep.id"] = user["_id"]
     elif rep_id:
         f["deal.rep.id"] = rep_id
-    f["po_date"] = {"$gte": since or (date.today() - timedelta(days=365)).isoformat()}  # default: last 12 months
+    f["po_date"] = {"$gte": since or (local_today() - timedelta(days=365)).isoformat()}  # default: last 12 months
     php = PhpConverter()
     summary = {"worked": {"count": 0, "php_minor": 0}, "windfall": {"count": 0, "php_minor": 0}}
     # tiles cover both deal types whatever the table filter; one $group instead of reading every order

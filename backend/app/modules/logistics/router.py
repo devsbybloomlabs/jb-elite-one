@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway
 from app.core import audit, files, fx, jobs, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -46,12 +47,12 @@ STATUS_TEXT = {"awaiting_stock": "Waiting for stock from our supplier", "ready":
 
 def _iso_date(v: str | None, field: str) -> str:
     if not v:
-        return date.today().isoformat()
+        return local_today().isoformat()
     try:
         d = date.fromisoformat(v)
     except ValueError:
         raise HTTPException(400, f"{field} must be a date like 2026-12-31")
-    if d > date.today():
+    if d > local_today():
         raise HTTPException(400, f"{field} can't be in the future")
     return d.isoformat()
 
@@ -114,7 +115,7 @@ class CommitIn(BaseModel):
 async def change_commit(sid: str, body: CommitIn, user: dict = Depends(require("logistics", "edit"))):
     so = await get_scoped("sales_orders", sid, user, "Sales order")
     await db.sales_orders.update_one({"_id": sid}, {"$set": {"committed_date": body.committed_date.isoformat(),
-                                                             "delayed": body.committed_date < date.today(), "delay_alerted": False}})
+                                                             "delayed": body.committed_date < local_today(), "delay_alerted": False}})
     await add_event(sid, "commit_date", f"Committed date {so['committed_date']} -> {body.committed_date}: {body.reason}", actor(user))
     await audit.log(user, "sales_order.commit_changed", "sales_order", sid, before={"committed_date": so["committed_date"]},
                     after={"committed_date": body.committed_date.isoformat()}, reason=body.reason, company_id=so["company_id"])
@@ -176,7 +177,7 @@ async def customer_updates_job() -> dict:
 # ---------- delays (LOG-03/05) ----------
 
 async def delay_check() -> dict:
-    today = date.today().isoformat()
+    today = local_today().isoformat()
     late_orders = late_pos = at_risk = 0
     async for po in db.purchase_orders.find({"status": {"$in": ["approved", "sent", "partially_received"]},
                                              "committed_date": {"$lt": today}, "delay_alerted": {"$ne": True}}):
@@ -248,7 +249,7 @@ async def dispatch(sid: str, body: ShipmentIn, user: dict = Depends(require("log
             "company_id": so["company_id"], "customer_name": so["customer_name"], "carrier": body.carrier, "mode": body.mode,
             "tracking_no": body.tracking_no, "lines": lines,
             "committed_date": (body.committed_date.isoformat() if body.committed_date else so["committed_date"]),
-            "dispatched_date": date.today().isoformat(), "delivered_date": None, "status": "in_transit",
+            "dispatched_date": local_today().isoformat(), "delivered_date": None, "status": "in_transit",
             "status_history": [{"at": t, "status": "in_transit", "note": "Dispatched", "by": by}], "documents": [], "pod": None,
             "delayed": False, "created_by": by, "created_at": t}
     await db.shipments.insert_one(ship)

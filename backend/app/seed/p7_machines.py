@@ -9,6 +9,7 @@ Returns None (retry on next start) until the P1 installed base exists."""
 
 from datetime import date, datetime, time, timedelta, timezone
 
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.integrations.machines import synth
 from app.modules.common import AI_USER
@@ -32,7 +33,7 @@ async def _pick(db, model: str, company: str, taken: set) -> dict | None:
 
 
 async def _part_history(db, eq: dict):
-    today = date.today()
+    today = local_today()
     for i, back in enumerate((400, 250, 110)):
         end = datetime.combine(today - timedelta(days=back), time(11, 0), tzinfo=timezone.utc)
         await db.service_reports.update_one({"work_order_id": f"wo_p7_{eq['serial_no']}_{i}"}, {"$setOnInsert": {

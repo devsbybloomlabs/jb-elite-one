@@ -10,6 +10,7 @@ EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 MAX_MINOR = 10**13  # money bound shared with finance lines: keeps sums inside Mongo's int64
 
 from app.core import audit
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -288,6 +289,6 @@ async def update_equipment(eid: str, body: EquipmentPatch, user: dict = Depends(
 @router.get("/equipment/due")
 async def equipment_due(user: dict = Depends(require("sales")), within_days: int = Query(365, le=3650)):
     """SAL-02: installed units due for replacement or upgrade (sales opportunities)."""
-    until = (date.today() + timedelta(days=within_days)).isoformat()
+    until = (local_today() + timedelta(days=within_days)).isoformat()
     f = {**scope_filter(user), "replacement_date": {"$ne": None, "$lte": until}}
     return await page("installed_equipment", f, [("replacement_date", 1)], 500)

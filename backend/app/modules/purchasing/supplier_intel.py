@@ -10,12 +10,13 @@
 All rules are PLACEHOLDER until JB Elite's criteria arrive."""
 
 import math
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core import audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -66,7 +67,7 @@ def _weighted_percentile(values: list[tuple[float, float]], pct: float) -> float
 async def delay_buffer(supplier_code: str) -> dict:
     """PUR-04: days to add to a supplier's committed date. Deliveries inside `recent_weight_days` count double."""
     pol = {**DEFAULT_DELAY_BUFFER, **(await get("delay_buffer_policy", DEFAULT_DELAY_BUFFER) or {})}
-    recent = (date.today() - timedelta(days=int(pol["recent_weight_days"]))).isoformat()
+    recent = (local_today() - timedelta(days=int(pol["recent_weight_days"]))).isoformat()
     rows = await _deliveries(supplier_code)
     vals = [(max(0, r["days_late"]), 2.0 if r["actual"] >= recent else 1.0) for r in rows]
     p = _weighted_percentile(vals, float(pol["percentile"]))
@@ -110,7 +111,7 @@ async def _defects(code: str, since: str) -> list[dict]:
 
 async def check_suppliers() -> dict:
     pol = {**DEFAULT_SUPPLIER_FLAGS, **(await get("supplier_flag_policy", DEFAULT_SUPPLIER_FLAGS) or {})}
-    since = (date.today() - timedelta(days=int(pol["window_days"]))).isoformat()
+    since = (local_today() - timedelta(days=int(pol["window_days"]))).isoformat()
     raised = cleared = 0
     t = now()
     async for sup in db.suppliers.find({}, {"code": 1, "name": 1}):
@@ -202,7 +203,7 @@ async def scorecard_policy() -> dict:
 async def supplier_scores() -> list[dict]:
     pol = await scorecard_policy()
     w = pol["supplier"]
-    since = (date.today() - timedelta(days=365)).isoformat()
+    since = (local_today() - timedelta(days=365)).isoformat()
     std_cost = {}
     async for it in db.inventory_items.find({}, {"sku": 1, "unit_cost": 1, "currency": 1}):
         if it.get("unit_cost"):

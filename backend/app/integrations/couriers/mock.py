@@ -9,6 +9,7 @@ the dispatch date, so tests and demos see the same answer every time:
 import hashlib
 from datetime import date, datetime, time, timedelta, timezone
 
+from app.core.dates import local_today
 from app.integrations.couriers.base import CARRIERS, DEFAULT_TRANSIT_DAYS, Courier, carrier_key
 
 HUBS = {"lbc": ("Pasay hub", "Laguna hub"), "2go": ("Manila port", "Batangas port"),
@@ -26,7 +27,7 @@ class MockCourier(Courier):
     async def track(self, carrier: str | None, tracking_no: str, *, dispatched: str | None = None,
                     today: date | None = None) -> dict:
         key = carrier_key(carrier)
-        today = today or date.today()
+        today = today or local_today()
         tn = (tracking_no or "").upper()
         extra = int(hashlib.sha1(tn.encode()).hexdigest(), 16) % 2
         transit = (CARRIERS.get(key, {}).get("transit_days") or DEFAULT_TRANSIT_DAYS) + extra

@@ -17,7 +17,7 @@ from app.core.notifications import notify
 from app.core.rbac import can, require, scope_filter
 from app.modules.common import AI_USER
 from app.modules.dashboard.common import peso, source
-from app.modules.hr.common import TZ, local_today
+from app.core.dates import local_today, TZ
 
 router = APIRouter(tags=["dashboard"])
 

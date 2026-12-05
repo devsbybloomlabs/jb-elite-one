@@ -3,9 +3,9 @@ SAL-12 sales targets against actuals per rep with a commission forecast. Rules: 
 `sales_targets`, `commission_plan` (all PLACEHOLDER until the client rulebook, input 3)."""
 
 import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core import audit
@@ -15,7 +15,8 @@ from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out
 from app.modules.common import PhpConverter
-from app.modules.field.common import DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, is_manager, period_range
+from app.core.dates import local_today, period_range, utc_midnight
+from app.modules.field.common import DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, is_manager
 from app.rules import get
 
 register(Dataset("territories", "Sales territories", "territories", "field",
@@ -139,7 +140,7 @@ def _territory_of(cust: dict, territories: list[dict]) -> dict | None:
 async def customer_map(user: dict = Depends(require("field")), company_id: str | None = None,
                        territory_id: str | None = None, country: str | None = None):
     """Every customer in scope with its map pin and account metrics, plus flagged missed opportunities."""
-    today = date.today()
+    today = local_today()
     f = {**scope_filter(user), "active": {"$ne": False}}
     if company_id:
         ensure_company(user, company_id)
@@ -170,7 +171,7 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
     visits = {r["_id"]: r async for r in db.visits.aggregate([
         {"$match": {"customer_code": {"$in": codes}, "status": {"$in": ["checked_in", "completed"]}}},
         {"$group": {"_id": "$customer_code", "last": {"$max": "$checkin.at"},
-                    "n90": {"$sum": {"$cond": [{"$gte": ["$checkin.at", _dt(today - timedelta(days=90))]}, 1, 0]}}}}])}
+                    "n90": {"$sum": {"$cond": [{"$gte": ["$checkin.at", utc_midnight(today - timedelta(days=90))]}, 1, 0]}}}}])}
     opps = {r["_id"]: r["n"] async for r in db.opportunities.aggregate([
         {"$match": {"customer_code": {"$in": codes}, "stage": {"$in": OPEN_STAGES}}},
         {"$group": {"_id": "$customer_code", "n": {"$sum": 1}}}])}
@@ -246,8 +247,6 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
             "unpinned": sum(1 for p in points if p["lat"] is None)}
 
 
-def _dt(d: date) -> datetime:
-    return datetime.combine(d, time.min, tzinfo=timezone.utc)
 
 
 @router.get("/targets")
@@ -257,7 +256,7 @@ async def targets(user: dict = Depends(require("field")), period: str | None = N
         start, end, months, label = period_range(period)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    today_s = date.today().isoformat()
+    today_s = local_today().isoformat()
     past, current = end <= today_s, start <= today_s < end
     tgt = {**DEFAULT_TARGETS, **(await get("sales_targets", DEFAULT_TARGETS) or {})}
     plan = {**DEFAULT_COMMISSION, **(await get("commission_plan", DEFAULT_COMMISSION) or {})}

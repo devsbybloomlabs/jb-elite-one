@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core import approvals, audit, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -73,7 +74,7 @@ async def refresh(adv_id: str) -> dict | None:
         st = "liquidating"
     upd = {"totals": t, "status": st, "updated_at": now()}
     if st == "closed" and adv["status"] != "closed":
-        upd["closed_on"] = date.today().isoformat()
+        upd["closed_on"] = local_today().isoformat()
     await db.cash_advances.update_one({"_id": adv_id}, {"$set": upd})
     adv = {**adv, **upd}
     if adv["status"] == "overdue" and await sync_deduction(adv):
@@ -120,7 +121,7 @@ async def create_fund(body: FundIn, user: dict, on: str | None = None) -> dict:
 
 async def replenish(fund: dict, amount: int, user: dict, *, on: str | None = None, note: str = "Replenished"):
     ref = new_id("rpl")
-    await fund_move(fund["_id"], amount, {"kind": "replenishment", "ref": ref, "note": note, "on": on or date.today().isoformat(),
+    await fund_move(fund["_id"], amount, {"kind": "replenishment", "ref": ref, "note": note, "on": on or local_today().isoformat(),
                                           "by": actor(user) if "_id" in user else user})
     await hooks.petty_cash_replenished(fund, amount, ref=ref, on=on, by=actor(user) if "_id" in user else user)
 
@@ -208,7 +209,7 @@ async def post_count(fid: str, body: CountIn, user: dict = Depends(require("expe
     f = await get_scoped("petty_cash_funds", fid, user, "Fund")
     if not is_finance(user) and f["custodian"]["id"] != user["_id"]:
         raise HTTPException(403, "Only the custodian or Finance can count this fund")
-    count = {"at": now(), "on": date.today().isoformat(), "by": actor(user), "counted_minor": body.counted_minor,
+    count = {"at": now(), "on": local_today().isoformat(), "by": actor(user), "counted_minor": body.counted_minor,
              "book_minor": f["balance_minor"], "variance_minor": body.counted_minor - f["balance_minor"], "note": body.note}
     await db.petty_cash_funds.update_one({"_id": fid}, {"$push": {"counts": count}, "$set": {"last_count": count}})
     if count["variance_minor"]:
@@ -244,7 +245,7 @@ async def request_advance(body: AdvanceIn, user: dict) -> dict:
     cur = await functional_currency(cid)
     adv = {"_id": new_id("adv"), "number": await seq.next_number("CA", cid), "company_id": cid, "employee": emp,
            "department": dept, "purpose": body.purpose, "amount_minor": body.amount_minor, "currency": cur,
-           "needed_on": (body.needed_on or date.today()).isoformat(), "status": "requested", "returns": [],
+           "needed_on": (body.needed_on or local_today()).isoformat(), "status": "requested", "returns": [],
            "reminders": [], "created_at": now(), "updated_at": now()}
     await db.cash_advances.insert_one(adv)
     apr = await approvals.request(doc_type="cash_advance", doc_id=adv["_id"], company_id=cid, requester=user,
@@ -321,11 +322,11 @@ class ReleaseIn(BaseModel):
 async def release(adv: dict, body: ReleaseIn, user: dict) -> dict:
     if adv["status"] != "approved":
         raise HTTPException(409, f"Advance is {adv['status']}, not approved")
-    if body.released_on and body.released_on > date.today():
+    if body.released_on and body.released_on > local_today():
         raise HTTPException(400, "The release date can't be in the future")
-    if body.released_on and body.released_on < date.today() - timedelta(days=365):
+    if body.released_on and body.released_on < local_today() - timedelta(days=365):
         raise HTTPException(400, "The release date can't be more than a year back")
-    on = (body.released_on or date.today()).isoformat()
+    on = (body.released_on or local_today()).isoformat()
     fund = None
     if body.source == "petty_cash":
         fund = await db.petty_cash_funds.find_one({"_id": body.fund_id, "company_id": adv["company_id"], "active": True})
@@ -371,7 +372,7 @@ class ReturnIn(BaseModel):
 async def cash_return(adv: dict, body: ReturnIn, user: dict) -> dict:
     if adv["status"] not in OPEN:
         raise HTTPException(409, f"Advance is {adv['status']}")
-    if body.on and body.on > date.today():
+    if body.on and body.on > local_today():
         raise HTTPException(400, "The return date can't be in the future")
     t = await totals(adv)
     ded = adv.get("deduction") or {}
@@ -388,7 +389,7 @@ async def cash_return(adv: dict, body: ReturnIn, user: dict) -> dict:
     # conditional on the returns already recorded (and the deduction unchanged), so concurrent returns can't exceed it.
     cap = t["available_minor"] + t["returned_minor"] + (ded.get("amount_minor", 0) if cancelling else 0)
     ref = new_id("ret")
-    on = (body.on or date.today()).isoformat()
+    on = (body.on or local_today()).isoformat()
     by = actor(user) if "_id" in user else user
     cond = {"_id": adv["_id"], "status": {"$in": list(OPEN)},
             "$expr": {"$lte": [{"$add": [{"$sum": {"$ifNull": ["$returns.amount_minor", []]}}, body.amount_minor]}, cap]}}
@@ -425,7 +426,7 @@ async def post_return(aid: str, body: ReturnIn, user: dict = Depends(require("ex
 async def liquidation_board(user: dict = Depends(require("expenses"))):
     """Open advances with what is left to liquidate and the days to the due date and cutoff (EXP-07)."""
     q = {"$and": [await visibility(user), {"status": {"$in": list(OPEN)}}]}
-    today = date.today()
+    today = local_today()
     items = []
     async for a in db.cash_advances.find(q).sort("cutoff_on", 1):
         t = await totals(a)
@@ -443,7 +444,7 @@ async def sweep(today: date | None = None) -> dict:
     """Remind before the due date; past the hard cutoff mark the advance overdue (which blocks new advances) and
     queue the unliquidated balance as a payroll deduction."""
     rule = await get("liquidation_rules", DEFAULT_LIQUIDATION)
-    today = today or date.today()
+    today = today or local_today()
     n = {"reminded": 0, "overdue": 0, "deductions": 0}
     async for a in db.cash_advances.find({"status": {"$in": list(OPEN)}, "due_on": {"$ne": None}}):
         a = await refresh(a["_id"])
@@ -491,7 +492,7 @@ async def sync_deduction(adv: dict, today: date | None = None) -> bool:
     rule = await get("liquidation_rules", DEFAULT_LIQUIDATION)
     if not adv or adv.get("status") != "overdue" or not rule.get("deduct_unliquidated"):
         return False
-    today = today or date.today()
+    today = today or local_today()
     t = await totals(adv)
     ded = adv.get("deduction") or {}
     pending = ded.get("amount_minor", 0) if ded.get("status") == "pending" else 0

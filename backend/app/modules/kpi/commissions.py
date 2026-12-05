@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from pymongo.errors import BulkWriteError, DuplicateKeyError, OperationFailure
 
 from app.core import approvals, audit, fx, jobs, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -310,7 +311,7 @@ async def _decided(apr: dict):
         await audit.log({**last, "type": "user"}, "commission_run.rejected", "commission_run", run["_id"],
                         company_id=run["company_id"])
         return
-    await _event(run["_id"], "approved", last.get("name"), status="approved", approved_on=date.today().isoformat(),
+    await _event(run["_id"], "approved", last.get("name"), status="approved", approved_on=local_today().isoformat(),
                  approved_by=last)
     await hooks.commission_approved(run["_id"], by=last)
     for ln in run["lines"]:
@@ -526,7 +527,7 @@ async def cancel(run_id: str, body: ReasonIn, user: dict = Depends(require("kpi"
 
 async def draft_current_month() -> dict:
     """Keep a draft for this month in every company: recompute it, or open one when new deals are waiting."""
-    period = date.today().isoformat()[:7]
+    period = local_today().isoformat()[:7]
     pol = await policy()
     res = {"recomputed": 0, "created": 0}
     async for co in db.companies.find({}, {"_id": 1}):

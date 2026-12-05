@@ -1,7 +1,9 @@
 """Mock public-news source (INT-09). Deterministic: a fixed set of signals plus one rotating item per ISO week,
 so the daily sweep shows something new each week without duplicating. All companies and figures are made up."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+
+from app.core.dates import local_today
 
 # external_id, kind, title, company, country, est. value USD (or None), days ago, summary
 SIGNALS = [
@@ -39,7 +41,7 @@ WEEKLY = [  # rotates by ISO week number
 
 
 def _at(days_ago: int) -> datetime:
-    return datetime.combine(date.today() - timedelta(days=days_ago), time(1, 0), tzinfo=timezone.utc)
+    return datetime.combine(local_today() - timedelta(days=days_ago), time(1, 0), tzinfo=timezone.utc)
 
 
 def _row(ext, kind, title, company, country, usd, days_ago, summary):
@@ -55,7 +57,7 @@ class MockPublicSource:
 
     async def fetch(self, since: datetime | None = None) -> list[dict]:
         rows = [_row(*s) for s in SIGNALS]
-        y, wk, _ = date.today().isocalendar()
+        y, wk, _ = local_today().isocalendar()
         kind, title, company, country, usd = WEEKLY[wk % len(WEEKLY)]
         rows.append(_row(f"mock-w{y}{wk:02d}", kind, title, company, country, usd, 0,
                          f"Weekly public news item ({y} week {wk})."))

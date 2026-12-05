@@ -9,6 +9,7 @@ a write, so the agent only says "done" when the system confirms it (TMS-08).
 from datetime import date
 
 from app.core import audit, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -188,7 +189,7 @@ async def _reschedule_target(client: dict, reference: str, requested_date: str):
         new_date = date.fromisoformat((requested_date or "").strip())
     except ValueError:
         return None, None, "Which date would you like instead? Please send it as a date, for example 2027-01-15."
-    if new_date <= date.today():
+    if new_date <= local_today():
         return None, None, "The new delivery date needs to be in the future. Which date would suit you?"
     return so, new_date, None
 

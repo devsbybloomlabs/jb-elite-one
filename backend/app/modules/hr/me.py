@@ -9,7 +9,8 @@ from app.modules.auth.deps import current_user
 from app.modules.common import out
 from app.modules.hr import admin as adm
 from app.modules.hr import time as tm
-from app.modules.hr.common import employee_out, leave_types, local_today, month_bounds, my_employee
+from app.core.dates import local_today
+from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
 
 router = APIRouter(prefix="/me")
 

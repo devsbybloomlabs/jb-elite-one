@@ -11,7 +11,7 @@ import pytest
 from app.ai import llm, provider
 from app.ai.llm import redact
 
-run = asyncio.get_event_loop().run_until_complete
+from conftest import run_async as run  # noqa: E402  (the shared session loop)
 
 
 class Capture:

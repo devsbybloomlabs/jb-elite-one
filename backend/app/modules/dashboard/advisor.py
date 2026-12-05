@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway, llm
 from app.core import audit
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.rbac import can, require, scope_filter
 from app.modules.dashboard import ceo, common as c
@@ -73,7 +74,7 @@ async def _target_facts(user: dict, fx: Facts, f: c.Filters):
     """Bookings vs target, the reps and customers behind the gap, and the deals to push."""
     php = PhpConverter()
     head, extra = await ceo.headline(user, f, {})
-    today = date.today()
+    today = local_today()
     s, e = date.fromisoformat(f.start), date.fromisoformat(f.end)
     elapsed = max(1, min((today - s).days + 1, (e - s).days))
     span = (e - s).days
@@ -131,7 +132,7 @@ async def _target_facts(user: dict, fx: Facts, f: c.Filters):
 
 def _late_facts(m: dict, fx: Facts):
     """The same oldest late orders the v1 answer names, so the text and the citations agree."""
-    today = date.today()
+    today = local_today()
     for x in [x for x in m["deliveries"]["items"] if x["late"]][:3]:
         days = (today - date.fromisoformat(x["committed_date"])).days
         fx.rec("LATE", c.source("sales_order", x["id"], f"{x['number']} {x['customer']}"),
@@ -148,7 +149,7 @@ async def _quote_facts(user: dict, fx: Facts):
 
 async def _po_facts(user: dict, fx: Facts):
     async for po in db.purchase_orders.find({**scope_filter(user), "status": {"$in": c.OPEN_PO},
-                                             "committed_date": {"$lt": date.today().isoformat()}},
+                                             "committed_date": {"$lt": local_today().isoformat()}},
                                             {"number": 1, "supplier_name": 1, "committed_date": 1}).sort("committed_date", 1).limit(3):
         fx.rec("PO", c.source("purchase_order", po["_id"], f"{po['number']} {po.get('supplier_name')}"),
                f"{po['number']} {po.get('supplier_name')}: supplier date {po['committed_date']} passed")
@@ -160,13 +161,13 @@ async def _finance_facts(user: dict, fx: Facts):
     php = PhpConverter()
     rows = []
     async for inv in db.invoices.find({**scope_filter(user), "status": {"$in": ["issued", "partially_paid"]},
-                                       "due_date": {"$lt": date.today().isoformat()}},
+                                       "due_date": {"$lt": local_today().isoformat()}},
                                       {"number": 1, "customer_name": 1, "balance_minor": 1, "currency": 1, "due_date": 1}):
         rows.append((await php(inv["balance_minor"], inv["currency"]), inv))
     rows.sort(key=lambda x: -x[0])
     fx.add(f"FACT finance: {len(rows)} invoices are overdue, {c.peso(sum(v for v, _ in rows))} in total.")
     for v, inv in rows[:3]:
-        days = (date.today() - date.fromisoformat(inv["due_date"])).days
+        days = (local_today() - date.fromisoformat(inv["due_date"])).days
         fx.rec("OVERDUE", c.source("invoice", inv["_id"], f"{inv['number']} {inv['customer_name']}"),
                f"{inv['number']} {inv['customer_name']}: {c.peso(v)}, {days} days overdue")
 
@@ -212,7 +213,7 @@ async def build_facts(user: dict, question: str, topics: list[str]) -> Facts:
     fx.add(f"Question: {question.strip()}")
     fx.add(f"Topics: {', '.join(topics) or 'none'}")
     f = await c.build_filters(user, "month")
-    fx.add(f"Period: {f.label} (today {date.today().isoformat()})")
+    fx.add(f"Period: {f.label} (today {local_today().isoformat()})")
     p = v1.parts(m)
     for t in topics:
         if t == "late":

@@ -7,6 +7,7 @@ before the requested date and always report which rate date was used.
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.money import BASE_CURRENCY, CURRENCIES, check
@@ -26,7 +27,7 @@ async def store_rates(on: date, rates: dict[str, Decimal], source: str) -> int:
 async def refresh(on: date | None = None, days_back: int = 0) -> dict:
     """Pull rates for `on` (default today) and the `days_back` days before it."""
     src = get_source()
-    on = on or date.today()
+    on = on or local_today()
     stored = 0
     for i in range(days_back + 1):
         d = on - timedelta(days=i)
@@ -44,7 +45,7 @@ async def rate_on(currency: str, on: date) -> tuple[Decimal, str]:
 
 
 async def convert(amount_minor: int, from_cur: str, to_cur: str, on: date | None = None) -> dict:
-    on = on or date.today()
+    on = on or local_today()
     if from_cur == to_cur:
         return {"amount_minor": amount_minor, "currency": to_cur, "rate": "1", "rate_date": on.isoformat()}
     r_from, d_from = await rate_on(from_cur, on)

@@ -1,9 +1,9 @@
 import inspect
-from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.core import audit
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import DATASETS, Dataset, register, to_csv, to_xlsx
 from app.core.rbac import can, module_enabled, scope_filter
@@ -51,7 +51,7 @@ async def export(name: str, format: str = "csv", user: dict = Depends(current_us
     q = {**ds.base_filter, **(scope_filter(user) if ds.scoped else {}), **narrow}
     rows = await db[ds.collection].find(q).sort(ds.sort).limit(MAX_ROWS).to_list(MAX_ROWS)
     await audit.log(user, "data.exported", "export", name, meta={"format": format, "rows": len(rows)})
-    fname = f"jbelite-{name}-{date.today().isoformat()}.{format}"
+    fname = f"jbelite-{name}-{local_today().isoformat()}.{format}"
     if format == "csv":
         body, mime = to_csv(rows, ds.columns), "text/csv; charset=utf-8"
     else:

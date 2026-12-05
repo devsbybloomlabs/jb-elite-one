@@ -6,6 +6,7 @@ import re
 from datetime import date
 
 from app.ai import gateway, llm
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.modules.finance.common import EXPENSE_CATEGORIES
@@ -90,9 +91,9 @@ async def checks(claim: dict) -> list[dict]:
     if same and claim.get("merchant_key"):
         add("duplicate_claim", "hard", f"Same merchant, date and amount as {same.get('number')}")
     d = date.fromisoformat(claim["date"])
-    if d > date.today():
+    if d > local_today():
         add("future_date", "hard", "The receipt date is in the future")
-    elif (date.today() - d).days > policy["max_receipt_age_days"]:
+    elif (local_today() - d).days > policy["max_receipt_age_days"]:
         add("stale", "warn", f"Receipt is older than {policy['max_receipt_age_days']} days")
     if claim["category"] not in policy["accepted_categories"]:
         add("category_not_accepted", "hard", "This category isn't claimable under the expense policy")

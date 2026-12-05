@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field, constr
 
 from app.core import audit, files
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.money import CURRENCIES, to_minor
@@ -97,7 +98,7 @@ def parse_tabular(rows: list[dict], currency: str) -> list[dict]:
             if amt == 0:
                 continue  # zero lines carry no money to match
             d = _date(r["date"])
-            if d > date.today().isoformat():
+            if d > local_today().isoformat():
                 raise ValueError(f"date {d} is in the future")
             out_rows.append({"date": d, "description": str(r.get("description") or "").strip()[:200],
                              "reference": str(r.get("reference") or r.get("ref") or "").strip()[:80],
@@ -119,7 +120,7 @@ def parse_ofx(text: str, currency: str) -> list[dict]:
         try:
             amt, d = _num(tag("TRNAMT")), _date(tag("DTPOSTED")[:8])
             _check_amount(amt)
-            if d > date.today().isoformat():
+            if d > local_today().isoformat():
                 raise ValueError(f"date {d} is in the future")
             if amt == 0:
                 continue
@@ -360,8 +361,8 @@ async def sync_from_bank(aid: str, user: dict = Depends(require("finance", "edit
     acct = await get_scoped("bank_accounts", aid, user, "Bank account")
     if not acct.get("api"):
         raise HTTPException(409, "This bank account has no API connection; import a statement file instead")
-    since = acct.get("synced_through") or (date.today() - timedelta(days=30)).isoformat()
-    through = date.today().isoformat()
+    since = acct.get("synced_through") or (local_today() - timedelta(days=30)).isoformat()
+    through = local_today().isoformat()
     rows = await get_bank(acct["api"]).fetch(acct, since)
     res = await ingest(acct, rows, by=actor(user), source=f"api:{acct['api']}") if rows else \
         {"lines": 0, "duplicates": 0, "auto_matched": 0}

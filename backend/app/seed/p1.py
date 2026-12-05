@@ -8,6 +8,7 @@ reservations and audit entries stay consistent.
 import random
 from datetime import date, timedelta
 
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.core.money import to_minor
 
@@ -120,7 +121,7 @@ async def seed_master(db, rng: random.Random):
                              "title": title, "is_primary": j == 0, "decision_maker": dm, "created_at": t})
         for k in range(rng.randint(1, 4)):
             model = rng.choice(["TH-5800", "TH-3200", "TH-9100"])
-            inst = date.today() - timedelta(days=rng.randint(200, 2600))
+            inst = local_today() - timedelta(days=rng.randint(200, 2600))
             equipment.append({"_id": new_id("eqp"), "serial_no": f"{model}-{i:02d}{k:02d}{rng.randint(100, 999)}",
                               "customer_code": code, "company_id": co, "model": f"Test handler {model}",
                               "manufacturer": "Precision Handler Systems", "install_date": inst.isoformat(),
@@ -179,8 +180,8 @@ async def seed_history(db, rng: random.Random):
         total = sum(ln["line_total_minor"] for ln in lines)
         committed = (created + timedelta(days=rng.randint(10, 40))).date()
         delivered = committed + timedelta(days=rng.choice([-3, -1, 0, 0, 1, 2, 5, 9]))
-        if delivered > date.today():
-            delivered = date.today()
+        if delivered > local_today():
+            delivered = local_today()
         so_id = new_id("so")
         sos.append({"_id": so_id, "number": f"SO-{co.split('-')[1]}-{created.year}-H{n:03d}", "company_id": co, "customer_code": code,
                     "customer_name": name, "contact": None, "quotation_id": None, "quotation_number": None, "opportunity_id": None,
@@ -207,7 +208,7 @@ async def seed_history(db, rng: random.Random):
             lt = sup[4]
             committed = (created + timedelta(days=lt)).date()
             late = rng.choice([0, 0, 0, 2, 4, 7, 12, 20]) if sup[0] != "SUP-0003" else rng.choice([0, 0, 1])
-            actual = min(committed + timedelta(days=late), date.today())
+            actual = min(committed + timedelta(days=late), local_today())
             lines.append({"sku": sku, "description": desc, "qty": qty, "unit_price_minor": to_minor(cost, "USD"),
                           "line_total_minor": to_minor(cost, "USD") * qty, "received_qty": qty, "location": "MNL-WH1",
                           "lead_time_days": lt, "committed_date": committed.isoformat(), "actual_date": actual.isoformat(),

@@ -10,6 +10,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.core import audit, export
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, to_csv, to_xlsx
 from app.core.rbac import can, require
@@ -122,7 +123,7 @@ def _bucket(days: int) -> str:
 
 async def receivables_aging(user: dict, f: c.Filters):
     php = PhpConverter()
-    today = date.today()
+    today = local_today()
     rows = []
     async for inv in db.invoices.find({**c.co_match(f), "status": {"$in": ["issued", "partially_paid"]}},
                                       {"number": 1, "customer_name": 1, "company_id": 1, "due_date": 1, "issue_date": 1,
@@ -142,7 +143,7 @@ async def receivables_aging(user: dict, f: c.Filters):
 
 async def service_performance(user: dict, f: c.Filters):
     from app.modules.service import metrics
-    end = min(date.fromisoformat(c.last_day(f.end)), date.today())
+    end = min(date.fromisoformat(c.last_day(f.end)), local_today())
     start = date.fromisoformat(f.start)
     if start > end:
         return [], []

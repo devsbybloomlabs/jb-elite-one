@@ -21,7 +21,7 @@ from app.core.money import to_minor
 from app.core.rbac import require
 from app.importers.engine import read_rows
 from app.modules.common import ensure_company, out
-from app.modules.field.common import period_range
+from app.core.dates import local_today, period_range
 from app.modules.finance import ledger
 from app.modules.finance.common import (DEFAULT_FINANCE_ALERTS, average_rate, closing_rate, company, translate)
 from app.rules import get
@@ -44,7 +44,7 @@ def _period(period: str | None) -> tuple[str, str, int, str]:
 def _as_of(d: date | None) -> str:
     if d and not 1900 <= d.year <= 2100:
         raise HTTPException(400, "as_of must be a real date between 1900 and 2100")
-    return (d or date.today()).isoformat()
+    return (d or local_today()).isoformat()
 
 
 def _prior(start: str, months: int) -> tuple[str, str]:
@@ -349,7 +349,7 @@ async def _save_budget(b: BudgetIn, user: dict) -> dict:
 
 
 @router.get("/budgets")
-async def list_budgets(company_id: str, year: int = Query(default_factory=lambda: date.today().year, ge=2020, le=2100),
+async def list_budgets(company_id: str, year: int = Query(default_factory=lambda: local_today().year, ge=2020, le=2100),
                        user: dict = Depends(require("finance"))):
     ensure_company(user, company_id)
     items = [{**out(b), "total_minor": sum(b["months"])}
@@ -473,7 +473,7 @@ async def budget_vs_actual(company_id: str, period: str | None = None, user: dic
 async def spending_patterns(company_id: str, year: int) -> list[dict]:
     """Learns each expense line's monthly pattern from the last 12 months of postings: suggests next year's
     budget (half same-month-last-year, half trailing average) and flags out-of-pattern months (> mean + 2 sd)."""
-    end = date(date.today().year, date.today().month, 1)
+    end = date(local_today().year, local_today().month, 1)
     start = date(end.year - 1, end.month, 1)
     series: dict[tuple, dict[str, int]] = {}
     names: dict[str, str] = {}
@@ -514,7 +514,7 @@ async def spending_patterns(company_id: str, year: int) -> list[dict]:
 
 
 @router.get("/budget-suggestions")
-async def budget_suggestions(company_id: str, year: int = Query(default_factory=lambda: date.today().year + 1, ge=2020, le=2100),
+async def budget_suggestions(company_id: str, year: int = Query(default_factory=lambda: local_today().year + 1, ge=2020, le=2100),
                              user: dict = Depends(require("finance"))):
     ensure_company(user, company_id)
     co = await company(company_id)

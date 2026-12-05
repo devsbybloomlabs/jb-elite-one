@@ -17,7 +17,7 @@ from app.core.notifications import notify
 from app.core.rbac import require
 from app.modules.common import actor
 from app.modules.field.common import distance_m
-from app.modules.hr.common import local_today
+from app.core.dates import local_today
 from app.modules.service import common
 from app.modules.service.rules import DEFAULT_DISPATCH
 from app.rules import get

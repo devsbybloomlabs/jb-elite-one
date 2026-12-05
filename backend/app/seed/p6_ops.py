@@ -8,6 +8,7 @@ P6 tickets exist."""
 from datetime import date, datetime, time, timedelta
 
 from app.core import seq
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.modules.service.common import engineers
 from app.modules.service.contracts import create_contract
@@ -153,6 +154,6 @@ async def _work_orders(db, today: date):
 
 
 async def seed(db):
-    today = date.today()
+    today = local_today()
     await _contracts(db, today)
     await _work_orders(db, today)

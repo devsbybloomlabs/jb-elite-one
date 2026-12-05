@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.rbac import scope_filter
 from app.modules.service.rules import DEFAULT_SLA, PRIORITIES
@@ -70,8 +71,7 @@ async def sla_due(created_at: datetime, priority: str, contract_tier: str | None
 async def active_contract(customer_code: str, serial_no: str | None = None, on: str | None = None) -> dict | None:
     """The active service contract covering a customer (and the serial, when the contract lists serials)."""
     from app.modules.common import as_date
-    from datetime import date
-    day = on or as_date(date.today())
+    day = on or as_date(local_today())
     q = {"customer_code": customer_code, "status": "active", "start": {"$lte": day}, "end": {"$gte": day}}
     async for c in db.service_contracts.find(q).sort("end", -1):
         if not c.get("serials") or not serial_no or serial_no in c["serials"]:

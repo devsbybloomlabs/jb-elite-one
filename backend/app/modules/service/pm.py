@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from app.core import approvals, audit, jobs
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -46,9 +47,9 @@ async def ensure_schedule(eq: dict, customer: dict, contract: dict | None = None
                           seed: str | None = None) -> dict:
     """Create the machine's PM schedule if it has none; a contract with its own interval updates an existing one."""
     interval = await interval_for(eq.get("model"), contract)
-    base = _d(last_done) if last_done else _d(contract["start"]) if contract else date.today()
+    base = _d(last_done) if last_done else _d(contract["start"]) if contract else local_today()
     nxt = base + timedelta(days=interval)
-    while not last_done and nxt < date.today():  # a contract that started a while ago: the next visit still ahead
+    while not last_done and nxt < local_today():  # a contract that started a while ago: the next visit still ahead
         nxt += timedelta(days=interval)
     t = now()
     doc = {"_id": new_id("pm"), "serial_no": eq["serial_no"], "customer_code": customer["code"],
@@ -149,7 +150,7 @@ async def open_work_order(p: dict, by: dict, engineer_id: str | None = None, sta
     if not res.modified_count:
         raise HTTPException(409, "This PM visit already has a work order")
     try:
-        day = max(_d(p["next_due"]), date.today() + timedelta(days=1))
+        day = max(_d(p["next_due"]), local_today() + timedelta(days=1))
         s = utc(start) if start else utc(datetime.combine(day, time(9, 0)))
         wo = await create_work_order(by, type="pm", engineer=eng, start=s, end=s + timedelta(hours=4), pm=p,
                                      notes=f"Preventive maintenance due {p['next_due']}")
@@ -283,11 +284,11 @@ async def list_pm(user: dict = Depends(require("service")), due_within: int | No
     if customer_code:
         f["customer_code"] = customer_code
     if overdue:
-        f["next_due"] = {"$lt": date.today().isoformat()}
+        f["next_due"] = {"$lt": local_today().isoformat()}
     elif due_within is not None:
-        f["next_due"] = {"$lte": (date.today() + timedelta(days=due_within)).isoformat()}
+        f["next_due"] = {"$lte": (local_today() + timedelta(days=due_within)).isoformat()}
     res = await page("pm_schedules", f, [("next_due", 1)], limit, skip)
-    today = date.today()
+    today = local_today()
     wo_ids = [it["work_order_id"] for it in res["items"] if (it.get("work_order_id") or "").startswith("wo")]
     numbers = {w["_id"]: w["number"] async for w in db.work_orders.find({"_id": {"$in": wo_ids}}, {"number": 1})}
     for it in res["items"]:
@@ -300,7 +301,7 @@ async def list_pm(user: dict = Depends(require("service")), due_within: int | No
 async def get_pm(pid: str, user: dict = Depends(require("service"))):
     p = await _pm(pid, user)
     d = out(p)
-    d["days_left"] = (_d(p["next_due"]) - date.today()).days
+    d["days_left"] = (_d(p["next_due"]) - local_today()).days
     d["work_order"] = out(await db.work_orders.find_one({"_id": p["work_order_id"]},
                                                         {"number": 1, "status": 1, "scheduled_start": 1, "engineer": 1})) \
         if p.get("work_order_id") and not str(p["work_order_id"]).startswith("claim:") else None
@@ -368,7 +369,7 @@ async def pm_job() -> dict:
     stages = sorted(policy.get("reminder_days_before") or [])
     wo_days, quote_days = int(policy.get("open_work_order_days_before", 14)), int(policy.get("quote_days_before", 21))
     horizon = max(stages + [wo_days, quote_days, 0])
-    today = date.today()
+    today = local_today()
     result = {"reminders": 0, "work_orders": 0, "quotes": 0, "errors": []}
     async for p in db.pm_schedules.find({"status": "active",
                                          "next_due": {"$lte": (today + timedelta(days=horizon)).isoformat()}}):

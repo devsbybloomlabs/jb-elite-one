@@ -1,10 +1,11 @@
 """Automatic quotation pricing (SAL-04): approved price list, live stock and standard lead times."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fastapi import HTTPException
 
 from app.core import fx
+from app.core.dates import local_today
 from app.core.db import db
 from app.rules import get
 
@@ -78,4 +79,4 @@ async def needs_approval(lines: list[dict]) -> tuple[bool, float, list[str]]:
 
 
 def eta(days: int) -> str:
-    return (date.today() + timedelta(days=days)).isoformat()
+    return (local_today() + timedelta(days=days)).isoformat()

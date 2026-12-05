@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway
 from app.core import approvals, audit, jobs, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -246,7 +247,7 @@ async def send_quote(qid: str, user: dict = Depends(require("sales", "edit"))):
     if qt["status"] not in ("draft", "approved"):
         raise HTTPException(409, f"Quotation is {qt['status'].replace('_', ' ')}")
     days = await get("quotation_validity_days", 30)
-    valid = (date.today() + timedelta(days=days)).isoformat()
+    valid = (local_today() + timedelta(days=days)).isoformat()
     to = (qt.get("contact") or {}).get("email")
     if to:
         lines = "\n".join(f"- {ln['qty']} x {ln['sku']} {ln['description']}: {_money(ln['line_total_minor'], qt['currency'])}"
@@ -342,7 +343,7 @@ async def _close_deal_if_lost(opp_id: str | None, reason: str, user: dict):
 async def follow_ups() -> dict:
     """SAL-06: remind customers about open quotations on the configured days; expire old ones."""
     schedule = sorted(await get("quote_follow_up_days", [3, 7, 14]))
-    today = date.today()
+    today = local_today()
     sent = queued = expired = 0
     async for qt in db.quotations.find({"status": "sent"}):
         if qt.get("valid_until") and qt["valid_until"] < today.isoformat():

@@ -14,10 +14,10 @@ When payroll moves inputs to `in_run` or `paid` it calls `status_changed`, which
 registered with `@on_status("<source.type>")` (e.g. expenses marks the claim reimbursed when its input is paid).
 """
 
-from datetime import date
 
 from pymongo.errors import DuplicateKeyError
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 
@@ -60,7 +60,7 @@ async def queue(*, company_id: str, currency: str, user: dict, kind: str, amount
     doc = {"_id": new_id("pin"), "company_id": company_id, "currency": currency,
            "employee": {"id": uid, "name": user.get("name")}, "employee_id": emp["_id"] if emp else None,
            "kind": kind, "amount_minor": int(amount_minor), "label": label,
-           "period": period or date.today().isoformat()[:7], "source": source, "status": "pending", "run_id": None,
+           "period": period or local_today().isoformat()[:7], "source": source, "status": "pending", "run_id": None,
            "created_at": now(), "updated_at": now()}
     try:
         await db.payroll_inputs.insert_one(doc)

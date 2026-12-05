@@ -6,6 +6,7 @@ import hashlib
 from datetime import date, timedelta
 
 from app.core import approvals, files
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.modules.expenses import advances as adv_mod
 from app.modules.expenses import claims as claims_mod
@@ -82,7 +83,7 @@ async def _decide_all(db, apr_id: str):
 async def seed(db):
     if await db.expense_claims.find_one({"seed": "p5"}, {"_id": 1}):
         return
-    today = date.today()
+    today = local_today()
     first = today.replace(day=1)
     lm_end = first - timedelta(days=1)
     lm = lambda d: _weekday(lm_end.replace(day=d))  # noqa: E731

@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 from app.core import audit, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -51,14 +52,14 @@ async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | Non
             shortfall_lines.append({"sku": ln["sku"], "qty": short, "description": ln.get("description")})
         lead = max(lead, ln.get("lead_time_days", 0) if short else 0)
     await stock.hold(quote["_id"])
-    committed = (date.today() + timedelta(days=lead + 3)).isoformat()  # +3 days to pack and dispatch
+    committed = (local_today() + timedelta(days=lead + 3)).isoformat()  # +3 days to pack and dispatch
     t = now()
     contact = quote.get("contact") or {}
     so = {"_id": new_id("so"), "number": await seq.next_number("SO", quote["company_id"]),
           "company_id": quote["company_id"], "customer_code": quote["customer_code"],
           "customer_name": quote["customer_name"], "contact": contact, "quotation_id": quote["_id"],
           "quotation_number": quote["number"], "opportunity_id": quote.get("opportunity_id"),
-          "customer_po": customer_po, "po_date": po_date or date.today().isoformat(), "currency": quote["currency"],
+          "customer_po": customer_po, "po_date": po_date or local_today().isoformat(), "currency": quote["currency"],
           "lines": lines, "total_minor": quote["total_minor"], "reservation_ref": quote["_id"],
           "committed_date": committed, "original_committed_date": committed,
           "status": "awaiting_stock" if shortfall_lines else "ready",

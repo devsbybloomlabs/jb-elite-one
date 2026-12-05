@@ -14,6 +14,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.rbac import can, require
 from app.modules.dashboard import common as c
@@ -39,7 +40,7 @@ async def _safe(coro, fallback, name: str):
 
 
 def _today() -> str:
-    return date.today().isoformat()
+    return local_today().isoformat()
 
 
 # ---------- bookings ----------
@@ -228,7 +229,7 @@ async def headline(user: dict, f: Filters, skus: dict) -> tuple[list[dict], dict
 async def operations(user: dict, f: Filters, skus: dict) -> dict:
     php = PhpConverter()
     today = _today()
-    due_14 = (date.today() + timedelta(days=14)).isoformat()
+    due_14 = (local_today() + timedelta(days=14)).isoformat()
     out: dict = {}
     if await can(user, "sales", "view") or await can(user, "dashboard", "view"):
         n = val = pending = 0
@@ -268,7 +269,7 @@ async def operations(user: dict, f: Filters, skus: dict) -> dict:
         if is_late or so.get("delayed"):
             delayed.append({"id": so["_id"], "number": so["number"], "customer": so.get("customer_name"),
                             "committed_date": so["committed_date"], "status": so["status"],
-                            "days_late": max(0, (date.today() - date.fromisoformat(so["committed_date"])).days),
+                            "days_late": max(0, (local_today() - date.fromisoformat(so["committed_date"])).days),
                             "php_minor": await php(so.get("total_minor"), so.get("currency")),
                             "link": f"/logistics/orders/{so['_id']}"})
     delayed.sort(key=lambda x: -x["days_late"])
@@ -292,7 +293,7 @@ async def operations(user: dict, f: Filters, skus: dict) -> dict:
         if f.supplier:
             ap_q["supplier_code"] = f.supplier
         ap = ap_30 = 0
-        soon = (date.today() + timedelta(days=30)).isoformat()
+        soon = (local_today() + timedelta(days=30)).isoformat()
         async for si in db.supplier_invoices.find(ap_q, {"ap": 1, "currency": 1}):
             v = await php(si["ap"]["balance_minor"], si["currency"])
             ap += v
@@ -322,7 +323,7 @@ async def _service(user: dict, f: Filters) -> dict | None:
         return None
     from app.modules.service import metrics, sla
     m = await metrics.metrics(user=user, from_=date.fromisoformat(f.start),
-                              to=min(date.fromisoformat(c.last_day(f.end)), date.today()), company_id=_one_company(f))
+                              to=min(date.fromisoformat(c.last_day(f.end)), local_today()), company_id=_one_company(f))
     counts = await sla.counts(c.co_match(f))
     times = await c.service_times(user, date.fromisoformat(m["from"]), date.fromisoformat(m["to"]), _one_company(f))
     summary = {**m["summary"], **c.TIMES_BLANK, **times.get("total", {})}

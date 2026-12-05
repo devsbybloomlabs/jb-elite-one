@@ -1,12 +1,10 @@
 """Shared HR helpers: employee lookups, sensitive-field encryption and masking, dates and working days."""
 
 import calendar
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
 from fastapi import HTTPException
 
-from app.core import config
 from app.core.db import db
 from app.core.rbac import scope_filter
 from app.core.security import decrypt, encrypt
@@ -14,19 +12,10 @@ from app.modules.common import out
 from app.modules.hr.rules import DEFAULT_ATTENDANCE, DEFAULT_LEAVE_POLICY, DEFAULT_PAYROLL_CONFIG
 from app.rules import get
 
-TZ = ZoneInfo(config.TIMEZONE)
 SENSITIVE = ("gov_ids", "bank")
 PLAIN_KEYS = {"bank_name"}  # stored encrypted with the rest, but not secret enough to mask  # stored encrypted as <field>_enc {key: ciphertext}
 COUNTRY_OF = {"JBE-PH": "PH", "JBE-TH": "TH", "JBE-SG": "SG", "JBE-US": "US"}
 CURRENCY_OF = {"JBE-PH": "PHP", "JBE-TH": "THB", "JBE-SG": "SGD", "JBE-US": "USD"}
-
-
-def local_today() -> date:
-    return datetime.now(TZ).date()
-
-
-def local_now() -> datetime:
-    return datetime.now(TZ)
 
 
 def parse_day(s: str, name: str = "date") -> date:

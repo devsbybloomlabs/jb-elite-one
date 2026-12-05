@@ -298,7 +298,8 @@ def test_sal12_new_po_moves_actuals():
 # --- unit ---------------------------------------------------------------------------------------------------------
 
 def test_unit_period_range_and_distance():
-    from app.modules.field.common import distance_m, period_range, period_start
+    from app.core.dates import period_range
+    from app.modules.field.common import distance_m, period_start
     assert period_range("2026-11")[:3] == ("2026-11-01", "2026-12-01", 1)
     assert period_range("2026-Q4")[:3] == ("2026-10-01", "2027-01-01", 3)
     assert period_range("2026")[:3] == ("2026-01-01", "2027-01-01", 12)

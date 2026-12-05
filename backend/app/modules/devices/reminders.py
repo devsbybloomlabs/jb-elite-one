@@ -10,7 +10,7 @@ from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import notify
 from app.modules.devices.rules import DEFAULT_PUSH
-from app.modules.hr.common import TZ
+from app.core.dates import TZ
 
 
 async def visit_reminders() -> dict:

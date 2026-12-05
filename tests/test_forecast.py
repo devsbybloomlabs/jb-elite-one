@@ -382,7 +382,7 @@ def test_pur08_supplier_and_customer_scorecards():
     assert get("logistics", "/intel/scorecards/customers").status_code == 403
 
 
-def test_forecast_totals_seam_for_ceo_view():
+def test_forecast_totals_seam_for_ceo_view(run):
     from app.modules.common import AI_USER
     from app.modules.intel.forecast import forecast_totals, period_bounds
 
@@ -390,7 +390,7 @@ def test_forecast_totals_seam_for_ceo_view():
         s, e = period_bounds("month")
         return await forecast_totals(AI_USER, s, e, {"company_id": "JBE-PH"})
 
-    t = asyncio.run(go())
+    t = run(go())
     assert set(t) == {"actual_minor", "most_likely_minor", "best_minor", "worst_minor", "target_minor"}
     assert t["best_minor"] >= t["most_likely_minor"] >= t["worst_minor"] and t["most_likely_minor"] >= t["actual_minor"]
     assert t["target_minor"] is None or t["target_minor"] > 0

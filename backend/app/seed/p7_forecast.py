@@ -14,6 +14,7 @@ import random
 from datetime import date, timedelta
 
 from app.core import seq
+from app.core.dates import local_today
 from app.core.ids import new_id, now
 from app.core.money import to_minor
 
@@ -46,7 +47,7 @@ async def seed(db):
         return None  # P1 seed has not run yet
     rng = random.Random(707)
     t = now()
-    today = date.today()
+    today = local_today()
 
     # closed deal history (FCT-03/08)
     if not await db.opportunities.count_documents({"seed": "p7", "stage": {"$in": ["won", "lost"]}}):

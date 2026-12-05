@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core import audit, jobs, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -45,7 +46,7 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
     po = await get_scoped("purchase_orders", pid, user, "Purchase order")
     if po["status"] not in ("sent", "partially_received", "approved"):
         raise HTTPException(409, f"Can't receive against a {po['status']} PO")
-    received_on = (body.received_date or date.today()).isoformat()
+    received_on = (body.received_date or local_today()).isoformat()
     by = actor(user)
     gr_lines = []
     for rl in body.lines:
@@ -163,7 +164,7 @@ async def add_invoice(pid: str, body: InvoiceIn, user: dict = Depends(require("p
         raise HTTPException(409, "That supplier invoice number is already recorded")
     inv = {"_id": new_id("sinv"), "invoice_no": body.invoice_no, "po_id": pid, "po_number": po["number"],
            "company_id": po["company_id"], "supplier_code": po["supplier_code"], "supplier_name": po["supplier_name"],
-           "invoice_date": (body.invoice_date or date.today()).isoformat(), "currency": body.currency,
+           "invoice_date": (body.invoice_date or local_today()).isoformat(), "currency": body.currency,
            "lines": [ln.model_dump() for ln in body.lines], "stated_total_minor": body.total_minor,
            "total_minor": sum(ln.qty * ln.unit_price_minor for ln in body.lines), "created_by": actor(user), "created_at": now()}
     inv["match"] = await three_way(po, inv)

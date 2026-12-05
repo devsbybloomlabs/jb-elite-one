@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core import audit, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -60,7 +61,7 @@ def _rfq(r: RfqIn | None) -> dict | None:
     if not r:
         return None
     d = r.model_dump()
-    d["received_at"] = (r.received_at or date.today()).isoformat()
+    d["received_at"] = (r.received_at or local_today()).isoformat()
     return d
 
 

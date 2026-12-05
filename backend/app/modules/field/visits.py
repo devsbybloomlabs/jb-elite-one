@@ -2,13 +2,14 @@
 (SAL-08, AI-01 visit summary and next-best actions), and confirmed minutes becoming opportunities, tasks and
 forecast signals (SAL-09). The AI only drafts minutes; nothing is created until the rep confirms them."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
 from app.ai import llm, safety, transcribe
 from app.core import audit, files, seq
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -271,7 +272,7 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
 
 
 async def _context(v: dict) -> str:
-    due_by = (date.today() + timedelta(days=365)).isoformat()
+    due_by = (local_today() + timedelta(days=365)).isoformat()
     due = [f"{e['serial_no']} ({e.get('model')}, replace {e['replacement_date']})" async for e in
            db.installed_equipment.find({"customer_code": v["customer_code"], "replacement_date": {"$lte": due_by}},
                                        {"serial_no": 1, "model": 1, "replacement_date": 1}).limit(5)]
@@ -423,7 +424,7 @@ async def _make_items(v: dict, minutes: dict, user: dict, t: datetime, made: dic
     rep_user = await db.users.find_one({"_id": v["rep"]["id"]}) or user
     for o in minutes["opportunities"]:
         value, cur = await _value(o["items"], v["company_id"])
-        rfq = {"reference": v["number"], "received_at": date.today().isoformat(), "notes": o.get("note"),
+        rfq = {"reference": v["number"], "received_at": local_today().isoformat(), "notes": o.get("note"),
                "items": [{"sku": i["sku"], "qty": i["qty"], "note": None} for i in o["items"]]} if o["items"] else None
         opp = await new_opportunity(rep_user, cust, title=o["title"], value_minor=value, currency=cur, rfq=rfq,
                                     source="visit", owner=v["rep"], extra={"visit_id": vid})

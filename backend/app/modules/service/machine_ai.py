@@ -26,6 +26,7 @@ from pymongo import UpdateOne
 
 from app.ai import gateway, llm, safety
 from app.core import audit, files
+from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -86,7 +87,7 @@ async def customer_name(code: str | None) -> str | None:
 
 
 def _today() -> date:
-    return date.today()
+    return local_today()
 
 
 def _d(v) -> date | None:

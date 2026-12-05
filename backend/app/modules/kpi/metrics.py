@@ -8,12 +8,13 @@ issued invoices net of tax by issue date, credited to the order's rep), journal_
 comms tasks."""
 
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, timedelta
 
 from app.core.db import db
 from app.core.rbac import can
 from app.modules.common import PhpConverter
-from app.modules.field.common import DEFAULT_TARGETS, period_range
+from app.core.dates import local_midnight, period_range, utc_midnight
+from app.modules.field.common import DEFAULT_TARGETS
 from app.modules.kpi.rules import DEFAULT_KPI_TARGETS, LOWER_IS_BETTER
 from app.rules import get
 from app.rules.authority import DEFAULT_DEPT_HEADS
@@ -25,15 +26,8 @@ SALES_KEYS = ("visits", "rfqs", "quotes", "quotes_won", "quotes_lost", "pos", "p
               "windfall_php_minor", "revenue_php_minor", "cogs_php_minor")
 
 
-def _dt(d: str) -> datetime:
-    return datetime.combine(date.fromisoformat(d), time.min, tzinfo=timezone.utc)
 
 
-def _local(d: str) -> datetime:
-    """Midnight of `d` in the company timezone (service tickets are counted on local days, as /service/metrics does)."""
-    from zoneinfo import ZoneInfo
-    from app.core import config
-    return datetime.combine(date.fromisoformat(d), time.min, tzinfo=ZoneInfo(config.TIMEZONE)).astimezone(timezone.utc)
 
 
 def parse_period(period: str | None) -> dict:
@@ -137,7 +131,7 @@ async def sales_facts(start: str, end: str, company_ids: list[str] | None) -> di
     cf = company_filter(company_ids)
     async for r in db.visits.aggregate([
             {"$match": {**cf, "status": {"$in": ["checked_in", "completed"]},
-                        "checkin.at": {"$gte": _dt(start), "$lt": _dt(end)}}},
+                        "checkin.at": {"$gte": utc_midnight(start), "$lt": utc_midnight(end)}}},
             {"$group": {"_id": {"c": "$company_id", "r": "$rep.id"}, "n": {"$sum": 1}}}]):
         facts[(r["_id"]["c"], r["_id"].get("r"))]["visits"] += r["n"]
     async for r in db.opportunities.aggregate([
@@ -145,7 +139,7 @@ async def sales_facts(start: str, end: str, company_ids: list[str] | None) -> di
             {"$group": {"_id": {"c": "$company_id", "r": "$owner.id"}, "n": {"$sum": 1}}}]):
         facts[(r["_id"]["c"], r["_id"].get("r"))]["rfqs"] += r["n"]
     async for r in db.quotations.aggregate([
-            {"$match": {**cf, "sent_at": {"$gte": _dt(start), "$lt": _dt(end)}}},
+            {"$match": {**cf, "sent_at": {"$gte": utc_midnight(start), "$lt": utc_midnight(end)}}},
             {"$group": {"_id": {"c": "$company_id", "r": "$created_by.id"}, "n": {"$sum": 1},
                         "won": {"$sum": {"$cond": [{"$eq": ["$status", "accepted"]}, 1, 0]}},
                         "lost": {"$sum": {"$cond": [{"$eq": ["$status", "lost"]}, 1, 0]}}}}]):
@@ -261,7 +255,7 @@ async def ticket_rows(uids: list[str], start: str, end: str) -> list[dict]:
     rows = []
     async for t in db.tickets.find({"$or": [{"assigned_to.id": {"$in": uids}}, {"engineer.id": {"$in": uids}}],
                                     "status": {"$ne": "cancelled"},  # same population as /service/metrics
-                                    "created_at": {"$gte": _local(start), "$lt": _local(end)}},
+                                    "created_at": {"$gte": local_midnight(start), "$lt": local_midnight(end)}},
                                    {"assigned_to": 1, "engineer": 1, "created_at": 1, "first_response_at": 1,
                                     "resolved_at": 1, "status": 1, "company_id": 1}):
         who = (t.get("assigned_to") or t.get("engineer") or {}).get("id")
@@ -305,7 +299,7 @@ async def attendance(uids: list[str], start: str, end: str) -> dict[str, dict]:
 async def tasks(uids: list[str], start: str, end: str) -> dict[str, dict]:
     out: dict[str, dict] = {}
     async for r in db.tasks.aggregate([
-            {"$match": {"assigned_to.id": {"$in": uids}, "created_at": {"$gte": _dt(start), "$lt": _dt(end)}}},
+            {"$match": {"assigned_to.id": {"$in": uids}, "created_at": {"$gte": utc_midnight(start), "$lt": utc_midnight(end)}}},
             {"$group": {"_id": "$assigned_to.id", "n": {"$sum": 1},
                         "done": {"$sum": {"$cond": [{"$eq": ["$status", "done"]}, 1, 0]}},
                         "on_time": {"$sum": {"$cond": [{"$and": [{"$eq": ["$status", "done"]},
