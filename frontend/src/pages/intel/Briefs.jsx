@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FileText, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
@@ -88,7 +88,10 @@ export default function Briefs() {
   const { data, error, loading, reload } = useApi("/intel/briefs", { limit: 50 });
   const [write, writing] = useWriteBrief();
   useEffect(() => { setRef(""); }, [kind]);
-  useEffect(() => { reload(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstId = useRef(id);
+  useEffect(() => { // a new brief opened (id changed): refresh the list; useApi already loaded it on mount
+    if (id !== firstId.current) { firstId.current = id; reload(); }
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const compOpts = (comps?.items || []).map((c) => ({ value: c.id, label: c.name }));
   return (
     <>
