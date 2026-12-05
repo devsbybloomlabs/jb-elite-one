@@ -24,7 +24,7 @@ from app import rules
 from app.core import audit
 from app.core.db import db
 from app.core.ids import new_id, now
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.devices.rules import DEFAULT_LOCATION
 from app.core.dates import TZ
 

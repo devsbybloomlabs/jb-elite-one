@@ -6,7 +6,7 @@ from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import TIERS, notify
 from app.core.rbac import require
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.common import out
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])

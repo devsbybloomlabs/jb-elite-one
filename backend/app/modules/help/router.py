@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import llm
 from app.ai.provider import get_provider
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.help import guides as lib
 
 router = APIRouter(prefix="/help", tags=["help"])

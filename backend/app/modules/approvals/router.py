@@ -5,7 +5,7 @@ from app.core import approvals, jobs
 from app.core.db import db
 from app.core.ids import new_id
 from app.core.rbac import scope_filter
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.rules.authority import chain
 from app.modules.common import out
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.core.db import db
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.common import out
 from app.modules.hr import admin as adm
 from app.modules.hr import time as tm

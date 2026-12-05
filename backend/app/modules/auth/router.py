@@ -10,7 +10,7 @@ from app.core import audit, config
 from app.core.db import db
 from app.core.ids import now
 from app.core.security import decrypt, encrypt, hash_password, make_token, read_token, verify_password
-from app.modules.auth.deps import current_user_allow_setup, mfa_required_for, public_user
+from app.core.auth import current_user_allow_setup, mfa_required_for, public_user
 from app.seed.org import DEMO_ACCOUNTS
 
 router = APIRouter(prefix="/auth", tags=["auth"])

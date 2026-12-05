@@ -12,7 +12,7 @@ from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import notify
-from app.modules.auth.deps import portal_user
+from app.core.auth import portal_user
 from app.modules.common import actor, search
 from app.modules.logistics.router import STATUS_TEXT
 from app.modules.logistics.tracking import view as tracking_view

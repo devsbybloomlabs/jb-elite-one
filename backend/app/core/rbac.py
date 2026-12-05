@@ -9,7 +9,7 @@ import time
 from fastapi import Depends, HTTPException
 
 from app.core.db import db
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 
 # One tab per module (PLT-01). Order is the sidebar order.
 MODULES = [

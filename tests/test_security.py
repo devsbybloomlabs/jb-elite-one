@@ -44,7 +44,7 @@ def _calls(dep):
 
 def test_plt08_every_api_route_is_authenticated_or_allow_listed():
     from app.main import create_app
-    from app.modules.auth import deps
+    from app.core import auth as deps
 
     auth = {deps.current_user_allow_setup, deps.portal_user}  # current_user and require(...) both resolve to the first
     open_routes = set()

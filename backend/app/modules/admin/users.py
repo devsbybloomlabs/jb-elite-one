@@ -11,7 +11,7 @@ from app.core.ids import new_id, now
 from app.core.org import DEPARTMENTS
 from app.core.rbac import ACTIONS, MODULE_KEYS, require
 from app.core.security import hash_password
-from app.modules.auth.deps import public_user
+from app.core.auth import public_user
 from app.modules.common import out
 
 router = APIRouter(prefix="/admin", tags=["admin"])

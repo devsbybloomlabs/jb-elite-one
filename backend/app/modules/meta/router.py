@@ -4,7 +4,7 @@ from app.core.db import db
 from app.core.org import DEPARTMENTS
 from app.core.rbac import ACTIONS, MODULES, permissions_payload, visible_modules
 from app.rules import get
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.common import out
 
 router = APIRouter(prefix="/meta", tags=["meta"])

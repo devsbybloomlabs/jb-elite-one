@@ -6,7 +6,7 @@ from app.core import fx, jobs
 from app.core.db import db
 from app.core.money import CURRENCIES
 from app.core.rbac import require
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.common import out
 
 

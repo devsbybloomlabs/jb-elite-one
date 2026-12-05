@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.core import audit, files
 from app.core.rbac import can, in_scope
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 
 router = APIRouter(prefix="/files", tags=["files"])
 

@@ -16,7 +16,7 @@ from app.core.money import CURRENCIES, from_minor, to_minor
 from app.core.notifications import notify
 from app.core.rbac import can, require, scope_filter
 from app.integrations.messaging import send_email
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.common import actor, get_scoped, out, search
 from app.modules.inventory import stock
 from app.modules.logistics.orders import add_event, assess_risk, refresh_allocation

@@ -7,7 +7,7 @@ from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import DATASETS, Dataset, register, to_csv, to_xlsx
 from app.core.rbac import can, module_enabled, scope_filter
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 
 register(Dataset("users", "Users", "users", "admin",
                  [("email", "Email"), ("name", "Name"), ("role_ids", "Roles"), ("company_ids", "Companies"),

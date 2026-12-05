@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from app.core.db import db
 from app.core.export import to_csv
 from app.core.rbac import require
-from app.modules.auth.deps import current_user
+from app.core.auth import current_user
 from app.modules.common import ensure_company, pct, PhpConverter
 from app.modules.kpi import metrics as m
 from app.modules.kpi.commissions import EARNED, FREED, PENDING

@@ -8,7 +8,7 @@ import re
 from fastapi import HTTPException
 
 from app.core.security import make_token
-from app.modules.auth.deps import email_domain
+from app.core.auth import email_domain
 from app.modules.portal.rules import DEFAULT_ACCESS, DEFAULT_VISIBILITY, PORTAL_ROLES
 from app.rules import get
 

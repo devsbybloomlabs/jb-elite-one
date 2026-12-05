@@ -23,7 +23,7 @@ from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.core.security import hash_password, verify_password
 from app.integrations.messaging import send_email
-from app.modules.auth.deps import email_domain, portal_user
+from app.core.auth import email_domain, portal_user
 from app.modules.auth.router import _check_lock, _record
 from app.modules.portal import common as pc
 
