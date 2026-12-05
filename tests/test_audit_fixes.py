@@ -1,0 +1,87 @@
+"""Regressions for the Dec 2026 codebase audit: races and scope leaks found by reading the code.
+
+Race cases run the two competing calls in-process with asyncio.gather against the dev DB."""
+import asyncio
+import uuid
+
+import pytest
+
+from conftest import BASE  # noqa: F401  (also puts backend/ on sys.path)
+
+
+@pytest.fixture(scope="module")
+def run():
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)  # Motor resolves its loop per call from the current loop
+
+    async def _wrap(aw):
+        return await aw
+
+    yield lambda aw: loop.run_until_complete(_wrap(aw))
+    asyncio.set_event_loop(None)
+    loop.close()
+
+
+def uniq(p="t"):
+    return f"{p}-{uuid.uuid4().hex[:8]}"
+
+
+# ---------- INV-03: a reservation is released or consumed once, even when two callers race ----------
+
+def _stock_fixture(run, qty=5, reserved=5, expired=False):
+    from datetime import timedelta
+    from app.core.db import db
+    from app.core.ids import now
+    sku, loc, ref = uniq("SKU"), uniq("LOC"), uniq("QT")
+    run(db.inventory_items.insert_one({"_id": uniq("itm"), "sku": sku, "location": loc, "company_id": "JBE-PH",
+                                       "qty_on_hand": qty, "qty_reserved": reserved}))
+    rid = uniq("rsv")
+    run(db.stock_reservations.insert_one({
+        "_id": rid, "sku": sku, "location": loc, "company_id": "JBE-PH", "qty": reserved, "ref_type": "quotation",
+        "ref_id": ref, "status": "active", "created_at": now(),
+        "expires_at": now() - timedelta(days=1) if expired else None}))
+    return sku, loc, ref, rid
+
+
+def _item(run, sku):
+    from app.core.db import db
+    return run(db.inventory_items.find_one({"sku": sku}))
+
+
+def test_inv03_parallel_release_returns_units_once(run):
+    from app.modules.inventory import stock
+    sku, _, ref, _ = _stock_fixture(run)
+
+    async def both():
+        return await asyncio.gather(stock.release(ref, by=None), stock.release(ref, by=None, reason="expired"))
+    a, b = run(both())
+    assert a + b == 5
+    assert _item(run, sku)["qty_reserved"] == 0
+
+
+def test_inv03_release_racing_consume_never_goes_negative(run):
+    from app.modules.inventory import stock
+    sku, _, ref, _ = _stock_fixture(run)
+
+    async def both():
+        return await asyncio.gather(stock.release(ref, by=None),
+                                    stock.consume(ref, sku, 5, by=None, ref_type="shipment", ship_ref=uniq("shp")))
+    released, issued = run(both())
+    assert released + issued == 5
+    assert _item(run, sku)["qty_reserved"] == 0
+    assert _item(run, sku)["qty_on_hand"] == 5 - issued
+
+
+def test_inv03_expiry_releases_only_expired_rows(run):
+    from app.core.db import db
+    from app.core.ids import now
+    from app.modules.inventory import stock
+    sku, loc, ref, _ = _stock_fixture(run, qty=10, reserved=5, expired=True)
+    held = uniq("rsv")  # a sibling for the same quotation and SKU that is held with no expiry
+    run(db.stock_reservations.insert_one({"_id": held, "sku": sku, "location": loc, "company_id": "JBE-PH", "qty": 3,
+                                          "ref_type": "quotation", "ref_id": ref, "status": "active",
+                                          "created_at": now(), "expires_at": None}))
+    run(db.inventory_items.update_one({"sku": sku}, {"$inc": {"qty_reserved": 3}}))
+    run(stock.expire_reservations())
+    assert run(db.stock_reservations.find_one({"_id": held}))["status"] == "active"
+    assert _item(run, sku)["qty_reserved"] == 3

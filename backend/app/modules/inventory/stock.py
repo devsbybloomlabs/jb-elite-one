@@ -7,6 +7,7 @@ so two quotations prepared at the same time can never promise the same units (IN
 from datetime import timedelta
 
 from fastapi import HTTPException
+from pymongo import ReturnDocument
 
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -80,14 +81,23 @@ async def reserve(sku: str, qty: int, *, company_id: str, ref_type: str, ref_id:
     return taken
 
 
+async def _release_one(r: dict, *, by: dict | None, reason: str) -> int:
+    """Close one reservation and give its units back. The reservation is claimed first (still active), so two
+    callers racing (expiry job vs. a cancel) never return the same units twice."""
+    res = await db.stock_reservations.update_one({"_id": r["_id"], "status": "active"},
+                                                 {"$set": {"status": reason, "closed_at": now()}})
+    if not res.modified_count:
+        return 0
+    await db.inventory_items.update_one({"sku": r["sku"], "location": r["location"]}, {"$inc": {"qty_reserved": -r["qty"]}})
+    await log_movement("release", r, r["qty"], by=by, ref_type=r["ref_type"], ref_id=r["ref_id"], note=reason)
+    return r["qty"]
+
+
 async def release(ref_id: str, *, by: dict | None, reason: str = "released", sku: str | None = None) -> int:
     q = {"ref_id": ref_id, "status": "active", **({"sku": sku} if sku else {})}
     n = 0
     async for r in db.stock_reservations.find(q):
-        await db.inventory_items.update_one({"sku": r["sku"], "location": r["location"]}, {"$inc": {"qty_reserved": -r["qty"]}})
-        await db.stock_reservations.update_one({"_id": r["_id"]}, {"$set": {"status": reason, "closed_at": now()}})
-        await log_movement("release", r, r["qty"], by=by, ref_type=r["ref_type"], ref_id=ref_id, note=reason)
-        n += r["qty"]
+        n += await _release_one(r, by=by, reason=reason)
     return n
 
 
@@ -104,17 +114,23 @@ async def reserved_for(ref_id: str) -> dict[str, int]:
 
 
 async def consume(ref_id: str, sku: str, qty: int, *, by: dict | None, ref_type: str, ship_ref: str) -> int:
-    """Ship reserved units: on hand and reserved both drop. Returns units issued."""
+    """Ship reserved units: on hand and reserved both drop. Returns units issued.
+    Each reservation is drawn down with a conditional update, so a racing release can't free the same units."""
     left = qty
     async for r in db.stock_reservations.find({"ref_id": ref_id, "sku": sku, "status": "active"}):
         if left <= 0:
             break
         n = min(r["qty"], left)
+        cur = await db.stock_reservations.find_one_and_update(
+            {"_id": r["_id"], "status": "active", "qty": {"$gte": n}}, {"$inc": {"qty": -n}},
+            return_document=ReturnDocument.AFTER)
+        if not cur:  # released or drawn down by someone else meanwhile
+            continue
+        if cur["qty"] <= 0:
+            await db.stock_reservations.update_one({"_id": r["_id"], "status": "active", "qty": {"$lte": 0}},
+                                                   {"$set": {"status": "consumed", "closed_at": now()}})
         await db.inventory_items.update_one({"sku": sku, "location": r["location"]},
                                             {"$inc": {"qty_on_hand": -n, "qty_reserved": -n}})
-        remaining = r["qty"] - n
-        await db.stock_reservations.update_one(
-            {"_id": r["_id"]}, {"$set": {"qty": remaining, **({"status": "consumed", "closed_at": now()} if not remaining else {})}})
         await log_movement("issue", r, n, by=by, ref_type=ref_type, ref_id=ship_ref)
         left -= n
     return qty - left
@@ -151,5 +167,5 @@ async def move(kind: str, sku: str, location: str, qty: int, *, by: dict | None,
 async def expire_reservations() -> dict:
     n = 0
     async for r in db.stock_reservations.find({"status": "active", "expires_at": {"$ne": None, "$lt": now()}}):
-        n += await release(r["ref_id"], by=None, reason="expired", sku=r["sku"])
+        n += await _release_one(r, by=None, reason="expired")  # only this expired row, not its siblings
     return {"released_units": n}
