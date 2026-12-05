@@ -83,7 +83,7 @@ export function Status({ value }) {
   return <Badge tone={TONES[value] || "neutral"}>{statusLabel(value)}</Badge>;
 }
 
-export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide }) {
+export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
@@ -94,8 +94,9 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
           </DialogHeader>
           {children}
           <DialogFooter className="gap-2">
+            {secondaryAction && <div className="sm:mr-auto">{secondaryAction}</div>}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" busy={busy}>{submitLabel}</Button>
+            <Button type="submit" busy={busy} disabled={submitDisabled}>{submitLabel}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -304,11 +305,11 @@ export function FileLink({ file }) {
   );
 }
 
-export function FileInput({ label: fieldLabel, onChange, required }) {
+export function FileInput({ label: fieldLabel, onChange, required, accept = ".pdf,image/*,.xlsx,.docx" }) {
   return (
     <label className="block text-xs font-medium text-white/60">
       {fieldLabel}
-      <input type="file" required={required} accept=".pdf,image/*,.xlsx,.docx" onChange={(e) => onChange(e.target.files?.[0] || null)}
+      <input type="file" required={required} accept={accept} onChange={(e) => onChange(e.target.files?.[0] || null)}
         className="mt-1.5 block w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
     </label>
   );

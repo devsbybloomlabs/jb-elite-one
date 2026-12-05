@@ -98,3 +98,109 @@ export function startBugSmash(env = process.env, user = null, doc = document) {
 
 /** Resolves once every queued init/destroy has run (tests and callers that must wait for the widget). */
 export const bugsmashSettled = () => lifecycle;
+
+// ── Form reports (Report a bug dialog) ──────────────────────────────────────────────────────────────
+// The package exports only init/destroy, so a report without a pin posts to the same endpoints the
+// widget uses (api.bugsmash.io /api/v2/feedback/widget/...). They need no auth but are not a documented
+// public API: if BugSmash changes them, sendReport throws and the dialog says so; pinning still works.
+// A form report never sends a DOM snapshot, only the text, the page address and an optional image.
+const API = "https://api.bugsmash.io/api/v2/feedback/widget";
+
+export const REPORT_TYPES = [
+  { value: "broken", label: "Something's broken" },
+  { value: "looks", label: "Looks wrong" },
+  { value: "idea", label: "Idea" },
+];
+const typeLabel = (v) => REPORT_TYPES.find((t) => t.value === v)?.label || REPORT_TYPES[0].label;
+
+// Same rules as the widget: a number, "V2" or a version name picks that version, else the latest one.
+export function matchVersion(versions, wanted) {
+  if (!versions?.length) return null;
+  const w = wanted == null ? "" : String(wanted).trim();
+  if (!w) return versions.find((v) => v.isLatest) ?? versions[0];
+  const n = /^\d+$/.test(w) ? Number(w) : /^v(\d+)$/i.test(w) ? Number(w.slice(1)) : null;
+  if (n != null) return versions.find((v) => v.versionNo === n) ?? null;
+  return versions.find((v) => v.versionName?.trim().toLowerCase() === w.toLowerCase()) ?? null;
+}
+
+const paused = (p) => (typeof p === "boolean" ? p : typeof p === "number" ? p === 1
+  : typeof p === "string" ? ["1", "true"].includes(p.trim().toLowerCase()) : false);
+
+let versionCache = null;
+/** The target BugSmash version: `{ id, paused }`. Cached for the session. */
+export function resolveVersion(env = process.env, fetchImpl = fetch) {
+  if (!versionCache) {
+    const url = `${API}/versions?projectId=${encodeURIComponent(env.REACT_APP_BUGSMASH_PROJECT_ID)}`;
+    versionCache = fetchImpl(url)
+      .then((r) => { if (!r.ok) throw new Error(`BugSmash versions: HTTP ${r.status}`); return r.json(); })
+      .then((j) => {
+        const v = matchVersion(j.data, env.REACT_APP_BUGSMASH_VERSION);
+        if (!v) throw new Error("BugSmash version not found");
+        return { id: v.id, paused: paused(v.pauseComment) };
+      })
+      .catch((e) => { versionCache = null; throw e; });
+  }
+  return versionCache;
+}
+export const _resetVersionCache = () => { versionCache = null; };
+
+/** The comment text: type, what happened, then one context line. */
+export function reportText({ type, text, context }) {
+  const body = `[${typeLabel(type)}] ${text.trim()}`;
+  return context ? `${body}\n\n${context}` : body;
+}
+
+/** Post a form report to BugSmash as a page-level comment. Resolves with the feedback number. */
+export async function sendReport({ type, text, file, user, context }, { env = process.env, fetchImpl = fetch, win = window, doc = document } = {}) {
+  const version = await resolveVersion(env, fetchImpl);
+  if (version.paused) throw new Error("paused");
+  const anchor = doc.querySelector("main") || doc.body;
+  const rect = anchor.getBoundingClientRect();
+  const form = new FormData();
+  const add = (k, v) => form.append(k, String(v));
+  add("projectId", env.REACT_APP_BUGSMASH_PROJECT_ID);
+  add("projectVersionId", version.id);
+  add("text", reportText({ type, text, context }));
+  add("feedbackByName", user?.name || "JB Elite staff");
+  if (user?.email && /^\S+@\S+\.\S+$/.test(user.email)) add("feedbackByEmail", user.email);
+  add("url", win.location.href);
+  add("screenSize", `${win.innerWidth}x${win.innerHeight}`);
+  add("status", "A");
+  add("relX", 0.5); add("relY", 0.5); add("cx", 0.5); add("cy", 0.5);
+  add("domPath", anchor.tagName.toLowerCase());
+  add("tagName", anchor.tagName);
+  add("elementWidth", Math.round(rect.width));
+  add("elementHeight", Math.round(rect.height));
+  add("textContent", "");
+  if (file) form.append("attachment", file);
+  const res = await fetchImpl(`${API}/add-review`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(`BugSmash: HTTP ${res.status}`);
+  const j = await res.json().catch(() => ({}));
+  return j.data?.number ?? null;
+}
+
+/**
+ * Start pin mode with the widget's comment box pre-filled once it opens. Returns openBugSmash's result.
+ * If the widget's markup changes, the box simply opens empty.
+ */
+export function pinWithText(text, doc = document) {
+  const result = openBugSmash(doc);
+  const root = widgetRoot(doc);
+  if (result !== "opened" || !root || !text) return result;
+  const fill = () => {
+    const editor = root.querySelector(".bs-editor");
+    if (!editor) return false;
+    if (!editor.textContent.trim()) {
+      editor.textContent = text;
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return true;
+  };
+  const obs = new MutationObserver(() => { if (fill()) obs.disconnect(); });
+  obs.observe(root, { childList: true, subtree: true });
+  setTimeout(() => obs.disconnect(), 120000); // gave up pinning
+  return result;
+}
+
+/** Whether the widget is loaded and ready to pin. */
+export const widgetReady = (doc = document) => Boolean(widgetRoot(doc));

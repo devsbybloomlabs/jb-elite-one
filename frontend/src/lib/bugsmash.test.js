@@ -1,4 +1,4 @@
-import { applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, openBugSmash, startBugSmash } from "./bugsmash";
+import { _resetVersionCache, applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, matchVersion, openBugSmash, pinWithText, reportText, sendReport, startBugSmash } from "./bugsmash";
 
 jest.mock("bugsmash-widget", () => ({ BugSmash: { init: jest.fn(), destroy: jest.fn() } }));
 const { BugSmash } = require("bugsmash-widget");
@@ -107,4 +107,69 @@ test("open reports paused when comments are off for that version", () => {
   const { btn } = fakeWidget({ disabled: true });
   expect(openBugSmash()).toBe("paused");
   expect(btn.onclick).not.toHaveBeenCalled();
+});
+
+// ── Form reports ─────────────────────────────────────────────────────────────────────────────────────
+const VERSIONS = [
+  { id: "v1", versionNo: 1, versionName: "First pass", isLatest: false },
+  { id: "v2", versionNo: 2, versionName: null, isLatest: true, pauseComment: "0" },
+];
+
+test("version match follows the widget's rules", () => {
+  expect(matchVersion(VERSIONS, undefined).id).toBe("v2");
+  expect(matchVersion(VERSIONS, "1").id).toBe("v1");
+  expect(matchVersion(VERSIONS, "V1").id).toBe("v1");
+  expect(matchVersion(VERSIONS, "first pass").id).toBe("v1");
+  expect(matchVersion(VERSIONS, "9")).toBeNull();
+});
+
+test("report text leads with the type and ends with the context line", () => {
+  expect(reportText({ type: "looks", text: "  Totals overlap ", context: "Role: CEO" })).toBe("[Looks wrong] Totals overlap\n\nRole: CEO");
+  expect(reportText({ type: "nope", text: "x" })).toBe("[Something's broken] x");
+});
+
+function fakeFetch({ versions = VERSIONS, ok = true } = {}) {
+  return jest.fn(async (url, opts) => {
+    if (String(url).includes("/versions")) return { ok: true, json: async () => ({ data: versions }) };
+    return { ok, status: ok ? 200 : 500, json: async () => ({ data: { number: 7 } }), opts };
+  });
+}
+
+test("sendReport posts a page-level comment with no DOM snapshot", async () => {
+  _resetVersionCache();
+  document.body.innerHTML = "<main>page</main>";
+  const fetchImpl = fakeFetch();
+  const file = new File(["x"], "shot.png", { type: "image/png" });
+  const n = await sendReport({ type: "broken", text: "Save does nothing", file, user: { name: "Ana", email: "ana@jbelite.demo" }, context: "Role: Admin" },
+    { env: { ...ON, REACT_APP_BUGSMASH_VERSION: "1" }, fetchImpl });
+  expect(n).toBe(7);
+  const [url, { method, body }] = fetchImpl.mock.calls[1];
+  expect(url).toContain("/add-review");
+  expect(method).toBe("POST");
+  expect(body.get("projectVersionId")).toBe("v1");
+  expect(body.get("text")).toBe("[Something's broken] Save does nothing\n\nRole: Admin");
+  expect(body.get("feedbackByName")).toBe("Ana");
+  expect(body.get("feedbackByEmail")).toBe("ana@jbelite.demo");
+  expect(body.get("domPath")).toBe("main");
+  expect(body.get("attachment").name).toBe("shot.png");
+  expect(body.get("screenshotHtml")).toBeNull();
+});
+
+test("sendReport refuses when comments are paused and surfaces HTTP errors", async () => {
+  _resetVersionCache();
+  await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ versions: [{ id: "v", versionNo: 1, isLatest: true, pauseComment: 1 }] }) }))
+    .rejects.toThrow("paused");
+  _resetVersionCache();
+  await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ ok: false }) })).rejects.toThrow("HTTP 500");
+});
+
+test("pinWithText opens pin mode and fills the comment box once it appears", async () => {
+  const { root, btn } = fakeWidget();
+  expect(pinWithText("[Idea] Bigger totals")).toBe("opened");
+  expect(btn.onclick).toHaveBeenCalledTimes(1);
+  const editor = document.createElement("div");
+  editor.className = "bs-editor";
+  root.appendChild(editor);
+  await tick();
+  expect(editor.textContent).toBe("[Idea] Bigger totals");
 });

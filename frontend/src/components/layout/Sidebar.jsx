@@ -246,7 +246,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
               <PersonalLink key={to} to={to} label={label} icon={Icon} rail={rail} onNavigate={onNavigate} />
             ))}
             {onReportBug && (
-              <button type="button" onClick={onReportBug} aria-label={rail ? "Report a bug" : undefined} title={rail ? "Report a bug" : "Pin feedback on this page"}
+              <button type="button" onClick={onReportBug} aria-label={rail ? "Report a bug" : undefined} title={rail ? "Report a bug" : undefined}
                       className={rowClass(false).replace("flex-1", "")}>
                 <Bug size={17} className="shrink-0" />
                 {!rail && "Report a bug"}

@@ -11,8 +11,8 @@ import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { useRouteEnter } from "@/lib/motion";
-import { bugsmashEnabled, openBugSmash, startBugSmash } from "@/lib/bugsmash";
-import { toast } from "sonner";
+import { bugsmashEnabled, startBugSmash } from "@/lib/bugsmash";
+import ReportBugDialog from "@/components/layout/ReportBugDialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
@@ -58,15 +58,12 @@ export default function AppShell() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden and the
-  // sidebar's "Report a bug" item opens it. The signed-in user is passed so it never asks for a name.
+  // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden; the
+  // sidebar's "Report a bug" opens a short form that can send the report or start pinning on the page.
+  // The signed-in user is passed so the widget never asks for a name.
   useEffect(() => startBugSmash(process.env, user && { name: user.name, email: user.email }), [user?.name, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reportBug = useMemo(() => (bugsmashEnabled() ? () => {
-    setDrawer(false);
-    const r = openBugSmash();
-    if (r === "paused") toast.info("Feedback is paused for this review round.");
-    else if (r === "missing") toast.error("The feedback tool hasn't loaded yet. Try again in a moment.");
-  } : null), []);
+  const [reportOpen, setReportOpen] = useState(false);
+  const reportBug = useMemo(() => (bugsmashEnabled() ? () => { setDrawer(false); setReportOpen(true); } : null), []);
 
   const showConnect = can("marketing") || can("sales");
   // PLT-11: the powered-by line comes from the branding rule (super admin can change it)
@@ -125,6 +122,7 @@ export default function AppShell() {
       </main>
       <CommandPalette open={palette} onOpenChange={setPalette} lastPaths={navState.lastPaths} />
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
+      {reportBug && <ReportBugDialog open={reportOpen} onOpenChange={setReportOpen} user={user} />}
     </div>
   );
 }
