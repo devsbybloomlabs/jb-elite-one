@@ -23,6 +23,13 @@ function browserName() {
   return m ? `${name} ${m[2]}` : name;
 }
 
+// The open dialog's portal (overlay + content), so the page snapshot shows the page, not this form.
+function dialogNodes() {
+  return Array.from(document.querySelectorAll('[role="dialog"]'))
+    .map((el) => { let n = el; while (n.parentElement && n.parentElement !== document.body) n = n.parentElement; return n; })
+    .filter((n) => n.parentElement === document.body);
+}
+
 /** Three plain segments; native radios so arrow keys and screen readers work without extra code. */
 function TypePicker({ value, onChange }) {
   return (
@@ -94,7 +101,7 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
       const release = await appRelease();
       const roles = (user?.role_ids || []).map(roleLabel).join(", ");
       const context = [roles && `Role: ${roles}`, release && `Release: ${release}`, browserName()].filter(Boolean).join(" · ");
-      await sendReport({ type, text, file, user, context });
+      await sendReport({ type, text, file, user, context, exclude: dialogNodes() });
       toast.success("Report sent. Thanks.");
       reset();
       onOpenChange(false);

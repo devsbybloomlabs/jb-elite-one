@@ -180,8 +180,97 @@ export function reportText({ type, text, context }) {
   return context ? `${body}\n\n${context}` : body;
 }
 
-/** Post a form report to BugSmash as a page-level comment. Resolves with the feedback number. */
-export async function sendReport({ type, text, file, user, context }, { env = process.env, fetchImpl = fetch, win = window, doc = document } = {}) {
+// ── Page snapshot ────────────────────────────────────────────────────────────────────────────────────
+// BugSmash's app lists only comments that carry a page snapshot (checked 2026-12-06: form reports without
+// one were stored but never shown). This mirrors the widget's own capture (bugsmash-widget 1.1.0): the
+// page HTML with absolute URLs and inlined CSS rules (cap 2M chars), gzipped and base64-encoded, plus the
+// viewport. Our own dialog and the scroll lock it puts on <body> are left out of the snapshot.
+const CSS_CAP = 2e6;
+
+function absolute(u, base) {
+  if (!u || u.startsWith("data:") || u.startsWith("blob:")) return u;
+  try { return new URL(u, base).href; } catch { return u; }
+}
+
+function inlineCss(doc) {
+  let css = "";
+  for (const sheet of Array.from(doc.styleSheets || [])) {
+    let rules;
+    try { rules = Array.from(sheet.cssRules || []); } catch { continue; } // cross-origin sheet
+    for (const r of rules) {
+      if (css.length + r.cssText.length > CSS_CAP) return css;
+      css += `${r.cssText}\n`;
+    }
+  }
+  return css;
+}
+
+/** The page as BugSmash's widget would send it, minus `exclude` (body-level nodes, e.g. our dialog). */
+export function snapshotHtml(doc = document, exclude = []) {
+  const win = doc.defaultView;
+  const base = win.location.href;
+  const clone = doc.documentElement.cloneNode(true);
+  // Body children map 1:1 between page and clone, so drop excluded ones by index.
+  const kids = Array.from(doc.body.children);
+  const cloneKids = Array.from(clone.querySelector("body").children);
+  const drop = new Set(exclude.map((el) => kids.indexOf(el)).filter((i) => i >= 0));
+  drop.add(kids.findIndex((el) => el.id === ROOT_ID));
+  cloneKids.forEach((el, i) => { if (drop.has(i)) el.remove(); });
+  const body = clone.querySelector("body");
+  body.removeAttribute("data-scroll-locked");
+  body.style.removeProperty("pointer-events");
+  clone.querySelectorAll("[aria-hidden]").forEach((el) => { if (el.id === "root") el.removeAttribute("aria-hidden"); });
+  // Same URL fixes as the widget: the snapshot renders on BugSmash's side.
+  const live = Array.from(doc.querySelectorAll("img"));
+  const copies = Array.from(clone.querySelectorAll("img"));
+  live.forEach((img, i) => { if (copies[i] && img.currentSrc) { copies[i].setAttribute("src", img.currentSrc); copies[i].removeAttribute("srcset"); } });
+  for (const el of Array.from(clone.querySelectorAll("*"))) {
+    for (const a of ["href", "poster", "src"]) { const v = el.getAttribute(a); if (v) el.setAttribute(a, absolute(v, base)); }
+    const ss = el.getAttribute("srcset");
+    if (ss && !ss.includes("data:")) el.setAttribute("srcset", ss.split(",").map((part) => {
+      const [u, ...rest] = part.trim().split(/\s+/);
+      return u ? [absolute(u, base), ...rest].join(" ") : part;
+    }).join(", "));
+  }
+  const doctype = doc.doctype ? new win.XMLSerializer().serializeToString(doc.doctype) : "<!DOCTYPE html>";
+  const css = inlineCss(doc);
+  const head = `<base href="${base}"><style>.annotation-dot { display: none !important; }</style>${css ? `<style data-bugsmash-runtime>${css}</style>` : ""}`;
+  const html = doctype + clone.outerHTML;
+  return /<head>/i.test(html) ? html.replace(/<head>/i, `<head>${head}`) : doctype + head + clone.outerHTML;
+}
+
+async function gzipBase64(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(bin);
+}
+
+/** The capture fields the widget sends with a pin, for the whole visible screen. */
+export async function capturePage(doc = document, exclude = [], compress = gzipBase64) {
+  const win = doc.defaultView;
+  const viewport = {
+    width: win.innerWidth, height: win.innerHeight, devicePixelRatio: win.devicePixelRatio,
+    scrollX: win.scrollX, scrollY: win.scrollY, aspectRatio: win.innerWidth / win.innerHeight,
+  };
+  return {
+    html: await compress(snapshotHtml(doc, exclude)),
+    boundingBox: { top: win.scrollY, left: win.scrollX, width: win.innerWidth, height: win.innerHeight },
+    viewport,
+    screenshotEnvironment: { colorScheme: win.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light" },
+  };
+}
+
+const escapeHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Plain text to the paragraph HTML the widget's editor sends. */
+export const toHtml = (text) => text.split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${escapeHtml(l)}</p>`).join("");
+
+/**
+ * Post a form report to BugSmash with a snapshot of the visible page, so it shows in BugSmash like a pin.
+ * `exclude`: body-level nodes to leave out of the snapshot (the open dialog). Resolves with the number.
+ */
+export async function sendReport({ type, text, file, user, context, exclude = [] }, { env = process.env, fetchImpl = fetch, win = window, doc = document, compress } = {}) {
   const version = await resolveVersion(env, fetchImpl);
   if (version.paused) throw new Error("paused");
   const anchor = doc.querySelector("main") || doc.body;
@@ -190,7 +279,7 @@ export async function sendReport({ type, text, file, user, context }, { env = pr
   const add = (k, v) => form.append(k, String(v));
   add("projectId", env.REACT_APP_BUGSMASH_PROJECT_ID);
   add("projectVersionId", version.id);
-  add("text", reportText({ type, text, context }));
+  add("text", toHtml(reportText({ type, text, context })));
   add("feedbackByName", user?.name || "JB Elite staff");
   if (user?.email && /^\S+@\S+\.\S+$/.test(user.email)) add("feedbackByEmail", user.email);
   add("url", win.location.href);
@@ -202,6 +291,12 @@ export async function sendReport({ type, text, file, user, context }, { env = pr
   add("elementWidth", Math.round(rect.width));
   add("elementHeight", Math.round(rect.height));
   add("textContent", "");
+  const cap = await capturePage(doc, exclude, compress);
+  add("screenshotHtml", cap.html);
+  add("isCompressed", "1");
+  add("screenshotBoundingBox", JSON.stringify(cap.boundingBox));
+  add("screenshotViewport", JSON.stringify(cap.viewport));
+  add("screenshotEnvironment", JSON.stringify(cap.screenshotEnvironment));
   if (file) form.append("attachment", file);
   const res = await fetchImpl(`${API}/add-review`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`BugSmash: HTTP ${res.status}`);

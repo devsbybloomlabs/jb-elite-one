@@ -1,4 +1,4 @@
-import { _resetVersionCache, applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, matchVersion, openBugSmash, pinWithText, reportText, sendReport, startBugSmash } from "./bugsmash";
+import { _resetVersionCache, applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, matchVersion, openBugSmash, pinWithText, reportText, sendReport, snapshotHtml, startBugSmash, toHtml } from "./bugsmash";
 
 jest.mock("bugsmash-widget", () => ({ BugSmash: { init: jest.fn(), destroy: jest.fn() } }));
 const { BugSmash } = require("bugsmash-widget");
@@ -143,18 +143,39 @@ test("sendReport posts a page-level comment with no DOM snapshot", async () => {
   const fetchImpl = fakeFetch();
   const file = new File(["x"], "shot.png", { type: "image/png" });
   const n = await sendReport({ type: "broken", text: "Save does nothing", file, user: { name: "Ana", email: "ana@jbelite.demo" }, context: "Role: Admin" },
-    { env: { ...ON, REACT_APP_BUGSMASH_VERSION: "1" }, fetchImpl });
+    { env: { ...ON, REACT_APP_BUGSMASH_VERSION: "1" }, fetchImpl, compress: async (t) => `Z:${t.length}` });
   expect(n).toBe(7);
   const [url, { method, body }] = fetchImpl.mock.calls[1];
   expect(url).toContain("/add-review");
   expect(method).toBe("POST");
   expect(body.get("projectVersionId")).toBe("v1");
-  expect(body.get("text")).toBe("[Something's broken] Save does nothing\n\nRole: Admin");
+  expect(body.get("text")).toBe("<p>[Something's broken] Save does nothing</p><p>Role: Admin</p>");
   expect(body.get("feedbackByName")).toBe("Ana");
   expect(body.get("feedbackByEmail")).toBe("ana@jbelite.demo");
   expect(body.get("domPath")).toBe("main");
   expect(body.get("attachment").name).toBe("shot.png");
-  expect(body.get("screenshotHtml")).toBeNull();
+  expect(body.get("screenshotHtml")).toMatch(/^Z:\d+$/);            // BugSmash lists only comments with a snapshot
+  expect(body.get("isCompressed")).toBe("1");
+  expect(JSON.parse(body.get("screenshotViewport")).width).toBe(window.innerWidth);
+});
+
+test("the page snapshot leaves out the dialog, the widget and the scroll lock, and absolutizes URLs", () => {
+  document.body.innerHTML = '<div id="root" aria-hidden="true"><main><img src="/a.png"><a href="/x">x</a></main></div><div id="portal"><div role="dialog">Report a bug form</div></div>';
+  fakeWidget();
+  document.body.setAttribute("data-scroll-locked", "1");
+  document.body.style.pointerEvents = "none";
+  const html = snapshotHtml(document, [document.getElementById("portal")]);
+  expect(html).not.toContain("Report a bug form");
+  expect(html).not.toContain("bugsmash-widget-root");
+  expect(html).not.toContain("data-scroll-locked");
+  expect(html).not.toContain("pointer-events");
+  expect(html).toContain(`src="${window.location.origin}/a.png"`);
+  expect(html).toContain(`<base href="${window.location.href}">`);
+  expect(document.body.getAttribute("data-scroll-locked")).toBe("1");   // the live page is untouched
+});
+
+test("text becomes escaped paragraphs", () => {
+  expect(toHtml("a < b\n\nRole: x")).toBe("<p>a &lt; b</p><p>Role: x</p>");
 });
 
 test("sendReport refuses when comments are paused and surfaces HTTP errors", async () => {
@@ -162,7 +183,7 @@ test("sendReport refuses when comments are paused and surfaces HTTP errors", asy
   await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ versions: [{ id: "v", versionNo: 1, isLatest: true, pauseComment: 1 }] }) }))
     .rejects.toThrow("paused");
   _resetVersionCache();
-  await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ ok: false }) })).rejects.toThrow("HTTP 500");
+  await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ ok: false }), compress: async () => "Z" })).rejects.toThrow("HTTP 500");
 });
 
 test("a pin left without opening a box does not prefill the next one", async () => {
