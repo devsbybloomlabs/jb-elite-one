@@ -48,7 +48,6 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
         raise HTTPException(409, f"Can't receive against a {po['status']} PO")
     received_on = (body.received_date or local_today()).isoformat()
     by = actor(user)
-    gr_lines = []
     for rl in body.lines:
         idx = next((i for i, ln in enumerate(po["lines"]) if ln["sku"] == rl.sku), None)
         if idx is None:

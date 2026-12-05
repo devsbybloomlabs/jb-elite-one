@@ -103,7 +103,7 @@ async def metrics(user: dict) -> dict:
         "as_of": now(), "currency": "PHP",
         "kpis": [
             {"key": "sales_mtd", "label": "Sales this month", "value_minor": sales_mtd, "delta_pct": delta,
-             "sub": f"vs same point last month", "spark": list(sales_by_month.values())[-9:]},
+             "sub": "vs same point last month", "spark": list(sales_by_month.values())[-9:]},
             {"key": "open_quotes", "label": "Open quotations", "value_minor": q_value, "count": len(quotes),
              "sub": f"{q_pending} waiting for approval"},
             {"key": "open_pos", "label": "Open purchase orders", "value_minor": po_value, "count": po_count,

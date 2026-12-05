@@ -7,7 +7,7 @@ and upload path as a real USB upload. Rows carry `seed: "p7"`.
 - the rest healthy or mildly recurring, across companies
 Returns None (retry on next start) until the P1 installed base exists."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from app.core.dates import local_today
 from app.core.ids import new_id, now

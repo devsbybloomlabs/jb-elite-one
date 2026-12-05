@@ -5,7 +5,7 @@ API and E2E suites can assert on outcomes; the real model handles the long tail.
 """
 
 import re
-from datetime import date, datetime
+from datetime import datetime
 
 SKU_RX = re.compile(r"\b([A-Z]{2,4}-[A-Z0-9]{2,6}(?:-[A-Z0-9]{2,6})?)\b")
 DOC_RX = {
