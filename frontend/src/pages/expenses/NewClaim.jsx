@@ -41,12 +41,14 @@ export default function NewClaim() {
     const body = { company_id: f.company_id, receipt_id: scan?.id, merchant: f.merchant, date: f.date, amount_minor: toMinor(f.amount),
       currency: f.currency, category: f.category || null, description: f.description, settle_via: f.settle_via,
       advance_id: f.settle_via === "advance" ? f.advance_id : null, fund_id: f.settle_via === "petty_cash" ? f.fund_id : null };
+    let created = null;
     const r = await run(submit ? "submit" : "draft", async () => {
-      const c = (await api.post("/expenses/claims", body)).data;
-      if (submit) await api.post(`/expenses/claims/${c.id}/submit`);
-      return c;
+      created = (await api.post("/expenses/claims", body)).data;
+      if (submit) await api.post(`/expenses/claims/${created.id}/submit`);
+      return created;
     }, submit ? "Claim sent for approval" : "Draft saved");
-    if (r) nav(`/expenses/claims/${r.id}`);
+    // the draft exists even when submitting it failed: open it there (fix and resubmit) instead of creating a second one
+    if (r || created) nav(`/expenses/claims/${(r || created).id}`);
   };
 
   const ocr = scan?.ocr;
