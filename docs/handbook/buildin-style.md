@@ -42,4 +42,5 @@ Use the Buildin CLI (`buildin`, signed in once with `buildin login --browser`), 
 - `python3 scripts/buildin_push.py verify`: compares every page's block count with the render.
 - The CLI cannot delete blocks, which is why pages are replaced rather than cleared. Landing pages (root, sections) are only repointed; re-render them by hand if their text changes.
 - `python3 scripts/buildin_sync.py --out <dir> [--split]` still writes the block JSON for inspection.
+- `developer/system-map.md` has no file under `docs/handbook/`: `SOURCE_OVERRIDES` in `scripts/buildin_sync.py` renders it from `docs/SYSTEM_MAP.md`. Edit that doc, then `rebuild --only developer/system-map.md` and `trash-old`. A brand new page also needs its card added to its section landing page by hand (`buildin block append ... after <card id>`).
 - The Decision Log is a database: add or edit rows when `product/decisions.md` changes.
