@@ -1,4 +1,4 @@
-import { applyTheme, bugsmashConfig, bugsmashEnabled, openBugSmash, startBugSmash } from "./bugsmash";
+import { applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, openBugSmash, startBugSmash } from "./bugsmash";
 
 jest.mock("bugsmash-widget", () => ({ BugSmash: { init: jest.fn(), destroy: jest.fn() } }));
 const { BugSmash } = require("bugsmash-widget");
@@ -49,33 +49,51 @@ test("inits bottom-left with optional version, themes and hides the launcher, de
   const { root } = fakeWidget();
   BugSmash.init.mockResolvedValue(undefined);
   const stop = startBugSmash({ ...ON, REACT_APP_BUGSMASH_VERSION: "2" });
+  await bugsmashSettled();
   expect(BugSmash.init).toHaveBeenCalledWith({ projectId: "p1", position: "bottom-left", version: "2" });
-  await tick();
   const css = root.querySelector("#jb-bugsmash-theme").textContent;
   expect(css).toContain(".bs-trigger-wrap { display: none !important; }");
   expect(css).toContain("#1F99DD");
   expect(css).toContain("Manrope");
   stop();
+  stop();
+  await bugsmashSettled();
   expect(BugSmash.destroy).toHaveBeenCalledTimes(1);
 });
 
-test("no theme after cleanup if init resolves late", async () => {
-  const { root } = fakeWidget();
-  let resolve;
-  BugSmash.init.mockReturnValue(new Promise((r) => { resolve = r; }));
-  const stop = startBugSmash(ON);
-  stop();
-  resolve();
+test("StrictMode start, stop, start with a slow init leaves one widget: destroy waits for the init it cancels", async () => {
+  const order = [];
+  let release;
+  BugSmash.init.mockImplementationOnce(() => { order.push("init1"); return new Promise((r) => { release = r; }); })
+    .mockImplementationOnce(() => { order.push("init2"); return Promise.resolve(); });
+  BugSmash.destroy.mockImplementation(() => order.push("destroy"));
+  const stop1 = startBugSmash(ON);
+  await tick();                       // init1 is in flight
+  stop1();
+  startBugSmash(ON);
   await tick();
-  expect(root.querySelector("#jb-bugsmash-theme")).toBeNull();
+  expect(order).toEqual(["init1"]);   // nothing overlaps the pending init
+  release();
+  await bugsmashSettled();
+  expect(order).toEqual(["init1", "destroy", "init2"]);
+  BugSmash.destroy.mockReset();
 });
 
-test("theming is a no-op when the widget markup is not there, and adds one style only", () => {
+test("an init cancelled before it starts never runs", async () => {
+  const stop = startBugSmash(ON);
+  stop();
+  await bugsmashSettled();
+  expect(BugSmash.init).not.toHaveBeenCalled();
+});
+
+test("theming covers every widget root and adds one style per root", () => {
   expect(applyTheme()).toBe(false);
-  const { root } = fakeWidget();
+  const a = fakeWidget().root;
+  const b = fakeWidget().root;
   expect(applyTheme()).toBe(true);
   expect(applyTheme()).toBe(true);
-  expect(root.querySelectorAll("style")).toHaveLength(1);
+  expect(a.querySelectorAll("style")).toHaveLength(1);
+  expect(b.querySelectorAll("style")).toHaveLength(1);
 });
 
 test("open clicks the widget's own trigger", () => {

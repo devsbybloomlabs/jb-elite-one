@@ -44,19 +44,23 @@ export function bugsmashConfig(env = process.env, user = null) {
 
 export const bugsmashEnabled = (env = process.env) => Boolean(bugsmashConfig(env));
 
-const widgetRoot = (doc) => doc.getElementById(ROOT_ID)?.shadowRoot || null;
+const widgetRoots = (doc) => [...doc.querySelectorAll(`#${ROOT_ID}`)].map((h) => h.shadowRoot).filter(Boolean);
+const widgetRoot = (doc) => widgetRoots(doc).find((r) => r.querySelector(".bs-trigger")) || null;
 
-/** Hide the floating button and apply the JB theme. True when the widget's markup was found. */
+/**
+ * Hide the floating button and apply the JB theme on every widget root (a stray second instance must
+ * never show the stock launcher). True when the widget's markup was found.
+ */
 export function applyTheme(doc = document) {
-  const root = widgetRoot(doc);
-  if (!root || !root.querySelector(".bs-trigger")) return false;
-  if (!root.querySelector(`#${STYLE_ID}`)) {
+  const roots = widgetRoots(doc).filter((r) => r.querySelector(".bs-trigger"));
+  for (const root of roots) {
+    if (root.querySelector(`#${STYLE_ID}`)) continue;
     const style = doc.createElement("style");
     style.id = STYLE_ID;
     style.textContent = THEME_CSS;
     root.appendChild(style);
   }
-  return true;
+  return roots.length > 0;
 }
 
 /** Start feedback mode. Returns "opened", "paused" (comments paused on that BugSmash version) or "missing". */
@@ -68,20 +72,29 @@ export function openBugSmash(doc = document) {
   return "opened";
 }
 
+// BugSmash.init awaits a network call before it registers its instance, so a destroy() made during that
+// wait does nothing and the next init adds a second widget (StrictMode runs effects twice; the shell
+// restarts it when the user loads). Every init and destroy therefore runs in order on one chain: a destroy
+// always follows the init it cancels, and an init cancelled before it starts never runs.
+let lifecycle = Promise.resolve();
+
 /** Load the widget when enabled. Returns a cleanup function (always safe to call). */
 export function startBugSmash(env = process.env, user = null, doc = document) {
   const config = bugsmashConfig(env, user);
   if (!config) return () => {};
   let live = true;
-  try {
-    Promise.resolve(BugSmash.init(config))
-      .then(() => { if (live) applyTheme(doc); })
-      .catch(() => { /* widget failed to load: nothing to theme */ });
-  } catch {
-    return () => {};
-  }
+  lifecycle = lifecycle
+    .then(() => (live ? BugSmash.init(config) : undefined))
+    .then(() => { if (live) applyTheme(doc); })
+    .catch(() => { /* widget failed to load: nothing to theme */ });
   return () => {
+    if (!live) return;
     live = false;
-    try { BugSmash.destroy(); } catch { /* widget already gone */ }
+    lifecycle = lifecycle.then(() => {
+      try { BugSmash.destroy(); } catch { /* widget already gone */ }
+    });
   };
 }
+
+/** Resolves once every queued init/destroy has run (tests and callers that must wait for the widget). */
+export const bugsmashSettled = () => lifecycle;
