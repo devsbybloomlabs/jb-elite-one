@@ -24,6 +24,7 @@ from app.core.rbac import require, scope_filter
 from app.modules.common import actor, company_currency, ensure_company, out, PhpConverter
 from app.modules.field.common import DEFAULT_COMMISSION
 from app.modules.finance import hooks
+from app.modules.finance import queries as books
 from app.modules.hr import inputs
 from app.modules.kpi import metrics
 from app.modules.kpi.rules import DEFAULT_POLICY
@@ -406,9 +407,8 @@ async def get_run(run_id: str, user: dict = Depends(require("kpi"))):
         if run.get("approval_id") else None
     pins = [out(i) async for i in db.payroll_inputs.find({"source.type": "commission_run", "source.run_id": run_id},
                                                          {"employee": 1, "amount_minor": 1, "status": 1, "run_id": 1})]
-    entry = await db.journal_entries.find_one({"idempotency_key": f"comm:{run_id}"}, {"number": 1, "date": 1})
     return {**out(run), "approval": out(apr) if apr else None, "payroll_inputs": pins,
-            "journal": out(entry) if entry else None}
+            "journal": await books.entry_by_key(f"comm:{run_id}")}
 
 
 @router.post("/runs/{run_id}/recompute")

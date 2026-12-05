@@ -25,6 +25,7 @@ from app.modules.expenses.common import (budget_check, default_company, is_finan
                                          to_php, visibility)
 from app.modules.expenses.rules import DEFAULT_PETTY_CASH, DEFAULT_POLICY, DEFAULT_ROUTING
 from app.modules.finance import hooks
+from app.modules.finance import queries as books
 from app.modules.finance.common import EXPENSE_CATEGORIES
 from app.modules.hr import inputs
 from app.rules import get
@@ -436,8 +437,7 @@ async def get_claim(cid: str, user: dict = Depends(require("expenses"))):
     if c.get("advance_id"):
         a = await db.cash_advances.find_one({"_id": c["advance_id"]}, {"number": 1})
         d["advance_number"] = a and a["number"]
-    je = await db.journal_entries.find_one({"idempotency_key": f"exp:{cid}"}, {"number": 1, "date": 1})
-    d["journal"] = {"id": je["_id"], "number": je["number"], "date": je["date"]} if je else None
+    d["journal"] = await books.entry_by_key(f"exp:{cid}")
     pin = await db.payroll_inputs.find_one({"source.type": "expense_claim", "source.id": cid},
                                            {"status": 1, "period": 1, "amount_minor": 1, "kind": 1})
     d["payroll_input"] = out(pin)

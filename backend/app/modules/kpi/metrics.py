@@ -15,6 +15,7 @@ from app.core.rbac import can
 from app.modules.common import pct, PhpConverter
 from app.core.dates import local_midnight, period_range, utc_midnight
 from app.modules.field.common import DEFAULT_TARGETS
+from app.modules.finance import queries as books
 from app.modules.kpi.rules import DEFAULT_KPI_TARGETS, LOWER_IS_BETTER
 from app.rules import get
 from app.rules.authority import DEFAULT_DEPT_HEADS
@@ -159,12 +160,7 @@ async def sales_facts(start: str, end: str, company_ids: list[str] | None) -> di
     inv_rows = [r async for r in db.invoices.aggregate([
         {"$match": {**cf, "status": {"$in": INVOICED}, "issue_date": {"$gte": start, "$lt": end}}},
         {"$group": {"_id": {"c": "$company_id", "so": "$so_id", "cur": "$currency"}, "v": {"$sum": "$subtotal_minor"}}}])]
-    cogs_rows = [r async for r in db.journal_entries.aggregate([
-        {"$match": {**cf, "source.type": "delivery", "status": "posted", "reversed_by": None,
-                    "date": {"$gte": start, "$lt": end}}},
-        {"$unwind": "$lines"}, {"$match": {"lines.account": "5000"}},
-        {"$group": {"_id": {"c": "$company_id", "so": "$source.id", "cur": "$currency"},
-                    "v": {"$sum": {"$subtract": ["$lines.debit_minor", "$lines.credit_minor"]}}}}])]
+    cogs_rows = await books.delivery_cogs(cf, start, end)
     reps = await so_reps({r["_id"].get("so") for r in inv_rows + cogs_rows if r["_id"].get("so")})
     for r in inv_rows:
         facts[(r["_id"]["c"], reps.get(r["_id"].get("so")))]["revenue_php_minor"] += await php(r["v"], r["_id"].get("cur"))

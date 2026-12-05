@@ -21,7 +21,7 @@ from app.modules.dashboard import common as c
 from app.modules.dashboard.common import Filters
 from app.modules.common import PhpConverter
 from app.modules.field.common import DEFAULT_TARGETS
-from app.modules.finance import ledger
+from app.modules.finance import queries as books
 from app.modules.finance.common import DEFAULT_FINANCE_ALERTS, average_rate, translate
 from app.rules import get
 
@@ -120,20 +120,7 @@ async def bookings_forecast(user: dict, f: Filters, actual: int, php: PhpConvert
 # ---------- ledger: revenue, gross profit, cash ----------
 
 async def ledger_pnl(company: dict, start: str, end: str, dims: dict) -> dict:
-    match = {"lines.type": {"$in": ["income", "expense"]}, "lines.intercompany": {"$ne": True}}
-    for k, v in dims.items():
-        match[f"lines.dims.{k}"] = v
-    rows = db.journal_entries.aggregate([
-        {"$match": {"company_id": company["_id"], "date": {"$gte": start, "$lt": end}}},
-        {"$unwind": "$lines"}, {"$match": match},
-        {"$group": {"_id": {"account": "$lines.account", "type": "$lines.type"},
-                    "debit": {"$sum": "$lines.debit_minor"}, "credit": {"$sum": "$lines.credit_minor"}}}])
-    income = cogs = 0
-    async for r in rows:
-        if r["_id"]["type"] == "income":
-            income += r["credit"] - r["debit"]
-        elif str(r["_id"]["account"]).startswith("5"):
-            cogs += r["debit"] - r["credit"]
+    income, cogs = await books.income_and_cogs(company["_id"], start, end, dims)
     rate = await average_rate(company["currency"], start, end)
     rev, cost = translate(income, company["currency"], rate), translate(cogs, company["currency"], rate)
     return {"revenue": rev, "cogs": cost, "gross_profit": rev - cost}
@@ -149,8 +136,7 @@ async def cash_now(f: Filters, php: PhpConverter, as_of: str | None = None) -> i
     end = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     tot = 0
     for co in f.companies:
-        rows = await ledger.balances(co["_id"], end=end)
-        tot += await php(sum(ledger.natural(r) for r in rows if r.get("cf") == "cash"), co["currency"])
+        tot += await php(await books.cash_balance(co["_id"], end), co["currency"])
     return tot
 
 

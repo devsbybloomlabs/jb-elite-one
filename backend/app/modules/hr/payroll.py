@@ -24,6 +24,7 @@ from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import company_currency, ensure_company, out
 from app.modules.finance import hooks
+from app.modules.finance import queries as books
 from app.modules.hr import inputs as pin
 from app.core.dates import local_today
 from app.modules.hr.common import month_bounds, payroll_cfg, working_days
@@ -391,7 +392,7 @@ async def mark_paid(run_id: str, user: dict, paid_on: str | None = None) -> dict
         raise HTTPException(400, "Paid on must be a date (YYYY-MM-DD)")
     if day > local_today():
         raise HTTPException(400, "The payment date can't be in the future")
-    accrual = await db.journal_entries.find_one({"idempotency_key": f"pay:{run_id}"}, {"date": 1})
+    accrual = await books.entry_by_key(f"pay:{run_id}")
     if accrual and on < accrual["date"]:
         raise HTTPException(400, f"The payment date can't be before the payroll was booked ({accrual['date']})")
     run = await db.payroll_runs.find_one_and_update(  # approved -> paid exactly once
@@ -476,10 +477,7 @@ async def get_run(run_id: str, user: dict = Depends(require("hr"))):
     run = await _run(run_id, user)
     slips = [out(s) async for s in db.payslips.find({"run_id": run_id}, {"lines": 0}).sort("employee.name", 1)]
     ins = [out(i) async for i in db.payroll_inputs.find({"run_id": run_id})]
-    journals = [{"id": j["_id"], "number": j.get("number"), "date": j.get("date"), "memo": j.get("memo"),
-                 "debit_minor": sum(int(ln.get("debit_minor") or 0) for ln in j["lines"]),
-                 "credit_minor": sum(int(ln.get("credit_minor") or 0) for ln in j["lines"])}
-                async for j in db.journal_entries.find({"source.type": "payroll_run", "source.id": run_id}).sort("date", 1)]
+    journals = await books.entries_for("payroll_run", run_id)
     return out(run) | {"payslips": slips, "inputs": ins, "journals": journals, "balance": check_balance(run)}
 
 

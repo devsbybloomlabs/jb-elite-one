@@ -22,6 +22,7 @@ from app.modules.expenses.common import (default_company, is_finance, month_end,
                                          visibility)
 from app.modules.expenses.rules import DEFAULT_LIQUIDATION, DEFAULT_PETTY_CASH
 from app.modules.finance import hooks
+from app.modules.finance import queries as books
 from app.modules.finance.common import functional_currency
 from app.modules.hr import inputs
 from app.rules import get
@@ -307,9 +308,7 @@ async def get_advance(aid: str, user: dict = Depends(require("expenses"))):
                                                                                       "amount_minor": 1, "currency": 1,
                                                                                       "status": 1, "settle_via": 1})]
     d["approval"] = out(await db.approvals.find_one({"_id": adv.get("approval_id")})) if adv.get("approval_id") else None
-    d["journals"] = [{"id": j["_id"], "number": j["number"], "date": j["date"], "memo": j["memo"]} async for j in
-                     db.journal_entries.find({"source.type": "cash_advance", "source.id": aid},
-                                             {"number": 1, "date": 1, "memo": 1}).sort("created_at", 1)]
+    d["journals"] = [{k: j[k] for k in ("id", "number", "date", "memo")} for j in await books.entries_for("cash_advance", aid)]
     return d
 
 

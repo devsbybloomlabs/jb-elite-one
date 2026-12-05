@@ -9,6 +9,7 @@ from app.core import fx
 from app.core.db import db
 from app.core.rbac import scope_filter
 from app.modules.common import ensure_company
+from app.modules.finance import queries as books
 from app.modules.finance.common import EXPENSE_CATEGORIES, convert, functional_currency
 from app.modules.expenses.rules import DEFAULT_BUDGETS
 from app.rules import get
@@ -97,13 +98,7 @@ def month_end(d: date) -> date:
 # ---------- EXP-04 budget check ----------
 
 async def _actual(company_id: str, account: str, start: str, end: str, department: str | None) -> int:
-    line = {"lines.account": account, **({"lines.dims.department": department} if department else {})}
-    rows = db.journal_entries.aggregate([
-        {"$match": {"company_id": company_id, "date": {"$gte": start, "$lt": end}, "lines.account": account}},
-        {"$unwind": "$lines"}, {"$match": line},
-        {"$group": {"_id": None, "d": {"$sum": "$lines.debit_minor"}, "c": {"$sum": "$lines.credit_minor"}}}])
-    r = await rows.to_list(1)
-    return (r[0]["d"] - r[0]["c"]) if r else 0
+    return await books.account_actual(company_id, account, start, end, department)
 
 
 async def _pending(q: dict, exclude: str) -> int:
