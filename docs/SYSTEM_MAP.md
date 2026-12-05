@@ -1,4 +1,4 @@
-# JB Elite One system map
+# System map
 
 Paste this whole file into a fresh Claude session to get oriented. It describes every process in JB Elite One, how they call each other, and what is live, mock or dead. Verified against the code on 2026-12-05. Longer prose docs live in `docs/handbook/developer/`.
 
@@ -6,20 +6,29 @@ Paste this whole file into a fresh Claude session to get oriented. It describes 
 
 ## Overview flow
 
-```
-Staff browser (React, /api)      Customer portal (/portal/*, own token)      Mobile (Expo)      Website (Next, static)
-        |                                 |                                      |                   |
-        +---------------------------------+------------- HTTPS /api -------------+-------------------+
-                                                         |
-                  FastAPI app (backend/app/main.py): CORS > security headers > audit > idempotency
-                                                         |
-          +----------------+----------------+------------+-------------+------------------+
-          |                |                |                          |                  |
-     modules/<m>/      core/ (auth, rbac,   ai/gateway + llm      integrations/*       APScheduler jobs
-     router+service    audit, approvals,    (mock default)         (adapters, mock)     (in process, Mongo lock)
-          |            seq, files, jobs)         |                          |                  |
-          +----------------+----------------+----+--------------------------+------------------+
-                                            MongoDB (Motor)
+```mermaid
+flowchart TD
+  subgraph Clients
+    staff["Staff web app (React)"]
+    portal["Customer portal (/portal/*, own token)"]
+    mobile["Mobile app (Expo, offline outbox)"]
+    site["Public website (Next.js static)"]
+  end
+  staff --> api
+  portal --> api
+  mobile --> api
+  site -->|"POST /public/inquiry"| api
+  api["FastAPI app: CORS, security headers, audit, Idempotency-Key"]
+  api --> modules["Business modules (30)"]
+  api --> core["Core platform: auth, rbac, approvals, seq, files"]
+  modules -->|"uses"| core
+  modules -->|"gateway.decide, llm calls"| ai["AI gateway + rules (provider MOCK by default)"]
+  modules -->|"send, fetch"| adapters["Integration adapters (mostly MOCK or STUB)"]
+  jobs["Scheduled jobs (29, in the API process)"] -->|"jobs.register"| modules
+  adapters -->|"mock by default"| ext["Graph, Bloom, Expo push, BSP FX, couriers, banks, Anthropic API"]
+  modules --> db[("MongoDB via Motor, files in GridFS")]
+  core --> db
+  jobs --> db
 ```
 
 ## Subsystems at a glance
