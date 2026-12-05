@@ -5,13 +5,16 @@ import { Alert, Button, Input, Select } from "@/components/ui";
 export default function Broadcast() {
   const [f, setF] = useState({ title: "", body: "", tier: "admin" });
   const [msg, setMsg] = useState({});
+  const [busy, setBusy] = useState(false);
   const send = async (e) => {
     e.preventDefault();
+    if (busy) return; // a double click must not broadcast twice
+    setBusy(true);
     try {
       const { data } = await api.post("/notifications/broadcast", f);
       setMsg({ ok: `Sent to ${data.sent} people.` });
       setF({ ...f, title: "", body: "" });
-    } catch (e2) { setMsg({ err: errorText(e2) }); }
+    } catch (e2) { setMsg({ err: errorText(e2) }); } finally { setBusy(false); }
   };
   return (
     <form onSubmit={send} className="card max-w-xl space-y-3 p-5">
@@ -22,7 +25,7 @@ export default function Broadcast() {
       <Input label="Message" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
       <Alert>{msg.err}</Alert>
       <Alert kind="info">{msg.ok}</Alert>
-      <Button type="submit">Send</Button>
+      <Button type="submit" busy={busy}>Send</Button>
     </form>
   );
 }

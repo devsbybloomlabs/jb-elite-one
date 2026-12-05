@@ -21,7 +21,12 @@ export default function FxRates() {
       setRes(data);
     } catch (e2) { setErr(errorText(e2)); }
   };
-  const refresh = async () => { try { await api.post("/fx/refresh"); rates.reload(); } catch (e2) { setErr(errorText(e2)); } };
+  const [pulling, setPulling] = useState(false);
+  const refresh = async () => {
+    if (pulling) return;
+    setPulling(true);
+    try { await api.post("/fx/refresh"); rates.reload(); } catch (e2) { setErr(errorText(e2)); } finally { setPulling(false); }
+  };
   return (
     <div className="space-y-4">
       <form onSubmit={convert} className="card flex flex-wrap items-end gap-2 p-5">
@@ -30,7 +35,7 @@ export default function FxRates() {
         <Select label="To" options={CUR} value={c.to} onChange={(e) => setC({ ...c, to: e.target.value })} />
         <Input label="On date" type="date" value={c.on} onChange={(e) => setC({ ...c, on: e.target.value })} />
         <Button type="submit">Convert</Button>
-        <Button type="button" variant="ghost" onClick={refresh}>Pull latest rates</Button>
+        <Button type="button" variant="ghost" onClick={refresh} busy={pulling}>Pull latest rates</Button>
         {res && <p className="w-full pt-2 text-sm">= <b>{fmtMoney(res.amount_minor, res.currency)}</b> <span className="text-white/45">at {res.rate} (BSP rate of {res.rate_date})</span></p>}
         <div className="w-full"><Alert>{err}</Alert></div>
       </form>

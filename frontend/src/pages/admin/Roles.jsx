@@ -14,6 +14,7 @@ export default function Roles() {
   const [mfa, setMfa] = useState(false);
   const [msg, setMsg] = useState({});
   const [newName, setNewName] = useState("");
+  const [busy, setBusy] = useState(null);
 
   const role = roles.data?.items.find((r) => r.id === sel);
   useEffect(() => {
@@ -34,21 +35,25 @@ export default function Roles() {
     setPerms({ ...perms, [m]: [...cur] });
   };
   const save = async () => {
+    if (busy) return;
+    setBusy("save");
     try {
       await api.patch(`/admin/roles/${sel}`, { permissions: perms, mfa_required: mfa });
       setMsg({});
       toast.success("Role saved", { description: "Users with this role see the change on their next page load." });
       roles.reload();
-    } catch (e) { setMsg({ err: errorText(e) }); }
+    } catch (e) { setMsg({ err: errorText(e) }); } finally { setBusy(null); }
   };
   const create = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy("create");
     try {
       const r = await api.post("/admin/roles", { name: newName, permissions: {} });
       setNewName("");
       await roles.reload();
       setSel(r.data.id);
-    } catch (e2) { setMsg({ err: errorText(e2) }); }
+    } catch (e2) { setMsg({ err: errorText(e2) }); } finally { setBusy(null); }
   };
 
   return (
@@ -62,7 +67,7 @@ export default function Roles() {
         ))}
         <form onSubmit={create} className="mt-2 flex gap-1 border-t border-white/[0.06] p-1 pt-3">
           <Input placeholder="New role name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <Button type="submit" variant="ghost">Add</Button>
+          <Button type="submit" variant="ghost" busy={busy === "create"}>Add</Button>
         </form>
       </div>
       {role && (
@@ -99,7 +104,7 @@ export default function Roles() {
           <div className="mt-4 space-y-2">
             <Alert>{msg.err}</Alert>
             <Alert kind="info">{msg.ok}</Alert>
-            {!role.system && <Button onClick={save}>Save role</Button>}
+            {!role.system && <Button onClick={save} busy={busy === "save"}>Save role</Button>}
           </div>
         </div>
       )}
