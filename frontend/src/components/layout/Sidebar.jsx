@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { ChevronDown, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
+import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 
 const OPEN_KEY = "jb_nav_open";
@@ -56,6 +57,17 @@ function Tile({ icon: Icon, active }) {
 }
 
 function Section({ section, isOpen, isActive, onToggle, onNavigate }) {
+  const panel = useRef(null);
+  const mounted = useRef(false);
+  // Children slide in one after another when the section opens (not on first paint).
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return undefined; }
+    if (!isOpen || !panel.current) return undefined;
+    const rows = panel.current.querySelectorAll("a");
+    const tween = gsap.fromTo(rows, { autoAlpha: 0, x: travel(-8) },
+      { autoAlpha: 1, x: 0, duration: dur(DUR.base), ease: EASE_OUT, stagger: 0.03, clearProps: "opacity,visibility,transform" });
+    return () => tween.kill();
+  }, [isOpen]);
   return (
     <div data-nav-section={section.key}>
       <button type="button" onClick={onToggle} aria-expanded={isOpen}
@@ -64,7 +76,7 @@ function Section({ section, isOpen, isActive, onToggle, onNavigate }) {
         <span className="flex-1">{section.label}</span>
         <ChevronDown data-nav-chevron size={16} className={`text-white/40 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
       </button>
-      <div data-nav-panel className={`grid transition-[grid-template-rows] duration-300 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+      <div ref={panel} data-nav-panel className={`grid transition-[grid-template-rows] duration-300 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className="overflow-hidden">
           <div className="ml-[19px] mt-1 flex flex-col gap-0.5 border-l border-white/[0.08] pl-3">
             {section.items.map((item) => <ModuleRow key={item.key} item={item} onNavigate={onNavigate} />)}

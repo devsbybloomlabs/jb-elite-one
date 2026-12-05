@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
@@ -8,6 +8,7 @@ import { buildSections } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
+import { DUR, EASE_IN_OUT, dur, gsap, useRouteEnter } from "@/lib/motion";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
@@ -16,6 +17,20 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const sections = useMemo(() => buildSections(modules), [modules]);
   const navState = useSidebarState(sections, pathname);
+
+  // Sidebar width: animate between the full panel and the icon rail (no tween on first paint).
+  const asideRef = useRef(null);
+  const firstWidth = useRef(true);
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    const w = navState.collapsed ? 100 : 292;
+    if (firstWidth.current) { firstWidth.current = false; gsap.set(el, { width: w }); return; }
+    gsap.to(el, { width: w, duration: dur(DUR.panel), ease: EASE_IN_OUT });
+  }, [navState.collapsed]);
+
+  // Content enters when the module changes (first path segment), never on sub-tab switches.
+  const contentRef = useRouteEnter(pathname.split("/")[1] || "");
 
   // Connect modal state lives in the URL hash (#connect=/contacts) so it survives refresh.
   const readHash = () => window.location.hash.match(/^#connect=(\/[a-z]*)/)?.[1] ?? null;
@@ -40,7 +55,7 @@ export default function AppShell() {
 
   return (
     <div className="board-glow flex min-h-screen">
-      <aside className={`sticky top-0 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-in-out lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
+      <aside ref={asideRef} style={{ width: navState.collapsed ? 100 : 292 }} className="sticky top-0 hidden h-screen shrink-0 p-3 lg:block">
         <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} />
         </div>
@@ -76,7 +91,9 @@ export default function AppShell() {
             <LogOut size={17} />
           </button>
         </header>
-        <Outlet context={{ openConnect }} />
+        <div ref={contentRef}>
+          <Outlet context={{ openConnect }} />
+        </div>
       </main>
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
     </div>

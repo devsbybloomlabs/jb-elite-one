@@ -1,0 +1,64 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
+import gsap from "gsap";
+
+// Shared motion vocabulary. Snappy: UI moves stay under ~320ms, ease-out for entrances.
+export const EASE_OUT = "power3.out";
+export const EASE_IN_OUT = "power2.inOut";
+export const DUR = { fast: 0.16, base: 0.24, panel: 0.32 };
+
+export const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// Reduced motion keeps the change but drops the travel: a short fade, no movement.
+export const travel = (px) => (prefersReducedMotion() ? 0 : px);
+export const dur = (seconds) => (prefersReducedMotion() ? Math.min(seconds, 0.12) : seconds);
+
+// Stagger children marked data-rise inside a container. Runs once on mount.
+// Elements are cleared back to their natural style afterwards, so nothing stays hidden or transformed.
+export function useRiseIn({ selector = "[data-rise]", stagger = 0.05, y = 12, duration = DUR.base, deps = [] } = {}) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return undefined;
+    const items = root.querySelectorAll(selector);
+    if (!items.length) return undefined;
+    const tween = gsap.fromTo(
+      items,
+      { autoAlpha: 0, y: travel(y) },
+      { autoAlpha: 1, y: 0, duration: dur(duration), ease: EASE_OUT, stagger: prefersReducedMotion() ? 0 : stagger, clearProps: "opacity,visibility,transform" },
+    );
+    return () => tween.kill();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return ref;
+}
+
+// One element rising in on mount, offset by its index so a row of cards staggers.
+export function useRiseSelf(index = 0) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const tween = gsap.fromTo(el, { autoAlpha: 0, y: travel(12) },
+      { autoAlpha: 1, y: 0, duration: dur(DUR.base), ease: EASE_OUT, delay: prefersReducedMotion() ? 0 : index * 0.05, clearProps: "opacity,visibility,transform" });
+    return () => { tween.kill(); gsap.set(el, { clearProps: "opacity,visibility,transform" }); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return ref;
+}
+
+// Fade + small rise for a whole route's content when the section changes. No exit animation, so navigation stays instant.
+export function useRouteEnter(key) {
+  const ref = useRef(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return undefined; }
+    const el = ref.current;
+    if (!el) return undefined;
+    const tween = gsap.fromTo(el, { autoAlpha: 0, y: travel(8) }, { autoAlpha: 1, y: 0, duration: dur(0.22), ease: EASE_OUT, clearProps: "opacity,visibility,transform" });
+    return () => { tween.kill(); gsap.set(el, { clearProps: "opacity,visibility,transform" }); };
+  }, [key]);
+  return ref;
+}
+
+export { gsap };
