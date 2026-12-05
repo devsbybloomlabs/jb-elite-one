@@ -122,3 +122,38 @@ def test_plt04_company_param_cannot_escape_scope(who, path):
     from p1_helpers import h
     r = requests.get(f"{BASE}{path}", headers=h(who), params={"company_id": "JBE-TH"})
     assert r.status_code == 403, (path, r.status_code, r.text[:200])
+
+
+# ---------- EXP-01: editing a draft can't undo a submit that landed during the (slow) AI check ----------
+
+def test_exp01_patch_does_not_overwrite_a_claim_submitted_meanwhile(run, monkeypatch):
+    from app.core.db import db
+    from app.core.ids import now
+    from app.modules.expenses import claims
+    cid = uniq("exp")
+    user = {"_id": "usr_qa", "name": "QA", "company_ids": ["*"], "roles": ["admin"]}
+    run(db.expense_claims.insert_one({
+        "_id": cid, "status": "draft", "company_id": "JBE-PH", "employee": {"id": "usr_qa", "name": "QA"},
+        "merchant": "Test", "date": "2026-11-02", "original": {"amount_minor": 100_00, "currency": "PHP"},
+        "currency": "PHP", "amount_minor": 100_00, "settle_via": "reimbursement", "category": "office",
+        "updated_at": now()}))
+
+    async def _ok(*a, **k):
+        return None
+
+    async def slow_assess(c, **k):  # a submit lands while the AI looks at the edit
+        await db.expense_claims.update_one({"_id": cid}, {"$set": {"status": "submitted"}})
+        return {}
+    monkeypatch.setattr(claims, "_own_draft", lambda cid_, user_: db.expense_claims.find_one({"_id": cid_}))
+    monkeypatch.setattr(claims, "_amounts", lambda c: _dict({}))
+    monkeypatch.setattr(claims, "_check_settlement", _ok)
+    monkeypatch.setattr(claims, "assess", slow_assess)
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as e:
+        run(claims.patch_claim(cid, claims.ClaimPatch(merchant="Edited"), user))
+    assert e.value.status_code == 409
+    assert run(db.expense_claims.find_one({"_id": cid}))["status"] == "submitted"
+
+
+async def _dict(d):
+    return d

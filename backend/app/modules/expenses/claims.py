@@ -197,8 +197,12 @@ async def patch_claim(cid: str, body: ClaimPatch, user: dict = Depends(require("
     c.update(await _amounts(c))
     await _check_settlement(c, user)
     c["ai"] = await assess(c)
+    seen = c.get("updated_at")
     c["updated_at"] = now()
-    await db.expense_claims.replace_one({"_id": cid}, c)
+    # the AI check above takes seconds: only write if the claim is still the draft we read (not submitted meanwhile)
+    res = await db.expense_claims.replace_one({"_id": cid, "status": "draft", "updated_at": seen}, c)
+    if not res.matched_count:
+        raise HTTPException(409, "The claim changed while saving (submitted or edited elsewhere); reload it")
     await audit.log(user, "expense.updated", "expense_claim", cid, before=before,
                     after={k: c.get(k) for k in before}, company_id=c["company_id"])
     return out(c)
@@ -207,7 +211,10 @@ async def patch_claim(cid: str, body: ClaimPatch, user: dict = Depends(require("
 @router.delete("/claims/{cid}")
 async def delete_claim(cid: str, user: dict = Depends(require("expenses", "edit"))):
     c = await _own_draft(cid, user)
-    await db.expense_claims.update_one({"_id": cid}, {"$set": {"status": "cancelled", "updated_at": now()}})
+    res = await db.expense_claims.update_one({"_id": cid, "status": "draft"},
+                                             {"$set": {"status": "cancelled", "updated_at": now()}})
+    if not res.modified_count:
+        raise HTTPException(409, "Only a draft claim can be deleted; this one was just submitted")
     if c.get("receipt"):
         await db.expense_receipts.update_one({"_id": c["receipt"]["id"]}, {"$set": {"claim_id": None}})
     await audit.log(user, "expense.cancelled", "expense_claim", cid, company_id=c["company_id"])
