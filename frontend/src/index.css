@@ -78,9 +78,13 @@ body {
   inset: auto -10% -45% 20%;
   height: 120%;
   background: radial-gradient(closest-side, rgba(31, 153, 221, 0.3), transparent);
-  filter: blur(30px);
   pointer-events: none;
 }
+
+/* Sidebar content that swaps (rail <-> full): a plain CSS fade, no JS. */
+@keyframes nav-in { from { opacity: 0; } to { opacity: 1; } }
+.nav-in { animation: nav-in 0.22s ease-out 0.06s both; }
+@media (prefers-reduced-motion: reduce) { .nav-in { animation: none; } }
 
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
@@ -45,19 +45,13 @@ function useNavBadges(modules) {
 
 export function useSidebarState(sections, pathname, modules) {
   const [collapsed, setCollapsedFlag] = useStored(COLLAPSED_KEY, false);
-  // `rail` is what is drawn; `collapsed` is the target. They differ for the ~120ms the labels fade out.
-  const [rail, setRail] = useState(collapsed);
   const [open, setOpen] = useStored(OPEN_KEY, ["overview"]);
   const [pinned, setPinned] = useStored(PINNED_KEY, []);
   const [lastPaths, setLastPaths] = useStored(LAST_KEY, {});
   const badges = useNavBadges(modules);
 
-  const setCollapsed = useCallback((next) => {
-    gsap.killTweensOf("[data-nav-fade]");
-    setCollapsedFlag(next);
-    if (!next) { setRail(false); return; }
-    gsap.to("[data-nav-fade]", { autoAlpha: 0, duration: dur(0.12), ease: "power1.in", onComplete: () => setRail(true) });
-  }, [setCollapsedFlag]);
+  // The rail swaps in at once (like bloom-one): no staged fade/re-render while the width animates.
+  const setCollapsed = setCollapsedFlag;
 
   // The section holding the current page is always open.
   const activeKey = useMemo(
@@ -83,10 +77,10 @@ export function useSidebarState(sections, pathname, modules) {
     setPinned((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
     setOpen((o) => (o.includes("pinned") ? o : [...o, "pinned"]));
   };
-  return useMemo(() => ({ collapsed, rail, setCollapsed, open, toggle, activeKey, pinned, togglePin, lastPaths, badges }),
+  return useMemo(() => ({ collapsed, setCollapsed, open, toggle, activeKey, pinned, togglePin, lastPaths, badges }),
     // toggle/togglePin only close over stable setters
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collapsed, rail, setCollapsed, open, activeKey, pinned, lastPaths, badges]);
+    [collapsed, setCollapsed, open, activeKey, pinned, lastPaths, badges]);
 }
 
 const NavCtx = createContext(null);
@@ -193,8 +187,8 @@ function RailTile({ section, isActive, onNavigate }) {
 
 export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConnect, showConnect, poweredBy, onLogout }) {
   const baseSections = useMemo(() => buildSections(modules), [modules]);
-  const { collapsed, rail: railDrawn, setCollapsed, open, toggle, activeKey, pinned } = state;
-  const rail = railDrawn && !mobile;
+  const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
+  const rail = collapsed && !mobile;
 
   // "Pinned" leads the list once the user has starred something.
   const sections = useMemo(() => {
@@ -203,17 +197,6 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
     return items.length ? [{ key: "pinned", label: "Pinned", icon: Star, items }, ...baseSections] : baseSections;
   }, [baseSections, modules, pinned]);
 
-  // When the drawn mode flips, fade the new content in (the old content has already faded out, or is replaced on expand).
-  const prevRail = useRef(rail);
-  useLayoutEffect(() => {
-    if (prevRail.current === rail) return undefined; // mount (incl. StrictMode's second run) or no real change
-    prevRail.current = rail;
-    if (mobile) return undefined;
-    const tween = gsap.fromTo("[data-nav-fade]", { autoAlpha: 0 },
-      { autoAlpha: 1, duration: dur(0.2), delay: rail ? 0 : 0.1, ease: EASE_OUT, clearProps: "opacity,visibility" });
-    return () => tween.kill();
-  }, [rail, mobile]);
-
   const ctx = useMemo(() => state, [state]);
 
   return (
@@ -221,7 +204,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
       <div data-sidebar data-collapsed={rail} style={mobile ? undefined : rail ? { width: 52 } : { minWidth: 244 }} className="flex h-full min-h-0 flex-col">
         <div className={`mb-5 flex items-center ${rail ? "flex-col gap-3" : "gap-3"}`}>
           <img src="/jb-logo.png" alt="JB Elite" className="h-10 w-10 shrink-0 rounded-full" />
-          {!rail && <span data-nav-fade className="flex-1 whitespace-nowrap text-[15px] font-extrabold tracking-wide">JB ELITE ONE</span>}
+          {!rail && <span className="nav-in flex-1 whitespace-nowrap text-[15px] font-extrabold tracking-wide">JB ELITE ONE</span>}
           {!mobile && (
             <button type="button" onClick={() => setCollapsed(!collapsed)}
                     aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-keyshortcuts="["
@@ -232,7 +215,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
           )}
         </div>
 
-        <div data-nav-fade className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+        <div key={rail ? "rail" : "full"} className="nav-in min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>
             {sections.map((s) => (rail
               ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} onNavigate={onNavigate} />
@@ -241,7 +224,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
           </nav>
         </div>
 
-        <div data-nav-fade className={`mt-3 flex flex-col gap-1 border-t border-white/[0.07] pt-3 ${rail ? "items-center" : ""}`}>
+        <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 border-t border-white/[0.07] pt-3 ${rail ? "items-center" : ""}`}>
           <nav aria-label="Personal" className={`flex flex-col gap-0.5 ${rail ? "items-center" : ""}`}>
             {[{ to: "/me", label: "My HR", icon: IdCard }, { to: "/help", label: "Help", icon: LifeBuoy }].map(({ to, label, icon: Icon }) => (
               <PersonalLink key={to} to={to} label={label} icon={Icon} rail={rail} onNavigate={onNavigate} />

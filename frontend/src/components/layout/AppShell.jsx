@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
@@ -10,12 +10,8 @@ import { buildSections } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
-import { dur, gsap, useRouteEnter } from "@/lib/motion";
+import { useRouteEnter } from "@/lib/motion";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
-
-const PANEL_FULL = 268; // px, panel inside the 12px page gutters
-const PANEL_RAIL = 76;
-const GUTTER = 24; // 12px each side of the panel
 
 export default function AppShell() {
   const { user, modules, logout, can } = useAuth();
@@ -37,27 +33,6 @@ export default function AppShell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [collapsed, setCollapsed]);
-
-  // Sidebar: the fixed panel and the layout spacer beside it (`aside`) tween their widths together, same duration and ease,
-  // so the page grows and shrinks to exactly the space the panel leaves. Both widths are set once at mount (React must never
-  // rewrite them, or it would cut the tween short) and driven by GSAP afterwards. The panel is fixed-position with
-  // `contain: layout paint`, so its own relayout stays cheap.
-  const panelRef = useRef(null);
-  const spacerRef = useRef(null);
-  const [initialPanel] = useState(() => (navState.collapsed ? PANEL_RAIL : PANEL_FULL));
-  const prevCollapsed = useRef(navState.collapsed);
-  useEffect(() => {
-    const panel = panelRef.current;
-    const spacer = spacerRef.current;
-    if (!panel || !spacer) return undefined;
-    if (prevCollapsed.current === navState.collapsed) return undefined; // mount or StrictMode re-run
-    prevCollapsed.current = navState.collapsed;
-    const w = navState.collapsed ? PANEL_RAIL : PANEL_FULL;
-    const opts = { duration: dur(0.36), ease: "power3.inOut", overwrite: true };
-    const tl = gsap.timeline();
-    tl.to(panel, { width: w, ...opts }, 0).to(spacer, { width: w + GUTTER, ...opts }, 0);
-    return () => { tl.kill(); };
-  }, [navState.collapsed]);
 
   // Content enters when the module changes (first path segment), never on sub-tab switches.
   const contentRef = useRouteEnter(pathname.split("/")[1] || "");
@@ -85,9 +60,10 @@ export default function AppShell() {
 
   return (
     <div className="board-glow flex min-h-screen overflow-x-clip">
-      <aside ref={spacerRef} style={{ width: initialPanel + GUTTER }} className="hidden shrink-0 lg:block">
-        <div ref={panelRef} style={{ width: initialPanel, contain: "layout paint" }}
-             className="fixed bottom-3 left-3 top-3 z-30 overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
+      {/* One in-flow sidebar whose width is a CSS transition (compositor-friendly easing, no JS per frame). Its contents have fixed
+          widths (see Sidebar), so only the page beside it relayouts while it animates. */}
+      <aside className={`sticky top-0 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
+        <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} />
         </div>
       </aside>
@@ -100,7 +76,7 @@ export default function AppShell() {
         </SheetContent>
       </Sheet>
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6">
+      <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
         <header className="mb-5 flex items-center gap-3">
           <button aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
             <Menu size={20} />
