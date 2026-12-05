@@ -37,9 +37,19 @@ function Splash() {
 }
 
 function Protected() {
-  const { status } = useAuth();
+  const { status, reload } = useAuth();
   const loc = useLocation();
   if (status === "loading") return <Splash />;
+  if (status === "error") {
+    return (
+      <div className="board-glow grid min-h-screen place-items-center text-sm text-white/60">
+        <div className="text-center">
+          <p>We couldn't reach the server. Your session is still signed in.</p>
+          <button type="button" onClick={reload} className="mt-3 rounded-md bg-[#1F99DD] px-4 py-2 text-white">Try again</button>
+        </div>
+      </div>
+    );
+  }
   if (status === "anon") return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (status === "mfa_setup") return <Navigate to="/mfa-setup" replace />;
   return <AppShell />;

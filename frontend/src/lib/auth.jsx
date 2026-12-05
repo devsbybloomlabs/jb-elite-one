@@ -14,12 +14,21 @@ export function AuthProvider({ children }) {
       const nav = (await api.get("/meta/nav")).data;
       setState({ status: "ready", user: me.user, modules: nav.modules, permissions: nav.permissions });
     } catch (e) {
-      if (e.response?.status === 403) {
-        const me = (await api.get("/auth/me")).data;
-        return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
+      const code = e.response?.status;
+      if (code === 403 && e.response?.data?.detail === "mfa_setup_required") {
+        try {
+          const me = (await api.get("/auth/me")).data;
+          return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
+        } catch {
+          return setState({ status: "error" });
+        }
       }
-      setToken(null);
-      setState({ status: "anon" });
+      // only an auth failure ends the session; a server error or a dropped connection keeps the token
+      if (code === 401 || code === 403) {
+        setToken(null);
+        return setState({ status: "anon" });
+      }
+      setState({ status: "error" });
     }
   }, []);
 
