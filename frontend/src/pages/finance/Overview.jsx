@@ -5,6 +5,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { Card, Status, useAction } from "@/components/biz";
 import { Figure, compact, php } from "./common";
+import { CHART_RESIZE_MS } from "@/lib/motion";
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -97,7 +98,7 @@ export default function Overview() {
             <p className="-mt-2 mb-4 max-w-3xl text-sm text-white/60">Money in from receivables and out to suppliers, by due date (overdue items fall in week one).
               Cash ends the period at <span className="font-semibold text-white">{php(data.projection.at(-1).closing_minor)}</span>; lowest point {php(Math.min(...data.projection.map((w) => w.closing_minor)))}.</p>
             <div className="h-64" role="img" aria-label="13-week cash in and out">
-              <ResponsiveContainer width="100%" height="100%">
+              <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                 <BarChart data={data.projection.map((w) => ({ ...w, out_neg: -w.out_minor }))} stackOffset="sign" margin={{ left: 8, right: 8 }}>
                   <XAxis dataKey="start" tickFormatter={(s) => s.slice(5)} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis tickFormatter={(v) => compact(v).replace("PHP ", "")} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} width={52} />
@@ -106,7 +107,7 @@ export default function Overview() {
                   <Bar dataKey="in_minor" stackId="a" fill="#1F99DD" radius={[4, 4, 0, 0]} name="In" />
                   <Bar dataKey="out_neg" stackId="a" fill="rgba(255,255,255,0.28)" radius={[0, 0, 4, 4]} name="Out" />
                 </BarChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer></div>
             </div>
             <p className="mt-2 text-xs text-white/50"><span className="text-jb-soft">Blue</span> money in, <span className="text-white/80">grey</span> money out.</p>
           </Card>

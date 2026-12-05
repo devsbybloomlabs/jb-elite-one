@@ -79,7 +79,7 @@ export default function Pipeline() {
             </header>
             <ul className="space-y-2">
               {col.items.map((o) => (
-                <li key={o.id} className="rounded-xl bg-black/30 transition hover:bg-white/[0.06]">
+                <li key={o.id} className="rounded-xl bg-black/30 transition [contain-intrinsic-size:auto_150px] [content-visibility:auto] hover:bg-white/[0.06]">
                   <button type="button" onClick={() => nav(o.quotation_ids?.length ? `/sales/quotations/${o.quotation_ids.at(-1)}` : `/sales/customers/${o.customer_code}`)}
                     className="w-full p-3 pb-2 text-left">
                     <p className="text-sm font-medium leading-snug">{o.title}</p>

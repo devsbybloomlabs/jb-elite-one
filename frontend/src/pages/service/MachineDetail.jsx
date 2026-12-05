@@ -11,6 +11,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, KeyVals, useAction } from "@/components/biz";
 import { NATIVE_SELECT, listOf, num } from "./common";
 import { Risk } from "./Machines";
+import { CHART_RESIZE_MS } from "@/lib/motion";
 
 const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
 const TIP = { contentStyle: { background: "#111", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, fontSize: 12 } };
@@ -86,7 +87,7 @@ function AnalysisCard({ serial }) {
             <figure>
               <figcaption className="mb-1 text-xs text-white/60">PPJ per day (limit {a.thresholds.ppj_min})</figcaption>
               <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
+                <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                   <LineChart data={a.daily}>
                     <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
                     <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} {...AXIS} />
@@ -95,13 +96,13 @@ function AnalysisCard({ serial }) {
                     <ReferenceLine y={a.thresholds.ppj_min} stroke="#f87171" strokeDasharray="4 4" />
                     <Line type="monotone" dataKey="ppj" name="PPJ" stroke="#1F99DD" strokeWidth={2} dot={false} />
                   </LineChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer></div>
               </div>
             </figure>
             <figure>
               <figcaption className="mb-1 text-xs text-white/60">Jams per 10k units per day</figcaption>
               <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
+                <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                   <BarChart data={a.daily}>
                     <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
                     <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} {...AXIS} />
@@ -109,7 +110,7 @@ function AnalysisCard({ serial }) {
                     <Tooltip {...TIP} />
                     <Bar dataKey="jam_rate_per_10k" name="Jams per 10k" fill="rgba(31,153,221,0.6)" radius={[3, 3, 0, 0]} />
                   </BarChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer></div>
               </div>
             </figure>
           </div>

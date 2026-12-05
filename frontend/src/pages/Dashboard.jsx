@@ -12,6 +12,7 @@ import CeoView, { EMPTY_FILTERS, FilterBar } from "./dashboard/CeoView";
 import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";
 import { php } from "./dashboard/util";
+import { CHART_RESIZE_MS } from "@/lib/motion";
 
 const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
 const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
@@ -103,7 +104,7 @@ export default function Dashboard() {
           <h2 className="card-title">Sales by month</h2>
           <p className="card-sub">Customer orders booked, last 12 months</p>
           <div className="mt-4 h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
               <BarChart data={d.sales_by_month} margin={{ top: 8, right: 0, left: -4, bottom: 0 }} barCategoryGap="22%">
                 <XAxis dataKey="month" tickFormatter={monthLabel} axisLine={false} tickLine={false} tick={{ fill: "rgba(255,255,255,0.45)", fontSize: 11 }} />
                 <YAxis axisLine={false} tickLine={false} width={64} tickFormatter={php} tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 11 }} />
@@ -112,7 +113,7 @@ export default function Dashboard() {
                   {d.sales_by_month.map((m) => <Cell key={m.month} fill={m.month === cur ? "#1F99DD" : "rgba(255,255,255,0.16)"} />)}
                 </Bar>
               </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer></div>
           </div>
         </section>
         <section className="card p-5" aria-label="Deliveries">

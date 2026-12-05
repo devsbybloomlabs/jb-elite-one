@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Status, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { CompanyPicker, periodOptions, php, whole } from "./common";
+import { CHART_RESIZE_MS } from "@/lib/motion";
 
 const DIMS = [["product_line", "Product line"], ["company", "Company"], ["department", "Department"], ["country", "Country"],
   ["customer", "Customer"], ["supplier", "Supplier"]];
@@ -77,14 +78,14 @@ function Patterns({ company }) {
           <div>
             <p className="mb-1 text-sm text-white/70">{item.name}{item.department ? ` · ${item.department}` : ""}: last 12 months</p>
             <div className="h-56" role="img" aria-label={`Monthly spending on ${item.name}`}>
-              <ResponsiveContainer width="100%" height="100%">
+              <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                 <BarChart data={item.months.map((m, i) => ({ m, v: item.history[i], unusual: item.unusual.some((u) => u.month === m) }))}>
                   <XAxis dataKey="m" tickFormatter={(m) => m.slice(5)} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis hide />
                   <Tooltip formatter={(v) => whole(v, data.currency)} labelStyle={{ color: "#fff" }} contentStyle={{ background: "#111214", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12 }} />
                   <Bar dataKey="v" radius={[4, 4, 0, 0]} fill="#1F99DD" />
                 </BarChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer></div>
             </div>
             <p className="mt-2 text-sm text-white/70">Suggested for {year}: <span className="font-semibold text-white">{whole(item.suggested_total_minor, data.currency)}</span>
               {item.unusual.length > 0 && <> · unusual: {item.unusual.map((u) => u.month).join(", ")}</>}</p>
