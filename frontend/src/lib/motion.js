@@ -50,9 +50,10 @@ export function useRiseSelf(index = 0) {
 // Fade + small rise for a whole route's content when the section changes. No exit animation, so navigation stays instant.
 export function useRouteEnter(key) {
   const ref = useRef(null);
-  const first = useRef(true);
+  const prevKey = useRef(key);
   useEffect(() => {
-    if (first.current) { first.current = false; return undefined; }
+    if (prevKey.current === key) return undefined; // mount (incl. StrictMode's second run): content is already in place
+    prevKey.current = key;
     const el = ref.current;
     if (!el) return undefined;
     const tween = gsap.fromTo(el, { autoAlpha: 0, y: travel(8) }, { autoAlpha: 1, y: 0, duration: dur(0.22), ease: EASE_OUT, clearProps: "opacity,visibility,transform" });

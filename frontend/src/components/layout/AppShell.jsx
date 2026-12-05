@@ -45,12 +45,13 @@ export default function AppShell() {
   const panelRef = useRef(null);
   const spacerRef = useRef(null);
   const [initialPanel] = useState(() => (navState.collapsed ? PANEL_RAIL : PANEL_FULL));
-  const firstWidth = useRef(true);
+  const prevCollapsed = useRef(navState.collapsed);
   useEffect(() => {
     const panel = panelRef.current;
     const spacer = spacerRef.current;
     if (!panel || !spacer) return undefined;
-    if (firstWidth.current) { firstWidth.current = false; return undefined; }
+    if (prevCollapsed.current === navState.collapsed) return undefined; // mount or StrictMode re-run
+    prevCollapsed.current = navState.collapsed;
     const w = navState.collapsed ? PANEL_RAIL : PANEL_FULL;
     const opts = { duration: dur(0.36), ease: "power3.inOut", overwrite: true };
     const tl = gsap.timeline();

@@ -141,10 +141,11 @@ const sectionCount = (section, badges) => section.items.reduce((n, m) => n + (ba
 function Section({ section, isOpen, isActive, onToggle, onNavigate }) {
   const { badges } = useContext(NavCtx);
   const panel = useRef(null);
-  const mounted = useRef(false);
-  // Children slide in one after another when the section opens (not on first paint).
+  const prevOpen = useRef(isOpen);
+  // Children slide in one after another when the section opens (not on first paint, nor StrictMode's second effect run).
   useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return undefined; }
+    if (prevOpen.current === isOpen) return undefined;
+    prevOpen.current = isOpen;
     if (!isOpen || !panel.current) return undefined;
     const rows = panel.current.querySelectorAll("a");
     const tween = gsap.fromTo(rows, { autoAlpha: 0, x: travel(-8) },
@@ -203,9 +204,10 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
   }, [baseSections, modules, pinned]);
 
   // When the drawn mode flips, fade the new content in (the old content has already faded out, or is replaced on expand).
-  const firstRun = useRef(true);
+  const prevRail = useRef(rail);
   useLayoutEffect(() => {
-    if (firstRun.current) { firstRun.current = false; return undefined; }
+    if (prevRail.current === rail) return undefined; // mount (incl. StrictMode's second run) or no real change
+    prevRail.current = rail;
     if (mobile) return undefined;
     const tween = gsap.fromTo("[data-nav-fade]", { autoAlpha: 0 },
       { autoAlpha: 1, duration: dur(0.2), delay: rail ? 0 : 0.1, ease: EASE_OUT, clearProps: "opacity,visibility" });
