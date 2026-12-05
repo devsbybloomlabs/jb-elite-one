@@ -21,8 +21,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
-from app.modules.common import actor, ensure_company, out
-from app.modules.common import PhpConverter
+from app.modules.common import actor, company_currency, ensure_company, out, PhpConverter
 from app.modules.field.common import DEFAULT_COMMISSION
 from app.modules.finance import hooks
 from app.modules.hr import inputs
@@ -87,13 +86,6 @@ def deal_rate(so: dict, pol: dict) -> float:
 
 
 # ---------- deals ----------
-
-async def company_currency(company_id: str) -> str:
-    co = await db.companies.find_one({"_id": company_id}, {"currency": 1})
-    if not co:
-        raise HTTPException(404, "Company not found")
-    return co["currency"]
-
 
 async def candidate_orders(company_id: str, period: str, basis: str) -> list[dict]:
     p = metrics.parse_period(period)
@@ -272,7 +264,7 @@ async def create_run(company_id: str, period: str, by: dict) -> dict:
         raise _dup_draft(company_id, period)
     t = now()
     run = {"_id": new_id("cmr"), "number": None, "company_id": company_id,
-           "currency": await company_currency(company_id), "period": period, "status": "draft", "lines": [],
+           "currency": await company_currency(company_id, required=True), "period": period, "status": "draft", "lines": [],
            "adjustments": [], "total_minor": 0, "approval_id": None, "approved_on": None,
            "created_by": by if "type" in by else actor(by), "created_at": t, "updated_at": t,
            "events": [{"at": t, "type": "created", "by": by.get("name")}]}

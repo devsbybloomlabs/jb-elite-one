@@ -8,7 +8,6 @@ Supplier invoices from purchasing (PUR-06) become payables once matched or accep
 the `payment` approval chain (AI-07) before they can be marked paid."""
 
 import datetime as dt
-import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,7 +21,7 @@ from app.core.ids import new_id, now
 from app.core.money import CURRENCIES
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
-from app.modules.common import actor, ensure_company, get_scoped, out
+from app.modules.common import actor, ensure_company, get_scoped, out, search
 from app.modules.finance import ledger
 from app.modules.finance.common import (ACC, DEFAULT_COGS_PCT, DEFAULT_MILESTONES, REVENUE_BY_CATEGORY, company,
                                         convert, due_date, split_pct)
@@ -478,8 +477,7 @@ async def list_invoices(user: dict = Depends(require("finance")), status: str | 
         f["status"] = {"$in": list(OPEN)}
         f["due_date"] = {"$lt": today()}
     if q:
-        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
-        f["$or"] = [{"number": rx}, {"customer_name": rx}, {"so_number": rx}]
+        f.update(search(q, "number", "customer_name", "so_number"))
     items = [_view(i) async for i in db.invoices.find(f).sort([("created_at", -1)]).limit(limit)]
     return {"items": items}
 
@@ -733,8 +731,7 @@ async def list_payables(user: dict = Depends(require("finance")), status: str | 
     elif status:
         f["ap.status"] = status
     if q:
-        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
-        f["$or"] = [{"invoice_no": rx}, {"supplier_name": rx}, {"po_number": rx}]
+        f.update(search(q, "invoice_no", "supplier_name", "po_number"))
     t = today()
     items = []
     async for i in db.supplier_invoices.find(f).sort("ap.due_date", 1).limit(500):

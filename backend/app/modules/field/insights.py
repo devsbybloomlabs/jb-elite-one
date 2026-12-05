@@ -13,8 +13,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
-from app.modules.common import actor, ensure_company, out
-from app.modules.common import PhpConverter
+from app.modules.common import actor, ensure_company, out, PhpConverter
 from app.core.dates import local_today, period_range, utc_midnight
 from app.modules.field.common import DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, is_manager
 from app.rules import get

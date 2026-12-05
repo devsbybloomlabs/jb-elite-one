@@ -22,11 +22,11 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
-from app.modules.common import ensure_company, out
+from app.modules.common import company_currency, ensure_company, out
 from app.modules.finance import hooks
 from app.modules.hr import inputs as pin
 from app.core.dates import local_today
-from app.modules.hr.common import company_currency, month_bounds, payroll_cfg, working_days
+from app.modules.hr.common import month_bounds, payroll_cfg, working_days
 from app.modules.hr.statutory import payslip as compute_slip
 from app.modules.hr.time import month_summary
 

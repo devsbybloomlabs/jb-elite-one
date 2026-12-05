@@ -78,3 +78,19 @@ class PhpConverter:
                 self.rates[cur] = None
         rate = self.rates[cur]
         return int(round((minor or 0) * rate)) if rate is not None else 0
+
+
+def pct(a, b) -> float | None:
+    """a as a percentage of b, one decimal; None when b is 0 (no basis, not 0%)."""
+    return round(100 * a / b, 1) if b else None
+
+
+CURRENCY_OF = {"JBE-PH": "PHP", "JBE-TH": "THB", "JBE-SG": "SGD", "JBE-US": "USD"}  # fallback before setup
+
+
+async def company_currency(company_id: str, *, required: bool = False) -> str:
+    """The company's functional currency. `required` refuses an unknown company (404) instead of falling back."""
+    co = await db.companies.find_one({"_id": company_id}, {"currency": 1})
+    if not co and required:
+        raise HTTPException(404, "Company not found")
+    return (co or {}).get("currency") or CURRENCY_OF.get(company_id, "PHP")

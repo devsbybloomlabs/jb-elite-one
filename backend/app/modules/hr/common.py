@@ -15,7 +15,6 @@ from app.rules import get
 SENSITIVE = ("gov_ids", "bank")
 PLAIN_KEYS = {"bank_name"}  # stored encrypted with the rest, but not secret enough to mask  # stored encrypted as <field>_enc {key: ciphertext}
 COUNTRY_OF = {"JBE-PH": "PH", "JBE-TH": "TH", "JBE-SG": "SG", "JBE-US": "US"}
-CURRENCY_OF = {"JBE-PH": "PHP", "JBE-TH": "THB", "JBE-SG": "SGD", "JBE-US": "USD"}
 
 
 def parse_day(s: str, name: str = "date") -> date:
@@ -60,11 +59,6 @@ async def payroll_cfg(company_id: str) -> dict:
     if not cfg:
         raise HTTPException(400, f"No payroll settings for {company_id} yet. A super admin adds them under Rules, Payroll configuration.")
     return cfg
-
-
-async def company_currency(company_id: str) -> str:
-    c = await db.companies.find_one({"_id": company_id}, {"currency": 1})
-    return (c or {}).get("currency") or CURRENCY_OF.get(company_id, "PHP")
 
 
 # ---------- sensitive fields ----------

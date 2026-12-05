@@ -19,8 +19,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
-from app.modules.common import AI_USER, actor, ensure_company, out, search
-from app.modules.common import PhpConverter
+from app.modules.common import actor, AI_USER, ensure_company, out, PhpConverter, search
 from app.modules.field.common import visit_filter
 from app.rules import get
 

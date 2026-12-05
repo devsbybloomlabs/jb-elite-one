@@ -20,7 +20,7 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import can, require, scope_filter
-from app.modules.common import actor, ensure_company, out
+from app.modules.common import actor, ensure_company, out, search
 from app.modules.finance.common import ACCOUNT_TYPES, CF_CLASSES, COA_TEMPLATE, DEFAULT_TAX, company, iso
 
 register(Dataset("journal_entries", "Journal entries", "journal_entries", "finance",
@@ -305,9 +305,7 @@ async def list_journals(user: dict = Depends(require("finance")), company_id: st
     if source:
         f["source.type"] = source
     if q:
-        import re
-        rx = {"$regex": re.escape(q), "$options": "i"}
-        f["$or"] = [{"number": rx}, {"memo": rx}, {"source.number": rx}]
+        f.update(search(q, "number", "memo", "source.number"))
     items = [out(j) async for j in db.journal_entries.find(f).sort([("date", -1), ("created_at", -1)]).limit(limit)]
     return {"items": items}
 

@@ -12,8 +12,7 @@ from app.core.db import db
 from app.core.export import to_csv
 from app.core.rbac import require
 from app.modules.auth.deps import current_user
-from app.modules.common import ensure_company
-from app.modules.common import PhpConverter
+from app.modules.common import ensure_company, pct, PhpConverter
 from app.modules.kpi import metrics as m
 from app.modules.kpi.commissions import EARNED, FREED, PENDING
 from app.modules.kpi.commissions import router as commissions_router
@@ -46,9 +45,9 @@ def _sum_attendance(rows: list[dict]) -> dict:
     absent = sum((r["attendance"] or {}).get("days_absent", 0) for r in rows)
     done = sum((r["tasks"] or {}).get("tasks_done", 0) for r in rows)
     total = sum((r["tasks"] or {}).get("tasks", 0) for r in rows)
-    return {"attendance_rate_pct": m._pct(present, present + absent),
+    return {"attendance_rate_pct": pct(present, present + absent),
             "late_count": sum((r["attendance"] or {}).get("late_count", 0) for r in rows),
-            "task_completion_pct": m._pct(done, total), "tasks": total, "people": len(rows),
+            "task_completion_pct": pct(done, total), "tasks": total, "people": len(rows),
             "has_attendance": any(r["attendance"] for r in rows)}
 
 
@@ -69,7 +68,7 @@ async def _sales_targets(persons: list[dict], months: int) -> dict[str, int]:
 
 def _attain(row: dict, targets: dict[str, int]) -> dict:
     t = targets.get(row["key"])
-    return {**row, "target_php_minor": t, "attainment_pct": m._pct(row["po_php_minor"], t) if t else None}
+    return {**row, "target_php_minor": t, "attainment_pct": pct(row["po_php_minor"], t) if t else None}
 
 
 # ---------- KPI-01 dashboards ----------
@@ -111,7 +110,7 @@ async def dashboard(user: dict = Depends(require("kpi")), period: str | None = N
                       **_sum_attendance(by_dept.get(name, [])), "service": _sum_engineers(by_dept.get(name, []))})
     tgt = sum(targets.values())
     return {"period": p, "company_id": company_id, "department": department,
-            "sales": {**m.finish_sales(total), "target_php_minor": tgt, "attainment_pct": m._pct(total["po_php_minor"], tgt)},
+            "sales": {**m.finish_sales(total), "target_php_minor": tgt, "attainment_pct": pct(total["po_php_minor"], tgt)},
             "service": _sum_engineers(perf), "people": _sum_attendance(perf), "departments": depts,
             "top_reps": [r for r in reps if r["target_php_minor"] or r["pos"]][:5], "currency": "PHP"}
 
@@ -145,7 +144,7 @@ async def individual(person: dict, p: dict) -> dict:
     if has_sales:
         t = await m.sales_target(uid, p["months"]) if "sales_rep" in person["roles"] else None
         out["sales"] = {**m.finish_sales(mine), "target_php_minor": t,
-                        "attainment_pct": m._pct(mine["po_php_minor"], t) if t else None}
+                        "attainment_pct": pct(mine["po_php_minor"], t) if t else None}
     perf = (await m.performance_rows([person], p["start"], p["end"], p["months"]))[0]
     checks = list(perf["checks"])
     if has_sales:
@@ -156,7 +155,7 @@ async def individual(person: dict, p: dict) -> dict:
             checks.append(m.judge("quote_win_rate_pct", out["sales"]["quote_win_rate_pct"], tg["quote_win_rate_pct"]))
     scored = [c for c in checks if c["met"] is not None]
     out.update(attendance=perf["attendance"], tasks=perf["tasks"], engineer=perf["engineer"], checks=checks,
-               score_pct=m._pct(sum(1 for c in scored if c["met"]), len(scored)))
+               score_pct=pct(sum(1 for c in scored if c["met"]), len(scored)))
     months = m.month_periods(p["label"])
     first = m.parse_period(months[0])
     lines = [ln async for ln in db.commission_lines.find(
@@ -240,12 +239,12 @@ async def targets(user: dict = Depends(require("kpi")), period: str | None = Non
             for k in ("target_php_minor", "po_php_minor", "worked_php_minor", "windfall_php_minor"):
                 g[k] += r[k] or 0
         for g in out.values():
-            g["attainment_pct"] = m._pct(g["po_php_minor"], g["target_php_minor"])
+            g["attainment_pct"] = pct(g["po_php_minor"], g["target_php_minor"])
         return sorted(out.values(), key=lambda g: g["label"])
     perf = await m.performance_rows(persons, p["start"], p["end"], p["months"])
     total_t, total_a = sum(r["target_php_minor"] or 0 for r in reps), sum(r["po_php_minor"] for r in reps)
     return {"period": p, "reps": reps, "departments": group("department"), "companies": group("company_id"),
-            "totals": {"target_php_minor": total_t, "po_php_minor": total_a, "attainment_pct": m._pct(total_a, total_t)},
+            "totals": {"target_php_minor": total_t, "po_php_minor": total_a, "attainment_pct": pct(total_a, total_t)},
             "kpis": [{"id": r["id"], "name": r["name"], "department": r["department"], "group": r["group"],
                       "checks": r["checks"], "score_pct": r["score_pct"]} for r in perf]}
 
@@ -347,7 +346,7 @@ async def incentive_rows(user: dict, p: dict, company_id: str | None) -> dict:
         runs[ln["run_id"]]["total_php_minor"] += conv["amount_minor"]
     rows = sorted(reps.values(), key=lambda r: (-r["earned_php_minor"], -r["pending_php_minor"]))
     for r in rows:
-        r["worked_share_pct"] = m._pct(r["worked_php_minor"], r["worked_php_minor"] + r["windfall_php_minor"])
+        r["worked_share_pct"] = pct(r["worked_php_minor"], r["worked_php_minor"] + r["windfall_php_minor"])
         best = {}
         for a in r["attainment"]:
             best[a["period"]] = a["pct"]

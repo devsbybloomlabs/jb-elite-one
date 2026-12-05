@@ -14,8 +14,7 @@ from app.core.db import db
 from app.core.ids import now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
-from app.modules.common import actor, out
-from app.modules.common import PhpConverter
+from app.modules.common import actor, out, PhpConverter
 from app.modules.field.common import DEFAULT_MATCH_WINDOW_DAYS, is_manager
 from app.rules import get
 

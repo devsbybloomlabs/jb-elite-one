@@ -32,7 +32,7 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.integrations import machines as parsers
-from app.modules.common import actor
+from app.modules.common import actor, ensure_company
 from app.modules.intel.rules import DEFAULT_MACHINE_THRESHOLDS, DEFAULT_PART_LIFECYCLE
 from app.modules.service import common
 from app.rules import get
@@ -504,9 +504,7 @@ async def fleet(user: dict = Depends(require("service")), risk: str | None = Non
     """Machines with uploaded data, worst first; `q` searches the whole installed base by serial, model or customer."""
     scope = scope_filter(user)
     if company_id:
-        common_ok = "*" in (user.get("company_ids") or []) or company_id in (user.get("company_ids") or [])
-        if not common_ok:
-            raise HTTPException(403, f"You don't have access to {company_id}")
+        ensure_company(user, company_id)
         scope = {**scope, "company_id": company_id}
     if q:
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}

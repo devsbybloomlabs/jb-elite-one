@@ -10,7 +10,7 @@ from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.rbac import require
-from app.modules.common import ensure_company
+from app.modules.common import ensure_company, pct
 from app.modules.service.common import is_manager, ticket_filter
 from app.modules.service.rules import DEFAULT_REPAIR, DEFAULT_SLA
 from app.modules.service.sla import clock, ensure_sla
@@ -34,10 +34,6 @@ def _avg(xs: list[float], nd: int = 1) -> float | None:
     return round(sum(xs) / len(xs), nd) if xs else None
 
 
-def _pct(a: int, b: int) -> float | None:
-    return round(a / b * 100, 1) if b else None
-
-
 def _workdays(start: date, end: date) -> int:
     return max(1, sum((start + timedelta(days=i)).weekday() < 5 for i in range((end - start).days + 1)))
 
@@ -49,7 +45,7 @@ def _bucket() -> dict:
 def _summarise(b: dict, days: int) -> dict:
     return {"tickets": b["tickets"], "resolved": b["resolved"], "response_minutes": _avg(b["response"], 0),
             "resolution_hours": _avg(b["resolution"]), "repair_hours": _avg(b["repair"], 2),
-            "first_time_fix_pct": _pct(sum(b["ftf"]), len(b["ftf"])), "jobs_completed": b["jobs"],
+            "first_time_fix_pct": pct(sum(b["ftf"]), len(b["ftf"])), "jobs_completed": b["jobs"],
             "jobs_per_day": round(b["jobs"] / days, 2)}
 
 
@@ -155,7 +151,7 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
     reps = await repeat_failures({k: v for k, v in scope.items() if k != "assigned_to.id"} if is_manager(user) else scope,
                                  start, end, int(policy.get("repeat_failure_days", 30)))
     summary.update(repeat_failures=sum(r["count"] for r in reps), sla_breaches=breaches,
-                   sla_met_pct=_pct(met, closed))
+                   sla_met_pct=pct(met, closed))
     engineers = sorted(({"user_id": k, "name": b["name"], **_summarise(b, days)} for k, b in by_eng.items()),
                        key=lambda e: (-e["jobs_completed"], -e["tickets"], e["name"] or ""))
     return {"from": start_d.isoformat(), "to": end_d.isoformat(), "working_days": days, "summary": summary,

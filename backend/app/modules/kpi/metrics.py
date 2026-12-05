@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from app.core.db import db
 from app.core.rbac import can
-from app.modules.common import PhpConverter
+from app.modules.common import pct, PhpConverter
 from app.core.dates import local_midnight, period_range, utc_midnight
 from app.modules.field.common import DEFAULT_TARGETS
 from app.modules.kpi.rules import DEFAULT_KPI_TARGETS, LOWER_IS_BETTER
@@ -177,18 +177,14 @@ def finish_sales(f: dict) -> dict:
     """Derived rates on a summed fact row: GP, margin, win rate and the funnel conversions."""
     d = dict(f)
     d["gp_php_minor"] = d["revenue_php_minor"] - d["cogs_php_minor"]
-    d["gp_margin_pct"] = _pct(d["gp_php_minor"], d["revenue_php_minor"])
+    d["gp_margin_pct"] = pct(d["gp_php_minor"], d["revenue_php_minor"])
     decided = d["quotes_won"] + d["quotes_lost"]
-    d["quote_win_rate_pct"] = _pct(d["quotes_won"], decided)
-    d["conversion"] = {"visit_to_rfq_pct": _pct(d["rfqs"], d["visits"]), "rfq_to_quote_pct": _pct(d["quotes"], d["rfqs"]),
-                       "quote_to_po_pct": _pct(d["pos"], d["quotes"]),
-                       "po_to_revenue_pct": _pct(d["revenue_php_minor"], d["po_php_minor"]),
+    d["quote_win_rate_pct"] = pct(d["quotes_won"], decided)
+    d["conversion"] = {"visit_to_rfq_pct": pct(d["rfqs"], d["visits"]), "rfq_to_quote_pct": pct(d["quotes"], d["rfqs"]),
+                       "quote_to_po_pct": pct(d["pos"], d["quotes"]),
+                       "po_to_revenue_pct": pct(d["revenue_php_minor"], d["po_php_minor"]),
                        "revenue_to_gp_pct": d["gp_margin_pct"]}
     return d
-
-
-def _pct(a, b) -> float | None:
-    return round(100 * a / b, 1) if b else None
 
 
 def add(into: dict, f: dict, keys=SALES_KEYS):
@@ -272,7 +268,7 @@ def engineer_summary(rows: list[dict]) -> dict:
     return {"tickets": len(rows), "resolved": sum(1 for r in rows if r["resolved"]),
             "response_minutes": round(sum(resp) / len(resp) / 60, 1) if resp else None,
             "resolution_hours": round(sum(res) / len(res) / 3600, 1) if res else None,
-            "resolution_rate_pct": _pct(sum(1 for r in rows if r["resolved"]), len(rows))}
+            "resolution_rate_pct": pct(sum(1 for r in rows if r["resolved"]), len(rows))}
 
 
 # ---------- everyone: attendance and tasks (KPI-06) ----------
@@ -292,7 +288,7 @@ async def attendance(uids: list[str], start: str, end: str) -> dict[str, dict]:
         worked = r["present"] + r["absent"]
         out[r["_id"]] = {"days_present": r["present"], "days_absent": r["absent"], "late_count": r["late"],
                          "late_minutes": r["late_minutes"], "leave_days": r["leave"], "hours": round(r["hours"], 1),
-                         "attendance_rate_pct": _pct(r["present"], worked)}
+                         "attendance_rate_pct": pct(r["present"], worked)}
     return out
 
 
@@ -304,8 +300,8 @@ async def tasks(uids: list[str], start: str, end: str) -> dict[str, dict]:
                         "done": {"$sum": {"$cond": [{"$eq": ["$status", "done"]}, 1, 0]}},
                         "on_time": {"$sum": {"$cond": [{"$and": [{"$eq": ["$status", "done"]},
                                                                  {"$lte": ["$done_at", "$due_at"]}]}, 1, 0]}}}}]):
-        out[r["_id"]] = {"tasks": r["n"], "tasks_done": r["done"], "task_completion_pct": _pct(r["done"], r["n"]),
-                         "on_time_pct": _pct(r["on_time"], r["done"])}
+        out[r["_id"]] = {"tasks": r["n"], "tasks_done": r["done"], "task_completion_pct": pct(r["done"], r["n"]),
+                         "on_time_pct": pct(r["on_time"], r["done"])}
     return out
 
 
@@ -332,5 +328,5 @@ async def performance_rows(persons: list[dict], start: str, end: str, months: in
                        judge("resolution_hours", eng["resolution_hours"], tg.get("resolution_hours"))]
         scored = [c for c in checks if c["met"] is not None]
         rows.append({**p, "attendance": a or None, "tasks": t or None, "engineer": eng, "checks": checks,
-                     "score_pct": _pct(sum(1 for c in scored if c["met"]), len(scored))})
+                     "score_pct": pct(sum(1 for c in scored if c["met"]), len(scored))})
     return rows

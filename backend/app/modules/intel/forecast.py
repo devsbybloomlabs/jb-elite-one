@@ -27,8 +27,7 @@ from app.core.db import db
 from app.core.export import Dataset, register, to_csv, to_xlsx
 from app.core.ids import new_id, now
 from app.core.rbac import can, require, scope_filter
-from app.modules.common import AI_USER, actor
-from app.modules.common import PhpConverter
+from app.modules.common import actor, AI_USER, PhpConverter
 from app.modules.field.common import DEFAULT_TARGETS
 from app.modules.intel import catalog
 from app.modules.intel.rules import DEFAULT_FORECAST

@@ -11,8 +11,8 @@ from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.org import COMPANIES, DEPARTMENTS
 from app.core.rbac import require, scope_filter
-from app.modules.common import ensure_company, out, search
-from app.modules.hr.common import COUNTRY_OF, company_currency, employee_out, encrypt_fields, get_employee, reveal
+from app.modules.common import company_currency, ensure_company, out, search
+from app.modules.hr.common import COUNTRY_OF, employee_out, encrypt_fields, get_employee, reveal
 
 router = APIRouter()
 

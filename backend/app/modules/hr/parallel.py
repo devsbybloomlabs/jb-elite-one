@@ -13,8 +13,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.integrations.payroll_tools import get_tool
-from app.modules.common import ensure_company, out
-from app.modules.hr.common import company_currency
+from app.modules.common import company_currency, ensure_company, out
 from app.modules.hr.rules import DEFAULT_PARALLEL_RUN
 from app.rules import get
 
