@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { CircleQuestionMark, LogOut, Menu, UserCog } from "lucide-react";
+import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
+import Breadcrumb from "@/components/layout/Breadcrumb";
+import CommandPalette from "@/components/layout/CommandPalette";
 import NotificationBell from "@/components/layout/NotificationBell";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
 import { buildSections } from "@/components/layout/nav";
@@ -16,7 +18,21 @@ export default function AppShell() {
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();
   const sections = useMemo(() => buildSections(modules), [modules]);
-  const navState = useSidebarState(sections, pathname);
+  const navState = useSidebarState(sections, pathname, modules);
+  const [palette, setPalette] = useState(false);
+  const { collapsed, setCollapsed } = navState;
+
+  // Keyboard: Cmd/Ctrl+K opens the palette, "[" toggles the sidebar (ignored while typing).
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((o) => !o); return; }
+      const t = e.target;
+      const typing = t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || "");
+      if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing && window.matchMedia("(min-width: 1024px)").matches) setCollapsed(!collapsed);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [collapsed, setCollapsed]);
 
   // Sidebar width: animate between the full panel and the icon rail (no tween on first paint).
   const asideRef = useRef(null);
@@ -74,7 +90,13 @@ export default function AppShell() {
           <button aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
             <Menu size={20} />
           </button>
-          <div className="flex-1" />
+          <div className="flex min-w-0 flex-1 items-center"><Breadcrumb /></div>
+          <button type="button" onClick={() => setPalette(true)} aria-label="Search and jump" aria-keyshortcuts="Control+K Meta+K"
+                  className="hidden items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/55 transition hover:bg-white/10 hover:text-white sm:flex">
+            <Search size={14} />
+            <span>Search</span>
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/60">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+          </button>
           <NavLink to="/help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <CircleQuestionMark size={18} />
           </NavLink>
@@ -95,6 +117,7 @@ export default function AppShell() {
           <Outlet context={{ openConnect }} />
         </div>
       </main>
+      <CommandPalette open={palette} onOpenChange={setPalette} lastPaths={navState.lastPaths} />
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
     </div>
   );
