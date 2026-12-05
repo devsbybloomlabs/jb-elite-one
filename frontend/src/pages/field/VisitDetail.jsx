@@ -102,6 +102,7 @@ function Recording({ visit, reload }) {
       mr.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        if (left.current) return; // page closed mid-recording: just release the mic
         clearInterval(timer.current);
         const type = (mr.mimeType || "audio/webm").split(";")[0];
         upload(new Blob(chunks.current, { type }), `meeting.${type.includes("mp4") ? "m4a" : "webm"}`);
@@ -115,7 +116,14 @@ function Recording({ visit, reload }) {
     }
   };
   const stop = () => { rec?.stop(); setRec(null); };
-  useEffect(() => () => clearInterval(timer.current), []);
+  const left = useRef(false);
+  const live = useRef(null);
+  live.current = rec;
+  useEffect(() => () => {
+    clearInterval(timer.current);
+    left.current = true;
+    if (live.current?.state === "recording") live.current.stop(); // its onstop stops the mic tracks
+  }, []);
   const saveNotes = async () => {
     const r = await run("notes", () => api.post(`/field/visits/${visit.id}/notes`, { notes }), "Minutes drafted from your notes");
     if (r) reload();
