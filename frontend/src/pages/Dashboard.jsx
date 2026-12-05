@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRiseSelf } from "@/lib/motion";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
@@ -16,7 +17,8 @@ const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", 
 const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
 const KPI_MODULE = { sales_mtd: "logistics", open_quotes: "sales", open_pos: "purchasing", deliveries: "logistics", inventory: "inventory" };
 
-function Kpi({ k }) {
+function Kpi({ k, index = 0 }) {
+  const riseRef = useRiseSelf(index);
   const { can } = useAuth();
   const body = (
     <>
@@ -28,8 +30,8 @@ function Kpi({ k }) {
       {k.delta_pct != null && <p className={`mt-1 text-xs font-semibold ${k.delta_pct >= 0 ? "text-jb-soft" : "text-rose-400"}`}>{k.delta_pct >= 0 ? "+" : ""}{k.delta_pct}%</p>}
     </>
   );
-  const cls = "card rise block p-4 transition";
-  return can(KPI_MODULE[k.key]) ? <Link to={KPI_LINK[k.key]} className={`${cls} hover:bg-white/[0.03]`}>{body}</Link> : <div className={cls}>{body}</div>;
+  const cls = "card block p-4 transition";
+  return can(KPI_MODULE[k.key]) ? <Link ref={riseRef} to={KPI_LINK[k.key]} className={`${cls} hover:bg-white/[0.03]`}>{body}</Link> : <div ref={riseRef} className={cls}>{body}</div>;
 }
 
 /** P6 SVC-06: today's after-work reports and the service counts, when the API sends them. */
@@ -95,7 +97,7 @@ export default function Dashboard() {
       <FilterBar filters={filters} setFilters={setFilters} />
       <CeoView filters={filters} />
       <h2 className="pt-2 text-sm font-semibold text-white/80">Live today</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{d.kpis.map((k) => <Kpi key={k.key} k={k} />)}</div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{d.kpis.map((k, i) => <Kpi key={k.key} k={k} index={i} />)}</div>
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <section className="card p-5" aria-label="Sales by month">
           <h2 className="card-title">Sales by month</h2>

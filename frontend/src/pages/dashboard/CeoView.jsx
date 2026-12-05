@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useRiseSelf } from "@/lib/motion";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { localToday } from "@/lib/format";
@@ -35,11 +36,12 @@ export function FilterBar({ filters, setFilters }) {
   );
 }
 
-function HeadCard({ h }) {
+function HeadCard({ h, index = 0 }) {
+  const riseRef = useRiseSelf(index);
   const floor = h.target_kind === "floor";
   const ratio = h.target_minor ? Math.min(1, Math.max(0, h.value_minor / h.target_minor)) : null;
   return (
-    <div className="card rise p-4" data-testid={`headline-${h.key}`}>
+    <div ref={riseRef} className="card p-4" data-testid={`headline-${h.key}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs text-white/50">{h.label}</p>
         {h.delta_pct != null && (
@@ -208,7 +210,7 @@ export default function CeoView({ filters }) {
           <h2 className="text-sm font-semibold text-white/80">{fa.label} · {fa.companies.length === 1 ? fa.companies[0] : `${fa.companies.length} companies`}</h2>
           <p className="text-xs text-white/40">Targets are placeholders until the client's targets arrive</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{data.headline.map((h) => <HeadCard key={h.key} h={h} />)}</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{data.headline.map((h, i) => <HeadCard key={h.key} h={h} index={i} />)}</div>
         {fa.notes?.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-white/45">{fa.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       </section>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_3fr] [&>*]:min-w-0">
