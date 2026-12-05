@@ -8,12 +8,13 @@ a write, so the agent only says "done" when the system confirms it (TMS-08).
 
 from datetime import date
 
-from app.core import audit, seq
+from app.core import audit
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.modules.common import AI_USER
+from app.modules.service.tickets import open_from_channel
 
 TOOLS = [
     {"name": "order_status",
@@ -107,21 +108,13 @@ async def quote_status(client: dict, reference: str = "", **_) -> dict:
 
 async def create_ticket(client: dict, subject: str = "", description: str = "", priority: str = "normal",
                         conversation_id: str | None = None, source: str = "teams", serial_no: str | None = None,
-                        actor_user: dict | None = None, **_) -> dict:
-    """Also used by the customer portal (CSX-05): `source="portal"`, `actor_user` = the portal user."""
-    t = now()
-    tid = new_id("tkt")
-    number = await seq.next_number("TK", client["company_id"])
-    await db.tickets.insert_one({
-        "_id": tid, "number": number, "customer_code": client["customer_code"], "customer_name": client.get("customer_name"),
-        "contact_id": client.get("contact_id"), "company_id": client["company_id"], "subject": subject[:200] or "Support request",
-        "description": description[:4000], "priority": priority if priority in ("normal", "high") else "normal",
-        "status": "open", "source": source if source in ("teams", "portal") else "teams", "conversation_id": conversation_id,
-        "serial_no": serial_no, "created_by": _actor(actor_user), "created_at": t})
-    saved = await db.tickets.find_one({"_id": tid})
-    if saved:  # P6: SLA clocks, AI troubleshooting suggestions and the false-urgency check
-        from app.modules.service.tickets import after_create
-        await after_create(saved)
+                        actor_user: dict | None = None, extra: dict | None = None, **_) -> dict:
+    """Also used by the customer portal (CSX-05): `source="portal"`, `actor_user` = the portal user, `extra` = its
+    fields (machine, portal user, first event)."""
+    saved = await open_from_channel(client, subject=subject, description=description, priority=priority, source=source,
+                                    conversation_id=conversation_id, serial_no=serial_no, created_by=_actor(actor_user),
+                                    extra=extra)
+    tid, number = (saved["_id"], saved["number"]) if saved else (None, None)
     await notify(title=f"New service ticket {number} from {client.get('customer_name')}", body=subject[:200],
                  tier="urgent" if priority == "high" else "standard", roles=["service_manager"],
                  link=f"/service/tickets/{tid}", entity="ticket", entity_id=tid)

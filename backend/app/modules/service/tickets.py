@@ -152,6 +152,25 @@ async def after_create(t: dict, user: dict | None = None) -> None:
         await llm.record_failure("ticket_triage", repr(e), {"ticket_id": t["_id"]})
 
 
+async def open_from_channel(client: dict, *, subject: str, description: str, priority: str, source: str,
+                            conversation_id: str | None, serial_no: str | None, created_by: dict,
+                            extra: dict | None = None) -> dict | None:
+    """A ticket raised by a customer channel (Teams agent, portal): stored here, then SLA and AI triage.
+    Other modules create tickets only through this; the service desk's own form is create_ticket below."""
+    tid = new_id("tkt")
+    await db.tickets.insert_one({
+        "_id": tid, "number": await seq.next_number("TK", client["company_id"]), "customer_code": client["customer_code"],
+        "customer_name": client.get("customer_name"), "contact_id": client.get("contact_id"),
+        "company_id": client["company_id"], "subject": subject[:200] or "Support request", "description": description[:4000],
+        "priority": priority if priority in ("normal", "high") else "normal", "status": "open",
+        "source": source if source in ("teams", "portal") else "teams", "conversation_id": conversation_id,
+        "serial_no": serial_no, "created_by": created_by, "created_at": now(), **(extra or {})})
+    saved = await db.tickets.find_one({"_id": tid})
+    if saved:
+        await after_create(saved)
+    return saved
+
+
 @router.post("/tickets")
 async def create_ticket(body: TicketIn, user: dict = Depends(require("service", "create"))):
     common.check_priority(body.priority)

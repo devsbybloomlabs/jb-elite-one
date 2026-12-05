@@ -322,15 +322,14 @@ async def create_ticket(body: TicketIn, user: dict = Depends(portal_user)):
     contact = await db.contacts.find_one({"customer_code": cust["code"], "email": user["email"]}, {"_id": 1})
     client = {"customer_code": cust["code"], "customer_name": cust.get("name"), "company_id": cust["company_id"],
               "contact_id": contact and contact["_id"]}
+    extra = {"machine": {"serial_no": eq["serial_no"], "model": eq.get("model")} if eq else None, "assigned_to": None,
+             "portal_user": {"id": user["_id"], "name": user.get("name"), "email": user["email"]},
+             "events": [{"at": now(), "by": {"id": user["_id"], "name": user.get("name")}, "type": "created",
+                         "source": "portal", "priority": body.priority}]}
     r = await support_tools.create_ticket(client, subject=body.subject.strip(), description=body.description.strip(),
                                           priority=body.priority, source="portal", serial_no=eq and eq["serial_no"],
-                                          actor_user=user)
+                                          actor_user=user, extra=extra)
     if not r["ok"]:
         raise HTTPException(500, "The ticket could not be saved. Try again.")
     tid = r["data"]["ticket_id"]
-    await db.tickets.update_one({"_id": tid}, {
-        "$set": {"machine": {"serial_no": eq["serial_no"], "model": eq.get("model")} if eq else None,
-                 "assigned_to": None, "portal_user": {"id": user["_id"], "name": user.get("name"), "email": user["email"]}},
-        "$push": {"events": {"at": now(), "by": {"id": user["_id"], "name": user.get("name")}, "type": "created",
-                             "source": "portal", "priority": body.priority}}})
     return await _ticket_detail(await db.tickets.find_one({"_id": tid}))
