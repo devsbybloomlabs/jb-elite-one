@@ -87,6 +87,11 @@ async def meta(user: dict = Depends(require("kpi"))):
 @api.get("/dashboard")
 async def dashboard(user: dict = Depends(require("kpi")), period: str | None = None, company_id: str | None = None,
                     department: str | None = None):
+    return await department_dashboard(user, period, company_id, department)
+
+
+async def department_dashboard(user: dict, period: str | None, company_id: str | None, department: str | None) -> dict:
+    """KPI-01 figures for a period, company and department: the KPI page and the CEO view/reports both use this."""
     p = _period(period)
     persons = await m.people(user, company_id, department)
     facts = await m.sales_facts(p["start"], p["end"], _companies(user, company_id))

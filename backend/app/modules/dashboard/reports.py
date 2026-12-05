@@ -193,7 +193,7 @@ async def supplier_performance(user: dict, f: c.Filters):
 
 async def kpi_commissions(user: dict, f: c.Filters):
     from app.modules.kpi import router as kpi
-    d = await kpi.dashboard(user=user, period=f.label, company_id=ceo._one_company(f), department=f.department)
+    d = await kpi.department_dashboard(user, f.label, ceo._one_company(f), f.department)
     php = PhpConverter()
     rows = [{"kind": "Rep", "name": r.get("label") or r.get("key"), "pos": r.get("pos"), "po_minor": r.get("po_php_minor"),
              "target_minor": r.get("target_php_minor"), "attainment_pct": r.get("attainment_pct"), "status": "",

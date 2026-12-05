@@ -301,7 +301,7 @@ async def _kpi(user: dict, f: Filters) -> dict | None:
     if not await can(user, "kpi", "view") or not f.companies:
         return None
     from app.modules.kpi import router as kpi
-    return await kpi.dashboard(user=user, period=f.label, company_id=_one_company(f), department=f.department)
+    return await kpi.department_dashboard(user, f.label, _one_company(f), f.department)
 
 
 async def _service(user: dict, f: Filters) -> dict | None:
