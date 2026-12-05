@@ -66,7 +66,10 @@ Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn s
 ## BugSmash review widget
 
 - `src/lib/bugsmash.js` (npm `bugsmash-widget`) loads only when `REACT_APP_BUGSMASH_ENABLED=true` and `REACT_APP_BUGSMASH_PROJECT_ID` are set; optional `REACT_APP_BUGSMASH_VERSION`. Started in `AppShell` (staff only, never the portal) with the signed-in user's name and email, so reviewers are never asked their name.
-- Its floating button is hidden; **Report a bug** in the sidebar's personal group opens it. The widget has no theming options, so one style inside its open shadow root (`#bugsmash-widget-root`) swaps its accent for JB blue and Manrope. If a widget update changes its markup, the style matches nothing and the stock launcher and colours come back.
+- Its floating button is hidden. **Report a bug** in the sidebar's personal group opens `components/layout/ReportBugDialog.jsx`: a short form (type, what happened, optional screenshot by file or paste). **Send report** posts a page-level BugSmash comment through `sendReport` with no DOM snapshot, just the text, page address, name and email, and a context line (role, release from `/api/health`, browser). **Point at it on the page** closes the form and starts pin mode with the text pre-filled (`pinWithText`, a MutationObserver on the widget's shadow root).
+- `sendReport` and the version lookup call `api.bugsmash.io/api/v2/feedback/widget/{versions,add-review}`, the endpoints the widget itself uses. They need no auth but are not a documented public API: if BugSmash changes them, Send shows an error and pinning still works.
+- `BugSmash.init` awaits a network call before it registers its instance, so a `destroy()` during that wait does nothing. `startBugSmash` runs every init and destroy in order on one promise chain, otherwise StrictMode leaves a second, unthemed widget whose launcher covers Sign out.
+- The widget has no theming options, so one style inside each open shadow root (`#bugsmash-widget-root`) hides the launcher and swaps its accent for JB blue and Manrope. If a widget update changes its markup, the style matches nothing and the stock launcher and colours come back.
 
 > **Warning** The widget sends a copy of the page DOM to BugSmash, and JB pages hold finance, HR and payroll data. Enable it only for a bounded review window and keep it off at go-live.
 
