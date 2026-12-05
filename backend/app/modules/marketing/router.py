@@ -20,6 +20,7 @@ from app.core.rbac import can, require, scope_filter
 from app.integrations.bloom import BLOOM_MODE, client, sign
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.marketing import credits, sync
+from app.modules.sales import customers
 
 router = APIRouter(prefix="/marketing", tags=["marketing"])
 
@@ -178,13 +179,6 @@ class ConvertIn(BaseModel):
     country: str | None = Field(None, min_length=2, max_length=2)
 
 
-async def _new_customer_code() -> str:
-    n = await db.customers.count_documents({}) + 1
-    while await db.customers.find_one({"code": f"CUS-{n:04d}"}, {"_id": 1}):
-        n += 1
-    return f"CUS-{n:04d}"
-
-
 @router.post("/leads/{lid}/convert")
 async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(require("marketing", "create"))):
     """Queued lead -> prospect customer + contact + lead-stage opportunity. One conditional claim
@@ -212,10 +206,9 @@ async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(
                 "created_at": t, "created_by": user["_id"]}
         # No portal domain here: only staff approve portal domains (CSX-02). Later leads from the same company still
         # match this customer through the new contact's email domain (sync.match).
-        cust["code"] = await _new_customer_code()
-        await db.customers.insert_one(cust)
-        await audit.log(user, "customer.created", "customer", cust["code"], after=cust, company_id=company_id,
-                        reason=f"Converted {sync.SOURCE_LABELS.get(lead['source'], lead['source'])} lead")
+        # sales numbers it from the shared atomic counter (counting rows let two conversions take one code)
+        cust = await customers.insert_customer(
+            cust, user, reason=f"Converted {sync.SOURCE_LABELS.get(lead['source'], lead['source'])} lead")
         con = {"_id": new_id("con"), "name": lead["name"], "email": lead.get("email"), "phone": lead.get("phone"),
                "title": lead.get("title"), "is_primary": True, "decision_maker": False, "customer_code": cust["code"],
                "company_id": company_id, "source": lead["source"], "created_at": t}

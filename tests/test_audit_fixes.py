@@ -182,3 +182,21 @@ def test_kpi03_recompute_of_a_run_submitted_meanwhile_is_refused(run):
         assert run(db.commission_runs.find_one({"_id": rid}))["total_minor"] == 123
     finally:  # a stray run would skew the CEO commission counts
         run(db.commission_runs.delete_one({"_id": rid}))
+
+
+# ---------- MKT-03: converted leads get distinct customer codes, even in parallel ----------
+
+def test_mkt03_parallel_customer_inserts_get_distinct_codes(run):
+    from app.core.db import db
+    from app.modules.sales import customers
+    by = {"_id": "usr_admin", "name": "Admin", "type": "user"}
+
+    async def many():
+        return await asyncio.gather(*(customers.insert_customer(
+            {"_id": uniq("cus"), "name": f"Audit Parallel {i}", "company_id": "JBE-PH", "active": True}, by)
+            for i in range(4)))
+    docs = run(many())
+    try:
+        assert len({d["code"] for d in docs}) == 4
+    finally:
+        run(db.customers.delete_many({"_id": {"$in": [d["_id"] for d in docs]}}))

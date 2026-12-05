@@ -103,6 +103,23 @@ async def _next_code() -> str:
     raise HTTPException(409, "Couldn't pick a free customer code; give one")
 
 
+# ---------- seams for other modules (sales owns the customers collection) ----------
+
+async def insert_customer(doc: dict, by: dict, *, reason: str | None = None) -> dict:
+    """Store a new customer under the next free CUS code (atomic counter) and audit it."""
+    doc = {**doc, "code": await _next_code()}
+    await db.customers.insert_one(doc)
+    await audit.log(by, "customer.created", "customer", doc["code"], after=doc, company_id=doc.get("company_id"),
+                    reason=reason)
+    return doc
+
+
+async def set_pin_if_missing(code: str, lat: float, lng: float, source: str) -> bool:
+    """The first accurate on-site check-in places a customer with no pin on the map."""
+    res = await db.customers.update_one({"code": code, "lat": None}, {"$set": {"lat": lat, "lng": lng, "pin_source": source}})
+    return res.modified_count == 1
+
+
 async def _customer(code: str, user: dict) -> dict:
     c = await db.customers.find_one({"code": code, **scope_filter(user)})
     if not c:

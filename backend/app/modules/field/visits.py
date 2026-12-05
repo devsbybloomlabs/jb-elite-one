@@ -17,6 +17,7 @@ from app.core.rbac import require, scope_filter
 from app.modules.comms.routing import pick_person
 from app.modules.common import AI_USER, actor, ensure_company, out, page, search
 from app.modules.field.common import DEFAULT_RADIUS_M, distance_m, is_manager, period_start, visit_filter
+from app.modules.sales import customers
 from app.modules.sales import pricing
 from app.modules.sales.pipeline import new_opportunity
 from app.rules import get
@@ -263,8 +264,7 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
     if not res.modified_count:
         raise HTTPException(409, "This visit is already checked in")
     if pin_set:  # no pin yet: the first accurate on-site check-in places the customer on the map
-        await db.customers.update_one({"code": v["customer_code"], "lat": None},
-                                      {"$set": {"lat": lat, "lng": lng, "pin_source": "visit_checkin"}})
+        await customers.set_pin_if_missing(v["customer_code"], lat, lng, "visit_checkin")
     await audit.log(user, "visit.checked_in", "visit", vid, after={k: checkin[k] for k in
                                                                     ("lat", "lng", "distance_m", "in_radius")},
                     company_id=v["company_id"])

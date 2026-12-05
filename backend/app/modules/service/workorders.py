@@ -15,6 +15,7 @@ from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.field.common import distance_m
+from app.modules.sales import customers
 from app.modules.service.common import OPEN_STATUSES, WO_OPEN, WO_STATUSES, engineers, is_manager
 from app.modules.service.rules import DEFAULT_CHECKIN_RADIUS_M
 from app.modules.service.text import invalid, stripped
@@ -417,8 +418,7 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
     if not res.modified_count:
         raise HTTPException(409, "Already checked in")
     if pin_set:  # no pin yet: the first accurate on-site check-in places the customer on the map
-        await db.customers.update_one({"code": wo["customer_code"], "lat": None},
-                                      {"$set": {"lat": lat, "lng": lng, "pin_source": "service_checkin"}})
+        await customers.set_pin_if_missing(wo["customer_code"], lat, lng, "service_checkin")
     await db.engineer_positions.insert_one({"_id": new_id("pos"), "user_id": user["_id"], "name": user.get("name"),
                                             "company_id": wo["company_id"], "lat": lat, "lng": lng,
                                             "accuracy_m": accuracy_m, "at": t, "source": "checkin",
