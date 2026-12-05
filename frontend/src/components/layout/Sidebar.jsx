@@ -83,7 +83,10 @@ export function useSidebarState(sections, pathname, modules) {
     setPinned((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
     setOpen((o) => (o.includes("pinned") ? o : [...o, "pinned"]));
   };
-  return { collapsed, rail, setCollapsed, open, toggle, activeKey, pinned, togglePin, lastPaths, badges };
+  return useMemo(() => ({ collapsed, rail, setCollapsed, open, toggle, activeKey, pinned, togglePin, lastPaths, badges }),
+    // toggle/togglePin only close over stable setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [collapsed, rail, setCollapsed, open, activeKey, pinned, lastPaths, badges]);
 }
 
 const NavCtx = createContext(null);
