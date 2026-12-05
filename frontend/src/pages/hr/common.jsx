@@ -14,13 +14,14 @@ export const COMPANIES = [
 ];
 export const money = (m, c) => fmtMoney(m, c || "PHP");
 export const whole = (m, c) => money(m, c).replace(/\.\d\d$/, "");
-export const thisMonth = () => new Date().toISOString().slice(0, 7);
+// local dates, not toISOString (UTC): in Manila before 08:00 on the 1st, UTC is still last month
+export const thisMonth = () => localToday().slice(0, 7);
 export const todayIso = () => localToday();
 export const lastMonth = () => {
   const d = new Date();
   d.setDate(1);
   d.setMonth(d.getMonth() - 1);
-  return d.toISOString().slice(0, 7);
+  return localToday(d).slice(0, 7);
 };
 export const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }) : "-");
 export const cycleLabel = (r) => (r.cycle === 1 ? "1st to 15th" : r.cycle === 2 ? "16th to end" : "Monthly");

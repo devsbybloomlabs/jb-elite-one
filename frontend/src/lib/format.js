@@ -1,6 +1,6 @@
 /** Integer minor units + ISO code -> "PHP 1,250.00" */
-export const fmtMoney = (minor, currency = "PHP") =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "code" }).format((minor || 0) / 100);
+export const fmtMoney = (minor, currency) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "PHP", currencyDisplay: "code" }).format((minor || 0) / 100);
 
 export const fmtDateTime = (iso) =>
   iso ? new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "";
