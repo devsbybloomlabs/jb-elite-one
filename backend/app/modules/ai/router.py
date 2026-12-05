@@ -9,6 +9,7 @@ from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import require
 from app.modules.auth.deps import current_user
+from app.modules.common import out
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -33,7 +34,7 @@ async def reviews(user: dict = Depends(current_user), status: str = "open", mine
             q["company_id"] = {"$in": companies + [None]}
     elif mine:
         q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}}]
-    return {"items": [{**r, "id": r.pop("_id")} async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)]}
+    return {"items": [out(r) async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)]}
 
 
 class ResolveIn(BaseModel):

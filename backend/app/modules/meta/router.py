@@ -5,6 +5,7 @@ from app.core.org import DEPARTMENTS
 from app.core.rbac import ACTIONS, MODULES, permissions_payload, visible_modules
 from app.rules import get
 from app.modules.auth.deps import current_user
+from app.modules.common import out
 
 router = APIRouter(prefix="/meta", tags=["meta"])
 
@@ -27,7 +28,7 @@ async def branding():
 
 @router.get("/companies")
 async def companies(user: dict = Depends(current_user)):
-    return {"items": [{**c, "id": c.pop("_id")} async for c in db.companies.find().sort("_id")]}
+    return {"items": [out(c) async for c in db.companies.find().sort("_id")]}
 
 
 @router.get("/departments")

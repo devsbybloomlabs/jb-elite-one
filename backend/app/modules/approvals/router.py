@@ -7,14 +7,11 @@ from app.core.ids import new_id
 from app.core.rbac import scope_filter
 from app.modules.auth.deps import current_user
 from app.rules.authority import chain
+from app.modules.common import out
 
 jobs.register("approval_sweep", approvals.sweep, description="Approval reminders and escalation", minute="*/30")
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
-
-
-def _out(d: dict) -> dict:
-    return {**d, "id": d.pop("_id")}
 
 
 class PreviewIn(BaseModel):
@@ -58,7 +55,7 @@ async def create(body: RequestIn, user: dict = Depends(current_user)):
                                       pct=body.pct, company_id=body.company_id, reason=body.reason)
     except (ValueError, LookupError) as e:
         raise HTTPException(400, str(e))
-    return _out(doc)
+    return out(doc)
 
 
 @router.get("/inbox")
@@ -69,13 +66,13 @@ async def inbox(user: dict = Depends(current_user)):
     async for d in db.approvals.find(q).sort("created_at", 1):
         if d["steps"][d["current"]]["role"] in roles or "super_admin" in roles:
             if d["requester"]["id"] != user["_id"]:
-                items.append(_out(d))
+                items.append(out(d))
     return {"items": items}
 
 
 @router.get("/mine")
 async def mine(user: dict = Depends(current_user), limit: int = Query(50, le=500)):
-    return {"items": [_out(d) async for d in db.approvals.find({"requester.id": user["_id"]}).sort("created_at", -1).limit(limit)]}
+    return {"items": [out(d) async for d in db.approvals.find({"requester.id": user["_id"]}).sort("created_at", -1).limit(limit)]}
 
 
 @router.get("/{aid}")
@@ -83,7 +80,7 @@ async def get_one(aid: str, user: dict = Depends(current_user)):
     d = await db.approvals.find_one({"_id": aid, **scope_filter(user)})
     if not d:
         raise HTTPException(404, "Not found")
-    res = _out(d)
+    res = out(d)
     roles = user.get("role_ids") or []
     step = d["steps"][d["current"]] if d["status"] == "pending" and d.get("steps") else None
     # the UI only offers Approve/Reject to whoever can decide the current step (the server still checks)
@@ -99,4 +96,4 @@ class DecideIn(BaseModel):
 
 @router.post("/{aid}/decide")
 async def decide(aid: str, body: DecideIn, user: dict = Depends(current_user)):
-    return _out(await approvals.decide(aid, user, body.approve, body.comment))
+    return out(await approvals.decide(aid, user, body.approve, body.comment))

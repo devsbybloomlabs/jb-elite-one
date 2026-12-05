@@ -8,6 +8,7 @@ from app.core.rbac import require
 from app.importers.engine import read_rows, template, validate
 from app.importers.schemas import ENTITIES
 from app.integrations.existing_data import SOURCES
+from app.modules.common import out
 
 router = APIRouter(prefix="/import", tags=["import"])
 MAX_BYTES = 15 * 1024 * 1024
@@ -138,6 +139,6 @@ async def rollback(bid: str, user: dict = Depends(require("admin", "delete"))):
 
 @router.get("/batches")
 async def batches(user: dict = Depends(require("admin", "view"))):
-    items = [{**b, "id": b.pop("_id")} async for b in
+    items = [out(b) async for b in
              db.import_batches.find({}, {"rows": 0, "errors": 0}).sort("created_at", -1).limit(100)]
     return {"items": items}

@@ -7,6 +7,7 @@ from app.core.ids import now
 from app.core.notifications import TIERS, notify
 from app.core.rbac import require
 from app.modules.auth.deps import current_user
+from app.modules.common import out
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -19,7 +20,7 @@ async def mine(user: dict = Depends(current_user), unread: bool = False, tier: s
         q["read"] = False
     if tier:
         q["tier"] = tier
-    items = [{**n, "id": n.pop("_id")} async for n in db.notifications.find(q).sort("created_at", -1).limit(limit)]
+    items = [out(n) async for n in db.notifications.find(q).sort("created_at", -1).limit(limit)]
     return {"items": items}
 
 

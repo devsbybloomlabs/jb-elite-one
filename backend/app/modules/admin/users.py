@@ -12,6 +12,7 @@ from app.core.org import DEPARTMENTS
 from app.core.rbac import ACTIONS, MODULE_KEYS, require
 from app.core.security import hash_password
 from app.modules.auth.deps import public_user
+from app.modules.common import out
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -158,7 +159,7 @@ async def create_role(body: RoleIn, user: dict = Depends(require("admin", "creat
            "system": False, "created_at": now()}
     await db.roles.insert_one(doc)
     await audit.log(user, "role.created", "role", rid, after=doc)
-    return {**doc, "id": doc.pop("_id")}
+    return out(doc)
 
 
 class RolePatch(BaseModel):
@@ -181,7 +182,7 @@ async def update_role(rid: str, body: RolePatch, user: dict = Depends(require("a
     await db.roles.update_one({"_id": rid}, {"$set": {**changes, "updated_at": now()}})
     after = await db.roles.find_one({"_id": rid})
     await audit.log(user, "role.updated", "role", rid, before=before, after=after, reason=body.reason)
-    return {**after, "id": after.pop("_id")}
+    return out(after)
 
 
 @router.delete("/roles/{rid}")

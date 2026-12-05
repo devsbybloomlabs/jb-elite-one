@@ -7,6 +7,7 @@ from app.core.db import db
 from app.core.money import CURRENCIES
 from app.core.rbac import require
 from app.modules.auth.deps import current_user
+from app.modules.common import out
 
 
 async def fx_job():
@@ -31,7 +32,7 @@ async def rates(user: dict = Depends(current_user), currency: str | None = None,
         q["currency"] = currency
     if since:
         q["date"] = {"$gte": since.isoformat()}
-    items = [{**r, "id": r.pop("_id")} async for r in db.fx_rates.find(q).sort([("date", -1), ("currency", 1)]).limit(limit)]
+    items = [out(r) async for r in db.fx_rates.find(q).sort([("date", -1), ("currency", 1)]).limit(limit)]
     return {"items": items}
 
 

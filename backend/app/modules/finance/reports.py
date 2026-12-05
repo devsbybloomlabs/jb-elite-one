@@ -20,7 +20,7 @@ from app.core.ids import now
 from app.core.money import to_minor
 from app.core.rbac import require
 from app.importers.engine import read_rows
-from app.modules.common import ensure_company
+from app.modules.common import ensure_company, out
 from app.modules.field.common import period_range
 from app.modules.finance import ledger
 from app.modules.finance.common import (DEFAULT_FINANCE_ALERTS, average_rate, closing_rate, company, translate)
@@ -352,7 +352,7 @@ async def _save_budget(b: BudgetIn, user: dict) -> dict:
 async def list_budgets(company_id: str, year: int = Query(default_factory=lambda: date.today().year, ge=2020, le=2100),
                        user: dict = Depends(require("finance"))):
     ensure_company(user, company_id)
-    items = [{**b, "id": b.pop("_id"), "total_minor": sum(b["months"])}
+    items = [{**out(b), "total_minor": sum(b["months"])}
              async for b in db.budgets.find({"company_id": company_id, "year": year}).sort([("account", 1), ("department", 1)])]
     return {"items": items, "currency": (await company(company_id))["currency"], "year": year}
 
@@ -361,7 +361,7 @@ async def list_budgets(company_id: str, year: int = Query(default_factory=lambda
 async def put_budget(body: BudgetIn, user: dict = Depends(require("finance", "edit"))):
     ensure_company(user, body.company_id)
     doc = await _save_budget(body, user)
-    return {**doc, "id": doc.pop("_id")}
+    return out(doc)
 
 
 @router.post("/budgets/import")

@@ -12,13 +12,14 @@ from app import rules
 from app.core import jobs
 from app.core.db import db
 from app.core.rbac import clear_flag_cache, require
+from app.modules.common import out
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 @router.get("/roles")
 async def list_roles(user: dict = Depends(require("admin", "view"))):
-    return {"items": [{**r, "id": r.pop("_id")} async for r in db.roles.find().sort("name")]}
+    return {"items": [out(r) async for r in db.roles.find().sort("name")]}
 
 
 @router.get("/audit")
@@ -45,17 +46,17 @@ async def list_audit(
     if since or until:
         q["at"] = {k: v for k, v in (("$gte", since), ("$lte", until)) if v}
     total = await db.audit_log.count_documents(q)
-    items = [{**e, "id": e.pop("_id")} async for e in db.audit_log.find(q).sort("at", -1).skip(skip).limit(limit)]
+    items = [out(e) async for e in db.audit_log.find(q).sort("at", -1).skip(skip).limit(limit)]
     return {"items": items, "total": total}
 
 
 @router.get("/jobs")
 async def list_jobs(user: dict = Depends(require("admin", "view"))):
-    out = []
+    rows = []
     for name, job in jobs.JOBS.items():
         last = await db.job_runs.find_one({"job": name}, {"_id": 0}, sort=[("started_at", -1)])
-        out.append({"name": name, "description": job["description"], "trigger": job["trigger"], "last_run": last})
-    return {"items": out}
+        rows.append({"name": name, "description": job["description"], "trigger": job["trigger"], "last_run": last})
+    return {"items": rows}
 
 
 @router.post("/jobs/{name}/run")
@@ -68,7 +69,7 @@ async def run_job_now(name: str, user: dict = Depends(require("admin", "edit")))
 @router.get("/rules")
 async def list_rules(user: dict = Depends(require("admin", "view")), category: str | None = None):
     q = {"category": category} if category else {}
-    return {"items": [{**r, "id": r.pop("_id")} async for r in db.rules.find(q).sort([("category", 1), ("_id", 1)])]}
+    return {"items": [out(r) async for r in db.rules.find(q).sort([("category", 1), ("_id", 1)])]}
 
 
 @router.get("/rules/{key}")
@@ -77,7 +78,7 @@ async def get_rule(key: str, user: dict = Depends(require("admin", "view"))):
     if not r:
         raise HTTPException(404, "Unknown rule")
     history = [h async for h in db.rules_history.find({"key": key}, {"_id": 0}).sort("replaced_at", -1).limit(20)]
-    return {**r, "id": r.pop("_id"), "history": history}
+    return {**out(r), "history": history}
 
 
 class RuleIn(BaseModel):
@@ -99,4 +100,4 @@ async def put_rule(key: str, body: RuleIn, user: dict = Depends(require("admin",
         raise HTTPException(400, str(e))
     if key == "feature_flags":
         clear_flag_cache()  # a module switched on or off takes effect at once (PLT-03)
-    return {**r, "id": r.pop("_id")}
+    return out(r)
