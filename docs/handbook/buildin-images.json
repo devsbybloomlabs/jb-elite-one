@@ -1,0 +1,162 @@
+{
+  "ceo-dashboard-1.jpg": {
+    "oss_name": "s3/22a3585e-094d-4847-836b-a77c62c0e204/ceo-dashboard-1.jpg",
+    "size": 91033
+  },
+  "ceo-dashboard-2.jpg": {
+    "oss_name": "s3/e0b10558-804a-4fda-b627-a5208226fbf6/ceo-dashboard-2.jpg",
+    "size": 103556
+  },
+  "client-support-1.jpg": {
+    "oss_name": "s3/29500fdc-f5a0-4139-94f4-de5aea43217f/client-support-1.jpg",
+    "size": 67462
+  },
+  "client-support-2.jpg": {
+    "oss_name": "s3/c64c9048-0bb4-49af-8f53-6fcec16d8d97/client-support-2.jpg",
+    "size": 59315
+  },
+  "customer-portal-1.jpg": {
+    "oss_name": "s3/e2d5902c-dd78-425a-9c9e-41b23cb0bc96/customer-portal-1.jpg",
+    "size": 55276
+  },
+  "customer-portal-2.jpg": {
+    "oss_name": "s3/3424f91a-591e-4eac-93a9-7908968c249e/customer-portal-2.jpg",
+    "size": 62654
+  },
+  "expenses-1.jpg": {
+    "oss_name": "s3/f631f96f-490e-4e1b-88ba-94a62717278b/expenses-1.jpg",
+    "size": 48884
+  },
+  "expenses-2.jpg": {
+    "oss_name": "s3/de67a91e-e653-4a41-9729-d2fa05ab33dd/expenses-2.jpg",
+    "size": 70476
+  },
+  "field-sales-1.jpg": {
+    "oss_name": "s3/f850bf40-dcc0-467d-a85c-0379bc77334c/field-sales-1.jpg",
+    "size": 86556
+  },
+  "field-sales-2.jpg": {
+    "oss_name": "s3/710aa297-084a-41bc-8251-0e5dff300d98/field-sales-2.jpg",
+    "size": 84847
+  },
+  "finance-1.jpg": {
+    "oss_name": "s3/7bcf1fd6-024f-42a8-9147-427891e0e192/finance-1.jpg",
+    "size": 67503
+  },
+  "finance-2.jpg": {
+    "oss_name": "s3/5ff20822-8c4d-47ec-bc7e-8b832d533070/finance-2.jpg",
+    "size": 61454
+  },
+  "getting-started-1.jpg": {
+    "oss_name": "s3/932c5516-111c-493c-8647-413088150de7/getting-started-1.jpg",
+    "size": 83054
+  },
+  "getting-started-2.jpg": {
+    "oss_name": "s3/22cf39b6-6478-49c0-81ba-d78379e1aa22/getting-started-2.jpg",
+    "size": 73111
+  },
+  "help-1.jpg": {
+    "oss_name": "s3/fd069f55-a5dc-455f-a851-ba06bdcc7e58/help-1.jpg",
+    "size": 85100
+  },
+  "hr-payroll-1.jpg": {
+    "oss_name": "s3/1a0c6d2a-0f9b-44b8-ae38-556862777d2e/hr-payroll-1.jpg",
+    "size": 42609
+  },
+  "hr-payroll-2.jpg": {
+    "oss_name": "s3/57998f72-6889-40cd-845a-6ecaa2468bb0/hr-payroll-2.jpg",
+    "size": 66506
+  },
+  "inbox-and-tasks-1.jpg": {
+    "oss_name": "s3/ae48135c-f3f5-40dd-a011-fb770320b8f7/inbox-and-tasks-1.jpg",
+    "size": 71203
+  },
+  "inbox-and-tasks-2.jpg": {
+    "oss_name": "s3/49b07ad4-a924-4f21-94f0-233da45e8fba/inbox-and-tasks-2.jpg",
+    "size": 61515
+  },
+  "intelligence-1.jpg": {
+    "oss_name": "s3/5702abd0-a0e8-4201-abda-a57535f53f16/intelligence-1.jpg",
+    "size": 80868
+  },
+  "intelligence-2.jpg": {
+    "oss_name": "s3/1b44a24f-7dfa-44dd-b31f-949cbaeca464/intelligence-2.jpg",
+    "size": 49613
+  },
+  "inventory-1.jpg": {
+    "oss_name": "s3/092d75fb-103f-4dbe-a7c9-bae39e656970/inventory-1.jpg",
+    "size": 50796
+  },
+  "inventory-2.jpg": {
+    "oss_name": "s3/ee5b8581-0272-4c4b-9f9a-751a58c9b026/inventory-2.jpg",
+    "size": 62799
+  },
+  "kpi-commissions-1.jpg": {
+    "oss_name": "s3/8ef0ba25-db7c-4a30-83e1-2587400f619a/kpi-commissions-1.jpg",
+    "size": 67924
+  },
+  "kpi-commissions-2.jpg": {
+    "oss_name": "s3/ce06423c-38cf-43cb-ab8a-04287a689a9b/kpi-commissions-2.jpg",
+    "size": 66538
+  },
+  "logistics-1.jpg": {
+    "oss_name": "s3/4df965cf-c156-4fdb-a906-b4e4e7247a3b/logistics-1.jpg",
+    "size": 72188
+  },
+  "logistics-2.jpg": {
+    "oss_name": "s3/35998308-782e-47c9-8e29-0f0549993088/logistics-2.jpg",
+    "size": 75552
+  },
+  "marketing-1.jpg": {
+    "oss_name": "s3/01b8e3ec-1d85-41f2-9410-ceeb397b1188/marketing-1.jpg",
+    "size": 68819
+  },
+  "marketing-2.jpg": {
+    "oss_name": "s3/81f5cc0a-5f95-4433-ab4d-a0604dff56b9/marketing-2.jpg",
+    "size": 65899
+  },
+  "mobile-app-1.jpg": {
+    "oss_name": "s3/06d46528-c2eb-404b-ac9f-be7dcfe3d831/mobile-app-1.jpg",
+    "size": 34110
+  },
+  "mobile-app-2.jpg": {
+    "oss_name": "s3/99f478f0-1321-424c-b680-fa440010651e/mobile-app-2.jpg",
+    "size": 34921
+  },
+  "mobile-app-3.jpg": {
+    "oss_name": "s3/4e1d84ed-2bb0-43fa-9d76-aadd5d34f022/mobile-app-3.jpg",
+    "size": 39459
+  },
+  "purchasing-1.jpg": {
+    "oss_name": "s3/aaf1d5b5-273f-4ea3-9818-4ad126d0f1ef/purchasing-1.jpg",
+    "size": 62338
+  },
+  "purchasing-2.jpg": {
+    "oss_name": "s3/5209fe8e-f5c3-4c1d-9ace-d964e070c5eb/purchasing-2.jpg",
+    "size": 67202
+  },
+  "sales-crm-1.jpg": {
+    "oss_name": "s3/9ae8e4c6-546c-41c5-aa3a-a06c84a8fbd1/sales-crm-1.jpg",
+    "size": 92243
+  },
+  "sales-crm-2.jpg": {
+    "oss_name": "s3/869ef905-20b5-4316-848d-237d8738b472/sales-crm-2.jpg",
+    "size": 48974
+  },
+  "service-1.jpg": {
+    "oss_name": "s3/72fed082-2215-4054-b813-866afd28c828/service-1.jpg",
+    "size": 69711
+  },
+  "service-2.jpg": {
+    "oss_name": "s3/01886576-5836-4afc-bb0a-fe7a220c2ad2/service-2.jpg",
+    "size": 98832
+  },
+  "service-3.jpg": {
+    "oss_name": "s3/75c6fd9a-bc7d-4478-9ada-329d34e78e3b/service-3.jpg",
+    "size": 72538
+  },
+  "service-4.jpg": {
+    "oss_name": "s3/76f3914d-83a0-456d-9527-9fc2f9ec6e07/service-4.jpg",
+    "size": 57260
+  }
+}

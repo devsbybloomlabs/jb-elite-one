@@ -617,13 +617,19 @@ def all_pages():
 
 
 def main():
+    global MAX_BLOCKS
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", default=os.path.join(HANDBOOK, "buildin-ids.json"))
     ap.add_argument("--images", default=os.path.join(HANDBOOK, "buildin-images.json"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", nargs="*", help="handbook paths, section:<key> or root")
     ap.add_argument("--list", action="store_true", help="print every page path and exit")
+    ap.add_argument("--max-blocks", type=int, default=MAX_BLOCKS,
+                    help="blocks per chunk; use ~12 when chunks pass through tool output that may be compressed")
+    ap.add_argument("--split", action="store_true",
+                    help="also write each chunk to <name>.<n>.json plus a manifest.json of {file, page_id, blocks, bytes}")
     a = ap.parse_args()
+    MAX_BLOCKS = a.max_blocks
     if a.list:
         print("\n".join(all_pages()))
         return
@@ -633,6 +639,7 @@ def main():
     jobs = [(rel, lambda r=rel: render_page(r, ids, ids[r], images)) for rel in all_pages()]
     jobs += [(f"section:{k}", lambda k=k: render_section(k, ids)) for k in SECTION_META]
     jobs.append(("root", lambda: render_root(ids)))
+    manifest = []
     for key, fn in jobs:
         if a.only and key not in a.only:
             continue
@@ -645,6 +652,17 @@ def main():
             json.dump(page, fh, ensure_ascii=False, separators=(",", ":"))
         sizes = [sum(count(b) for b in c) for c in page["chunks"]]
         print(f"{name}: {len(page['chunks'])} chunk(s) {sizes}")
+        if a.split:
+            for n, c in enumerate(page["chunks"]):
+                part = name[:-5] + f".{n:02d}.json"
+                text = json.dumps({"children": c}, ensure_ascii=False, separators=(",", ":"))
+                with open(os.path.join(a.out, part), "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                manifest.append({"file": part, "page_id": page["page_id"], "top_level_blocks": len(c),
+                                 "bytes": len(text.encode())})
+    if a.split:
+        with open(os.path.join(a.out, "manifest.json"), "w", encoding="utf-8") as fh:
+            json.dump(manifest, fh, indent=1)
 
 
 if __name__ == "__main__":
