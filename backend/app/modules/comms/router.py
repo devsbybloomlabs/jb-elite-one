@@ -13,6 +13,7 @@ from app.integrations.m365 import M365_MODE, mail
 from app.integrations.messaging.channels import CHANNELS
 from app.modules.comms import inbox, replies, rfq, suppliers
 from app.modules.comms.routing import CATEGORIES, route
+from app.modules.comms.tasks import ACTIVE as ACTIVE_TASKS
 from app.modules.activity import service as activity
 from app.modules.common import actor, get_scoped, out, page, search
 
@@ -57,7 +58,7 @@ async def stats(user: dict = Depends(require("comms"))):
         {"$match": {**f, "status": {"$nin": ["closed", "spam"]}}}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}])}
     by_status = {r["_id"]: r["n"] async for r in db.messages.aggregate([
         {"$match": f}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
-    mine = await db.tasks.count_documents({"assigned_to.id": user["_id"], "status": "open"})
+    mine = await db.tasks.count_documents({"assigned_to.id": user["_id"], "status": {"$in": ACTIVE_TASKS}})
     return {"by_category": by_cat, "by_status": by_status, "my_open_tasks": mine, "mode": M365_MODE}
 
 
@@ -226,8 +227,8 @@ async def list_tasks(user: dict = Depends(require("comms")), status: str | None 
                      department: str | None = None, q: str | None = None,
                      limit: int = Query(200, ge=1, le=1000)):
     f = {**scope_filter(user), **search(q, "title")}
-    if status:
-        f["status"] = status
+    if status:  # "open" means every active task (not started, in progress, on hold)
+        f["status"] = {"$in": ACTIVE_TASKS} if status == "open" else status
     if mine:
         f["assigned_to.id"] = user["_id"]
     if department:
@@ -238,9 +239,12 @@ async def list_tasks(user: dict = Depends(require("comms")), status: str | None 
 @router.post("/tasks/{tid}/done")
 async def task_done(tid: str, user: dict = Depends(require("comms", "edit"))):
     task = await get_scoped("tasks", tid, user, "Task")
-    if task["status"] != "open":
+    if task["status"] not in ACTIVE_TASKS:
         raise HTTPException(409, "Task is already done")
-    await db.tasks.update_one({"_id": tid}, {"$set": {"status": "done", "done_at": now(), "done_by": actor(user)}})
+    res = await db.tasks.update_one({"_id": tid, "status": {"$in": ACTIVE_TASKS}}, {"$set": {
+        "status": "done", "done_at": now(), "done_by": actor(user), "started_at": task.get("started_at") or now()}})
+    if not res.modified_count:
+        raise HTTPException(409, "Task is already done")
     await audit.log(user, "task.done", "task", tid, company_id=task.get("company_id"))
     cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
     await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
