@@ -133,7 +133,6 @@ export const bugsmashSettled = () => lifecycle;
 // The package exports only init/destroy, so a report without a pin posts to the same endpoints the
 // widget uses (api.bugsmash.io /api/v2/feedback/widget/...). They need no auth but are not a documented
 // public API: if BugSmash changes them, sendReport throws and the dialog says so; pinning still works.
-// A form report never sends a DOM snapshot, only the text, the page address and an optional image.
 const API = "https://api.bugsmash.io/api/v2/feedback/widget";
 
 export const REPORT_TYPES = [
@@ -291,17 +290,36 @@ export async function sendReport({ type, text, file, user, context, exclude = []
   add("elementWidth", Math.round(rect.width));
   add("elementHeight", Math.round(rect.height));
   add("textContent", "");
-  const cap = await capturePage(doc, exclude, compress);
-  add("screenshotHtml", cap.html);
-  add("isCompressed", "1");
-  add("screenshotBoundingBox", JSON.stringify(cap.boundingBox));
-  add("screenshotViewport", JSON.stringify(cap.viewport));
-  add("screenshotEnvironment", JSON.stringify(cap.screenshotEnvironment));
   if (file) form.append("attachment", file);
-  const res = await fetchImpl(`${API}/add-review`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(`BugSmash: HTTP ${res.status}`);
-  const j = await res.json().catch(() => ({}));
-  return j.data?.number ?? null;
+  const post = async (body) => {
+    const res = await fetchImpl(`${API}/add-review`, { method: "POST", body });
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.text()).slice(0, 300); } catch { /* no body */ }
+      throw new Error(`BugSmash: HTTP ${res.status}${detail ? ` ${detail}` : ""}`);
+    }
+    const j = await res.json().catch(() => ({}));
+    return j.data?.number ?? null;
+  };
+  // The snapshot is what makes BugSmash list the report, but it is also the large, fragile part. If capturing
+  // it or posting it fails, send the text alone rather than lose the report.
+  let withSnapshot = null;
+  try {
+    const cap = await capturePage(doc, exclude, compress);
+    withSnapshot = new FormData();
+    for (const [k, v] of form.entries()) withSnapshot.append(k, v);
+    withSnapshot.append("screenshotHtml", cap.html);
+    withSnapshot.append("isCompressed", "1");
+    withSnapshot.append("screenshotBoundingBox", JSON.stringify(cap.boundingBox));
+    withSnapshot.append("screenshotViewport", JSON.stringify(cap.viewport));
+    withSnapshot.append("screenshotEnvironment", JSON.stringify(cap.screenshotEnvironment));
+  } catch (e) {
+    console.warn("BugSmash snapshot failed, sending text only", e);
+  }
+  if (withSnapshot) {
+    try { return await post(withSnapshot); } catch (e) { console.warn("BugSmash report with snapshot failed, retrying text only", e); }
+  }
+  return post(form);
 }
 
 let prefill = null;

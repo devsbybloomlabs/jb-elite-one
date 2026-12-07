@@ -186,6 +186,32 @@ test("sendReport refuses when comments are paused and surfaces HTTP errors", asy
   await expect(sendReport({ text: "x" }, { env: ON, fetchImpl: fakeFetch({ ok: false }), compress: async () => "Z" })).rejects.toThrow("HTTP 500");
 });
 
+test("sendReport retries without the snapshot when the snapshot post fails", async () => {
+  _resetVersionCache();
+  document.body.innerHTML = "<main>page</main>";
+  let adds = 0;
+  const fetchImpl = jest.fn(async (url, opts) => {
+    if (String(url).includes("/versions")) return { ok: true, json: async () => ({ data: VERSIONS }) };
+    adds += 1;
+    return adds === 1 ? { ok: false, status: 413, text: async () => "too large" }
+      : { ok: true, status: 200, json: async () => ({ data: { number: 9 } }), opts };
+  });
+  const n = await sendReport({ type: "broken", text: "x" }, { env: ON, fetchImpl, compress: async () => "Z" });
+  expect(n).toBe(9);
+  const bodies = fetchImpl.mock.calls.filter(([u]) => String(u).includes("/add-review")).map(([, o]) => o.body);
+  expect(bodies[0].get("screenshotHtml")).toBe("Z");
+  expect(bodies[1].get("screenshotHtml")).toBeNull();
+  expect(bodies[1].get("text")).toBe("<p>[Something's broken] x</p>");
+});
+
+test("sendReport says the HTTP status and the reply when even the text-only post fails", async () => {
+  _resetVersionCache();
+  document.body.innerHTML = "<main>page</main>";
+  const fetchImpl = jest.fn(async (url) => String(url).includes("/versions")
+    ? { ok: true, json: async () => ({ data: VERSIONS }) } : { ok: false, status: 422, text: async () => "bad field" });
+  await expect(sendReport({ text: "x" }, { env: ON, fetchImpl, compress: async () => "Z" })).rejects.toThrow("HTTP 422 bad field");
+});
+
 test("a pin left without opening a box does not prefill the next one", async () => {
   const { root } = fakeWidget();
   const frame = document.createElement("div");

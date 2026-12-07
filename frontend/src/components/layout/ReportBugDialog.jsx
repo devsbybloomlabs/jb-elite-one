@@ -106,9 +106,10 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
       reset();
       onOpenChange(false);
     } catch (e) {
+      console.error("Report a bug failed", e);
       setError(e.message === "paused"
         ? "Feedback is paused for this review round."
-        : "Couldn't send. Try again, or point at it on the page instead.");
+        : `Couldn't send${/HTTP \d+/.exec(e.message)?.[0] ? ` (${/HTTP \d+/.exec(e.message)[0]})` : ""}. Try again, or point at it on the page instead.`);
     } finally {
       setBusy(false);
     }
