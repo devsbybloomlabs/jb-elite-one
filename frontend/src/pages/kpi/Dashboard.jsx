@@ -3,6 +3,7 @@ import { useApi } from "@/lib/useApi";
 import { PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card } from "@/components/biz";
+import ActivityCharts from "@/components/feed/ActivityCharts";
 import { Figure, Filters, Loading, Meter, compact, pct, php, useFilters } from "./common";
 
 /** KPI-01 company / department dashboard. */
@@ -63,6 +64,7 @@ export default function Dashboard() {
               </ul>
             </Card>
           </div>
+          <ActivityCharts />
         </div>
       )}
     </>
