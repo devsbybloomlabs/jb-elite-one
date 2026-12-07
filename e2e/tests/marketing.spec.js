@@ -58,6 +58,7 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
     await page.getByRole("link", { name: lead.company }).first().click();
     await expect(page).toHaveURL(new RegExp(`/sales/customers/${after.customer_code}$`));
     await expect(page.getByRole("heading", { name: lead.company })).toBeVisible();
+    await page.getByRole("tab", { name: /^Contacts/ }).click();
     await expect(page.getByText(lead.email).first()).toBeVisible();
   });
 

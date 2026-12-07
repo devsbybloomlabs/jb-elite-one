@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Pencil, Plus, Star } from "lucide-react";
 import { api } from "@/lib/api";
@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
 import PortalAccessCard from "@/pages/sales/PortalAccessCard";
+import Composer from "@/components/feed/Composer";
+import Feed from "@/components/feed/Feed";
 import { DealActions, StageBadge } from "./deals";
 
 const nullIfBlank = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === "" ? null : v]));
@@ -104,8 +106,9 @@ function EquipmentDialog({ code, unit, open, onOpenChange, onDone }) {
 export default function CustomerDetail() {
   const { code } = useParams();
   const nav = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const { data: c, error, reload } = useApi(`/customers/${code}`);
+  const feed = useRef(null);
   const [dlg, setDlg] = useState(null); // "contact" | "equipment" | "customer" | { contact } | { unit }
   const [run, busy] = useAction();
   if (error) return <Alert>{error}</Alert>;
@@ -126,8 +129,9 @@ export default function CustomerDetail() {
         <KeyVals items={[["Company", c.company_id], ["Quote currency", c.currency], ["Payment terms", c.payment_terms_days ? `${c.payment_terms_days} days` : null],
           ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner_email], ["Address", c.address]]} />
       </Card>
-      <Tabs defaultValue="contacts">
+      <Tabs defaultValue="stories">
         <TabsList className="mb-3 flex h-auto w-full justify-start overflow-x-auto bg-white/5">
+          <TabsTrigger value="stories">Stories</TabsTrigger>
           <TabsTrigger value="contacts">Contacts ({c.contacts.length})</TabsTrigger>
           <TabsTrigger value="equipment">Installed equipment ({c.equipment.length})</TabsTrigger>
           <TabsTrigger value="deals">Deals ({c.opportunities.length})</TabsTrigger>
@@ -135,6 +139,13 @@ export default function CustomerDetail() {
           <TabsTrigger value="orders">Orders ({c.orders.length})</TabsTrigger>
           <TabsTrigger value="portal">Portal access</TabsTrigger>
         </TabsList>
+        <TabsContent value="stories">
+          {/* P11: the client's history as Squadzip shows it: visits, reports, deal moves and notes, newest first */}
+          <div className="grid max-w-[760px] gap-4">
+            <Composer user={user} customer={{ code: c.code, name: c.name }} onPosted={(p) => feed.current?.prepend(p)} />
+            <Feed ref={feed} params={{ customer: c.code }} empty="No stories about this customer yet. Visits, reports and deal updates show up here." />
+          </div>
+        </TabsContent>
         <TabsContent value="contacts">
           {can("sales", "create") && <div className="mb-3"><Button variant="ghost" onClick={() => setDlg("contact")}><Plus size={14} /> Add contact</Button></div>}
           <DataTable rows={c.contacts} empty="No contacts yet." columns={[

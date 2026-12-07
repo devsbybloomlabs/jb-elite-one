@@ -12,6 +12,7 @@ test.describe("Sales & CRM", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("heading", { name })).toBeVisible();
 
+    await page.getByRole("tab", { name: /^Contacts/ }).click();
     await page.getByRole("button", { name: "Add contact" }).click();
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Name").fill("Dana Decider");
@@ -100,6 +101,7 @@ test.describe("Sales & CRM", () => {
     await expect(page.getByText("45 days")).toHaveCount(0);
     expect((await mgr.get(`/customers/${code}`)).body.payment_terms_days).toBeNull();
 
+    await page.getByRole("tab", { name: /^Contacts/ }).click();
     await page.getByRole("button", { name: "Edit Carla Contact" }).click();
     dlg = page.getByRole("dialog");
     await dlg.getByLabel("Job title").fill("Purchasing lead");
