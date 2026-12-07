@@ -7,7 +7,9 @@ import { API } from "@/lib/config";
 import { getToken } from "@/lib/api";
 import { outbox } from "@/lib/outbox";
 import { colors, space } from "@/lib/theme";
-import { currentPosition } from "@/features/field/capture";
+import { currentPosition, takePhoto } from "@/features/field/capture";
+import type { FilePart } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
 import { noticeFor, type Notice } from "@/features/field/notices";
 import { hashQuery, hhmm, initials, insertTag, timeAgo, verb, visibleTags, whereLine, type Post } from "./feed";
 
@@ -73,6 +75,7 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
       <Text style={[st.big, { marginTop: space(2) }]}>{clock.time_in ? hhmm(clock.time_out || clock.time_in) : "Not clocked in"}</Text>
       <Text style={st.meta}>{clock.status === "leave" ? "You are on leave today" : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}` : clock.time_in ? "Clocked in" : "Clock in to start your day"}</Text>
       {acc != null ? <Text style={[st.meta, acc > 150 && { color: colors.warn }]}>{`Location accuracy ${acc} m`}</Text> : null}
+      <Text style={st.meta}>Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</Text>
       {!clock.time_out && clock.status !== "leave" ? (
         <Pressable accessibilityRole="button" accessibilityLabel={inNow ? "Clock out" : "Clock in"} disabled={busy} onPress={() => act(inNow ? "out" : "in")}
           style={({ pressed }) => [st.pill, inNow ? { backgroundColor: "#202024" } : { backgroundColor: colors.blue }, (pressed || busy) && { opacity: 0.7 }]}>
@@ -112,37 +115,88 @@ export function Itinerary({ items, done }: { items: Stop[]; done: number }) {
   );
 }
 
-const SUGGEST = ["phone_call", "face_to_face", "Meeting", "email", "Viber_Call", "Sales_Activity", "Proposal_Sent", "lead_generated"];
+const SUGGEST = ["Phone_call", "Face_to_face", "Meeting", "Email", "Viber_call", "Sales_Activity", "Proposal_sent", "New_lead"];
 
-/** "What's happening?" for the phone. Posts through the offline queue, so a story written with no signal still goes. */
+type Field = { key: string; type: string; label: string; long?: boolean; options?: { label: string; tag: string }[] };
+type Template = { key: string; label: string; fields: Field[] };
+
+/** "What did you do?" for the phone, with the two-minute report templates and a photo. Posts through the offline
+ *  queue, so a report written with no signal still goes. */
 export function Composer({ name, onPosted }: { name?: string; onPosted: () => void }) {
+  const tpls = useApi<{ items: Template[] }>("/activity/templates");
   const [text, setText] = useState("");
+  const [tplKey, setTplKey] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [photo, setPhoto] = useState<FilePart | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const tpl = (tpls.data?.items || []).find((t) => t.key === tplKey) || null;
   const q = hashQuery(text);
   const suggestions = q === null ? [] : SUGGEST.filter((t) => t.toLowerCase().startsWith(q.toLowerCase())).slice(0, 4);
+  const filled = !!text.trim() || !!photo || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v).trim()));
+  const toggle = (k: string, tag: string) => setAnswers((a) => {
+    const cur = (a[k] as string[]) || [];
+    return { ...a, [k]: cur.includes(tag) ? cur.filter((x) => x !== tag) : [...cur, tag] };
+  });
+  const addPhoto = async () => {
+    try { const f = await takePhoto("story"); if (f) setPhoto(f); } catch (e) { setNotice({ tone: "error", text: (e as Error).message }); }
+  };
   const post = async () => {
-    if (!text.trim()) return;
+    if (!filled) return;
     setBusy(true);
     setNotice(null);
-    const form: Record<string, string | number> = { body: text.trim(), via: Platform.OS };
+    const form: Record<string, string | number | FilePart> = { via: Platform.OS };
+    if (text.trim()) form.body = text.trim();
+    if (tpl) { form.template_key = tpl.key; form.answers = JSON.stringify(answers); }
+    if (photo) form.photos = photo;
     try {
       const g = await currentPosition();
       form.lat = g.lat; form.lng = g.lng; if (g.accuracy_m != null) form.accuracy_m = Math.round(g.accuracy_m);
     } catch { /* a story never waits on GPS */ }
     try {
-      const item = await outbox.submit({ label: `Story: ${text.trim().slice(0, 40)}`, path: "/activity/stories", form });
+      const item = await outbox.submit({ label: `${tpl ? tpl.label : "Story"}: ${text.trim().slice(0, 40)}`, path: "/activity/stories", form });
       setNotice(noticeFor(item, "Posted"));
-      if (item.status !== "parked") setText("");
+      if (item.status !== "parked") { setText(""); setAnswers({}); setTplKey(null); setPhoto(null); }
       if (item.status === "sent") onPosted();
     } finally { setBusy(false); }
   };
   return (
     <View style={st.card}>
+      <View style={st.chips} accessibilityLabel="Report templates">
+        {(tpls.data?.items || []).map((t) => (
+          <Pressable key={t.key} accessibilityRole="button" accessibilityState={{ selected: tplKey === t.key }} accessibilityLabel={`Report: ${t.label}`}
+            onPress={() => { setTplKey(tplKey === t.key ? null : t.key); setAnswers({}); }}
+            style={[st.chip, tplKey === t.key && { backgroundColor: colors.blue }]}>
+            <Text style={[st.chipText, tplKey === t.key && { color: "#0A0A0B", fontWeight: "700" }]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {tpl ? tpl.fields.filter((f) => f.type !== "company").map((f) => (
+        <View key={f.key} style={{ gap: space(1) }}>
+          <Text style={st.meta}>{f.label}</Text>
+          {f.type === "checkbox_group" ? (
+            <View style={st.chips}>
+              {(f.options || []).map((o) => {
+                const on = ((answers[f.key] as string[]) || []).includes(o.tag);
+                return (
+                  <Pressable key={o.tag} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={o.label}
+                    onPress={() => toggle(f.key, o.tag)} style={[st.chip, on && { backgroundColor: colors.blue }]}>
+                    <Text style={[st.chipText, on && { color: "#0A0A0B", fontWeight: "700" }]}>{o.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <TextInput value={(answers[f.key] as string) || ""} onChangeText={(v) => setAnswers((a) => ({ ...a, [f.key]: v }))}
+              accessibilityLabel={f.label} aria-label={f.label} multiline={!!f.long} placeholderTextColor={colors.muted}
+              style={[st.field, f.long && { minHeight: 88, textAlignVertical: "top" }]} />
+          )}
+        </View>
+      )) : null}
       <View style={{ flexDirection: "row", gap: space(3) }}>
         <Avatar name={name} size={36} />
-        <TextInput value={text} onChangeText={setText} placeholder="What's happening? Use # to tag" placeholderTextColor={colors.muted}
-          accessibilityLabel="What's happening?" aria-label="What's happening?" multiline style={st.input} />
+        <TextInput value={text} onChangeText={setText} placeholder={tpl ? "Add a note (optional)" : "What did you do? Type # to add a tag"}
+          placeholderTextColor={colors.muted} accessibilityLabel="What's happening?" aria-label="What's happening?" multiline style={st.input} />
       </View>
       {suggestions.length ? (
         <View style={st.chips}>
@@ -153,13 +207,18 @@ export function Composer({ name, onPosted }: { name?: string; onPosted: () => vo
           ))}
         </View>
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space(3) }}>
-        {notice ? <Text style={[st.meta, { flex: 1, color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}
-        <Pressable accessibilityRole="button" accessibilityLabel="Post" disabled={busy || !text.trim()} onPress={post}
-          style={({ pressed }) => [st.pill, { backgroundColor: colors.blue, marginTop: 0, paddingHorizontal: space(6) }, (pressed || busy || !text.trim()) && { opacity: 0.5 }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space(3) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={photo ? "Remove photo" : "Add photo"} onPress={() => (photo ? setPhoto(null) : addPhoto())}
+          style={[st.chip, { minHeight: 44 }]}>
+          <Text style={st.chipText}>{photo ? "Photo added · remove" : "Add photo"}</Text>
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Post" disabled={busy || !filled} onPress={post}
+          style={({ pressed }) => [st.pill, { backgroundColor: colors.blue, marginTop: 0, paddingHorizontal: space(6) }, (pressed || busy || !filled) && { opacity: 0.5 }]}>
           <Text style={[st.pillText, { color: "#0A0A0B" }]}>{busy ? "Posting" : "Post"}</Text>
         </Pressable>
       </View>
+      {notice ? <Text style={[st.meta, { color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}
     </View>
   );
 }
@@ -216,4 +275,5 @@ const st = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },
   chip: { minHeight: 36, borderRadius: 999, backgroundColor: "#202024", paddingHorizontal: space(3), justifyContent: "center" },
   chipText: { color: colors.text, fontSize: 14 },
+  field: { color: colors.text, fontSize: 15, minHeight: 44, borderRadius: 12, backgroundColor: "#1C1C20", paddingHorizontal: space(3), paddingVertical: space(2) },
 });

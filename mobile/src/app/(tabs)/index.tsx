@@ -22,6 +22,7 @@ export default function Today() {
   return (
     <Screen refreshing={home.loading || feed.loading} onRefresh={refresh}>
       <H1>{`Hello, ${greetingName(user?.name)}`}</H1>
+      <P muted>Start here each day: clock in, work through today&apos;s list, and post what you did.</P>
       {stale ? <Banner tone="warn">You are offline. Showing what was last loaded; posts and clock-ins will sync.</Banner> : null}
       {home.data ? <TileBand tiles={home.data.tiles} canSales={can("sales")} /> : null}
       {home.data ? <ClockBand clock={home.data.clock} onDone={refresh} /> : null}

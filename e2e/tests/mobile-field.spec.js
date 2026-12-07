@@ -311,4 +311,20 @@ test.describe("P11 mobile Home", () => {
     const rep = await api(request, "usr_rep_ph");
     await expect.poll(async () => (await rep.get(`/activity/feed?tag=activity:${word.toLowerCase()}`)).items.length, { timeout: 60000 }).toBe(1);
   });
+
+  test("P11 SAL-08 a two-minute Sales activity report from the phone", async ({ page, request }) => {
+    const word = `Mobrep_${Math.random().toString(36).slice(2, 8)}`;
+    await page.goto(`${APP}/login`);
+    await page.getByRole("button", { name: /Demo sign in as Paolo/ }).click();
+    await expect(page.getByText(/^Hello, /)).toBeVisible({ timeout: 20000 });
+    await page.getByRole("button", { name: "Report: Sales activity" }).click();
+    await page.getByRole("checkbox", { name: "Phone call" }).click();
+    await page.getByRole("checkbox", { name: "Moved forward" }).click();
+    await page.getByLabel("What's happening?").fill(`Spares follow-up #${word}`);
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    const rep = await api(request, "usr_rep_ph");
+    await expect.poll(async () => (await rep.get(`/activity/feed?tag=activity:${word.toLowerCase()}`)).items[0]?.report?.fields?.length || 0, { timeout: 30000 }).toBeGreaterThan(0);
+    const post = (await rep.get(`/activity/feed?tag=activity:${word.toLowerCase()}`)).items[0];
+    expect(post.tags.map((t) => t.slug)).toEqual(expect.arrayContaining(["activity:sales_activity", "activity:phone_call", "activity:moved_forward"]));
+  });
 });
