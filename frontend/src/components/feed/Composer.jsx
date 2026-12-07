@@ -47,7 +47,7 @@ function CompanyPicker({ value, onChange }) {
       <input id="composer-company" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a company"
              className="w-full rounded-xl bg-white/[0.06] px-3 py-2 text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-jb" />
       {items.length > 0 && (
-        <ul role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-ink-700 p-1 shadow-2xl">
+        <ul role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
           {items.map((t) => (
             <li key={t.slug}>
               <button type="button" role="option" aria-selected="false" onClick={() => { onChange(t); setQ(""); }}
@@ -173,7 +173,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
                     placeholder={template ? "Add a note (optional)" : "What's happening? Use # to tag an activity"}
                     className="w-full resize-none bg-transparent pt-2 text-[16px] leading-relaxed text-white placeholder:text-white/40 focus:outline-none" />
           {hashQ !== null && suggestions.length > 0 && (
-            <ul role="listbox" aria-label="Ziptags" className="absolute z-20 mt-1 w-64 rounded-xl bg-ink-700 p-1 shadow-2xl">
+            <ul role="listbox" aria-label="Ziptags" className="absolute z-20 mt-1 w-64 rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
               {suggestions.map((t) => (
                 <li key={t.slug}>
                   <button type="button" role="option" aria-selected="false" onMouseDown={(e) => { e.preventDefault(); insertTag(t.label); }}

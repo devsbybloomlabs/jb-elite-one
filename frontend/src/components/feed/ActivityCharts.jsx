@@ -16,7 +16,7 @@ function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
-    <div className="rounded-xl bg-ink-700 px-3 py-2 text-[13px] shadow-2xl">
+    <div className="rounded-xl bg-ink-700 px-3 py-2 text-[13px] shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
       <p className="font-semibold text-white">{day(d.date)}</p>
       {SERIES.map((s) => (
         <p key={s.key} className="flex items-center gap-2 text-white/85">

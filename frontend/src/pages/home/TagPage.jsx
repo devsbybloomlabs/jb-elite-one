@@ -25,8 +25,9 @@ export default function TagPage() {
       <div role="tablist" aria-label="Tag views" className="mt-6 flex gap-6">
         {[["posts", "Posts"], ["users", "User dash"]].map(([k, label]) => (
           <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
-                  className={`pb-2 text-[15px] font-semibold transition ${tab === k ? "text-white shadow-[inset_0_-2px_0_#1F99DD]" : "text-white/55 hover:text-white"}`}>
+                  className={`relative pb-2 text-[15px] font-semibold transition ${tab === k ? "text-white" : "text-white/55 hover:text-white"}`}>
             {label}
+            {tab === k && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-jb" />}
           </button>
         ))}
       </div>
