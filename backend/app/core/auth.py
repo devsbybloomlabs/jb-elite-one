@@ -15,8 +15,8 @@ def _bearer(request: Request) -> str:
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
         return header[7:]
-    # allow ?token= for file downloads opened in a new tab (exports, stored documents)
-    if request.url.path.startswith(("/api/export/", "/api/files/")) and request.query_params.get("token"):
+    # allow ?token= for file downloads opened in a new tab or an <img> (exports, stored documents, feed photos)
+    if request.url.path.startswith(("/api/export/", "/api/files/", "/api/activity/files/")) and request.query_params.get("token"):
         return request.query_params["token"]
     raise HTTPException(401, "Not signed in")
 

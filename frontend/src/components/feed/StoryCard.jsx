@@ -1,0 +1,197 @@
+/**
+ * One post in the activity feed (P11, Squadzip reference): who, what, where (with GPS accuracy), the report fields,
+ * one large photo, ziptags and comments. Surfaces are a tone step on the page; no outlines, no resting shadows.
+ */
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { FileText, Lock, MapPin, Users } from "lucide-react";
+import { api, activityFileUrl, errorText } from "@/lib/api";
+import { fmtDateTime, timeAgo } from "@/lib/format";
+
+const LOW_ACCURACY_M = 150;
+
+export function Avatar({ name, size = 40 }) {
+  const initials = (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  return (
+    <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.36 }}
+          className="grid shrink-0 place-items-center rounded-full bg-white/[0.08] font-bold text-white/85">
+      {initials}
+    </span>
+  );
+}
+
+export const tagHref = (slug) => `/tags/${encodeURIComponent(slug)}`;
+
+/** Text with #ziptags turned into links to their tag page. */
+export function TagText({ text }) {
+  if (!text) return null;
+  const parts = text.split(/(#[A-Za-z][A-Za-z0-9_]{1,40})/g);
+  return parts.map((p, i) => (p.startsWith("#") && i % 2 === 1
+    ? <Link key={i} to={tagHref(`activity:${p.slice(1).toLowerCase()}`)} className="font-medium text-jb-soft hover:underline">{p}</Link>
+    : <span key={i}>{p}</span>));
+}
+
+const VERB = {
+  story: "wrote a story", visit_checkin: "checked in", visit_report: "filed a visit report", clock: "", task: "completed a task",
+  opp_stage: "moved a deal", expense: "filed an expense", ticket: "logged a ticket", after_work: "filed an after-work report",
+};
+
+function Where({ geo }) {
+  if (!geo) return null;
+  const acc = geo.accuracy_m != null ? Math.round(geo.accuracy_m) : null;
+  const vague = acc != null && acc > LOW_ACCURACY_M;
+  const place = geo.near || `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`;
+  return (
+    <a href={`https://www.openstreetmap.org/?mlat=${geo.lat}&mlon=${geo.lng}#map=17/${geo.lat}/${geo.lng}`} target="_blank" rel="noreferrer"
+       className="mt-1 inline-flex max-w-full items-center gap-1 text-[13px] text-white/55 hover:text-white">
+      <MapPin size={13} className="shrink-0" />
+      <span className="truncate">Near {place}</span>
+      {acc != null && <span className={vague ? "shrink-0 text-amber-300" : "shrink-0"}>· {acc} m{vague ? ", vague fix" : ""}</span>}
+    </a>
+  );
+}
+
+function Report({ report }) {
+  if (!report?.fields?.length) return null;
+  return (
+    <dl className="mt-3 grid gap-3">
+      {report.fields.map((f) => (
+        <div key={f.key}>
+          <dt className="text-[13px] text-white/55">{f.label}</dt>
+          {Array.isArray(f.value) ? (
+            <dd className="mt-1 flex flex-wrap gap-1.5">
+              {f.value.map((v) => <span key={v} className="rounded-full bg-white/[0.07] px-2.5 py-1 text-[13px] text-white/90">{v}</span>)}
+            </dd>
+          ) : <dd className="mt-0.5 whitespace-pre-line text-[15px] text-white"><TagText text={f.value} /></dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Attachments({ post }) {
+  const files = post.attachments || [];
+  if (!files.length) return null;
+  const [first, ...rest] = files;
+  const isImg = (f) => (f.content_type || "").startsWith("image/");
+  return (
+    <div className="mt-3 grid gap-2">
+      {isImg(first) && (
+        <a href={activityFileUrl(post.id, first.id)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl bg-black/30">
+          <img src={activityFileUrl(post.id, first.id)} alt={first.name || "Photo"} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+        </a>
+      )}
+      {[...(isImg(first) ? [] : [first]), ...rest].map((f) => (
+        <a key={f.id} href={activityFileUrl(post.id, f.id)} target="_blank" rel="noreferrer"
+           className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-[14px] text-white/85 hover:bg-white/[0.08]">
+          <FileText size={15} className="shrink-0 text-white/55" /> <span className="truncate">{f.name}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function Comments({ post, onCount }) {
+  const [items, setItems] = useState(null);
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.get(`/activity/posts/${post.id}/comments`)
+      .then((r) => live && setItems(r.data.items))
+      .catch((e) => live && setError(errorText(e)));
+    return () => { live = false; };
+  }, [post.id]);
+  const send = async (e) => {
+    e.preventDefault();
+    if (!body.trim()) return;
+    setBusy(true);
+    try {
+      const c = (await api.post(`/activity/posts/${post.id}/comments`, { body })).data;
+      setItems((xs) => [...(xs || []), c]);
+      setBody("");
+      onCount(1);
+    } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 grid gap-3 rounded-xl bg-black/20 p-3">
+      {error && <p className="text-[13px] text-red-300">{error}</p>}
+      {(items || []).map((c) => (
+        <div key={c.id} className="flex gap-2.5">
+          <Avatar name={c.author?.name} size={28} />
+          <div className="min-w-0">
+            <p className="text-[13px]"><span className="font-semibold text-white">{c.author?.name}</span> <span className="text-white/45">{timeAgo(c.at)}</span></p>
+            <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={c.body} /></p>
+          </div>
+        </div>
+      ))}
+      <form onSubmit={send} className="flex gap-2">
+        <label className="sr-only" htmlFor={`c-${post.id}`}>Write a comment</label>
+        <input id={`c-${post.id}`} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment"
+               className="min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 py-2 text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-jb" />
+        <button type="submit" disabled={busy || !body.trim()}
+                className="rounded-full bg-jb px-4 py-2 text-[14px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-40">Send</button>
+      </form>
+    </div>
+  );
+}
+
+export default function StoryCard({ post }) {
+  const [open, setOpen] = useState(false);
+  const [count, setCount] = useState(post.comment_count || 0);
+  const linked = (post.tags || []).filter((t) => t.type !== "activity");
+  const activity = (post.tags || []).filter((t) => t.type === "activity");
+  const verb = VERB[post.kind] ?? "";
+  return (
+    <article data-post={post.id} className="feed-in rounded-[20px] bg-ink-800 p-5">
+      <header className="flex items-start gap-3">
+        <Avatar name={post.actor?.name} />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] leading-snug text-white">
+            <span className="font-semibold">{post.actor?.name}</span>
+            {verb && <span className="text-white/60"> {verb}</span>}
+          </p>
+          <p className="text-[13px] text-white/55">
+            {[post.actor?.role, post.actor?.department].filter(Boolean).join(", ")}
+            {post.via && post.via !== "web" ? ` · via ${post.via === "ios" ? "iOS" : "Android"}` : ""}
+          </p>
+          <Where geo={post.geo} />
+        </div>
+        <p className="flex shrink-0 items-center gap-1.5 text-[13px] text-white/55" title={fmtDateTime(post.at)}>
+          {post.visibility !== "everyone" && (
+            <span title={post.visibility === "team" ? "Visible to the team" : "Only you and the people tagged"}>
+              {post.visibility === "team" ? <Users size={13} aria-label="Team only" /> : <Lock size={13} aria-label="Private" />}
+            </span>
+          )}
+          <time dateTime={post.at}>{timeAgo(post.at)}</time>
+        </p>
+      </header>
+
+      {post.title && <h3 className="mt-3 text-[17px] font-semibold leading-snug text-white">{post.title}</h3>}
+      {post.report?.label && post.kind === "story" && <p className="mt-3 text-[13px] text-white/55">{post.report.label}</p>}
+      {post.body && <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-white"><TagText text={post.body} /></p>}
+      <Report report={post.report} />
+      <Attachments post={post} />
+
+      {(linked.length > 0 || activity.length > 0) && (
+        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+          {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link>)}
+          {activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`)).map((t) => (
+            <Link key={t.slug} to={tagHref(t.slug)} className="text-white/55 hover:text-white">#{t.label}</Link>
+          ))}
+        </p>
+      )}
+
+      <footer className="mt-3 flex items-center gap-4 text-[13px]">
+        {(post.refs || []).filter((r) => r.link).slice(0, 2).map((r) => (
+          <Link key={`${r.type}-${r.id}`} to={r.link} className="text-white/60 hover:text-white">Open {r.type} {r.label}</Link>
+        ))}
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto text-white/60 hover:text-white">
+          {count ? `${count} comment${count === 1 ? "" : "s"}` : "Comment"}
+        </button>
+      </footer>
+      {open && <Comments post={post} onCount={(n) => setCount((c) => c + n)} />}
+    </article>
+  );
+}

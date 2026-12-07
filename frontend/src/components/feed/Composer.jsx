@@ -1,0 +1,249 @@
+/**
+ * "What's happening?" composer (P11): a free story or a two-minute report from a template, with a company, #ziptags,
+ * photos, the device's location and an audience. Posting sends an Idempotency-Key so a double click posts once.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Building2, ClipboardList, ImagePlus, MapPin, X } from "lucide-react";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
+import { locate } from "@/lib/geo";
+import { useApi, useDebounced } from "@/lib/useApi";
+import { Avatar } from "@/components/feed/StoryCard";
+
+const AUDIENCE = [
+  { value: "everyone", label: "Everyone" },
+  { value: "team", label: "My team" },
+  { value: "private", label: "Only me and tagged" },
+];
+
+function useTagSearch(q, type) {
+  const dq = useDebounced(q, 200);
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    let live = true;
+    if (dq == null || (type !== "activity" && dq.trim().length < 2)) { setItems([]); return undefined; }
+    api.get("/activity/tags", { params: { q: dq, type, limit: 6 } })
+      .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
+    return () => { live = false; };
+  }, [dq, type]);
+  return items;
+}
+
+function CompanyPicker({ value, onChange }) {
+  const [q, setQ] = useState("");
+  const items = useTagSearch(q, "company");
+  if (value) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] py-1 pl-3 pr-1 text-[14px] text-white">
+        <Building2 size={14} className="text-white/55" /> {value.label}
+        <button type="button" aria-label={`Remove ${value.label}`} onClick={() => onChange(null)}
+                className="grid h-6 w-6 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"><X size={13} /></button>
+      </span>
+    );
+  }
+  return (
+    <div className="relative">
+      <label htmlFor="composer-company" className="sr-only">Company</label>
+      <input id="composer-company" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a company"
+             className="w-full rounded-xl bg-white/[0.06] px-3 py-2 text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-jb" />
+      {items.length > 0 && (
+        <ul role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-ink-700 p-1 shadow-2xl">
+          {items.map((t) => (
+            <li key={t.slug}>
+              <button type="button" role="option" aria-selected="false" onClick={() => { onChange(t); setQ(""); }}
+                      className="w-full rounded-lg px-3 py-2 text-left text-[14px] text-white hover:bg-white/10">{t.label}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function TemplateFields({ template, answers, setAnswers }) {
+  const set = (k, v) => setAnswers((a) => ({ ...a, [k]: v }));
+  return (
+    <div className="grid gap-4">
+      {template.fields.filter((f) => f.type !== "company").map((f) => (
+        <fieldset key={f.key}>
+          <legend className="mb-1.5 text-[13px] text-white/55">{f.label}</legend>
+          {f.type === "checkbox_group" ? (
+            <div className="flex flex-wrap gap-1.5">
+              {f.options.map((o) => {
+                const on = (answers[f.key] || []).includes(o.tag);
+                return (
+                  <button key={o.tag} type="button" aria-pressed={on}
+                          onClick={() => set(f.key, on ? answers[f.key].filter((x) => x !== o.tag) : [...(answers[f.key] || []), o.tag])}
+                          className={`rounded-full px-3 py-1.5 text-[14px] transition active:scale-[0.97] ${on ? "bg-jb text-black" : "bg-white/[0.07] text-white/85 hover:bg-white/[0.12]"}`}>
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : f.long ? (
+            <textarea value={answers[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} rows={3} aria-label={f.label}
+                      className="w-full resize-y rounded-xl bg-white/[0.06] px-3 py-2 text-[15px] text-white focus:outline-none focus:ring-2 focus:ring-jb" />
+          ) : (
+            <input value={answers[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} aria-label={f.label}
+                   className="w-full rounded-xl bg-white/[0.06] px-3 py-2 text-[15px] text-white focus:outline-none focus:ring-2 focus:ring-jb" />
+          )}
+        </fieldset>
+      ))}
+    </div>
+  );
+}
+
+function hashAt(text, caret) {
+  const m = /(?:^|\s)#([A-Za-z0-9_]*)$/.exec(text.slice(0, caret));
+  return m ? m[1] : null;
+}
+
+export default function Composer({ user, onPosted, customer: fixedCustomer }) {
+  const { data: tpl } = useApi("/activity/templates");
+  const templates = useMemo(() => tpl?.items || [], [tpl]);
+  const [body, setBody] = useState("");
+  const [caret, setCaret] = useState(0);
+  const [templateKey, setTemplateKey] = useState("");
+  const [answers, setAnswers] = useState({});
+  const [company, setCompany] = useState(fixedCustomer ? { slug: `company:${fixedCustomer.code}`, label: fixedCustomer.name } : null);
+  const [showCompany, setShowCompany] = useState(false);
+  const [photos, setPhotos] = useState([]);
+  const [useLocation, setUseLocation] = useState(true);
+  const [audience, setAudience] = useState("everyone");
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+  const textRef = useRef(null);
+  const template = useMemo(() => templates.find((t) => t.key === templateKey), [templates, templateKey]);
+  const hashQ = hashAt(body, caret);
+  const suggestions = useTagSearch(hashQ, "activity");
+
+  const insertTag = (label) => {
+    const before = body.slice(0, caret).replace(/#([A-Za-z0-9_]*)$/, `#${label} `);
+    const next = before + body.slice(caret);
+    setBody(next);
+    setCaret(before.length);
+    requestAnimationFrame(() => { textRef.current?.focus(); textRef.current?.setSelectionRange(before.length, before.length); });
+  };
+
+  const reset = () => {
+    setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setShowCompany(false);
+    if (!fixedCustomer) setCompany(null);
+  };
+
+  const hasContent = body.trim() || photos.length || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v || "").trim()));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!hasContent) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      if (body.trim()) fd.append("body", body.trim());
+      if (template) { fd.append("template_key", template.key); fd.append("answers", JSON.stringify(answers)); }
+      if (company) fd.append("customer_code", company.slug.replace(/^company:/, ""));
+      fd.append("visibility", audience);
+      photos.forEach((p) => fd.append("photos", p));
+      if (useLocation) {
+        try {
+          const g = await locate();
+          fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m);
+        } catch { /* posting never waits on a location the browser won't give */ }
+      }
+      const key = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random()}`;
+      const r = await api.post("/activity/stories", fd, { headers: { "Idempotency-Key": key } });
+      onPosted?.(r.data);
+      reset();
+      toast.success("Posted");
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="rounded-[20px] bg-ink-800 p-4 sm:p-5" aria-label="Write a story">
+      <div className="flex gap-3">
+        <Avatar name={user?.name} />
+        <div className="relative min-w-0 flex-1">
+          <label htmlFor="composer-body" className="sr-only">What's happening?</label>
+          <textarea id="composer-body" ref={textRef} value={body} rows={body ? 3 : 2}
+                    onChange={(e) => { setBody(e.target.value); setCaret(e.target.selectionStart); }}
+                    onSelect={(e) => setCaret(e.target.selectionStart)}
+                    placeholder={template ? "Add a note (optional)" : "What's happening? Use # to tag an activity"}
+                    className="w-full resize-none bg-transparent pt-2 text-[16px] leading-relaxed text-white placeholder:text-white/40 focus:outline-none" />
+          {hashQ !== null && suggestions.length > 0 && (
+            <ul role="listbox" aria-label="Ziptags" className="absolute z-20 mt-1 w-64 rounded-xl bg-ink-700 p-1 shadow-2xl">
+              {suggestions.map((t) => (
+                <li key={t.slug}>
+                  <button type="button" role="option" aria-selected="false" onMouseDown={(e) => { e.preventDefault(); insertTag(t.label); }}
+                          className="w-full rounded-lg px-3 py-1.5 text-left text-[14px] text-white hover:bg-white/10">#{t.label}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {(template || showCompany || company) && (
+        <div className="mt-4 grid gap-4 sm:pl-[52px]">
+          {(showCompany || company || template?.fields.some((f) => f.type === "company")) && !fixedCustomer && (
+            <CompanyPicker value={company} onChange={setCompany} />
+          )}
+          {template && <TemplateFields template={template} answers={answers} setAnswers={setAnswers} />}
+        </div>
+      )}
+
+      {photos.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2 sm:pl-[52px]">
+          {photos.map((p, i) => (
+            <li key={`${p.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] py-1 pl-3 pr-1 text-[13px] text-white/85">
+              {p.name}
+              <button type="button" aria-label={`Remove ${p.name}`} onClick={() => setPhotos((xs) => xs.filter((_, j) => j !== i))}
+                      className="grid h-6 w-6 place-items-center rounded-full hover:bg-white/10"><X size={12} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-1 gap-y-2 sm:pl-[44px]">
+        <label className="sr-only" htmlFor="composer-template">Report template</label>
+        <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06]">
+          <ClipboardList size={16} aria-hidden />
+          <select id="composer-template" value={templateKey} onChange={(e) => { setTemplateKey(e.target.value); setAnswers({}); }}
+                  className="cursor-pointer appearance-none bg-transparent text-[14px] text-white/80 [field-sizing:content] focus:outline-none [&>option]:bg-ink-800">
+            <option value="">Report</option>
+            {templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+        </span>
+        {!fixedCustomer && (
+          <button type="button" onClick={() => setShowCompany((s) => !s)} aria-pressed={showCompany || !!company}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] hover:text-white">
+            <Building2 size={16} aria-hidden /> Company
+          </button>
+        )}
+        <button type="button" onClick={() => fileRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] hover:text-white">
+          <ImagePlus size={16} aria-hidden /> Photo
+        </button>
+        <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple hidden
+               onChange={(e) => { setPhotos((xs) => [...xs, ...Array.from(e.target.files || [])].slice(0, 6)); e.target.value = ""; }} />
+        <button type="button" onClick={() => setUseLocation((v) => !v)} aria-pressed={useLocation}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] hover:bg-white/[0.06] ${useLocation ? "text-white" : "text-white/45 line-through"}`}>
+          <MapPin size={16} aria-hidden /> Location
+        </button>
+        <span className="ml-auto flex items-center gap-2">
+          <label className="sr-only" htmlFor="composer-audience">Who can see this</label>
+          <select id="composer-audience" value={audience} onChange={(e) => setAudience(e.target.value)}
+                  className="cursor-pointer appearance-none rounded-full bg-transparent [field-sizing:content] px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] focus:outline-none [&>option]:bg-ink-800">
+            {AUDIENCE.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          </select>
+          <button type="submit" disabled={busy || !hasContent}
+                  className="rounded-full bg-jb px-5 py-2 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-40">
+            {busy ? "Posting" : "Post"}
+          </button>
+        </span>
+      </div>
+    </form>
+  );
+}

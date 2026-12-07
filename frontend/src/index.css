@@ -86,6 +86,11 @@ body {
 .nav-in { animation: nav-in 0.22s ease-out 0.06s both; }
 @media (prefers-reduced-motion: reduce) { .nav-in { animation: none; } }
 
+/* P11 feed: a new post rises in once (transform and opacity only) */
+@keyframes feed-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.feed-in { animation: feed-in 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .feed-in { animation: none; } }
+
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
