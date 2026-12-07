@@ -3,31 +3,37 @@ title: Home and the activity feed
 summary: The Home page everyone lands on - clock in with your location, today's visits and tasks, the tiles, writing a story or a two-minute report with ziptags, comments, tag pages, the customer Stories tab, the task score card, the pipeline summary and the leaderboard.
 roles: super_admin, ceo, finance_manager, accountant, sales_manager, sales_rep, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, hr_officer, staff
 ---
-**Home** is the first page you see after signing in, on the web and in the phone app. It works like the Squadzip feed you already know: what you and your team did today, in one place.
+**Home** is the first page you see after signing in, on the web and in the phone app. Start here each day: clock in, work through today's list, and post what you did. If you used Squadzip, it works the same way.
+
+Two words used on this page:
+- A **post** (also called a story) is a short note about your work: a visit, a call, a report. Some posts are made for you, for example when you check in at a customer.
+- A **tag** (Squadzip calls it a ziptag) is a word starting with **#**, such as #Phone_call. Posts with the same tag are grouped on one page.
+
+Clocking in is part of your attendance. Posting is optional unless your manager asks for daily reports.
 
 ## What Home shows
 - **Tiles** at the top: your **unfinished tasks**, **deals not updated** in the last 14 days, and **approvals waiting** on you. Click a tile to open that list.
-- **Attendance**: clock in or out. The app adds your location and how accurate it is (for example "accuracy 28 m"). A fix vaguer than 150 m is shown in amber.
+- **Attendance**: clock in or out. The app adds your location and how accurate it is (for example "accuracy 28 m"). A fix vaguer than 150 m is shown in amber. Your clock-in location is visible to you, HR and management only; it is not shown to your colleagues.
 - **Today**: your visits and tasks due today, with what is left at the top. Tick a task to mark it done.
-- **The feed**: stories from your team, newest first. Visits, visit reports, clock-ins, deal moves and finished tasks appear here by themselves.
+- **The feed**: posts from your company, newest first. Visits, visit reports, deal moves and finished tasks appear here by themselves. Use **All posts**, **My department** or **Mine and tagging me** above the feed to choose what you see.
 
 ## How to write a story
 1. Click **What's happening?** and type. Start a word with **#** to add a ziptag; suggestions appear as you type.
 2. Optional: click **Company** to tag a customer, **Photo** to add pictures or files, and **Location** to turn your location off for this post.
-3. Choose who can see it: **Everyone**, **My team** (your department) or **Only me and tagged**.
+3. Choose who can see it: **Everyone in my company**, **My department** or **Only me and people I tag**.
 4. Click **Post**.
 
 On the phone, a story written with no signal is kept and sent when you are back online ("Saved offline, will sync").
 
 ## How to file a two-minute report
-1. In the composer, open **Report** and pick a template, for example **Sales activity**.
+1. In the composer, open **Report** and pick a template, for example **Sales activity**. On the phone, tap the template name above the text box. Use **Close report** to go back to a plain post.
 2. Tick the touchpoints (face to face, phone call, video call, email, SMS) and the progress, pick the company, and add remarks.
 3. Click **Post**. Every option you ticked becomes a ziptag, so it counts on the dashboards.
 
 The report templates and the list of ziptags are starting values until JB Elite confirms its own (super admin, rules **Report templates** and **Activity ziptags**).
 
-## What ziptags are
-A ziptag groups posts. Click any tag to open its page: **Posts** lists every post with it, and **User dash** shows who uses it most. Company, person and product tags come from the records themselves, so they always match the customer or product.
+## What tags are
+A tag groups posts. Click any tag to open its page: **Posts** lists every post with it, and **User dash** shows who uses it most. Company, person and product tags come from the records themselves, so they always match the customer or product.
 
 ## How to comment
 Click **Comment** under a post, type and click **Send**.
