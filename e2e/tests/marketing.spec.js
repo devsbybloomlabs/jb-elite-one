@@ -73,12 +73,11 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
     await expect(page.getByRole("main").getByText("Powered by Bloom DevLabs")).toBeVisible();
   });
 
-  test("MKT-04 CEO sees marketing read-only", async ({ page, request }) => {
+  test("MKT-04 CEO has full marketing access", async ({ page, request }) => {
     await loginAs(page, request, "usr_ceo", "/marketing/leads");
     await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
     await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("button", { name: "Simulate lead" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Convert / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Simulate lead" })).toBeVisible();
   });
 
   test("MKT-03 marketing pages pass axe (serious/critical)", async ({ page, request }) => {

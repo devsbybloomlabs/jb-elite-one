@@ -7,11 +7,11 @@ ALL = ["*"]
 VIEW = ["view"]
 WORK = ["view", "create", "edit", "export"]
 LEAD = ["view", "create", "edit", "approve", "export"]
-CEO = ["view", "approve", "export"]
 DASH = ["view", "export"]  # CEO-08: managers who see the CEO dashboard can download its management reports
-# PLT-02: the CEO reads every business module but not Super Admin (users, roles, rules, jobs, audit admin).
-# An explicit list, not {"*": ...}: the "*" module wildcard also covers "admin".
-CEO_PERMS = {m: CEO for m in MODULE_KEYS if m != "admin"}
+# PLT-02: the CEO has full rights (view/create/edit/approve/delete/export) in every business module but not
+# Super Admin (users, roles, rules, jobs, audit admin). An explicit list, not {"*": ...}: the "*" module
+# wildcard also covers "admin".
+CEO_PERMS = {m: ALL for m in MODULE_KEYS if m != "admin"}
 
 ROLES = [
     ("super_admin", "Super Admin", {"*": ALL}, True),
@@ -48,7 +48,7 @@ P5_GRANTS = {"hr_officer": {"hr": LEAD, "approvals": LEAD}}  # HR approves leave
 P6_GRANTS = {"service_manager": {"kpi": VIEW}}  # the Service head reads engineer KPIs (KPI-06), scoped to Service
 P7_GRANTS = {"sales_manager": {"intel": LEAD}, "sales_rep": {"intel": WORK}, "service_manager": {"intel": VIEW},
              "purchasing_manager": {"intel": VIEW}}  # P7 forecasting and market intelligence
-P8_GRANTS = {"sales_rep": {"marketing": WORK}, "ceo": {"marketing": VIEW}}  # P8a marketing tab (sales_manager has LEAD)
+P8_GRANTS = {"sales_rep": {"marketing": WORK}}  # P8a marketing tab (sales_manager has LEAD)
 
 
 async def _ceo_without_admin(db):
@@ -64,6 +64,12 @@ async def _ceo_without_admin(db):
     await db.roles.update_one({"_id": "ceo"}, {"$set": {"permissions": perms, "ceo_no_admin": True}})
 
 
+async def _ceo_full_access(db):
+    """Migration: a stored CEO role that was read-only (view/approve/export) gets full rights on business modules."""
+    await db.roles.update_one({"_id": "ceo", "ceo_full": {"$exists": False}},
+                              {"$set": {"permissions": CEO_PERMS, "ceo_full": True}})
+
+
 async def _dashboard_export(db):
     """CEO-08 migration: roles that view the CEO dashboard as managers may also export its reports."""
     for rid in ("finance_manager", "sales_manager"):
@@ -74,6 +80,7 @@ async def _dashboard_export(db):
 async def seed_roles(db):
     if await db.roles.count_documents({}):
         await _ceo_without_admin(db)
+        await _ceo_full_access(db)
         await _dashboard_export(db)
         for rid, _name, perms, _mfa in ROLES:
             add = {f"permissions.{m}": perms[m] for m in NEW_MODULES if m in perms}
@@ -103,6 +110,6 @@ async def seed_roles(db):
     await db.roles.insert_many([
         {"_id": rid, "name": name, "permissions": {**perms, **P7_GRANTS.get(rid, {}), **P8_GRANTS.get(rid, {})},
          "mfa_required": mfa, "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS, "p8_grants": rid in P8_GRANTS,
-         "ceo_no_admin": rid == "ceo", "created_at": now()}
+         "ceo_no_admin": rid == "ceo", "ceo_full": rid == "ceo", "created_at": now()}
         for rid, name, perms, mfa in ROLES
     ])
