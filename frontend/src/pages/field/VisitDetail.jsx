@@ -9,6 +9,8 @@ import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, Status, TextArea, useAction } from "@/components/biz";
 import MapView from "@/components/MapView";
 import AtSite from "./AtSite";
+import Composer from "@/components/feed/Composer";
+import Feed from "@/components/feed/Feed";
 import { locate } from "@/lib/geo";
 
 const NATIVE_SELECT = "rounded-xl border border-white/10 bg-ink-900 px-2 py-2 text-sm text-white focus:border-jb focus:outline-none";
@@ -293,6 +295,7 @@ function Created({ v }) {
 export default function VisitDetail() {
   const { id } = useParams();
   const { user, can } = useAuth();
+  const storyFeed = useRef(null);
   const { data: v, error, reload } = useApi(`/field/visits/${id}`);
   const [run, busy] = useAction();
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -333,6 +336,14 @@ export default function VisitDetail() {
           {v.minutes_status === "failed" && <Alert>The AI could not draft minutes. Type notes and try again, or write the minutes yourself.</Alert>}
           <Minutes visit={v} reload={reload} editable={editable} />
           <Created v={v} />
+          {["checked_in", "completed"].includes(v.status) && (
+            <section aria-label="Visit stories" className="grid gap-4">
+              {/* P11: a two-minute Squadzip-style report about this customer, beside the AI minutes */}
+              <h2 className="text-lg font-semibold">Reports and stories for {v.customer_name}</h2>
+              {mine && <Composer user={user} customer={{ code: v.customer_code, name: v.customer_name }} onPosted={(p) => storyFeed.current?.prepend(p)} />}
+              <Feed ref={storyFeed} params={{ customer: v.customer_code }} empty="No stories about this customer yet." />
+            </section>
+          )}
         </div>
         <div className="space-y-5">
           <Card title="Visit">
