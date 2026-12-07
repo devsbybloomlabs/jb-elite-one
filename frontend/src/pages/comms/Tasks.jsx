@@ -50,7 +50,8 @@ function ScoreCard({ mine }) {
         <div className="flex items-center gap-4">
           <Donut value={data?.completion_rate} />
           <div className="text-[14px] text-white/65">
-            <p><span className="font-semibold text-white">{data?.total ?? "–"}</span> tasks created</p>
+            <p className="font-semibold text-white">Completed</p>
+            <p>of the {data?.total ?? 0} tasks created in this period</p>
             <p>{data?.on_hold_rate ?? 0}% on hold</p>
             <p>{data?.abandoned_rate ?? 0}% abandoned</p>
           </div>

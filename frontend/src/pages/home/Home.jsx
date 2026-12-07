@@ -2,7 +2,7 @@
  * Home (P11, Squadzip reference): the first screen for every role. Clock-in with location, today's itinerary, the
  * tiles staff know from Squadzip (unfinished tasks, deals not updated, approvals), then the composer and the feed.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
@@ -83,6 +83,7 @@ function ClockCard({ clock, onChange }) {
           {geo.accuracy_m != null && <span className={geo.accuracy_m > 150 ? "text-amber-300" : ""}> · accuracy {Math.round(geo.accuracy_m)} m</span>}
         </p>
       )}
+      <p className="mt-2 text-[13px] text-white/55">Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</p>
       <div className="mt-4 flex items-center gap-4">
         {!clock.time_in && clock.status !== "leave" && (
           <button type="button" disabled={busy} onClick={() => act("in")}
@@ -141,15 +142,35 @@ function Itinerary({ items, done, onDone, canDone }) {
   );
 }
 
+const SCOPES = [{ value: "all", label: "All posts" }, { value: "department", label: "My department" }, { value: "mine", label: "Mine and tagging me" }];
+
+function FeedFilter({ value, onChange }) {
+  return (
+    <div role="group" aria-label="Show posts" className="flex flex-wrap gap-1">
+      {SCOPES.map((s) => (
+        <button key={s.value} type="button" aria-pressed={value === s.value} onClick={() => onChange(s.value)}
+                className={`rounded-full px-3.5 py-1.5 text-[14px] font-semibold transition active:scale-[0.97] ${value === s.value ? "bg-white/[0.1] text-white" : "text-white/60 hover:text-white"}`}>
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Home() {
   const { user, can } = useAuth();
   const { data, reload } = useApi("/activity/home");
   const feed = useRef(null);
+  const [scope, setScope] = useState(() => localStorage.getItem("jb_home_scope") || "all");
+  useEffect(() => { localStorage.setItem("jb_home_scope", scope); }, [scope]);
   const first = (user?.name || "").split(" ")[0];
   return (
     <div className="mx-auto max-w-[1180px] pb-16">
       <h1 className="text-[34px] font-bold leading-tight tracking-tight text-white sm:text-[40px]">{greeting()}, {first}</h1>
-      <p className="mt-1 text-[15px] text-white/60">{data ? dayName(data.date) : " "}</p>
+      <p className="mt-1 text-[15px] text-white/60">
+        {data ? `${dayName(data.date)}. ` : ""}Start here each day: clock in, work through today's list, and post what you did.{" "}
+        <Link to="/help/home-feed" className="text-jb-soft hover:underline">How Home works</Link>
+      </p>
       {data && <Tiles tiles={data.tiles} can={can} />}
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
@@ -159,7 +180,8 @@ export default function Home() {
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
           <Composer user={user} onPosted={(p) => feed.current?.prepend(p)} />
-          <Feed ref={feed} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
+          <FeedFilter value={scope} onChange={setScope} />
+          <Feed ref={feed} params={scope === "all" ? undefined : { scope }} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
         </div>
       </div>
     </div>

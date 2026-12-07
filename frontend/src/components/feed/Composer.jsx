@@ -11,9 +11,9 @@ import { useApi, useDebounced } from "@/lib/useApi";
 import { Avatar } from "@/components/feed/StoryCard";
 
 const AUDIENCE = [
-  { value: "everyone", label: "Everyone" },
-  { value: "team", label: "My team" },
-  { value: "private", label: "Only me and tagged" },
+  { value: "everyone", label: "Everyone in my company" },
+  { value: "team", label: "My department" },
+  { value: "private", label: "Only me and people I tag" },
 ];
 
 function useTagSearch(q, type) {
@@ -172,7 +172,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
                     onChange={(e) => { setBody(e.target.value); setCaret(e.target.selectionStart); }}
                     onSelect={(e) => setCaret(e.target.selectionStart)}
                     onKeyDown={(e) => { if (e.key === "Escape" && hashQ !== null) { e.preventDefault(); setCaret(-1); } }}
-                    placeholder={template ? "Add a note (optional)" : "What's happening? Use # to tag an activity"}
+                    placeholder={template ? "Add a note (optional)" : "What did you do? Posting is optional. Type # to add a tag"}
                     className="w-full resize-none bg-transparent pt-2 text-[16px] leading-relaxed text-white placeholder:text-white/40 focus:outline-none" />
           {hashQ !== null && suggestions.length > 0 && (
             <ul role="listbox" aria-label="Ziptags" className="absolute z-20 mt-1 w-64 rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
@@ -189,6 +189,13 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
 
       {(template || showCompany || company) && (
         <div className="mt-4 grid gap-4 sm:pl-[52px]">
+          {template && (
+            <div className="flex items-center justify-between">
+              <p className="text-[15px] font-semibold text-white">{template.label}</p>
+              <button type="button" onClick={() => { setTemplateKey(""); setAnswers({}); }}
+                      className="rounded-full px-3 py-1 text-[14px] text-white/65 hover:bg-white/[0.06] hover:text-white">Close report</button>
+            </div>
+          )}
           {(showCompany || company || template?.fields.some((f) => f.type === "company")) && !fixedCustomer && (
             <CompanyPicker value={company} onChange={setCompany} />
           )}
