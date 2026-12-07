@@ -240,7 +240,7 @@ test.describe("Mobile field app (P9)", () => {
     await page.goto(`${APP}/login`);
     await page.getByRole("button", { name: "Demo sign in as Bloom Super Admin" }).click();
     await expect(page.getByText(/^Hello, /)).toBeVisible({ timeout: 20000 });
-    await expect(page.getByRole("button", { name: "Planned visits" })).toBeVisible();
+    await expect(page.getByLabel("Today", { exact: true })).toBeVisible();  // P11 Home: today's visits and tasks
     await expect(page.getByRole("button", { name: "My jobs" })).toBeVisible();
     for (const tab of ["Visits", "Jobs", "Expenses"]) await expect(page.getByRole("tab", { name: new RegExp(tab) })).toBeVisible();
   });
@@ -291,5 +291,24 @@ test.describe("Mobile field app (P9)", () => {
     await page.getByRole("button", { name: /^Remove Check in/ }).click();
     await expect(page.getByText("Everything is synced.")).toBeVisible();
     expect((await rep.get(`/field/visits/${visit.id}`)).status).toBe("planned");
+  });
+});
+
+test.describe("P11 mobile Home", () => {
+  test("P11 MOB-05 Home shows tiles and attendance, and a story posted offline syncs to the feed", async ({ page, context, request }) => {
+    test.setTimeout(120_000);
+    const word = `Mobstory_${Math.random().toString(36).slice(2, 8)}`;
+    await page.goto(`${APP}/login`);
+    await page.getByRole("button", { name: /Demo sign in as Paolo/ }).click();
+    await expect(page.getByText(/^Hello, /)).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("Unfinished tasks").or(page.getByText("Unfinished task"))).toBeVisible();
+    await expect(page.getByLabel("Today", { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    await page.getByLabel("What's happening?").fill(`Offline note #${word}`);
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(page.getByText("Saved offline, will sync")).toBeVisible({ timeout: 30000 });
+    await context.setOffline(false);
+    const rep = await api(request, "usr_rep_ph");
+    await expect.poll(async () => (await rep.get(`/activity/feed?tag=activity:${word.toLowerCase()}`)).items.length, { timeout: 60000 }).toBe(1);
   });
 });

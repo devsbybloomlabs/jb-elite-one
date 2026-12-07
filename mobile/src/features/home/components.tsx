@@ -1,0 +1,219 @@
+// P11 Home pieces for the phone (Squadzip reference): clock-in band, tiles, today's itinerary, composer and story cards.
+// Surfaces are a tone step (colors.card on colors.bg) with no outlines, one accent (JB blue) and three type sizes.
+import { useState } from "react";
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { router } from "expo-router";
+import { API } from "@/lib/config";
+import { getToken } from "@/lib/api";
+import { outbox } from "@/lib/outbox";
+import { colors, space } from "@/lib/theme";
+import { currentPosition } from "@/features/field/capture";
+import { noticeFor, type Notice } from "@/features/field/notices";
+import { hashQuery, hhmm, initials, insertTag, timeAgo, verb, visibleTags, whereLine, type Post } from "./feed";
+
+export function Avatar({ name, size = 40 }: { name?: string | null; size?: number }) {
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no"
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#202024", alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: colors.text, fontWeight: "700", fontSize: size * 0.36 }}>{initials(name)}</Text>
+    </View>
+  );
+}
+
+export type Tiles = { open_tasks: number; deals: number; stale_deals: number; stale_deal_days: number; approvals: number };
+
+export function TileBand({ tiles, canSales }: { tiles: Tiles; canSales: boolean }) {
+  const list = [
+    { n: tiles.open_tasks, label: tiles.open_tasks === 1 ? "Unfinished task" : "Unfinished tasks" },
+    canSales ? { n: tiles.stale_deals, label: `Deals not updated in ${tiles.stale_deal_days} days` } : null,
+    { n: tiles.approvals, label: "Approvals waiting", to: "/approvals" as const },
+  ].filter(Boolean) as { n: number; label: string; to?: "/approvals" }[];
+  return (
+    <View style={st.tiles}>
+      {list.map((t) => {
+        const body = (
+          <>
+            <Text style={st.big}>{t.n}</Text>
+            <Text style={st.meta}>{t.label}</Text>
+          </>
+        );
+        return t.to ? (
+          <Pressable key={t.label} accessibilityRole="button" accessibilityLabel={`${t.n} ${t.label}`} onPress={() => router.push(t.to!)}
+            style={({ pressed }) => [st.tile, pressed && { opacity: 0.7 }]}>{body}</Pressable>
+        ) : <View key={t.label} style={st.tile} accessible accessibilityLabel={`${t.n} ${t.label}`}>{body}</View>;
+      })}
+    </View>
+  );
+}
+
+export type Clock = { has_employee: boolean; time_in?: string | null; time_out?: string | null; status?: string | null;
+  geo?: { lat: number; lng: number; accuracy_m?: number | null } | null };
+
+/** Clock in or out with the phone's position; goes through the offline queue so it is never lost. */
+export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  if (!clock.has_employee) return null;
+  const inNow = !!clock.time_in && !clock.time_out;
+  const act = async (action: "in" | "out") => {
+    setBusy(true);
+    setNotice(null);
+    let g: { lat?: number; lng?: number; accuracy_m?: number | null } = {};
+    try { g = await currentPosition(); } catch { /* clocking in never waits on GPS */ }
+    try {
+      const item = await outbox.submit({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", json: { action, ...g, via: Platform.OS } });
+      setNotice(noticeFor(item, action === "in" ? "Clocked in" : "Clocked out"));
+      if (item.status === "sent") onDone();
+    } finally { setBusy(false); }
+  };
+  const acc = clock.geo?.accuracy_m != null ? Math.round(clock.geo.accuracy_m) : null;
+  return (
+    <View style={st.card} accessibilityLabel="Attendance">
+      <Text style={st.h}>Attendance</Text>
+      <Text style={[st.big, { marginTop: space(2) }]}>{clock.time_in ? hhmm(clock.time_out || clock.time_in) : "Not clocked in"}</Text>
+      <Text style={st.meta}>{clock.status === "leave" ? "You are on leave today" : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}` : clock.time_in ? "Clocked in" : "Clock in to start your day"}</Text>
+      {acc != null ? <Text style={[st.meta, acc > 150 && { color: colors.warn }]}>{`Location accuracy ${acc} m`}</Text> : null}
+      {!clock.time_out && clock.status !== "leave" ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={inNow ? "Clock out" : "Clock in"} disabled={busy} onPress={() => act(inNow ? "out" : "in")}
+          style={({ pressed }) => [st.pill, inNow ? { backgroundColor: "#202024" } : { backgroundColor: colors.blue }, (pressed || busy) && { opacity: 0.7 }]}>
+          <Text style={[st.pillText, { color: inNow ? colors.text : "#0A0A0B" }]}>{busy ? "Finding your location" : inNow ? "Clock out" : "Clock in"}</Text>
+        </Pressable>
+      ) : null}
+      {notice ? <Text style={[st.meta, { color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}
+    </View>
+  );
+}
+
+export type Stop = { type: string; id: string; title: string; at?: string | null; done: boolean };
+
+export function Itinerary({ items, done }: { items: Stop[]; done: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, 6);
+  return (
+    <View style={st.card} accessibilityLabel="Today">
+      <Text style={st.h}>{`Today  `}<Text style={st.meta}>{items.length ? `${done} of ${items.length} done` : ""}</Text></Text>
+      {!items.length ? <Text style={st.meta}>No visits or tasks due today.</Text> : null}
+      {shown.map((it) => (
+        <Pressable key={`${it.type}-${it.id}`} accessibilityRole="button" accessibilityLabel={`${it.type === "visit" ? "Visit" : "Task"}: ${it.title}${it.done ? ", done" : ""}`}
+          onPress={() => it.type === "visit" && router.push(`/visits/${it.id}`)} style={st.stop}>
+          <View style={[st.dot, it.done && { backgroundColor: colors.blue, borderColor: colors.blue }]} />
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, it.done && { color: colors.muted, textDecorationLine: "line-through" }]} numberOfLines={2}>{it.title}</Text>
+            <Text style={st.meta}>{`${it.type === "visit" ? "Visit" : "Task"}${it.at ? ` · ${hhmm(it.at)}` : ""}`}</Text>
+          </View>
+        </Pressable>
+      ))}
+      {items.length > 6 ? (
+        <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={[st.meta, { fontWeight: "700", color: colors.text }]}>{all ? "Show less" : `Show all ${items.length}`}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const SUGGEST = ["phone_call", "face_to_face", "Meeting", "email", "Viber_Call", "Sales_Activity", "Proposal_Sent", "lead_generated"];
+
+/** "What's happening?" for the phone. Posts through the offline queue, so a story written with no signal still goes. */
+export function Composer({ name, onPosted }: { name?: string; onPosted: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const q = hashQuery(text);
+  const suggestions = q === null ? [] : SUGGEST.filter((t) => t.toLowerCase().startsWith(q.toLowerCase())).slice(0, 4);
+  const post = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    setNotice(null);
+    const form: Record<string, string | number> = { body: text.trim(), via: Platform.OS };
+    try {
+      const g = await currentPosition();
+      form.lat = g.lat; form.lng = g.lng; if (g.accuracy_m != null) form.accuracy_m = Math.round(g.accuracy_m);
+    } catch { /* a story never waits on GPS */ }
+    try {
+      const item = await outbox.submit({ label: `Story: ${text.trim().slice(0, 40)}`, path: "/activity/stories", form });
+      setNotice(noticeFor(item, "Posted"));
+      if (item.status !== "parked") setText("");
+      if (item.status === "sent") onPosted();
+    } finally { setBusy(false); }
+  };
+  return (
+    <View style={st.card}>
+      <View style={{ flexDirection: "row", gap: space(3) }}>
+        <Avatar name={name} size={36} />
+        <TextInput value={text} onChangeText={setText} placeholder="What's happening? Use # to tag" placeholderTextColor={colors.muted}
+          accessibilityLabel="What's happening?" aria-label="What's happening?" multiline style={st.input} />
+      </View>
+      {suggestions.length ? (
+        <View style={st.chips}>
+          {suggestions.map((t) => (
+            <Pressable key={t} accessibilityRole="button" accessibilityLabel={`Tag ${t}`} onPress={() => setText(insertTag(text, t))} style={st.chip}>
+              <Text style={st.chipText}>{`#${t}`}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space(3) }}>
+        {notice ? <Text style={[st.meta, { flex: 1, color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="Post" disabled={busy || !text.trim()} onPress={post}
+          style={({ pressed }) => [st.pill, { backgroundColor: colors.blue, marginTop: 0, paddingHorizontal: space(6) }, (pressed || busy || !text.trim()) && { opacity: 0.5 }]}>
+          <Text style={[st.pillText, { color: "#0A0A0B" }]}>{busy ? "Posting" : "Post"}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export function StoryCard({ post }: { post: Post }) {
+  const where = whereLine(post.geo ?? null);
+  const v = verb(post.kind);
+  const img = (post.attachments || []).find((a) => (a.content_type || "").startsWith("image/"));
+  const tags = visibleTags(post);
+  return (
+    <View style={st.card} accessibilityLabel={`${post.actor.name} ${v}`}>
+      <View style={{ flexDirection: "row", gap: space(3) }}>
+        <Avatar name={post.actor.name} />
+        <View style={{ flex: 1 }}>
+          <Text style={st.body}><Text style={{ fontWeight: "700" }}>{post.actor.name}</Text>{v ? <Text style={{ color: colors.muted }}>{` ${v}`}</Text> : null}</Text>
+          <Text style={st.meta}>{[post.actor.role, post.actor.department].filter(Boolean).join(", ")}</Text>
+          {where ? <Text style={[st.meta, where.vague && { color: colors.warn }]} numberOfLines={1}>{where.text}</Text> : null}
+        </View>
+        <Text style={st.meta}>{`${post.visibility === "private" ? "Private · " : post.visibility === "team" ? "Team · " : ""}${timeAgo(post.at)}`}</Text>
+      </View>
+      {post.title ? <Text style={[st.body, { fontWeight: "700", fontSize: 16 }]}>{post.title}</Text> : null}
+      {post.body ? <Text style={st.body}>{post.body}</Text> : null}
+      {(post.report?.fields || []).map((f) => (
+        <View key={f.key} style={{ gap: 2 }}>
+          <Text style={st.meta}>{f.label}</Text>
+          <Text style={st.body}>{Array.isArray(f.value) ? f.value.join(", ") : f.value}</Text>
+        </View>
+      ))}
+      {img ? (
+        <Image accessibilityLabel={img.name || "Photo"} source={{ uri: `${API}/activity/files/${post.id}/${img.id}?token=${encodeURIComponent(getToken() || "")}` }}
+          style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: 12, backgroundColor: "#000" }} resizeMode="cover" />
+      ) : null}
+      {tags.length ? (
+        <Text style={[st.meta, { color: colors.blueSoft }]}>{tags.map((t) => (t.type === "activity" ? `#${t.label}` : t.label)).join("   ")}</Text>
+      ) : null}
+      {post.comment_count ? <Text style={st.meta}>{`${post.comment_count} comment${post.comment_count === 1 ? "" : "s"}`}</Text> : null}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  card: { backgroundColor: colors.card, borderRadius: 18, padding: space(4), gap: space(2) },
+  h: { color: colors.text, fontSize: 17, fontWeight: "700" },
+  big: { color: colors.text, fontSize: 32, fontWeight: "700", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
+  body: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  meta: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  tiles: { flexDirection: "row", flexWrap: "wrap", rowGap: space(4) },
+  tile: { width: "50%", paddingRight: space(3), minHeight: 44 },
+  pill: { minHeight: 48, borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: space(2) },
+  pillText: { fontSize: 16, fontWeight: "700" },
+  stop: { flexDirection: "row", gap: space(3), alignItems: "flex-start", minHeight: 44, paddingVertical: space(1) },
+  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted, marginTop: 2 },
+  input: { flex: 1, color: colors.text, fontSize: 16, minHeight: 64, textAlignVertical: "top", paddingTop: space(2) },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },
+  chip: { minHeight: 36, borderRadius: 999, backgroundColor: "#202024", paddingHorizontal: space(3), justifyContent: "center" },
+  chipText: { color: colors.text, fontSize: 14 },
+});
