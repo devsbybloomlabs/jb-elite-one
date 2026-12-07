@@ -178,3 +178,64 @@ def test_clock_posts_with_location_once():
     assert att["clock_geo"]["accuracy_m"] == 28
     posts = [x for x in feed(who, kind="clock") if x["actor"]["id"] == uid(who)]
     assert posts and posts[0]["geo"]["accuracy_m"] == 28
+
+
+# ---- tasks and Task Score Card (KPI-06) ----
+
+def test_task_create_status_flow_and_scorecard():
+    t = tag()
+    before = ok(requests.get(f"{BASE}/comms/tasks/scorecard", headers=h("rep.ph")))
+    task = ok(requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"),
+                            json={"title": f"Send brochure {t}", "customer_code": ph_customer()["code"],
+                                  "due_at": "2026-01-01T00:00:00Z"}))
+    assert task["status"] == "open" and task["assigned_to"]["id"] == uid("rep.ph")
+    ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "in_progress"}))
+    ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "on_hold"}))
+    # still active, so it is in the inbox's open list
+    listed = ok(requests.get(f"{BASE}/comms/tasks", headers=h("rep.ph"), params={"q": t}))["items"]
+    assert [x["id"] for x in listed] == [task["id"]]
+    done = ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "done"}))
+    assert done["status"] == "done" and done["started_at"] and done["done_at"]
+    assert requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "open"}).status_code == 409
+    after = ok(requests.get(f"{BASE}/comms/tasks/scorecard", headers=h("rep.ph")))
+    assert after["counts"]["done"] == before["counts"]["done"] + 1 and after["total"] == before["total"] + 1
+    assert after["completion_rate"] is not None and after["avg_complete_hours"] is not None
+    assert any(p["refs"][0]["id"] == task["id"] for p in feed("rep.ph", kind="task", customer=ph_customer()["code"]))
+
+
+def test_task_assigned_to_someone_else_posts_with_mention_and_late_counts():
+    t = tag()
+    task = ok(requests.post(f"{BASE}/comms/tasks", headers=h("salesmgr"),
+                            json={"title": f"Call back {t}", "assignee_id": uid("rep.ph"), "due_at": "2026-01-01T00:00:00Z"}))
+    assert task["assigned_to"]["id"] == uid("rep.ph")
+    sc = ok(requests.get(f"{BASE}/comms/tasks/scorecard", headers=h("rep.ph")))
+    assert sc["counts"]["late"] >= 1
+    assert any(t in p["title"] for p in feed("rep.ph", tag=f"person:{uid('rep.ph')}"))
+
+
+def test_task_bad_input_refused():
+    assert requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"), json={"title": "x"}).status_code == 422
+    assert requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"),
+                         json={"title": "Order check", "start_at": "2026-02-02T00:00:00Z", "due_at": "2026-01-01T00:00:00Z"}).status_code == 422
+    assert requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"), json={"title": "Order check", "assignee_id": "nobody"}).status_code == 404
+
+
+# ---- pipeline summary (SAL-03, KPI-03) ----
+
+def test_pipeline_summary_counts_and_pass_through():
+    s0 = ok(requests.get(f"{BASE}/opportunities/summary", headers=h("rep.ph"), params={"mine": True}))
+    opp = ok(requests.post(f"{BASE}/opportunities", headers=h("rep.ph"),
+                           json={"customer_code": "CUS-0004", "title": f"Summary {tag()}", "rfq": {"items": [{"sku": "SPR-BELT-TH", "qty": 1}]}}))
+    s1 = ok(requests.get(f"{BASE}/opportunities/summary", headers=h("rep.ph"), params={"mine": True}))
+    assert s1["total"] == s0["total"] + 1 and s1["active"] == s0["active"] + 1
+    assert [x["key"] for x in s1["steps"]] == ["lead", "rfq", "quoted", "won"] and s1["steps"][1]["reached"] == s0["steps"][1]["reached"] + 1
+    ok(requests.patch(f"{BASE}/opportunities/{opp['id']}", headers=h("rep.ph"), json={"stage": "lost", "lost_reason": "Budget"}))
+    s2 = ok(requests.get(f"{BASE}/opportunities/summary", headers=h("rep.ph"), params={"mine": True}))
+    assert s2["lost"] == s1["lost"] + 1 and s2["steps"][1]["reached"] == s1["steps"][1]["reached"]  # lost after RFQ still reached RFQ
+    assert requests.get(f"{BASE}/opportunities/summary", headers=h("rep.ph"),
+                        params={"start": "2026-05-01", "end": "2026-01-01"}).status_code == 422
+
+
+def test_pipeline_board_marks_stale_deals():
+    board = ok(requests.get(f"{BASE}/opportunities/board", headers=h("rep.ph"), params={"mine": True}))
+    assert board["stale_days"] >= 1 and all("stale" in c for c in board["columns"])

@@ -1,18 +1,19 @@
 """Sales pipeline (SAL-03): opportunities, customer RFQs, quotations and POs in one place."""
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core import audit, seq
-from app.core.dates import local_today
+from app.core.dates import TZ, local_today
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.activity import service as activity
-from app.modules.common import actor, ensure_company, get_scoped, out, search
+from app.modules.common import actor, ensure_company, get_scoped, out, pct, search
+from app.rules import get
 
 STAGES = [("lead", "Lead"), ("rfq", "RFQ received"), ("quoted", "Quoted"), ("won", "PO received"), ("lost", "Lost")]
 STAGE_KEYS = [s for s, _ in STAGES]
@@ -91,19 +92,81 @@ async def list_opps(user: dict = Depends(require("sales")), q: str | None = None
     return {"items": items, "total": len(items)}
 
 
+async def _labels() -> dict:
+    """Stage names as staff know them (P11: configurable per the client's Squadzip setup; keys never change)."""
+    return {**dict(STAGES), **(await get("pipeline_stage_labels", {}) or {})}
+
+
+async def _stale_days() -> int:
+    return int((await get("activity_feed", {}) or {}).get("stale_deal_days") or 14)
+
+
+def _aware(d):
+    return d if d is None or d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
 @router.get("/board")
 async def board(user: dict = Depends(require("sales")), mine: bool = False):
     f = {**scope_filter(user), **({"owner.id": user["_id"]} if mine else {})}
-    cols = {k: {"key": k, "label": label, "items": [], "count": 0, "value_by_currency": {}} for k, label in STAGES}
+    labels = await _labels()
+    stale_before = now() - timedelta(days=await _stale_days())
+    cols = {k: {"key": k, "label": labels[k], "items": [], "count": 0, "stale": 0, "value_by_currency": {}} for k, _ in STAGES}
     async for d in db.opportunities.find(f).sort("updated_at", -1):
         c = cols.get(d["stage"])
         if not c:
             continue
         c["count"] += 1
         c["value_by_currency"][d["currency"]] = c["value_by_currency"].get(d["currency"], 0) + (d.get("value_minor") or 0)
+        stale = d["stage"] not in ("won", "lost") and (_aware(d.get("updated_at")) or stale_before) < stale_before
+        c["stale"] += stale
         if len(c["items"]) < 100:
-            c["items"].append(out(d))
-    return {"columns": list(cols.values())}
+            c["items"].append({**out(d), "stale": stale})
+    return {"columns": list(cols.values()), "stale_days": await _stale_days()}
+
+
+def _reached(d: dict) -> int:
+    """How far down lead > rfq > quoted > won a deal got. A lost deal counts the furthest step its records show."""
+    order = {"lead": 0, "rfq": 1, "quoted": 2, "won": 3}
+    if d["stage"] in order:
+        return order[d["stage"]]
+    return 2 if d.get("quotation_ids") else 1 if d.get("rfq") else 0
+
+
+@router.get("/summary")
+async def summary(user: dict = Depends(require("sales")), mine: bool = False, start: date | None = None,
+                  end: date | None = None, owner: str | None = None):
+    """Won / Lost / Active and the pass-through rate per stage for deals created in the range (Squadzip pipeline)."""
+    end = end or local_today()
+    start = start or (end - timedelta(days=90))
+    if start > end:
+        raise HTTPException(422, "The start date is after the end date")
+    f = {**scope_filter(user), "created_at": {"$gte": datetime.combine(start, datetime.min.time(), TZ),
+                                              "$lt": datetime.combine(end + timedelta(days=1), datetime.min.time(), TZ)}}
+    if owner:
+        f["owner.id"] = owner
+    elif mine:
+        f["owner.id"] = user["_id"]
+    labels = await _labels()
+    stale_before = now() - timedelta(days=await _stale_days())
+    reached = [0, 0, 0, 0]
+    won = lost = active = stale = 0
+    async for d in db.opportunities.find(f, {"stage": 1, "rfq": 1, "quotation_ids": 1, "updated_at": 1}):
+        r = _reached(d)
+        for i in range(r + 1):
+            reached[i] += 1
+        if d["stage"] == "won":
+            won += 1
+        elif d["stage"] == "lost":
+            lost += 1
+        else:
+            active += 1
+            stale += (_aware(d.get("updated_at")) or stale_before) < stale_before
+    total = reached[0]
+    keys = ["lead", "rfq", "quoted", "won"]
+    steps = [{"key": k, "label": labels[k], "reached": reached[i],
+              "rate": pct(reached[i], reached[i - 1]) if i else None} for i, k in enumerate(keys)]
+    return {"start": start.isoformat(), "end": end.isoformat(), "total": total, "won": won, "lost": lost,
+            "active": active, "stale": stale, "pass_through": pct(won, total), "steps": steps}
 
 
 @router.post("")

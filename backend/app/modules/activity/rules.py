@@ -58,5 +58,8 @@ async def seed_rules(db):
     await seed(db, "activity_tags", DEFAULT_TAGS, category="activity", label="Activity ziptags",
                description="Activity tags offered in the composer; people can also add new ones with # (P11)",
                placeholder=True)
+    await seed(db, "pipeline_stage_labels", {}, category="sales", label="Pipeline stage names",
+               description="Display names for the pipeline stages (lead, rfq, quoted, won, lost), e.g. the client's Squadzip "
+                           "stage names; empty keeps the defaults (P11)", placeholder=True)
     await seed(db, "report_templates", DEFAULT_TEMPLATES, category="activity", label="Report templates",
                description="Two-minute report forms per team; ticked options become ziptags (P11)", placeholder=True)
