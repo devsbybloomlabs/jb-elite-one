@@ -48,4 +48,31 @@ test.describe("P11 Home feed", () => {
     await expect(post.getByText("Good call")).toBeVisible();
     await expect(post.getByRole("button", { name: "1 comment" })).toBeVisible();
   });
+
+  test("P11 KPI-06 new task, status change and the Task Score Card", async ({ page, request }) => {
+    const title = `Scorecard task ${uid()}`;
+    await loginAs(page, request, "usr_rep_ph", "/comms/tasks");
+    const card = page.getByRole("region", { name: "Task score card" });
+    await expect(card.getByText("Not started")).toBeVisible();
+    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByLabel("Task", { exact: true }).fill(title);
+    await page.getByRole("button", { name: /^(Save|Add|Create)/ }).last().click();
+    await expect(page.getByText("Task added")).toBeVisible();
+    await page.getByLabel("Search tasks").fill(title);
+    const row = page.getByRole("row", { name: new RegExp(title) });
+    await expect(row).toBeVisible();
+    await row.getByRole("combobox", { name: `Status of ${title}` }).click();
+    await page.getByRole("option", { name: "In progress" }).click();
+    await expect(page.getByText("Task updated")).toBeVisible();
+    await row.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toHaveCount(0);
+  });
+
+  test("P11 SAL-03 pipeline shows Won, Lost, Active and the pass-through rate", async ({ page, request }) => {
+    await loginAs(page, request, "usr_rep_ph", "/sales");
+    const s = page.getByRole("region", { name: "Pipeline summary" });
+    for (const t of ["Won", "Lost", "Active", "Total pass-through rate"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
+    await expect(s.getByRole("list", { name: "Pass-through by stage" })).toContainText("RFQ received");
+    await expect(s.getByRole("link", { name: "Export to XLS" })).toHaveAttribute("href", /export\/opportunities\?format=xlsx/);
+  });
 });

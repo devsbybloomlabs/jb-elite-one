@@ -7,6 +7,7 @@ import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import Tasks from "./Tasks";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
 
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
@@ -244,41 +245,6 @@ function MessageDetail() {
           )}
         </div>
       </div>
-    </>
-  );
-}
-
-function Tasks() {
-  const nav = useNavigate();
-  const { can } = useAuth();
-  const [mine, setMine] = useState(true);
-  const [status, setStatus] = useState("open");
-  const [q, setQ] = useState("");
-  const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
-  const [run] = useAction();
-  return (
-    <>
-      <PageHeader title="Tasks" sub="Work the AI assigned from email and messages." />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Input aria-label="Search tasks" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" />
-        <Select aria-label="Task status" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: "open", label: "Open" }, { value: "done", label: "Done" }, { value: "", label: "All" }]} />
-        <label className="flex items-center gap-2 text-sm text-white/70">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Mine only
-        </label>
-      </div>
-      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
-        onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && can("field") && nav(`/field/visits/${t.visit_id}`))}
-        columns={[
-          { key: "title", label: "Task" },
-          { key: "department", label: "Department", render: (t) => label(t.department) },
-          { key: "assigned", label: "Owner", render: (t) => t.assigned_to?.name || "-" },
-          { key: "priority", label: "Priority", render: (t) => <Status value={t.priority} /> },
-          { key: "due_at", label: "Due", render: (t) => <span className={t.status === "open" && new Date(t.due_at) < new Date() ? "text-red-300" : ""}>{fmtDateTime(t.due_at)}</span> },
-          { key: "status", label: "Status", render: (t) => <Status value={t.status} /> },
-          { key: "act", label: "", render: (t) => t.status === "open" && (
-            <Button variant="ghost" onClick={(e) => { e.stopPropagation(); run("d", () => api.post(`/comms/tasks/${t.id}/done`), "Marked done").then((r) => r && reload()); }}>Done</Button>) },
-        ]} />
     </>
   );
 }

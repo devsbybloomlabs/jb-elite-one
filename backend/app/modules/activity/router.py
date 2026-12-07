@@ -294,7 +294,7 @@ async def home(user: dict = Depends(current_user)):
                           "done": v["status"] in ("checked_in", "completed"), "link": f"/field/visits/{v['_id']}"})
     async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end}}).sort("due_at", 1).limit(30):
         itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
-                          "done": t["status"] == "done", "link": "/tasks"})
+                          "done": t["status"] == "done", "link": "/comms/tasks"})
 
     open_tasks = await db.tasks.count_documents({"assigned_to.id": me, "status": {"$nin": ["done", "abandoned"]}})
     deals_q = {"owner.id": me, "stage": {"$nin": ["won", "lost"]}}

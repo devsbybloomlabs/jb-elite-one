@@ -64,7 +64,7 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
     if assignee["id"] != user["_id"]:
         await activity.post("task", user=user, module="comms", company_id=company_id,
                             title=f"Assigned a task to {assignee['name']}: {doc['title']}", customer=cust,
-                            mentions=[assignee], refs=[{"type": "task", "id": doc["_id"], "label": doc["title"], "link": "/tasks"}],
+                            mentions=[assignee], refs=[{"type": "task", "id": doc["_id"], "label": doc["title"], "link": "/comms/tasks"}],
                             key=f"task_assigned:{doc['_id']}")
     return out(doc)
 
@@ -105,7 +105,7 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
         cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
         await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
                             title=f"Completed: {task['title']}", customer=cust,
-                            refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/tasks"}],
+                            refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
                             key=f"task_done:{tid}")
     return out(await db.tasks.find_one({"_id": tid}))
 

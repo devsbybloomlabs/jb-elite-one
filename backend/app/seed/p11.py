@@ -82,7 +82,7 @@ async def backfill(db) -> int:
             continue
         cust = await db.customers.find_one({"code": t["customer_code"]}, {"code": 1, "name": 1}) if t.get("customer_code") else None
         if await activity.post("task", user=u, module="comms", company_id=t.get("company_id"), title=f"Completed: {t['title']}",
-                               customer=cust, refs=[{"type": "task", "id": t["_id"], "label": t["title"], "link": "/tasks"}],
+                               customer=cust, refs=[{"type": "task", "id": t["_id"], "label": t["title"], "link": "/comms/tasks"}],
                                key=f"task_done:{t['_id']}", at=t["done_at"]):
             n += 1
     return n

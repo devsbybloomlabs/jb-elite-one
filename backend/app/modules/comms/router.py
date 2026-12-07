@@ -228,7 +228,7 @@ async def list_tasks(user: dict = Depends(require("comms")), status: str | None 
                      limit: int = Query(200, ge=1, le=1000)):
     f = {**scope_filter(user), **search(q, "title")}
     if status:  # "open" means every active task (not started, in progress, on hold)
-        f["status"] = {"$in": ACTIVE_TASKS} if status == "open" else status
+        f["status"] = {"$in": ACTIVE_TASKS} if status == "open" else "open" if status == "not_started" else status
     if mine:
         f["assigned_to.id"] = user["_id"]
     if department:
@@ -249,7 +249,7 @@ async def task_done(tid: str, user: dict = Depends(require("comms", "edit"))):
     cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
     await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
                         title=f"Completed: {task['title']}", customer=cust,
-                        refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/tasks"}],
+                        refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
                         key=f"task_done:{tid}")
     return out(await db.tasks.find_one({"_id": tid}))
 

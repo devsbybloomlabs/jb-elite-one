@@ -1,0 +1,146 @@
+/**
+ * Tasks with the Squadzip-style Task Score Card (P11, KPI-06): completion rate, late / on hold / abandoned, average
+ * response and resolution times, plus new tasks and the not started > in progress > on hold > completed statuses.
+ */
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Plus } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmtDateTime } from "@/lib/format";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { Button, Input, PageHeader, Select } from "@/components/ui";
+import DataTable from "@/components/ui/DataTable";
+import { CustomerPicker, FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
+
+const STATUS_OPTS = [
+  { value: "open", label: "Not started" }, { value: "in_progress", label: "In progress" }, { value: "on_hold", label: "On hold" },
+  { value: "done", label: "Completed" }, { value: "abandoned", label: "Abandoned" },
+];
+const ACTIVE = ["open", "in_progress", "on_hold"];
+const hrs = (h) => (h == null ? "–" : h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h} h` : `${Math.round(h / 24)} d`);
+
+function Donut({ value }) {
+  const v = Math.max(0, Math.min(100, value || 0));
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0" role="img" aria-label={`Completion rate ${value ?? 0}%`}>
+      <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
+      <circle cx="50" cy="50" r={r} fill="none" stroke="#1F99DD" strokeWidth="10" strokeLinecap="round"
+              strokeDasharray={`${(v / 100) * c} ${c}`} transform="rotate(-90 50 50)" />
+      <text x="50" y="55" textAnchor="middle" className="fill-white text-[20px] font-bold">{value == null ? "–" : `${Math.round(value)}%`}</text>
+    </svg>
+  );
+}
+
+function ScoreCard({ mine }) {
+  const [days, setDays] = useState("30");
+  const { data } = useApi("/comms/tasks/scorecard", { mine, days });
+  const c = data?.counts || {};
+  const rows = [["open", "Not started"], ["in_progress", "In progress"], ["done", "Completed"], ["late", "Late"], ["on_hold", "On hold"], ["abandoned", "Abandoned"]];
+  return (
+    <section aria-label="Task score card" className="mb-5 rounded-[20px] bg-ink-800 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[17px] font-semibold text-white">Task score card</h2>
+        <Select aria-label="Score card period" className="w-40" value={days} onChange={(e) => setDays(e.target.value)}
+          options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }]} />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-x-10 gap-y-6">
+        <div className="flex items-center gap-4">
+          <Donut value={data?.completion_rate} />
+          <div className="text-[14px] text-white/65">
+            <p><span className="font-semibold text-white">{data?.total ?? "–"}</span> tasks created</p>
+            <p>{data?.on_hold_rate ?? 0}% on hold</p>
+            <p>{data?.abandoned_rate ?? 0}% abandoned</p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-3 gap-x-8 gap-y-4 sm:grid-cols-6">
+          {rows.map(([k, l]) => (
+            <div key={k}>
+              <dd className={`text-[28px] font-bold leading-none tabular-nums ${k === "late" && c.late ? "text-amber-300" : "text-white"}`}>{c[k] ?? 0}</dd>
+              <dt className="mt-1.5 text-[13px] text-white/60">{l}</dt>
+            </div>
+          ))}
+        </dl>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-[14px] sm:grid-cols-4">
+          {[["Average to complete", data?.avg_complete_hours], ["Average response", data?.avg_response_hours],
+            ["Average resolution", data?.avg_resolution_hours], ["Average on hold", data?.avg_hold_hours]].map(([l, v]) => (
+            <div key={l}><dd className="text-[17px] font-semibold text-white">{hrs(v)}</dd><dt className="text-white/60">{l}</dt></div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function NewTask({ open, onOpenChange, onDone }) {
+  const [f, setF] = useState({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" });
+  const [run, busy] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const r = await run("save", () => api.post("/comms/tasks", {
+      title: f.title, note: f.note || null, customer_code: f.customer_code || null, status: f.status,
+      due_at: f.due ? new Date(f.due).toISOString() : null, start_at: f.start ? new Date(f.start).toISOString() : null,
+    }), "Task added");
+    if (r) { onOpenChange(false); setF({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" }); onDone(); }
+  };
+  return (
+    <FormDialog open={open} onOpenChange={onOpenChange} title="New task" busy={busy === "save"} onSubmit={submit}>
+      <Input label="Task" required value={f.title} onChange={set("title")} placeholder="e.g. Send the spares quote" />
+      <Select label="Status" value={f.status} onChange={set("status")} options={STATUS_OPTS.slice(0, 2)} />
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Start (optional)" type="datetime-local" value={f.start} onChange={set("start")} />
+        <Input label="Due (optional)" type="datetime-local" value={f.due} onChange={set("due")} />
+      </div>
+      <CustomerPicker value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c.code })} />
+      <TextArea label="Note (optional)" value={f.note} onChange={set("note")} />
+    </FormDialog>
+  );
+}
+
+export default function Tasks() {
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const [mine, setMine] = useState(true);
+  const [status, setStatus] = useState("open");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
+  const [run] = useAction();
+  const refresh = () => { reload(); setTick((t) => t + 1); };
+  const change = (t, s) => run(`s-${t.id}`, () => api.post(`/comms/tasks/${t.id}/status`, { status: s }), "Task updated").then((r) => r && refresh());
+  return (
+    <>
+      <PageHeader title="Tasks" sub="Your tasks from email, messages, visits and colleagues."
+        actions={can("comms", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New task</Button>} />
+      <ScoreCard mine={mine} key={tick} />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input aria-label="Search tasks" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" />
+        <Select aria-label="Task status" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}
+          options={[{ value: "open", label: "Unfinished" }, { value: "not_started", label: "Not started" }, ...STATUS_OPTS.slice(1), { value: "", label: "All" }]} />
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Mine only
+        </label>
+      </div>
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
+        onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && can("field") && nav(`/field/visits/${t.visit_id}`))}
+        columns={[
+          { key: "title", label: "Task" },
+          { key: "department", label: "Department", render: (t) => label(t.department) },
+          { key: "assigned", label: "Owner", render: (t) => t.assigned_to?.name || "-" },
+          { key: "priority", label: "Priority", render: (t) => <Status value={t.priority} /> },
+          { key: "due_at", label: "Due", render: (t) => <span className={ACTIVE.includes(t.status) && t.due_at && new Date(t.due_at) < new Date() ? "text-amber-300" : ""}>{t.due_at ? fmtDateTime(t.due_at) : "-"}</span> },
+          { key: "status", label: "Status", render: (t) => (ACTIVE.includes(t.status) && can("comms", "edit") ? (
+            <span onClick={(e) => e.stopPropagation()} role="presentation">
+              <Select aria-label={`Status of ${t.title}`} className="w-40" value={t.status} onChange={(e) => change(t, e.target.value)} options={STATUS_OPTS} />
+            </span>
+          ) : <Status value={STATUS_OPTS.find((o) => o.value === t.status)?.label || t.status} />) },
+          { key: "act", label: "", render: (t) => ACTIVE.includes(t.status) && can("comms", "edit") && (
+            <Button variant="ghost" onClick={(e) => { e.stopPropagation(); run(`d-${t.id}`, () => api.post(`/comms/tasks/${t.id}/done`), "Marked done").then((r) => r && refresh()); }}>Done</Button>) },
+        ]} />
+      <NewTask open={open} onOpenChange={setOpen} onDone={refresh} />
+    </>
+  );
+}
