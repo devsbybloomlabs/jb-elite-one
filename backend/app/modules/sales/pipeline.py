@@ -11,6 +11,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
+from app.modules.activity import service as activity
 from app.modules.common import actor, ensure_company, get_scoped, out, search
 
 STAGES = [("lead", "Lead"), ("rfq", "RFQ received"), ("quoted", "Quoted"), ("won", "PO received"), ("lost", "Lost")]
@@ -167,4 +168,15 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
     if changes.get("stage") == "lost" and d["stage"] != "lost":
         from app.modules.sales.quotations import lose_open_for_deal  # late import: quotations imports pipeline
         await lose_open_for_deal(oid, after.get("lost_reason") or "Deal lost", user)
+    if changes.get("stage") and changes["stage"] != d["stage"]:
+        labels = dict(STAGES)
+        await activity.post("opp_stage", user=user, module="sales", company_id=d["company_id"],
+                            title=f"{d['title']}: {labels[d['stage']]} to {labels[changes['stage']]}",
+                            body=after.get("lost_reason") if changes["stage"] == "lost" else None,
+                            customer={"code": d.get("customer_code"), "name": d.get("customer_name")},
+                            refs=[{"type": "opportunity", "id": oid, "label": d.get("number") or d["title"],
+                                   "link": f"/intel/deals?opp={oid}"}],
+                            tags=[activity.activity_tag("lost_order" if changes["stage"] == "lost" else
+                                                        "Proposal_Sent" if changes["stage"] == "quoted" else
+                                                        f"Stage_{changes['stage']}")])
     return out(after)

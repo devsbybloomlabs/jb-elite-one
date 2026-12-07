@@ -14,6 +14,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
+from app.modules.activity import service as activity
 from app.modules.comms.routing import pick_person
 from app.modules.common import AI_USER, actor, ensure_company, out, page, search
 from app.modules.field.common import DEFAULT_RADIUS_M, distance_m, is_manager, period_start, visit_filter
@@ -268,6 +269,14 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
     await audit.log(user, "visit.checked_in", "visit", vid, after={k: checkin[k] for k in
                                                                     ("lat", "lng", "distance_m", "in_radius")},
                     company_id=v["company_id"])
+    cust_full = await db.customers.find_one({"code": v["customer_code"]}, {"address": 1})
+    await activity.post("visit_checkin", user=user, module="field", company_id=v["company_id"],
+                        title=f"Checked in at {v['customer_name']}", body=v.get("purpose"),
+                        customer={"code": v["customer_code"], "name": v["customer_name"]},
+                        geo=activity.geo_of(lat, lng, accuracy_m, (cust_full or {}).get("address") or v["customer_name"]),
+                        refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
+                        tags=[activity.activity_tag("face_to_face")],
+                        attachments=[{**ref, "via_visit": vid}], key=f"visit_checkin:{vid}")
     return await _detail(await db.visits.find_one({"_id": vid}))
 
 
@@ -403,6 +412,17 @@ async def confirm(vid: str, body: ConfirmIn, user: dict = Depends(require("field
         "minutes": {**minutes, "confirmed_at": t, "confirmed_by": actor(user)}, "minutes_status": "confirmed",
         "created_items": made, "status": "completed", "checkout_at": v.get("checkout_at") or t, "updated_at": t}})
     await audit.log(user, "visit.minutes_confirmed", "visit", vid, after=made, company_id=v["company_id"])
+    fields = [{"key": "discussed", "label": "Discussed", "value": minutes["discussed"]},
+              {"key": "decisions", "label": "Decisions", "value": minutes["decisions"]},
+              {"key": "actions", "label": "Action items", "value": [a["text"] for a in minutes["action_items"]]}]
+    await activity.post("visit_report", user=user, module="field", company_id=v["company_id"],
+                        title=f"Visit report: {v['customer_name']}", body=minutes["summary"],
+                        customer={"code": v["customer_code"], "name": v["customer_name"]},
+                        refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
+                        tags=[activity.activity_tag("Sales_Activity")],
+                        report={"template_key": "visit_minutes", "label": "Minutes of meeting", "tag": "Sales_Activity",
+                                "fields": [f for f in fields if f["value"]]},
+                        key=f"visit_report:{vid}")
     return await _detail(await db.visits.find_one({"_id": vid}))
 
 

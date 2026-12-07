@@ -2,10 +2,11 @@
 user's own employee record: profile, attendance clock, leave, overtime, payslips, requests and their approvals."""
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.db import db
 from app.core.auth import current_user
+from app.modules.activity import service as activity
 from app.modules.common import out
 from app.modules.hr import admin as adm
 from app.modules.hr import time as tm
@@ -44,11 +45,26 @@ async def my_attendance(user: dict = Depends(current_user), month: str | None = 
 
 class ClockIn(BaseModel):
     action: str
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+    accuracy_m: float | None = Field(None, ge=0, le=100_000)
+    via: str = "web"
 
 
 @router.post("/clock")
 async def my_clock(body: ClockIn, user: dict = Depends(current_user)):
-    return tm.att_out(await tm.clock(await my_employee(user), body.action))
+    emp = await my_employee(user)
+    att = await tm.clock(emp, body.action)
+    geo = activity.geo_of(body.lat, body.lng, body.accuracy_m)
+    if geo:  # Home shows where the clock-in happened, with its accuracy (Squadzip-style)
+        await db.attendance.update_one({"_id": att["_id"]}, {"$set": {f"clock_{body.action}_geo": geo,
+                                                                       "clock_geo": geo}})
+        att = await db.attendance.find_one({"_id": att["_id"]})
+    await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
+                        title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
+                        tags=[activity.activity_tag("Attendance")], via=body.via,
+                        key=f"clock:{att['_id']}:{body.action}")
+    return tm.att_out(att)
 
 
 @router.get("/leave")

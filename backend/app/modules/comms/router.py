@@ -13,6 +13,7 @@ from app.integrations.m365 import M365_MODE, mail
 from app.integrations.messaging.channels import CHANNELS
 from app.modules.comms import inbox, replies, rfq, suppliers
 from app.modules.comms.routing import CATEGORIES, route
+from app.modules.activity import service as activity
 from app.modules.common import actor, get_scoped, out, page, search
 
 register(Dataset("messages", "Inbox messages", "messages", "comms",
@@ -241,6 +242,11 @@ async def task_done(tid: str, user: dict = Depends(require("comms", "edit"))):
         raise HTTPException(409, "Task is already done")
     await db.tasks.update_one({"_id": tid}, {"$set": {"status": "done", "done_at": now(), "done_by": actor(user)}})
     await audit.log(user, "task.done", "task", tid, company_id=task.get("company_id"))
+    cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
+    await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
+                        title=f"Completed: {task['title']}", customer=cust,
+                        refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/tasks"}],
+                        key=f"task_done:{tid}")
     return out(await db.tasks.find_one({"_id": tid}))
 
 

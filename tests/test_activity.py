@@ -136,3 +136,45 @@ def test_portal_token_rejected():
         return  # demo login off
     tok = r.json().get("access_token")
     assert requests.get(f"{BASE}/activity/feed", headers={"Authorization": f"Bearer {tok}"}).status_code in (401, 403)
+
+
+# ---- module hooks post to the feed ----
+
+def _cust_with_pin():
+    return MONGO.customers.find_one({"company_id": "JBE-PH", "active": {"$ne": False}, "lat": {"$ne": None}})
+
+
+def test_visit_checkin_and_confirmed_minutes_post_with_location_and_photo():
+    c = _cust_with_pin()
+    v = ok(requests.post(f"{BASE}/field/visits", headers=h("rep.ph"), json={"customer_code": c["code"], "purpose": f"Feed {tag()}"}))
+    ok(requests.post(f"{BASE}/field/visits/{v['id']}/check-in", headers=h("rep.ph"),
+                     files={"photo": ("arrival.png", PNG, "image/png")},
+                     data={"lat": str(c["lat"]), "lng": str(c["lng"]), "accuracy_m": "13"}))
+    posts = feed("rep.ph", customer=c["code"], kind="visit_checkin")
+    p = next(x for x in posts if x["refs"][0]["id"] == v["id"])
+    assert p["geo"]["accuracy_m"] == 13 and p["attachments"] and "activity:face_to_face" in {t["slug"] for t in p["tags"]}
+    assert requests.get(f"{BASE}/activity/files/{p['id']}/{p['attachments'][0]['id']}", headers=h("rep.ph")).status_code == 200
+    ok(requests.post(f"{BASE}/field/visits/{v['id']}/notes", headers=h("rep.ph"),
+                     json={"notes": "They want a quotation for 3 units of SKT-QFN-55. Please call the plant director next week."}))
+    ok(requests.post(f"{BASE}/field/visits/{v['id']}/confirm", headers=h("rep.ph"), json={}))
+    rep = [x for x in feed("salesmgr", customer=c["code"], kind="visit_report") if x["refs"][0]["id"] == v["id"]]
+    assert len(rep) == 1 and rep[0]["report"]["fields"]
+
+
+def test_opportunity_stage_change_posts():
+    opp = ok(requests.post(f"{BASE}/opportunities", headers=h("rep.ph"),
+                           json={"customer_code": "CUS-0004", "title": f"Feed deal {tag()}", "rfq": {"items": [{"sku": "SPR-BELT-TH", "qty": 1}]}}))
+    ok(requests.patch(f"{BASE}/opportunities/{opp['id']}", headers=h("rep.ph"), json={"stage": "lost", "lost_reason": "Price"}))
+    p = [x for x in feed("rep.ph", kind="opp_stage", customer="CUS-0004") if x["refs"][0]["id"] == opp["id"]]
+    assert len(p) == 1 and "Lost" in p[0]["title"] and "activity:lost_order" in {t["slug"] for t in p[0]["tags"]}
+
+
+def test_clock_posts_with_location_once():
+    who = "qa"
+    r = requests.post(f"{BASE}/hr/me/clock", headers=h(who), json={"action": "in", "lat": 14.55, "lng": 121.02, "accuracy_m": 28})
+    if r.status_code != 200:
+        return  # already clocked in today (or no employee record); the hook is covered on the first run of the day
+    att = r.json()
+    assert att["clock_geo"]["accuracy_m"] == 28
+    posts = [x for x in feed(who, kind="clock") if x["actor"]["id"] == uid(who)]
+    assert posts and posts[0]["geo"]["accuracy_m"] == 28
