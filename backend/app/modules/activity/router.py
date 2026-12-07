@@ -41,9 +41,14 @@ async def _visible_post(pid: str, user: dict) -> dict:
 @router.get("/feed")
 async def feed(user: dict = Depends(current_user), customer: str | None = None, tag: str | None = None,
                actor_id: str | None = Query(None, alias="actor"), kind: str | None = None,
-               before: datetime | None = None, limit: int = Query(20, ge=1, le=100)):
+               before: datetime | None = None, limit: int = Query(20, ge=1, le=100),
+               scope: str | None = Query(None, pattern="^(all|department|mine)$")):
     q: dict = {**await svc.visible_filter(user)}
     extra = []
+    if scope == "mine":  # my own posts and posts that tag me
+        extra.append({"$or": [{"actor.id": user["_id"]}, {"mentions.id": user["_id"]}]})
+    elif scope == "department":
+        extra.append({"$or": [{"actor.department": user.get("department") or "__none__"}, {"mentions.id": user["_id"]}]})
     if customer:
         extra.append({"customer_code": customer})
     if tag:
@@ -94,7 +99,8 @@ async def _report(template_key: str, answers_raw: str | None) -> tuple[dict, lis
     for f in tpl["fields"]:
         val = answers.get(f["key"])
         if f["type"] == "checkbox_group":
-            picked = [o for o in f.get("options", []) if o["tag"] in (val or []) or o["label"] in (val or [])]
+            wanted = {str(x).lower() for x in (val or [])}
+            picked = [o for o in f.get("options", []) if o["tag"].lower() in wanted or o["label"].lower() in wanted]
             tags += [svc.activity_tag(o["tag"]) for o in picked]
             if picked:
                 fields.append({"key": f["key"], "label": f["label"], "value": [o["label"] for o in picked]})

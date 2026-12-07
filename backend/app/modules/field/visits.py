@@ -275,7 +275,7 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
                         customer={"code": v["customer_code"], "name": v["customer_name"]},
                         geo=activity.geo_of(lat, lng, accuracy_m, (cust_full or {}).get("address") or v["customer_name"]),
                         refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
-                        tags=[activity.activity_tag("face_to_face")],
+                        tags=[activity.activity_tag("Face_to_face")],
                         attachments=[{**ref, "via_visit": vid}], key=f"visit_checkin:{vid}")
     return await _detail(await db.visits.find_one({"_id": vid}))
 

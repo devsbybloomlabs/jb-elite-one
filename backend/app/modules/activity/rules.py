@@ -14,12 +14,12 @@ DEFAULT_FEED = {
 }
 
 DEFAULT_TAGS = ["Sales_Activity", "Daily_Activity_Report", "Service_Activity_Report", "Internal_Meeting",
-                "Customer_Support", "phone_call", "Viber_Call", "video_call", "email", "sms", "face_to_face",
-                "Meeting", "lead_generated", "lost_order", "Proposal_Sent", "Remote_Work", "Key_Account", "Advance",
-                "continuation"]
+                "Customer_Support", "Phone_call", "Viber_call", "Video_call", "Email", "SMS", "Face_to_face", "Meeting",
+                "New_lead", "Lost", "Proposal_sent", "Remote_work", "Key_account", "Moved_forward", "Continuing"]
 
-TOUCHPOINTS = [("Face to face", "face_to_face"), ("Phone call", "phone_call"), ("Video call", "video_call"),
-               ("Email", "email"), ("SMS", "sms")]
+# each option's tag is its label, so the tag people see under a post matches the button they tapped
+TOUCHPOINTS = [("Face to face", "Face_to_face"), ("Phone call", "Phone_call"), ("Video call", "Video_call"),
+               ("Email", "Email"), ("SMS", "SMS")]
 
 
 def _opts(pairs):
@@ -32,16 +32,16 @@ DEFAULT_TEMPLATES = [
         {"key": "company", "type": "company", "label": "Company"},
         {"key": "contacts", "type": "text", "label": "Contact person(s)"},
         {"key": "progress", "type": "checkbox_group", "label": "Progress",
-         "options": _opts([("Moved forward", "Advance"), ("Continuing", "continuation"), ("Lost", "lost_order")])},
+         "options": _opts([("Moved forward", "Moved_forward"), ("Continuing", "Continuing"), ("Lost", "Lost")])},
         {"key": "remarks", "type": "text", "label": "Remarks", "long": True}]},
     {"key": "daily_activity", "label": "Daily activity report", "tag": "Daily_Activity_Report", "fields": [
         {"key": "company", "type": "company", "label": "Company"},
         {"key": "classification", "type": "checkbox_group", "label": "Account",
-         "options": _opts([("Key account", "Key_Account"), ("New lead", "lead_generated")])},
+         "options": _opts([("Key account", "Key_account"), ("New lead", "New_lead")])},
         {"key": "remarks", "type": "text", "label": "What happened today", "long": True}]},
     {"key": "internal_meeting", "label": "Internal meeting", "tag": "Internal_Meeting", "fields": [
         {"key": "medium", "type": "checkbox_group", "label": "Medium",
-         "options": _opts([("In person", "face_to_face"), ("Video call", "video_call")])},
+         "options": _opts([("In person", "In_person"), ("Video call", "Video_call")])},
         {"key": "agenda", "type": "text", "label": "Agenda"},
         {"key": "remarks", "type": "text", "label": "Topics and action items", "long": True}]},
     {"key": "service_activity", "label": "Service activity", "tag": "Service_Activity_Report", "fields": [
@@ -61,5 +61,10 @@ async def seed_rules(db):
     await seed(db, "pipeline_stage_labels", {}, category="sales", label="Pipeline stage names",
                description="Display names for the pipeline stages (lead, rfq, quoted, won, lost), e.g. the client's Squadzip "
                            "stage names; empty keeps the defaults (P11)", placeholder=True)
+    await db.rules.update_one({"_id": "activity_tags", "updated_by": "seed", "value": {"$ne": DEFAULT_TAGS}},
+                              {"$set": {"value": DEFAULT_TAGS}})
+    # templates still exactly as seeded (nobody edited them) take the newer defaults
+    await db.rules.update_one({"_id": "report_templates", "updated_by": "seed", "value": {"$ne": DEFAULT_TEMPLATES}},
+                              {"$set": {"value": DEFAULT_TEMPLATES}})
     await seed(db, "report_templates", DEFAULT_TEMPLATES, category="activity", label="Report templates",
                description="Two-minute report forms per team; ticked options become ziptags (P11)", placeholder=True)

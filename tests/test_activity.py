@@ -52,9 +52,9 @@ def test_report_template_answers_become_tags_and_fields():
     t = tag()
     p = ok(story("rep.ph", template_key="sales_activity", customer_code=ph_customer()["code"],
                  answers={"touchpoint": ["phone_call", "email"], "remarks": f"Asked for a quote {t}",
-                          "progress": ["Advance"]}))
+                          "progress": ["Moved forward"]}))
     slugs = {x["slug"] for x in p["tags"]}
-    assert {"activity:sales_activity", "activity:phone_call", "activity:email", "activity:advance"} <= slugs
+    assert {"activity:sales_activity", "activity:phone_call", "activity:email", "activity:moved_forward"} <= slugs
     labels = {f["label"]: f["value"] for f in p["report"]["fields"]}
     assert labels["Touchpoint"] == ["Phone call", "Email"] and t in labels["Remarks"]
 
@@ -117,6 +117,16 @@ def test_stats_series_and_top_tags():
     ok(story("rep.ph", body=f"#Stats_{tag()}"))
     s = ok(requests.get(f"{BASE}/activity/stats", headers=h("rep.ph"), params={"days": 7}))
     assert len(s["per_day"]) == 7 and s["per_day"][-1]["posts"] >= 1 and s["top_tags"]
+
+
+def test_qa_feed_scope_mine_and_department():
+    t = tag()
+    ok(story("rep.ph", body=f"#Scope_{t} rep"))
+    ok(story("finance", body=f"#Scope_{t} finance"))
+    mine = feed("rep.ph", tag=f"activity:scope_{t}", scope="mine")
+    dept = feed("rep.ph", tag=f"activity:scope_{t}", scope="department")
+    assert [p["actor"]["id"] for p in mine] == [uid("rep.ph")]
+    assert all(p["actor"]["department"] == "Sales" for p in dept) and dept
 
 
 def test_home_summary_shape():

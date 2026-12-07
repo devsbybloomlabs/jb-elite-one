@@ -40,7 +40,7 @@ async def backfill(db) -> int:
         if await activity.post("visit_checkin", user=u, module="field", company_id=v["company_id"],
                                title=f"Checked in at {v['customer_name']}", body=v.get("purpose"), customer=cust,
                                geo=activity.geo_of(ci.get("lat"), ci.get("lng"), ci.get("accuracy_m"), addr[code] or v["customer_name"]),
-                               refs=ref, tags=[activity_tag("face_to_face")],
+                               refs=ref, tags=[activity_tag("Face_to_face")],
                                attachments=[ci["photo"]] if ci.get("photo") else [], key=f"visit_checkin:{v['_id']}",
                                at=ci["at"]):
             n += 1
