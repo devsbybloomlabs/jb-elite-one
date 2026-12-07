@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Bug, ChevronDown, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { Bug, ChevronDown, House, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
@@ -231,6 +231,9 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
         </div>
 
         <div key={rail ? "rail" : "full"} className="nav-in min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+          <div className={`mb-2 flex flex-col ${rail ? "items-center" : ""}`}>
+            <PersonalLink to="/home" label="Home" icon={House} rail={rail} onNavigate={onNavigate} />
+          </div>
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>
             {sections.map((s) => (rail
               ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} isFlyOpen={fly?.key === s.key}

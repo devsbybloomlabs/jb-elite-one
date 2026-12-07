@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { NAV_SECTIONS, isModuleActive, modulePath } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
 
-const SPECIAL = { me: "My HR", help: "Help center", account: "Account and security", notifications: "Notifications" };
+const SPECIAL = { me: "My HR", help: "Help center", account: "Account and security", notifications: "Notifications", home: "Home", tags: "Ziptag" };
 const titleize = (s) => s.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
 // A path segment that holds a record id or number (CUS-0001, a uuid) is not worth a crumb.
 const isRecordId = (s) => /\d/.test(s);

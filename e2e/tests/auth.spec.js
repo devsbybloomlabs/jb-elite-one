@@ -12,7 +12,7 @@ test.describe("PLT-08 sign-in and security", () => {
   test("demo sign-in buttons sign in and sign out", async ({ page }) => {
     await page.goto("/login");
     await page.getByRole("button", { name: /^CEO/ }).click();
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByText("J. Briones Jr.")).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login/);

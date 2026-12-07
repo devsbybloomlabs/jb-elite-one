@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
-import { modulePath } from "@/components/layout/nav";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
@@ -31,6 +30,8 @@ const Intel = lazy(() => import("@/pages/intel/Intel"));
 const Marketing = lazy(() => import("@/pages/marketing/Marketing"));
 const Portal = lazy(() => import("@/pages/portal/Portal"));
 const Help = lazy(() => import("@/pages/help/Help"));
+const HomeFeed = lazy(() => import("@/pages/home/Home"));
+const TagPage = lazy(() => import("@/pages/home/TagPage"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -55,9 +56,9 @@ function Protected() {
   return <AppShell />;
 }
 
+// Every role lands on Home (P11, the Squadzip-style feed staff already know).
 function Home() {
-  const { modules } = useAuth();
-  return <Navigate to={modules.length ? modulePath(modules[0].key) : "/account"} replace />;
+  return <Navigate to="/home" replace />;
 }
 
 // A module opens only when the role may view it and its feature flag is on (/meta/nav lists exactly those).
@@ -79,6 +80,8 @@ export default function App() {
             <Route path="/portal/*" element={<Portal />} />
             <Route element={<Protected />}>
               <Route index element={<Home />} />
+              <Route path="home" element={<HomeFeed />} />
+              <Route path="tags/:slug" element={<TagPage />} />
               <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
               <Route path="sales/*" element={<Guard module="sales"><Sales /></Guard>} />
               <Route path="inventory/*" element={<Guard module="inventory"><Inventory /></Guard>} />

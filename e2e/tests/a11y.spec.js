@@ -13,7 +13,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     expect(v, describe(v)).toEqual([]);
   });
 
-  for (const path of ["/dashboard", "/approvals", "/admin/users", "/admin/roles", "/admin/rules/authority_matrix",
+  for (const path of ["/home", "/dashboard", "/approvals", "/admin/users", "/admin/roles", "/admin/rules/authority_matrix",
     "/sales", "/sales/quotations/new", "/inventory", "/purchasing/orders", "/purchasing/lead-times", "/logistics",
     "/comms", "/comms/tasks", "/support", "/support/knowledge", "/admin/ai", "/field", "/field/map", "/field/matching",
     "/field/targets", "/finance", "/finance/receivables", "/finance/payables", "/finance/bank", "/finance/ledger",
@@ -63,7 +63,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
 
 test("@mobile menu opens as a focus-trapped sheet and closes on Escape", async ({ page, request }) => {
   await loginAs(page, request, "usr_admin");
-  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page).toHaveURL(/\/home$/);
   await page.getByRole("button", { name: "Open menu" }).click();
   const sheet = page.getByRole("dialog", { name: "Menu" });
   await expect(sheet).toBeVisible();

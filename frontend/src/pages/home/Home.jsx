@@ -1,0 +1,167 @@
+/**
+ * Home (P11, Squadzip reference): the first screen for every role. Clock-in with location, today's itinerary, the
+ * tiles staff know from Squadzip (unfinished tasks, deals not updated, approvals), then the composer and the feed.
+ */
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Check, Circle } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+import { api, errorText } from "@/lib/api";
+import { locate } from "@/lib/geo";
+import { useApi } from "@/lib/useApi";
+import Composer from "@/components/feed/Composer";
+import Feed from "@/components/feed/Feed";
+
+const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+function Tiles({ tiles, can }) {
+  const list = [
+    { n: tiles.open_tasks, label: tiles.open_tasks === 1 ? "Unfinished task" : "Unfinished tasks", to: can("comms") ? "/comms" : null },
+    can("sales") && {
+      n: tiles.stale_deals, of: tiles.deals, label: `Deals not updated in ${tiles.stale_deal_days} days`, to: "/sales",
+    },
+    { n: tiles.approvals, label: tiles.approvals === 1 ? "Approval waiting on you" : "Approvals waiting on you", to: "/approvals" },
+    tiles.expense_approvals > 0 && { n: tiles.expense_approvals, label: "Expense claims to approve", to: "/approvals" },
+  ].filter(Boolean);
+  return (
+    <ul className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 md:grid-cols-4">
+      {list.map((t) => {
+        const inner = (
+          <>
+            <span className="block text-[44px] font-bold leading-none tracking-tight tabular-nums text-white">
+              {t.n}{t.of != null && <span className="text-[22px] font-semibold text-white/45"> of {t.of}</span>}
+            </span>
+            <span className="mt-2 block text-[14px] leading-snug text-white/65">{t.label}</span>
+          </>
+        );
+        return (
+          <li key={t.label}>
+            {t.to ? <Link to={t.to} className="group block rounded-xl transition active:scale-[0.98] [&:hover_span:first-child]:text-jb-soft">{inner}</Link> : inner}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ClockCard({ clock, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const inNow = clock.time_in && !clock.time_out;
+  const act = async (action) => {
+    setBusy(true);
+    let g = {};
+    try { g = await locate(); } catch { /* clock-in never waits on location */ }
+    try {
+      await api.post("/hr/me/clock", { action, ...g });
+      toast.success(action === "in" ? "Clocked in" : "Clocked out");
+      onChange();
+    } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
+  };
+  if (!clock.has_employee) return null;
+  const geo = clock.geo;
+  return (
+    <section aria-label="Attendance" className="rounded-[20px] bg-ink-800 p-5">
+      <h2 className="text-[17px] font-semibold text-white">Attendance</h2>
+      <p className="mt-3 text-[34px] font-bold leading-none tracking-tight tabular-nums text-white">
+        {clock.time_in ? hhmm(clock.time_out || clock.time_in) : "Not clocked in"}
+      </p>
+      <p className="mt-2 text-[14px] text-white/65">
+        {clock.status === "leave" ? "You are on leave today"
+          : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}`
+            : clock.time_in ? "Clocked in" : clock.last_time_out ? `Last clock-out ${new Date(clock.last_time_out).toLocaleDateString("en-PH", { weekday: "short" })} ${hhmm(clock.last_time_out)}` : "Your first clock-in"}
+      </p>
+      {geo && (
+        <p className="mt-1 text-[13px] text-white/55">
+          Location {geo.lat.toFixed(4)}, {geo.lng.toFixed(4)}
+          {geo.accuracy_m != null && <span className={geo.accuracy_m > 150 ? "text-amber-300" : ""}> · accuracy {Math.round(geo.accuracy_m)} m</span>}
+        </p>
+      )}
+      <div className="mt-4 flex items-center gap-4">
+        {!clock.time_in && clock.status !== "leave" && (
+          <button type="button" disabled={busy} onClick={() => act("in")}
+                  className="flex-1 rounded-full bg-jb px-5 py-2.5 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-50">
+            {busy ? "Finding your location" : "Clock in"}
+          </button>
+        )}
+        {inNow && (
+          <button type="button" disabled={busy} onClick={() => act("out")}
+                  className="flex-1 rounded-full bg-white/[0.08] px-5 py-2.5 text-[15px] font-semibold text-white transition hover:bg-white/[0.12] active:scale-[0.97] disabled:opacity-50">
+            {busy ? "Finding your location" : "Clock out"}
+          </button>
+        )}
+        <Link to="/me/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
+      </div>
+    </section>
+  );
+}
+
+const ITINERARY_SHOWN = 8;
+
+function Itinerary({ items, done, onDone, canDone }) {
+  const [all, setAll] = useState(false);
+  // open items first, so a long day still shows what is left to do
+  const ordered = [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
+  const shown = all ? ordered : ordered.slice(0, ITINERARY_SHOWN);
+  const complete = async (it) => {
+    try { await api.post(`/comms/tasks/${it.id}/done`); onDone(); } catch (e) { toast.error(errorText(e)); }
+  };
+  return (
+    <section aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
+      <h2 className="text-[17px] font-semibold text-white">Today <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span></h2>
+      {!items.length && <p className="mt-3 text-[14px] text-white/60">No visits or tasks due today.</p>}
+      <ul className="mt-3 grid gap-1">
+        {shown.map((it) => (
+          <li key={`${it.type}-${it.id}`} className="flex items-start gap-3 rounded-xl px-1 py-2">
+            {it.type === "task" && !it.done && canDone ? (
+              <button type="button" onClick={() => complete(it)} aria-label={`Mark "${it.title}" done`}
+                      className="mt-0.5 text-white/45 transition hover:text-jb-soft active:scale-90"><Circle size={18} /></button>
+            ) : it.done ? (
+              <span className="mt-0.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-jb text-black" aria-label="Done"><Check size={12} strokeWidth={3} /></span>
+            ) : <Circle size={18} className="mt-0.5 text-white/30" aria-hidden />}
+            <Link to={it.link} className="min-w-0 flex-1">
+              <span className={`block text-[15px] leading-snug ${it.done ? "text-white/50 line-through" : "text-white"}`}>{it.title}</span>
+              <span className="text-[13px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {ordered.length > ITINERARY_SHOWN && (
+        <button type="button" onClick={() => setAll((a) => !a)} className="mt-2 text-[14px] font-semibold text-white/65 hover:text-white">
+          {all ? "Show less" : `Show all ${ordered.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export default function Home() {
+  const { user, can } = useAuth();
+  const { data, reload } = useApi("/activity/home");
+  const feed = useRef(null);
+  const first = (user?.name || "").split(" ")[0];
+  return (
+    <div className="mx-auto max-w-[1180px] pb-16">
+      <h1 className="text-[34px] font-bold leading-tight tracking-tight text-white sm:text-[40px]">{greeting()}, {first}</h1>
+      <p className="mt-1 text-[15px] text-white/60">{data ? dayName(data.date) : " "}</p>
+      {data && <Tiles tiles={data.tiles} can={can} />}
+
+      <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+        <aside className="grid content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
+          {data && <ClockCard clock={data.clock} onChange={reload} />}
+          {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
+        </aside>
+        <div className="grid min-w-0 content-start gap-4 lg:order-1">
+          <Composer user={user} onPosted={(p) => feed.current?.prepend(p)} />
+          <Feed ref={feed} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
+        </div>
+      </div>
+    </div>
+  );
+}
