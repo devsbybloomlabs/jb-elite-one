@@ -166,7 +166,8 @@ async def summary(user: dict = Depends(require("sales")), mine: bool = False, st
     steps = [{"key": k, "label": labels[k], "reached": reached[i],
               "rate": pct(reached[i], reached[i - 1]) if i else None} for i, k in enumerate(keys)]
     return {"start": start.isoformat(), "end": end.isoformat(), "total": total, "won": won, "lost": lost,
-            "active": active, "stale": stale, "pass_through": pct(won, total), "steps": steps}
+            "active": active, "stale": stale, "stale_days": await _stale_days(), "pass_through": pct(won, total),
+            "steps": steps}
 
 
 @router.post("")
