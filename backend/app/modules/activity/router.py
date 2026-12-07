@@ -1,0 +1,311 @@
+"""/api/activity: the Home feed, stories, comments, ziptags and the Home summary (P11, Squadzip reference).
+
+Any staff user can read the feed; what each person sees follows `service.visible_filter` (the post's module, company
+and audience). Writing a story needs only a staff login; attachments are served here, checked against the post."""
+
+import json
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from app import rules
+from app.core import audit, files
+from app.core.auth import current_user
+from app.core.dates import TZ, local_today
+from app.core.db import db
+from app.core.ids import new_id, now
+from app.core.rbac import scope_filter
+from app.modules.activity import service as svc
+from app.modules.activity.rules import DEFAULT_TAGS, DEFAULT_TEMPLATES
+from app.modules.common import actor, out, search
+
+router = APIRouter(prefix="/activity", tags=["activity"])
+MAX_FILES = 6
+
+
+def _post_out(d: dict) -> dict:
+    p = out(d)
+    p.pop("key", None)
+    return p
+
+
+async def _visible_post(pid: str, user: dict) -> dict:
+    d = await db.activity.find_one({"_id": pid, **await svc.visible_filter(user)})
+    if not d:
+        raise HTTPException(404, "Post not found")
+    return d
+
+
+@router.get("/feed")
+async def feed(user: dict = Depends(current_user), customer: str | None = None, tag: str | None = None,
+               actor_id: str | None = Query(None, alias="actor"), kind: str | None = None,
+               before: datetime | None = None, limit: int = Query(20, ge=1, le=100)):
+    q: dict = {**await svc.visible_filter(user)}
+    extra = []
+    if customer:
+        extra.append({"customer_code": customer})
+    if tag:
+        extra.append({"tags.slug": tag})
+    if actor_id:
+        extra.append({"actor.id": actor_id})
+    if kind:
+        extra.append({"kind": kind})
+    if before:
+        extra.append({"at": {"$lt": before}})
+    if extra:
+        q = {"$and": [q, *extra]}
+    items = [_post_out(d) async for d in db.activity.find(q).sort("at", -1).limit(limit + 1)]
+    more = len(items) > limit
+    items = items[:limit]
+    return {"items": items, "next": items[-1]["at"] if more and items else None}
+
+
+@router.get("/templates")
+async def templates(user: dict = Depends(current_user)):
+    return {"items": await rules.get("report_templates", DEFAULT_TEMPLATES) or []}
+
+
+def _json_list(raw: str | None, name: str) -> list:
+    if not raw:
+        return []
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        raise HTTPException(422, f"{name} must be a JSON list")
+    if not isinstance(v, list):
+        raise HTTPException(422, f"{name} must be a JSON list")
+    return v
+
+
+async def _report(template_key: str, answers_raw: str | None) -> tuple[dict, list[dict]]:
+    """Template answers become a readable report on the post, and every ticked option becomes a ziptag."""
+    tpl = next((t for t in await rules.get("report_templates", DEFAULT_TEMPLATES) or [] if t["key"] == template_key), None)
+    if not tpl:
+        raise HTTPException(422, "Unknown report template")
+    try:
+        answers = json.loads(answers_raw or "{}")
+    except ValueError:
+        raise HTTPException(422, "answers must be JSON")
+    if not isinstance(answers, dict):
+        raise HTTPException(422, "answers must be an object")
+    tags, fields = [svc.activity_tag(tpl["tag"])], []
+    for f in tpl["fields"]:
+        val = answers.get(f["key"])
+        if f["type"] == "checkbox_group":
+            picked = [o for o in f.get("options", []) if o["tag"] in (val or []) or o["label"] in (val or [])]
+            tags += [svc.activity_tag(o["tag"]) for o in picked]
+            if picked:
+                fields.append({"key": f["key"], "label": f["label"], "value": [o["label"] for o in picked]})
+        elif f["type"] == "company":
+            continue  # the company is the post's customer, tagged separately
+        elif isinstance(val, str) and val.strip():
+            fields.append({"key": f["key"], "label": f["label"], "value": val.strip()[:4000]})
+    return {"template_key": tpl["key"], "label": tpl["label"], "tag": tpl["tag"], "fields": fields}, tags
+
+
+@router.post("/stories")
+async def create_story(user: dict = Depends(current_user), body: str | None = Form(None, max_length=8000),
+                       template_key: str | None = Form(None), answers: str | None = Form(None),
+                       customer_code: str | None = Form(None), mentions: str | None = Form(None),
+                       tags: str | None = Form(None), skus: str | None = Form(None),
+                       visibility: str = Form("everyone"), lat: float | None = Form(None, ge=-90, le=90),
+                       lng: float | None = Form(None, ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
+                       via: str = Form("web"), photos: list[UploadFile] = File([])):
+    """A free story or a template report, with optional company, people, products, photos and location."""
+    if visibility not in svc.VISIBILITY:
+        raise HTTPException(422, "visibility must be everyone, team or private")
+    report, tag_list = (await _report(template_key, answers)) if template_key else (None, [])
+    text = (body or "").strip() or None
+    if not text and not (report and report["fields"]) and not photos:
+        raise HTTPException(422, "Write something, fill in the report, or add a photo")
+    if len(photos) > MAX_FILES:
+        raise HTTPException(422, f"Add at most {MAX_FILES} files")
+    cust = None
+    if customer_code:
+        cust = await db.customers.find_one({"code": customer_code, **scope_filter(user)},
+                                           {"code": 1, "name": 1, "company_id": 1, "address": 1})
+        if not cust:
+            raise HTTPException(404, "Customer not found")
+    people = []
+    for uid in _json_list(mentions, "mentions")[:20]:
+        u = await db.users.find_one({"_id": str(uid), "kind": {"$ne": "customer"}, "active": {"$ne": False}}, {"name": 1})
+        if u:
+            people.append({"id": u["_id"], "name": u.get("name")})
+    tag_list += [svc.activity_tag(str(w)) for w in _json_list(tags, "tags")[:20] if svc.HASHTAG.match(f"#{w}")]
+    for sku in _json_list(skus, "skus")[:20]:
+        item = await db.inventory_items.find_one({"sku": str(sku)}, {"sku": 1, "description": 1})
+        if item:
+            tag_list.append(svc.product_tag(item["sku"], item.get("description")))
+    company_id = (cust or {}).get("company_id") or (user.get("company_ids") or [None])[0]
+    if company_id == "*":
+        company_id = None
+    pid = new_id("act")
+    attachments = [await files.save(p, user=user, module="activity", entity="activity", entity_id=pid, kind="story",
+                                    company_id=company_id) for p in photos]
+    near = (cust or {}).get("address") or ((cust or {}).get("name"))
+    doc = await svc.post("story", user=user, module="activity", company_id=company_id, body=text,
+                         customer={"code": cust["code"], "name": cust["name"]} if cust else None,
+                         geo=svc.geo_of(lat, lng, accuracy_m, near), tags=tag_list, mentions=people,
+                         visibility=visibility, attachments=attachments, report=report, via=via, key=f"story:{pid}")
+    if not doc:
+        raise HTTPException(500, "The story could not be saved")
+    await audit.log(user, "activity.story_posted", "activity", doc["_id"], company_id=company_id)
+    return _post_out(doc)
+
+
+@router.get("/files/{pid}/{fid}")
+async def attachment(pid: str, fid: str, user: dict = Depends(current_user)):
+    d = await _visible_post(pid, user)
+    ref = next((a for a in d.get("attachments") or [] if a["id"] == fid), None)
+    if not ref:
+        raise HTTPException(404, "File not found")
+    return Response(await files.read(fid), media_type=ref.get("content_type") or "application/octet-stream",
+                    headers={"Content-Disposition": f'inline; filename="{ref.get("name") or "file"}"'})
+
+
+class CommentIn(BaseModel):
+    body: str = Field(..., min_length=1, max_length=4000)
+
+
+@router.get("/posts/{pid}")
+async def get_post(pid: str, user: dict = Depends(current_user)):
+    return _post_out(await _visible_post(pid, user))
+
+
+@router.get("/posts/{pid}/comments")
+async def comments(pid: str, user: dict = Depends(current_user)):
+    await _visible_post(pid, user)
+    return {"items": [out(c) async for c in db.activity_comments.find({"post_id": pid}).sort("at", 1).limit(500)]}
+
+
+@router.post("/posts/{pid}/comments")
+async def add_comment(pid: str, body: CommentIn, user: dict = Depends(current_user)):
+    d = await _visible_post(pid, user)
+    c = {"_id": new_id("acm"), "post_id": pid, "author": actor(user), "body": body.body.strip(), "at": now(),
+         "tags": svc.hashtags(body.body)}
+    await db.activity_comments.insert_one(c)
+    await db.activity.update_one({"_id": pid}, {"$inc": {"comment_count": 1}})
+    await audit.log(user, "activity.commented", "activity", pid, company_id=d.get("company_id"))
+    return out(c)
+
+
+@router.get("/tags")
+async def tags_search(user: dict = Depends(current_user), q: str | None = None, type: str | None = None,
+                      limit: int = Query(10, ge=1, le=30)):
+    """Composer autocomplete: activity tags, companies, people and products (searched on the server)."""
+    words = await rules.get("activity_tags", DEFAULT_TAGS) or []
+    needle = (q or "").strip().lstrip("#").lower()
+    res: list[dict] = []
+    if type in (None, "activity"):
+        used = await db.activity.distinct("tags.label", {"tags.type": "activity"})
+        pool = list(dict.fromkeys([*words, *used]))
+        res += [svc.activity_tag(w) for w in pool if needle in w.lower()][:limit]
+    if needle and type in (None, "company"):
+        res += [svc.company_tag(c["code"], c["name"]) async for c in db.customers.find(
+            {**search(needle, "name", "code"), **scope_filter(user), "active": {"$ne": False}}, {"code": 1, "name": 1}).limit(limit)]
+    if needle and type in (None, "person"):
+        res += [svc.person_tag(u["_id"], u.get("name")) async for u in db.users.find(
+            {**search(needle, "name", "email"), "kind": {"$ne": "customer"}, "active": {"$ne": False}}, {"name": 1}).limit(limit)]
+    if needle and type in (None, "product"):
+        seen = set()
+        async for i in db.inventory_items.find(search(needle, "sku", "description"), {"sku": 1, "description": 1}).limit(limit * 3):
+            if i["sku"] not in seen:
+                seen.add(i["sku"])
+                res.append(svc.product_tag(i["sku"], i.get("description")))
+            if len(seen) >= limit:
+                break
+    return {"items": res}
+
+
+@router.get("/tags/{slug}")
+async def tag_page(slug: str, user: dict = Depends(current_user)):
+    """A ziptag's own page: counts, who uses it (User Dash), and the first time it was used."""
+    q = {"$and": [await svc.visible_filter(user), {"tags.slug": slug}]}
+    first = await db.activity.find_one(q, sort=[("at", 1)])
+    label = next((t["label"] for t in (first or {}).get("tags", []) if t["slug"] == slug), slug.split(":", 1)[-1])
+    posts = await db.activity.count_documents(q)
+    users = [{"id": r["_id"]["id"], "name": r["_id"]["name"], "posts": r["n"]} async for r in db.activity.aggregate([
+        {"$match": q}, {"$group": {"_id": {"id": "$actor.id", "name": "$actor.name"}, "n": {"$sum": 1}}},
+        {"$sort": {"n": -1}}, {"$limit": 25}])]
+    comments_n = sum([r["n"] async for r in db.activity.aggregate([
+        {"$match": q}, {"$group": {"_id": None, "n": {"$sum": "$comment_count"}}}])] or [0])
+    return {"slug": slug, "type": slug.split(":", 1)[0], "label": label, "posts": posts, "comments": comments_n,
+            "first_at": (first or {}).get("at"), "first_by": (first or {}).get("actor"), "users": users}
+
+
+@router.get("/stats")
+async def stats(user: dict = Depends(current_user), days: int = Query(30, ge=1, le=366), type: str | None = None):
+    """Posts and comments per day, and the most used ziptags (Squadzip's activity dashboards)."""
+    since = now() - timedelta(days=days)
+    q = {"$and": [await svc.visible_filter(user), {"at": {"$gte": since}}]}
+    tz = str(TZ)
+    per_day = {r["_id"]: {"date": r["_id"], "posts": r["n"], "comments": r["c"]} async for r in db.activity.aggregate([
+        {"$match": q}, {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$at", "timezone": tz}},
+                                   "n": {"$sum": 1}, "c": {"$sum": "$comment_count"}}}])}
+    start = local_today() - timedelta(days=days - 1)
+    series = [per_day.get(d, {"date": d, "posts": 0, "comments": 0})
+              for d in ((start + timedelta(days=i)).isoformat() for i in range(days))]
+    match_tag = {"tags.type": type} if type else {}
+    top = [{"slug": r["_id"]["slug"], "label": r["_id"]["label"], "type": r["_id"]["type"], "count": r["n"]}
+           async for r in db.activity.aggregate([
+               {"$match": q}, {"$unwind": "$tags"}, *([{"$match": match_tag}] if match_tag else []),
+               {"$group": {"_id": {"slug": "$tags.slug", "label": "$tags.label", "type": "$tags.type"}, "n": {"$sum": 1}}},
+               {"$sort": {"n": -1}}, {"$limit": 15}])]
+    return {"days": days, "per_day": series, "top_tags": top}
+
+
+async def _approvals_waiting(user: dict) -> tuple[int, int]:
+    """(all approvals waiting on me, of which expense claims). Same test as the approvals inbox."""
+    roles = user.get("role_ids") or []
+    total = expenses = 0
+    async for d in db.approvals.find({"status": "pending", **scope_filter(user)},
+                                     {"steps": 1, "current": 1, "requester": 1, "doc_type": 1}):
+        step = (d.get("steps") or [{}])[d.get("current", 0)]
+        if (step.get("role") in roles or "super_admin" in roles) and d["requester"]["id"] != user["_id"]:
+            total += 1
+            expenses += d.get("doc_type") in ("expense_claim", "cash_advance")
+    return total, expenses
+
+
+@router.get("/home")
+async def home(user: dict = Depends(current_user)):
+    """Everything above the feed on Home: clock, today's itinerary and the tiles."""
+    me = user["_id"]
+    today = local_today()
+    day_start = datetime.combine(today, datetime.min.time(), TZ)
+    day_end = day_start + timedelta(days=1)
+    cfg = await svc.feed_rule()
+    stale_before = now() - timedelta(days=int(cfg.get("stale_deal_days") or 14))
+
+    emp = await db.employees.find_one({"user_id": me}, {"_id": 1})
+    att = await db.attendance.find_one({"employee_id": emp["_id"], "date": today.isoformat()}) if emp else None
+    last = await db.attendance.find_one({"employee_id": emp["_id"], "time_out": {"$ne": None}},
+                                        sort=[("date", -1)]) if emp else None
+    clock = {"has_employee": bool(emp), "time_in": (att or {}).get("time_in"), "time_out": (att or {}).get("time_out"),
+             "status": (att or {}).get("status"), "geo": (att or {}).get("clock_geo"),
+             "last_time_out": (last or {}).get("time_out")}
+
+    itinerary = []
+    async for v in db.visits.find({"rep.id": me, "planned_at": {"$gte": day_start, "$lt": day_end},
+                                   "status": {"$ne": "cancelled"}}).sort("planned_at", 1).limit(30):
+        itinerary.append({"type": "visit", "id": v["_id"], "title": v.get("customer_name"), "at": v.get("planned_at"),
+                          "done": v["status"] in ("checked_in", "completed"), "link": f"/field/visits/{v['_id']}"})
+    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end}}).sort("due_at", 1).limit(30):
+        itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
+                          "done": t["status"] == "done", "link": "/tasks"})
+
+    open_tasks = await db.tasks.count_documents({"assigned_to.id": me, "status": {"$nin": ["done", "abandoned"]}})
+    deals_q = {"owner.id": me, "stage": {"$nin": ["won", "lost"]}}
+    deals = await db.opportunities.count_documents(deals_q)
+    stale = await db.opportunities.count_documents({**deals_q, "updated_at": {"$lt": stale_before}})
+    approvals_n, expenses_n = await _approvals_waiting(user)
+    return {"date": today.isoformat(), "clock": clock, "itinerary": itinerary,
+            "itinerary_done": sum(1 for i in itinerary if i["done"]),
+            "tiles": {"open_tasks": open_tasks, "deals": deals, "stale_deals": stale,
+                      "stale_deal_days": int(cfg.get("stale_deal_days") or 14),
+                      "approvals": approvals_n, "expense_approvals": expenses_n}}
+
+
+ensure_indexes = svc.ensure_indexes
