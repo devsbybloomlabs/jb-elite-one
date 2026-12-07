@@ -18,6 +18,7 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 | [P8b Website](phase-08b-website.md) | Dec 12–16 | Public website on staging with placeholder content, RFQ form to CRM, portal link | 5 |
 | [P9 Mobile (Expo)](phase-09-mobile.md) | Dec 5–18 | iOS/Android builds on TestFlight / Play internal with field features, push, offline and background GPS | 6 |
 | [P10 Hardening & handover prep](phase-10-hardening.md) | Dec 16–20 | Load, security, backup/restore verified; docs, training and store submission done; go-live runbook | 5 |
+| [P11 Familiar UI (Squadzip reference)](phase-11-familiar-ui.md) | Dec 7–18 | Staff land on a Squadzip-style Home and feed (clock-in, itinerary, stories, ziptags, reports) on web and mobile | 0 new (delivers SAL/HR/KPI/MOB IDs in familiar form) |
 
 ## Status (2026-12-06)
 
