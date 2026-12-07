@@ -22,6 +22,32 @@ function GroupTable({ title, rows }) {
   );
 }
 
+const rank = (reps) => [...reps].sort((a, b) => (b.attainment_pct ?? -1) - (a.attainment_pct ?? -1) || (b.po_php_minor || 0) - (a.po_php_minor || 0));
+
+/** Squadzip-style sales leaderboard (P11, SAL-12 / KPI-02): the top three on a podium, attainment against target. */
+function Podium({ reps }) {
+  const top = rank(reps).slice(0, 3);
+  if (top.length < 2) return null;
+  const order = top.length === 3 ? [top[1], top[0], top[2]] : [top[1], top[0]];
+  const height = (r) => (r === top[0] ? "h-40" : r === top[1] ? "h-28" : "h-20");
+  return (
+    <section aria-label="Leaderboard" className="rounded-[20px] bg-ink-800 p-6">
+      <h2 className="text-[17px] font-semibold text-white">Leaderboard</h2>
+      <ol className="mt-6 grid grid-cols-3 items-end gap-3 sm:gap-6">
+        {order.map((r) => (
+          <li key={r.key} className="flex min-w-0 flex-col items-center text-center" aria-label={`${top.indexOf(r) + 1}: ${r.label}, ${pct(r.attainment_pct)}`}>
+            <Link to={`/kpi/people/${r.key}`} className="min-w-0 max-w-full truncate text-[15px] font-semibold text-white hover:underline">{r.label}</Link>
+            <p className="text-[13px] text-white/60">{compact(r.po_php_minor)} of {compact(r.target_php_minor)}</p>
+            <div className={cn("mt-3 flex w-full items-start justify-center rounded-t-2xl pt-4", height(r), r === top[0] ? "bg-jb text-black" : "bg-white/[0.07] text-white")}>
+              <span className="text-[26px] font-bold tabular-nums leading-none">{pct(r.attainment_pct)}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** KPI-02 targets against actuals per rep, department and company, plus the non-sales KPI targets. */
 export default function Targets() {
   const { params } = useFilters();
@@ -41,10 +67,11 @@ export default function Targets() {
             </div>
             {data.totals.target_php_minor > 0 && <Meter value={data.totals.attainment_pct} className="mt-5" />}
           </section>
+          <Podium reps={data.reps} />
           <section>
-            <h2 className="mb-2 text-lg font-semibold">By rep</h2>
+            <h2 className="mb-2 text-lg font-semibold">By rep, highest attainment first</h2>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {data.reps.map((r) => (
+              {rank(data.reps).map((r) => (
                 <Link key={r.key} to={`/kpi/people/${r.key}`} className="card block p-4 hover:bg-white/[0.03]">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="min-w-0 truncate font-semibold text-white">{r.label}</p>
