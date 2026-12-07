@@ -5,7 +5,7 @@ import requests
 from conftest import BASE
 from p1_helpers import h, ok
 
-GUIDES = ["getting-started", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
+GUIDES = ["getting-started", "home-feed", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
           "client-support", "finance", "expenses", "hr-payroll", "kpi-commissions", "service", "intelligence",
           "ceo-dashboard", "marketing", "customer-portal", "mobile-app"]
 

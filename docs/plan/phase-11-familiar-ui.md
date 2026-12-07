@@ -26,10 +26,10 @@ JB Elite staff work in Squadzip today (research: [docs/research/squadzip/SPEC.md
 - [x] Backend `activity/` module: posts, comments, tags, feed, stats; module hooks post through `activity/service.post` (visit check-in and report, clock, deal stage, task done; backfill in `seed/p11.py`)
 - [x] Report templates rule and composer
 - [x] Web Home (default landing) and StoryCard feed
-- [ ] Mobile Home
-- [ ] Customer Stories tab (tag page done)
-- [ ] Pipeline summary strip and stale highlight
-- [ ] Tasks page and Task Score Card
-- [ ] Leaderboard
-- [ ] Activity dashboard panels
-- [ ] Tests: `tests/test_activity.py` and `e2e/tests/home.spec.js` done; extend for the remaining items
+- [x] Mobile Home (Today tab; clock-ins and stories through the offline queue)
+- [x] Customer Stories tab, tag pages, and reports on the visit page
+- [x] Pipeline summary strip, pass-through by stage, stale highlight, XLS export
+- [x] Tasks (Inbox & Tasks) with new tasks, statuses and the Task Score Card
+- [x] Leaderboard (KPI targets)
+- [x] Activity dashboard panels (KPI dashboard)
+- [x] Tests: `tests/test_activity.py` (20), `e2e/tests/home.spec.js` (6), P11 test in `mobile-field.spec.js`, `mobile/__tests__/home.feed.test.ts`; help guide `home-feed.md`

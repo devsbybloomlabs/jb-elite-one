@@ -15,7 +15,7 @@ GUIDES_DIR = Path(__file__).resolve().parent / "guides"
 IMG_DIR = GUIDES_DIR / "img"
 
 # order of the guide list (getting started first, then roughly the sidebar order); unknown slugs go last
-ORDER = ["getting-started", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
+ORDER = ["getting-started", "home-feed", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
          "client-support", "finance", "expenses", "hr-payroll", "kpi-commissions", "service", "intelligence",
          "ceo-dashboard", "marketing", "customer-portal", "mobile-app"]
 
