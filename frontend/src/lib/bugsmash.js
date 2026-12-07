@@ -322,6 +322,14 @@ export async function sendReport({ type, text, file, user, context, exclude = []
   return post(form);
 }
 
+/** What to tell the reviewer: paused round, a BugSmash refusal (with its status), or no connection at all. */
+export function sendErrorMessage(e) {
+  if (e?.message === "paused") return "Feedback is paused for this review round.";
+  const status = /HTTP \d+/.exec(e?.message || "")?.[0];
+  if (status) return `Couldn't send (${status}). Try again, or point at it on the page instead.`;
+  return "Couldn't reach BugSmash. Check that nothing blocks api.bugsmash.io (an ad or privacy blocker, a firewall) and try again.";
+}
+
 let prefill = null;
 function stopPrefill() {
   if (!prefill) return;

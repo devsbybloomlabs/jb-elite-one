@@ -1,4 +1,4 @@
-import { _resetVersionCache, applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, matchVersion, openBugSmash, pinWithText, reportText, sendReport, snapshotHtml, startBugSmash, toHtml } from "./bugsmash";
+import { _resetVersionCache, applyTheme, bugsmashConfig, bugsmashEnabled, bugsmashSettled, matchVersion, openBugSmash, pinWithText, reportText, sendErrorMessage, sendReport, snapshotHtml, startBugSmash, toHtml } from "./bugsmash";
 
 jest.mock("bugsmash-widget", () => ({ BugSmash: { init: jest.fn(), destroy: jest.fn() } }));
 const { BugSmash } = require("bugsmash-widget");
@@ -268,4 +268,10 @@ test("Esc leaves pin mode through the widget's exit button, from the page or ins
   document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
   expect(exit.onclick).toHaveBeenCalledTimes(2);    // listener removed with the widget
   await bugsmashSettled();
+});
+
+test("a paused round, a BugSmash refusal and a blocked connection each get their own message", () => {
+  expect(sendErrorMessage(new Error("paused"))).toMatch(/paused/);
+  expect(sendErrorMessage(new Error("BugSmash: HTTP 413 too large"))).toMatch(/\(HTTP 413\)/);
+  expect(sendErrorMessage(new TypeError("Failed to fetch"))).toMatch(/Couldn't reach BugSmash/);
 });

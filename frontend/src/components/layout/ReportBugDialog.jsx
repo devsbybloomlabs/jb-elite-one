@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { FileInput, FormDialog, TextArea } from "@/components/biz";
 import { Alert, Button } from "@/components/ui";
 import { api } from "@/lib/api";
-import { REPORT_TYPES, pinWithText, reportText, resolveVersion, sendReport, widgetReady } from "@/lib/bugsmash";
+import { REPORT_TYPES, pinWithText, reportText, resolveVersion, sendErrorMessage, sendReport, widgetReady } from "@/lib/bugsmash";
 import { roleLabel } from "@/lib/format";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -61,15 +61,17 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
   const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [state, setState] = useState({ paused: false, canPin: false });
+  const [state, setState] = useState({ paused: false, canPin: false, checked: false });
 
   // On open: is the round paused, and has the widget loaded (needed to pin)?
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
     setError("");
-    setState({ paused: false, canPin: widgetReady() });
-    resolveVersion().then((v) => live && setState({ paused: v.paused, canPin: widgetReady() })).catch(() => {});
+    setState({ paused: false, canPin: widgetReady(), checked: false });
+    resolveVersion()
+      .then((v) => live && setState({ paused: v.paused, canPin: widgetReady(), checked: true }))
+      .catch(() => live && setState({ paused: false, canPin: widgetReady(), checked: true }));
     return () => { live = false; };
   }, [open]);
 
@@ -107,9 +109,7 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
       onOpenChange(false);
     } catch (e) {
       console.error("Report a bug failed", e);
-      setError(e.message === "paused"
-        ? "Feedback is paused for this review round."
-        : `Couldn't send${/HTTP \d+/.exec(e.message)?.[0] ? ` (${/HTTP \d+/.exec(e.message)[0]})` : ""}. Try again, or point at it on the page instead.`);
+      setError(sendErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -129,7 +129,7 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
 
   const pinButton = (
     <Button type="button" variant="ghost" onClick={pin} disabled={state.paused || !state.canPin}
-            title={state.canPin ? "Close this and click the spot on the page" : "The pointer tool is still loading"}>
+            title={state.canPin ? "Close this and click the spot on the page" : state.checked ? "The pointer tool didn't load on this page" : "The pointer tool is still loading"}>
       <Crosshair size={16} /> Point at it on the page
     </Button>
   );
@@ -155,6 +155,9 @@ export default function ReportBugDialog({ open, onOpenChange, user }) {
             <FileInput key={fileKey} label="Screenshot (optional)" accept="image/*" onChange={pickFile} />
             <p className="mt-1 text-xs text-white/40">Or paste one here with {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘V" : "Ctrl V"}.</p>
           </div>
+        )}
+        {state.checked && !state.canPin && !state.paused && (
+          <Alert kind="info">Pointing at the page isn't available here right now (BugSmash's tool didn't load). You can still send the report.</Alert>
         )}
         {error && <Alert>{error}</Alert>}
       </div>
