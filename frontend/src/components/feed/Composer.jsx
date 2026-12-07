@@ -94,6 +94,7 @@ function TemplateFields({ template, answers, setAnswers }) {
 }
 
 function hashAt(text, caret) {
+  if (caret < 0) return null;  // Escape closed the suggestions until the next keystroke
   const m = /(?:^|\s)#([A-Za-z0-9_]*)$/.exec(text.slice(0, caret));
   return m ? m[1] : null;
 }
@@ -170,6 +171,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
           <textarea id="composer-body" ref={textRef} value={body} rows={body ? 3 : 2}
                     onChange={(e) => { setBody(e.target.value); setCaret(e.target.selectionStart); }}
                     onSelect={(e) => setCaret(e.target.selectionStart)}
+                    onKeyDown={(e) => { if (e.key === "Escape" && hashQ !== null) { e.preventDefault(); setCaret(-1); } }}
                     placeholder={template ? "Add a note (optional)" : "What's happening? Use # to tag an activity"}
                     className="w-full resize-none bg-transparent pt-2 text-[16px] leading-relaxed text-white placeholder:text-white/40 focus:outline-none" />
           {hashQ !== null && suggestions.length > 0 && (

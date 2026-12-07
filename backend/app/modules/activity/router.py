@@ -199,7 +199,7 @@ async def tags_search(user: dict = Depends(current_user), q: str | None = None, 
     needle = (q or "").strip().lstrip("#").lower()
     res: list[dict] = []
     if type in (None, "activity"):
-        used = await db.activity.distinct("tags.label", {"tags.type": "activity"})
+        used = await db.activity.distinct("tags.label", {"$and": [await svc.visible_filter(user), {"tags.type": "activity"}]})
         pool = list(dict.fromkeys([*words, *used]))
         res += [svc.activity_tag(w) for w in pool if needle in w.lower()][:limit]
     if needle and type in (None, "company"):
@@ -289,10 +289,10 @@ async def home(user: dict = Depends(current_user)):
 
     itinerary = []
     async for v in db.visits.find({"rep.id": me, "planned_at": {"$gte": day_start, "$lt": day_end},
-                                   "status": {"$ne": "cancelled"}}).sort("planned_at", 1).limit(30):
+                                   "status": {"$ne": "cancelled"}}).sort("planned_at", 1).limit(100):
         itinerary.append({"type": "visit", "id": v["_id"], "title": v.get("customer_name"), "at": v.get("planned_at"),
                           "done": v["status"] in ("checked_in", "completed"), "link": f"/field/visits/{v['_id']}"})
-    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end}}).sort("due_at", 1).limit(30):
+    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end}}).sort("due_at", 1).limit(100):
         itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
                           "done": t["status"] == "done", "link": "/comms/tasks"})
 

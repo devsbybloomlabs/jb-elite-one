@@ -20,13 +20,15 @@ from app.modules.common import actor
 
 log = logging.getLogger(__name__)
 
-KINDS = {"story", "visit_checkin", "visit_report", "clock", "task", "opp_stage", "expense", "ticket", "after_work"}
+KINDS = {"story", "visit_checkin", "visit_report", "clock", "task", "opp_stage", "expense", "ticket", "after_work", "task_assigned"}
 VISIBILITY = {"everyone", "team", "private"}
 HASHTAG = re.compile(r"(?<![\w#])#([A-Za-z][A-Za-z0-9_]{1,40})")
 
 
 async def feed_rule() -> dict:
-    return {**DEFAULT_FEED, **(await rules.get("activity_feed", {}) or {})}
+    stored = await rules.get("activity_feed", {}) or {}
+    # kinds added later keep their default audience when the stored rule predates them
+    return {**DEFAULT_FEED, **stored, "visibility": {**DEFAULT_FEED["visibility"], **(stored.get("visibility") or {})}}
 
 
 def activity_tag(word: str) -> dict:

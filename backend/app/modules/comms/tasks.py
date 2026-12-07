@@ -8,12 +8,12 @@ Times kept for the score card: `started_at` (first move to in progress), `hold_s
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core import audit
 from app.core.db import db
 from app.core.ids import new_id, now
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.modules.activity import service as activity
 from app.modules.common import actor, get_scoped, out
 
@@ -35,6 +35,11 @@ class TaskIn(BaseModel):
     priority: str = Field("normal", pattern="^(low|normal|high)$")
     status: str = Field("open", pattern="^(open|in_progress)$")
 
+    @field_validator("title", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
 
 @router.post("")
 async def create_task(body: TaskIn, user: dict = Depends(require("comms", "create"))):
@@ -49,6 +54,9 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
                                     {"name": 1, "company_ids": 1})
         if not u:
             raise HTTPException(404, "Assignee not found")
+        mine_c, theirs = set(user.get("company_ids") or []), set(u.get("company_ids") or [])
+        if "*" not in mine_c and "*" not in theirs and not mine_c & theirs:
+            raise HTTPException(403, f"{u.get('name')} works in another company")
         assignee = {"id": u["_id"], "name": u.get("name")}
     if body.start_at and body.due_at and body.due_at < body.start_at:
         raise HTTPException(422, "The due date is before the start")
@@ -62,7 +70,7 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
     await db.tasks.insert_one(doc)
     await audit.log(user, "task.created", "task", doc["_id"], company_id=company_id)
     if assignee["id"] != user["_id"]:
-        await activity.post("task", user=user, module="comms", company_id=company_id,
+        await activity.post("task_assigned", user=user, module="comms", company_id=company_id,
                             title=f"Assigned a task to {assignee['name']}: {doc['title']}", customer=cust,
                             mentions=[assignee], refs=[{"type": "task", "id": doc["_id"], "label": doc["title"], "link": "/comms/tasks"}],
                             key=f"task_assigned:{doc['_id']}")
@@ -76,6 +84,9 @@ class StatusIn(BaseModel):
 @router.post("/{tid}/status")
 async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("comms", "edit"))):
     task = await get_scoped("tasks", tid, user, "Task")
+    if user["_id"] not in ((task.get("assigned_to") or {}).get("id"), (task.get("created_by") or {}).get("id")) \
+            and not await can(user, "comms", "approve"):
+        raise HTTPException(403, "Only the person the task is assigned to, its creator or a manager can change it")
     if task["status"] in ("done", "abandoned"):
         raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
     if body.status == task["status"]:

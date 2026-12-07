@@ -239,3 +239,31 @@ def test_pipeline_summary_counts_and_pass_through():
 def test_pipeline_board_marks_stale_deals():
     board = ok(requests.get(f"{BASE}/opportunities/board", headers=h("rep.ph"), params={"mine": True}))
     assert board["stale_days"] >= 1 and all("stale" in c for c in board["columns"])
+
+
+# ---- QA regressions (P11) ----
+
+def test_qa_task_title_blank_refused():
+    assert requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"), json={"title": "   "}).status_code == 422
+
+
+def test_qa_only_assignee_creator_or_manager_change_task_status():
+    task = ok(requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"), json={"title": f"Mine only {tag()}"}))
+    r = requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("shipping"), json={"status": "done"})  # an officer, not a manager
+    assert r.status_code in (403, 404)
+    ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "in_progress"}))
+
+
+def test_qa_assignment_post_has_its_own_kind_and_team_audience():
+    t = tag()
+    ok(requests.post(f"{BASE}/comms/tasks", headers=h("salesmgr"), json={"title": f"Assign kind {t}", "assignee_id": uid("rep.ph")}))
+    posts = [p for p in feed("rep.ph", kind="task_assigned") if t in p["title"]]
+    assert len(posts) == 1 and posts[0]["visibility"] == "team"
+    assert not [p for p in feed("finance", kind="task_assigned") if t in p["title"]]
+
+
+def test_qa_tag_search_hides_tags_only_in_private_posts():
+    word = f"Qazpriv_{tag()}"
+    ok(story("rep.ph", body=f"secret #{word}", visibility="private"))
+    assert any(x["label"] == word for x in ok(requests.get(f"{BASE}/activity/tags", headers=h("rep.ph"), params={"q": word}))["items"])
+    assert not ok(requests.get(f"{BASE}/activity/tags", headers=h("finance"), params={"q": word}))["items"]

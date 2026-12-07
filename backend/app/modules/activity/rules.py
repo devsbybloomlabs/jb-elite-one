@@ -8,7 +8,7 @@ from app.rules import seed
 # tagged in it.
 DEFAULT_FEED = {
     "visibility": {"story": "everyone", "visit_checkin": "everyone", "visit_report": "everyone", "clock": "team",
-                   "task": "everyone", "opp_stage": "everyone", "expense": "team", "ticket": "everyone",
+                   "task": "everyone", "task_assigned": "team", "opp_stage": "everyone", "expense": "team", "ticket": "everyone",
                    "after_work": "everyone"},
     "stale_deal_days": 14,  # a deal with no update for this long is "not updated" on Home and the pipeline
 }

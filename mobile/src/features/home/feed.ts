@@ -15,7 +15,7 @@ export const LOW_ACCURACY_M = 150;
 const VERB: Record<string, string> = {
   story: "wrote a story", visit_checkin: "checked in", visit_report: "filed a visit report", clock: "",
   task: "completed a task", opp_stage: "moved a deal", expense: "filed an expense", ticket: "logged a ticket",
-  after_work: "filed an after-work report",
+  after_work: "filed an after-work report", task_assigned: "assigned a task",
 };
 
 export const verb = (kind: string) => VERB[kind] ?? "";
