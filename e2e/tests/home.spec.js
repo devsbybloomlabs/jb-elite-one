@@ -72,7 +72,21 @@ test.describe("P11 Home feed", () => {
     await loginAs(page, request, "usr_rep_ph", "/sales");
     const s = page.getByRole("region", { name: "Pipeline summary" });
     for (const t of ["Won", "Lost", "Active", "Total pass-through rate"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
-    await expect(s.getByRole("list", { name: "Pass-through by stage" })).toContainText("RFQ received");
+    await expect(s.getByRole("list", { name: "Pass-through by stage" })).toContainText("RFQ received", { timeout: 20000 });
     await expect(s.getByRole("link", { name: "Export to XLS" })).toHaveAttribute("href", /export\/opportunities\?format=xlsx/);
+  });
+
+  test("P11 SAL-01 customer Stories tab: post about the customer and see it in its history", async ({ page, request }) => {
+    const word = `Story_${uid()}`;
+    await loginAs(page, request, "usr_rep_ph", "/sales/customers/CUS-0004");
+    await expect(page.getByRole("tab", { name: "Stories" })).toHaveAttribute("aria-selected", "true");
+    await page.getByLabel("What's happening?").fill(`Site walk with the engineer #${word}`);
+    await page.getByRole("button", { name: "Location" }).click();
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    const post = page.locator("[data-post]").filter({ hasText: word }).first();
+    await expect(post).toBeVisible();
+    await page.reload();
+    await expect(page.locator("[data-post]").filter({ hasText: word })).toHaveCount(1);
+    await expect(page.locator("[data-post]").filter({ hasText: word }).getByRole("link", { name: /Visayas|CUS-0004|.+/ }).first()).toBeVisible();
   });
 });

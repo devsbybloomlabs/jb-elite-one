@@ -99,7 +99,10 @@ function Comments({ post, onCount }) {
   useEffect(() => {
     let live = true;
     api.get(`/activity/posts/${post.id}/comments`)
-      .then((r) => live && setItems(r.data.items))
+      .then((r) => live && setItems((xs) => {
+        const fresh = r.data.items;  // keep a comment just sent if the list answered before it was saved
+        return [...fresh, ...(xs || []).filter((x) => !fresh.some((f) => f.id === x.id))];
+      }))
       .catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
   }, [post.id]);
@@ -109,7 +112,7 @@ function Comments({ post, onCount }) {
     setBusy(true);
     try {
       const c = (await api.post(`/activity/posts/${post.id}/comments`, { body })).data;
-      setItems((xs) => [...(xs || []), c]);
+      setItems((xs) => [...(xs || []).filter((x) => x.id !== c.id), c]);
       setBody("");
       onCount(1);
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
