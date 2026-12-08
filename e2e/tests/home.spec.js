@@ -89,4 +89,33 @@ test.describe("P11 Home feed", () => {
     await expect(page.locator("[data-post]").filter({ hasText: word })).toHaveCount(1);
     await expect(page.locator("[data-post]").filter({ hasText: word }).getByRole("link", { name: /Visayas|CUS-0004|.+/ }).first()).toBeVisible();
   });
+
+  test("P11.1 HR-02 a field rep clocks in with a stamped photo and location; HR sees it", async ({ browser, request }) => {
+    const admin = await apiAs(request, "usr_admin");
+    const fin = await apiAs(request, "usr_fin");
+    const email = `clock-${uid()}@jbelite.demo`;
+    const u = (await admin.post("/admin/users", { email, name: `Clock ${uid()}`, role_ids: ["sales_rep"], company_ids: ["JBE-PH"], department: "Sales" })).body;
+    await fin.post("/hr/employees", { name: u.user.name, email, company_id: "JBE-PH", department: "Sales", position: "Rep", hire_date: "2024-01-15",
+      user_id: u.user.id, pay: { basis: "monthly", base_minor: 3000000, allowances: [] } });
+    const login = await request.post(`${process.env.E2E_API_URL || "http://localhost:8001"}/api/auth/login`, { data: { email, password: u.temporary_password } });
+    const token = (await login.json()).access_token;
+    const ctx = await browser.newContext({ geolocation: { latitude: 14.5547, longitude: 121.0244, accuracy: 18 }, permissions: ["geolocation"] });
+    const page = await ctx.newPage();
+    await page.addInitScript((t) => localStorage.setItem("jb_token", t), token);
+    await page.goto("/home");
+    await page.getByRole("button", { name: "Clock in with photo" }).click();
+    const dlg = page.getByRole("dialog", { name: "Clock in" });
+    await expect(dlg.getByText(/Location found · accuracy 18 m/)).toBeVisible({ timeout: 20000 });
+    await expect(dlg.getByRole("button", { name: "Clock in" })).toBeDisabled();  // photo required for reps
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    await dlg.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
+    await expect(dlg.getByRole("img", { name: /stamped with time and location/ })).toBeVisible();
+    await dlg.getByRole("button", { name: "Clock in" }).click();
+    await expect(page.getByText("Clocked in", { exact: true }).first()).toBeVisible();
+    const att = (await fin.get("/hr/attendance/board")).body;
+    const row = (att.items || []).find((r) => r.name === u.user.name);
+    expect(row?.record?.clock_in_photo?.id).toBeTruthy();
+    expect(Math.round(row.record.clock_in_geo.accuracy_m)).toBe(18);
+    await ctx.close();
+  });
 });

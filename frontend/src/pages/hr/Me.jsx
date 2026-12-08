@@ -10,6 +10,8 @@ import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction } f
 import { Figure, Figures, LEVEL_TONE, cycleLabel, money, thisMonth, timeOf, todayIso } from "./common";
 import { PayslipDialog } from "./Payroll";
 import { ST } from "./Attendance";
+import ClockDialog from "@/components/attendance/ClockDialog";
+import { useAuth } from "@/lib/auth";
 
 const MyKpis = lazy(() => import("@/pages/kpi/MyKpis"));
 
@@ -46,11 +48,13 @@ function Profile({ me }) {
 function Clock() {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi("/hr/me/attendance", { month });
-  const [run, busy] = useAction();
+  const [dialog, setDialog] = useState(null);
+  const { user } = useAuth();
+  const home = useApi("/activity/home");
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
   const t = data.today;
-  const clock = async (action) => { if (await run(action, () => api.post("/hr/me/clock", { action }), action === "in" ? "Clocked in" : "Clocked out")) reload(); };
+  const clock = (action) => setDialog(action);
   const s = data.summary;
   return (
     <>
@@ -61,10 +65,12 @@ function Clock() {
           <p className="mt-1 text-sm text-white/60">{t ? <><ST v={t.status} />{t.late_minutes ? ` ${t.late_minutes} min late` : ""}{t.hours ? ` · ${t.hours} h` : ""}</> : "Not clocked in yet"}</p>
         </div>
         <div className="flex gap-2">
-          {!t?.time_in && t?.status !== "leave" && <Button busy={busy === "in"} onClick={() => clock("in")}><LogIn size={16} /> Clock in</Button>}
-          {t?.time_in && !t?.time_out && <Button busy={busy === "out"} onClick={() => clock("out")}><LogOut size={16} /> Clock out</Button>}
+          {!t?.time_in && t?.status !== "leave" && <Button onClick={() => clock("in")}><LogIn size={16} /> Clock in</Button>}
+          {t?.time_in && !t?.time_out && <Button onClick={() => clock("out")}><LogOut size={16} /> Clock out</Button>}
         </div>
       </section>
+      <ClockDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} action={dialog || "in"} user={user}
+                   photoRequired={dialog === "in" && !!home.data?.clock?.photo_required} onDone={reload} />
       <div className="mb-4"><Input label="Month" type="month" className="w-44" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <Figures label="This month">
         <Figure label="Days present" value={s.present + s.late} note={`${s.late} late, ${s.late_minutes} min`} />

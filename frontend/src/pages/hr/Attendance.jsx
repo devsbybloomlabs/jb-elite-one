@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, fileUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -8,6 +8,29 @@ import DataTable from "@/components/ui/DataTable";
 import { FormDialog, SectionTabs, useAction } from "@/components/biz";
 import { Route, Routes } from "react-router-dom";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
+
+/** P11.1: the geo-tagged clock-in photo and where it was taken, with its GPS accuracy. */
+function ClockProof({ rec }) {
+  const photo = rec?.clock_in_photo;
+  const geo = rec?.clock_in_geo;
+  if (!photo && !geo) return <span className="text-white/40">-</span>;
+  const vague = geo?.accuracy_m > 150;
+  return (
+    <span className="flex items-center gap-3" onClick={(e) => e.stopPropagation()} role="presentation">
+      {photo && (
+        <a href={fileUrl(photo.id)} target="_blank" rel="noreferrer" aria-label={`Open clock-in photo of ${rec.employee_name || "employee"}`}>
+          <img src={fileUrl(photo.id)} alt="" className="h-10 w-14 rounded-md object-cover" loading="lazy" />
+        </a>
+      )}
+      {geo && (
+        <a href={`https://www.openstreetmap.org/?mlat=${geo.lat}&mlon=${geo.lng}#map=17/${geo.lat}/${geo.lng}`} target="_blank" rel="noreferrer"
+           className={`text-xs hover:underline ${vague ? "text-amber-300" : "text-white/65"}`}>
+          {geo.lat.toFixed(4)}, {geo.lng.toFixed(4)} · {Math.round(geo.accuracy_m ?? 0)} m
+        </a>
+      )}
+    </span>
+  );
+}
 
 export const ATT_TONE = { present: "green", late: "amber", absent: "red", leave: "blue", no_record: "neutral", holiday: "neutral", rest_day: "neutral" };
 export const ST = ({ v }) => <Badge tone={ATT_TONE[v] || "neutral"}>{(v || "").replace("_", " ")}</Badge>;
@@ -62,6 +85,7 @@ function Board() {
           { key: "status", label: "Status", render: (r) => <ST v={r.status} /> },
           { key: "in", label: "In", render: (r) => timeOf(r.record?.time_in) },
           { key: "out", label: "Out", render: (r) => timeOf(r.record?.time_out) },
+          { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r.record} /> },
           { key: "late", label: "Late", className: "text-right", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
           { key: "hours", label: "Hours", className: "text-right", render: (r) => r.record?.hours || "-" },
         ]} />

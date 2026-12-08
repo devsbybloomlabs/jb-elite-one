@@ -8,10 +8,10 @@ import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { api, errorText } from "@/lib/api";
-import { locate } from "@/lib/geo";
 import { useApi } from "@/lib/useApi";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
+import ClockDialog from "@/components/attendance/ClockDialog";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
@@ -51,19 +51,9 @@ function Tiles({ tiles, can }) {
   );
 }
 
-function ClockCard({ clock, onChange }) {
-  const [busy, setBusy] = useState(false);
+function ClockCard({ clock, onChange, user }) {
+  const [dialog, setDialog] = useState(null);
   const inNow = clock.time_in && !clock.time_out;
-  const act = async (action) => {
-    setBusy(true);
-    let g = {};
-    try { g = await locate(); } catch { /* clock-in never waits on location */ }
-    try {
-      await api.post("/hr/me/clock", { action, ...g });
-      toast.success(action === "in" ? "Clocked in" : "Clocked out");
-      onChange();
-    } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
-  };
   if (!clock.has_employee) return null;
   const geo = clock.geo;
   return (
@@ -86,19 +76,21 @@ function ClockCard({ clock, onChange }) {
       <p className="mt-2 text-[13px] text-white/55">Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</p>
       <div className="mt-4 flex items-center gap-4">
         {!clock.time_in && clock.status !== "leave" && (
-          <button type="button" disabled={busy} onClick={() => act("in")}
+          <button type="button" onClick={() => setDialog("in")}
                   className="flex-1 rounded-full bg-jb px-5 py-2.5 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-50">
-            {busy ? "Finding your location" : "Clock in"}
+            {clock.photo_required ? "Clock in with photo" : "Clock in"}
           </button>
         )}
         {inNow && (
-          <button type="button" disabled={busy} onClick={() => act("out")}
+          <button type="button" onClick={() => setDialog("out")}
                   className="flex-1 rounded-full bg-white/[0.08] px-5 py-2.5 text-[15px] font-semibold text-white transition hover:bg-white/[0.12] active:scale-[0.97] disabled:opacity-50">
-            {busy ? "Finding your location" : "Clock out"}
+            Clock out
           </button>
         )}
         <Link to="/me/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
       </div>
+      <ClockDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} action={dialog || "in"} user={user}
+                   photoRequired={dialog === "in" && clock.photo_required} onDone={onChange} />
     </section>
   );
 }
@@ -175,7 +167,7 @@ export default function Home() {
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
         <aside className="grid content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
-          {data && <ClockCard clock={data.clock} onChange={reload} />}
+          {data && <ClockCard clock={data.clock} onChange={reload} user={user} />}
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">

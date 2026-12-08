@@ -289,7 +289,10 @@ async def home(user: dict = Depends(current_user)):
     att = await db.attendance.find_one({"employee_id": emp["_id"], "date": today.isoformat()}) if emp else None
     last = await db.attendance.find_one({"employee_id": emp["_id"], "time_out": {"$ne": None}},
                                         sort=[("date", -1)]) if emp else None
+    from app.modules.hr.rules import capture_rule  # late import: hr imports activity
+    cap = await capture_rule()
     clock = {"has_employee": bool(emp), "time_in": (att or {}).get("time_in"), "time_out": (att or {}).get("time_out"),
+             "photo_required": bool(set(user.get("role_ids") or []) & set(cap["photo_required_roles"])),
              "status": (att or {}).get("status"), "geo": (att or {}).get("clock_geo"),
              "last_time_out": (last or {}).get("time_out")}
 
