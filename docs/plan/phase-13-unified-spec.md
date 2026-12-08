@@ -12,9 +12,10 @@ Source: "JB Elite One: Unified System Tech Spec" (2026-12-08). Most parity was b
 | P13f Deploy | Emergent app, env, seed, smoke | Not in this run: needs JB/Bloom Emergent account access and secrets (CLIENT-BLOCKERS) |
 
 ## Checklist
-- [ ] P13a reactions, remarks, quicktags, system filter, expense post, sync batch, queue backup
-- [ ] P13b dual fix, permission, mock flag, geofences, skew flag
-- [ ] P13c credit/debit notes, fixed assets + depreciation, lock date, custom fields, batch create
-- [ ] P13d statutory tables, 13th month, remittances, 1601-C, 2316, alphalist
-- [ ] P13e consent, retention
-- [ ] Tests: `tests/test_p13.py`, `e2e/tests/p13.spec.js`
+- [x] P13a reactions, required fields, quick replies, System filter, expense post, `/api/sync/batch`, `/api/sync/backup` (web UI for reactions, quick replies, filter)
+- [x] P13b approximate and exact fix, permission, source, mock flag, skew flag, geofences (`/api/geofences`, HR > Geofences), out-of-fence reason
+- [x] P13c credit and debit notes, fixed assets + depreciation + disposal, lock date (Finance > Books), custom fields (`/api/custom-fields`, API only), batch create with undo (Customers > Paste from sheet; suppliers API)
+- [x] P13d statutory tables (rule), SSS/PhilHealth/Pag-IBIG remittance, 1601-C, 2316, alphalist, 13th month (HR > Statutory reports, CSV)
+- [x] P13e privacy notice before the first photo or location clock-in (web dialog, mobile card), photo retention job
+- [x] Tests: `tests/test_p13.py` (18), `e2e/tests/p13.spec.js` (5)
+- [ ] Not built this run: ink/handwriting and image crop/markup in the composer, event posts, mobile reactions, custom-field editing UI, recurring transactions, per-bank ledger sub-accounts, EWT and BIR 2307, final pay, server-side face match, the AI suggestions list, Emergent deploy
