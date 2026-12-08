@@ -14,8 +14,8 @@ from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import require
-from app.modules.common import ensure_company
-from app.modules.finance import ledger
+from app.modules.common import actor, ensure_company, search
+from app.modules.finance import invoices, ledger
 from app.modules.finance.common import company
 from app.modules.finance.ledger import finance_manager
 
@@ -214,3 +214,139 @@ async def get_account_transactions(code: str, company_id: str, start: str | None
     if start and start > end:
         raise HTTPException(400, "start must be on or before end")
     return await account_transactions(company_id, code, start, end)
+
+
+# ---------- sales invoices (Manager form: create posts straight away) ----------
+
+TAX_CODES = ("vat", "zero_rated", "exempt")  # PLACEHOLDER until JB Elite's Manager tax codes arrive
+
+
+class SalesLineIn(BaseModel):
+    account: str = Field(..., pattern=r"^\d{4,6}$")
+    description: str = Field(..., min_length=1, max_length=200)
+    qty: float = Field(1, gt=0, le=1_000_000)
+    unit_price_minor: int = Field(..., ge=0, le=10 ** 13)
+    discount_pct: float = Field(0, ge=0, lt=100)
+    tax_code: str = "vat"
+
+
+class SalesInvoiceIn(BaseModel):
+    company_id: str
+    customer_code: str
+    issue_date: date | None = None
+    due: str = Field("net", pattern=r"^(immediate|net|by)$")
+    due_days: int | None = Field(None, ge=0, le=365)
+    due_date: date | None = None
+    description: str | None = Field(None, max_length=300)
+    lines: list[SalesLineIn] = Field(..., min_length=1, max_length=100)
+
+
+def line_amounts(lines: list[SalesLineIn], rate_pct: float) -> list[dict]:
+    """Amount after discount and the line's tax, each rounded per line (Manager sums rounded line taxes)."""
+    from decimal import ROUND_HALF_UP, Decimal
+    rows = []
+    for ln in lines:
+        if ln.tax_code not in TAX_CODES:
+            raise HTTPException(400, f"Tax code must be one of {', '.join(TAX_CODES)}")
+        gross = Decimal(str(ln.qty)) * ln.unit_price_minor
+        amt = int((gross * (Decimal(100) - Decimal(str(ln.discount_pct))) / 100).quantize(Decimal(1), ROUND_HALF_UP))
+        rate = Decimal(str(rate_pct)) if ln.tax_code == "vat" else Decimal(0)
+        tax = int((Decimal(amt) * rate / 100).quantize(Decimal(1), ROUND_HALF_UP))
+        rows.append({"amount_minor": amt, "tax_minor": tax})
+    return rows
+
+
+@router.post("/sales-invoices")
+async def create_sales_invoice(body: SalesInvoiceIn, user: dict = Depends(require("finance", "edit"))):
+    """New Sales Invoice: one form that posts on Create, like Manager (no draft step). Corrections are credit notes."""
+    ensure_company(user, body.company_id)
+    cust = await db.customers.find_one({"code": body.customer_code, "company_id": body.company_id})
+    if not cust:
+        raise HTTPException(404, "Customer not found in that business")
+    issue_on = (body.issue_date or local_today()).isoformat()
+    if issue_on > local_today().isoformat():
+        raise HTTPException(400, "Issue date can't be in the future")
+    if body.due == "net":
+        terms = body.due_days if body.due_days is not None else int(cust.get("payment_terms_days") or 30)
+    elif body.due == "by":
+        if not body.due_date:
+            raise HTTPException(400, "Enter the due date")
+        terms = (body.due_date - date.fromisoformat(issue_on)).days
+        if terms < 0:
+            raise HTTPException(400, "The due date is before the issue date")
+    else:
+        terms = 0
+    accs = await ledger.accounts_map(body.company_id)
+    for ln in body.lines:
+        acc = accs.get(ln.account)
+        if not acc or acc["type"] != "income" or not acc.get("active", True):
+            raise HTTPException(400, f"Account {ln.account} isn't an active income account")
+    co = await company(body.company_id)
+    export = (cust.get("country") or co["country"]) != co["country"]
+    rate = 0.0 if export else await ledger.tax_rate(body.company_id)
+    amounts = line_amounts(body.lines, rate)
+    lines = [{"sku": None, "description": ln.description, "category": None, "account": ln.account, "qty": ln.qty,
+              "unit_price_minor": ln.unit_price_minor, "discount_pct": ln.discount_pct,
+              "tax_code": "zero_rated" if export and ln.tax_code == "vat" else ln.tax_code, **a}
+             for ln, a in zip(body.lines, amounts)]
+    subtotal = sum(a["amount_minor"] for a in amounts)
+    tax = sum(a["tax_minor"] for a in amounts)
+    if subtotal <= 0:
+        raise HTTPException(400, "The invoice total must be more than zero")
+    by = actor(user)
+    inv = await invoices._new_invoice(company_id=body.company_id, customer_code=cust["code"], customer_name=cust["name"],
+                                      currency=cust.get("currency") or co["currency"], lines=lines, so=None,
+                                      milestone=None, by=by)
+    await db.invoices.update_one({"_id": inv["_id"]}, {"$set": {
+        "tax_minor": tax, "tax_rate_pct": rate, "total_minor": subtotal + tax, "balance_minor": subtotal + tax,
+        "terms_days": terms, "description": (body.description or "").strip() or None, "source": "accounting"}})
+    inv = await invoices.issue(await db.invoices.find_one({"_id": inv["_id"]}), by=by, on=issue_on)
+    # issue() reads 0 terms as the 30-day default; Manager's "Immediate" and "By" dates are exact
+    due = (date.fromisoformat(inv["issue_date"]) + timedelta(days=terms)).isoformat()
+    if inv["due_date"] != due:
+        await db.invoices.update_one({"_id": inv["_id"]}, {"$set": {"due_date": due}})
+        inv["due_date"] = due
+    await audit.log(user, "invoice.created", "invoice", inv["_id"], after={"total_minor": inv["total_minor"],
+                                                                          "number": inv["number"], "via": "accounting"},
+                    company_id=body.company_id)
+    return invoices._view(inv)
+
+
+# ---------- customers and suppliers with balances ----------
+
+@router.get("/customers")
+async def customers(company_id: str, q: str | None = None, user: dict = Depends(require("finance"))):
+    """Manager's Customers tab: each customer with what it owes (open invoices) and how many invoices it has."""
+    ensure_company(user, company_id)
+    bal = {r["_id"]: r async for r in db.invoices.aggregate([
+        {"$match": {"company_id": company_id, "status": {"$nin": ["draft", "issuing", "void", "voiding"]}}},
+        {"$group": {"_id": "$customer_code", "invoices": {"$sum": 1},
+                    "due": {"$sum": {"$cond": [{"$in": ["$status", ["issued", "partially_paid"]]}, "$balance_minor", 0]}},
+                    "overdue": {"$sum": {"$cond": [{"$and": [{"$in": ["$status", ["issued", "partially_paid"]]},
+                                                             {"$lt": ["$due_date", local_today().isoformat()]}]},
+                                                   "$balance_minor", 0]}}}}])}
+    f = {"company_id": company_id, **search(q, "name", "code")}
+    items = []
+    async for c in db.customers.find(f, {"code": 1, "name": 1, "currency": 1, "email": 1, "active": 1}).sort("name", 1).limit(1000):
+        b = bal.get(c["code"], {})
+        items.append({"id": str(c["_id"]), "code": c["code"], "name": c["name"], "currency": c.get("currency"),
+                      "active": c.get("active", True), "invoices": b.get("invoices", 0),
+                      "balance_due_minor": b.get("due", 0), "overdue_minor": b.get("overdue", 0)})
+    return {"items": items}
+
+
+@router.get("/suppliers")
+async def suppliers(company_id: str, q: str | None = None, user: dict = Depends(require("finance"))):
+    """Manager's Suppliers tab: each supplier with what we owe it."""
+    ensure_company(user, company_id)
+    bal = {r["_id"]: r async for r in db.supplier_invoices.aggregate([
+        {"$match": {"company_id": company_id, "ap": {"$exists": True}}},
+        {"$group": {"_id": "$supplier_code", "invoices": {"$sum": 1},
+                    "due": {"$sum": {"$cond": [{"$ne": ["$ap.status", "paid"]}, "$ap.balance_minor", 0]}}}}])}
+    f = {"company_id": company_id, **search(q, "name", "code")}
+    items = []
+    async for s in db.suppliers.find(f, {"code": 1, "name": 1, "currency": 1, "email": 1}).sort("name", 1).limit(1000):
+        b = bal.get(s["code"], {})
+        items.append({"id": str(s["_id"]), "code": s["code"], "name": s["name"], "currency": s.get("currency"),
+                      "email": s.get("email"), "invoices": b.get("invoices", 0), "balance_due_minor": b.get("due", 0)})
+    return {"items": items}

@@ -91,3 +91,69 @@ def test_accounting_needs_finance_access():
     cid = company_id()
     r = requests.get(f"{BASE}/accounting/summary", params={"company_id": cid}, headers=h("rep.ph"))
     assert r.status_code == 403
+
+
+def a_customer(cid: str) -> dict:
+    items = ok(requests.get(f"{BASE}/accounting/customers", params={"company_id": cid, "q": "CUS-000"},
+                            headers=h("finance")))["items"]
+    cur = next(c["currency"] for c in ok(requests.get(f"{BASE}/finance/companies", headers=h("finance")))["items"]
+               if c["id"] == cid)
+    # a customer billed in the company's own currency, so ledger amounts equal invoice amounts
+    return next(c for c in items if c["active"] and c["currency"] == cur)
+
+
+def new_invoice(cid: str, cust: str, **extra) -> dict:
+    body = {"company_id": cid, "customer_code": cust, "description": "P12 test invoice",
+            "lines": [{"account": "4100", "description": "Calibration visit", "qty": 2, "unit_price_minor": 1_000_000,
+                       "discount_pct": 10, "tax_code": "vat"},
+                      {"account": "4020", "description": "Spare part", "qty": 1, "unit_price_minor": 333_333,
+                       "tax_code": "exempt"}], **extra}
+    return ok(requests.post(f"{BASE}/accounting/sales-invoices", headers=h("finance"), json=body))
+
+
+def test_sales_invoice_posts_on_create_with_line_discount_and_tax_codes():
+    cid = company_id()
+    cust = a_customer(cid)
+    before = cust["balance_due_minor"]
+    inv = new_invoice(cid, cust["code"], due="net", due_days=15)
+    assert inv["status"] == "issued" and inv["number"]
+    # 2 x 10,000.00 less 10% = 18,000.00; 3,333.33 exempt
+    assert [ln["amount_minor"] for ln in inv["lines"]] == [1_800_000, 333_333]
+    co = next(c for c in ok(requests.get(f"{BASE}/finance/companies", headers=h("finance")))["items"] if c["id"] == cid)
+    vat = round(1_800_000 * co["tax_rate_pct"] / 100) if inv["tax_rate_pct"] else 0
+    assert inv["tax_minor"] == vat and inv["total_minor"] == 2_133_333 + vat
+    from datetime import date, timedelta
+    assert inv["due_date"] == (date.fromisoformat(inv["issue_date"]) + timedelta(days=15)).isoformat()
+    je = ok(requests.get(f"{BASE}/finance/journals/{inv['entry_id']}", headers=h("finance")))
+    credits = {ln["account"]: ln["credit_minor"] for ln in je["lines"] if ln["credit_minor"]}
+    assert credits["4100"] == 1_800_000 and credits["4020"] == 333_333
+    after = next(c for c in ok(requests.get(f"{BASE}/accounting/customers", params={"company_id": cid, "q": cust["code"]},
+                                            headers=h("finance")))["items"] if c["code"] == cust["code"])
+    assert after["balance_due_minor"] == before + inv["total_minor"]
+
+
+def test_sales_invoice_due_immediate_and_by_date():
+    cid = company_id()
+    cust = a_customer(cid)["code"]
+    inv = new_invoice(cid, cust, due="immediate")
+    assert inv["due_date"] == inv["issue_date"]
+    r = requests.post(f"{BASE}/accounting/sales-invoices", headers=h("finance"), json={
+        "company_id": cid, "customer_code": cust, "due": "by", "due_date": "2001-01-01",
+        "lines": [{"account": "4100", "description": "x", "unit_price_minor": 100}]})
+    assert r.status_code == 400
+
+
+def test_sales_invoice_rejects_non_income_account_and_bad_tax_code():
+    cid = company_id()
+    cust = a_customer(cid)["code"]
+    for line in ({"account": "1010", "description": "x", "unit_price_minor": 100},
+                 {"account": "4100", "description": "x", "unit_price_minor": 100, "tax_code": "nope"}):
+        r = requests.post(f"{BASE}/accounting/sales-invoices", headers=h("finance"),
+                          json={"company_id": cid, "customer_code": cust, "lines": [line]})
+        assert r.status_code == 400, r.text
+
+
+def test_suppliers_list_with_balances():
+    cid = company_id()
+    items = ok(requests.get(f"{BASE}/accounting/suppliers", params={"company_id": cid}, headers=h("finance")))["items"]
+    assert all("balance_due_minor" in s for s in items)

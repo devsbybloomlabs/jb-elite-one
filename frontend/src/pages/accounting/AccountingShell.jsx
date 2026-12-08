@@ -16,6 +16,15 @@ import "./manager.css";
 
 const Summary = lazy(() => import("./Summary"));
 const AccountTransactions = lazy(() => import("./AccountTransactions"));
+const SalesInvoices = lazy(() => import("./SalesInvoices"));
+const Customers = lazy(() => import("./Parties").then((m) => ({ default: m.Customers })));
+const Suppliers = lazy(() => import("./Parties").then((m) => ({ default: m.Suppliers })));
+const PurchaseInvoices = lazy(() => import("./Parties").then((m) => ({ default: m.PurchaseInvoices })));
+
+// Tabs rebuilt in the Manager style; the rest still point at the existing screens (NotYet)
+const BUILT = {
+  "sales-invoices": SalesInvoices, customers: Customers, suppliers: Suppliers, "purchase-invoices": PurchaseInvoices,
+};
 
 const ICONS = {
   summary: LayoutDashboard, "bank-accounts": Landmark, receipts: CirclePlus, payments: CircleMinus,
@@ -100,9 +109,10 @@ export default function AccountingShell() {
                     <Route index element={<Summary />} />
                     <Route path="accounts/:code" element={<AccountTransactions />} />
                     <Route path="customize" element={<Customize items={items} onSaved={tabs.reload} />} />
-                    {items.filter((t) => !["summary"].includes(t.key)).map((t) => (
-                      <Route key={t.key} path={`${t.key}/*`} element={<NotYet tab={t} />} />
-                    ))}
+                    {items.filter((t) => t.key !== "summary").map((t) => {
+                      const Page = BUILT[t.key];
+                      return <Route key={t.key} path={`${t.key}/*`} element={Page ? <Page /> : <NotYet tab={t} />} />;
+                    })}
                     <Route path="*" element={<Summary />} />
                   </Routes>
                 </Suspense>
