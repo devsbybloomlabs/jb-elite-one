@@ -5,6 +5,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, label as human } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { Figure, Filters, Loading, Meter, compact, metricLabel, pct, php, useFilters } from "./common";
+import InfoTip from "@/components/ui/InfoTip";
 
 function GroupTable({ title, rows }) {
   return (
@@ -32,7 +33,7 @@ function Podium({ reps }) {
   const height = (r) => (r === top[0] ? "h-40" : r === top[1] ? "h-28" : "h-20");
   return (
     <section aria-label="Leaderboard" className="rounded-[20px] bg-ink-800 p-6">
-      <h2 className="text-[17px] font-semibold text-white">Leaderboard</h2>
+      <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Leaderboard <InfoTip label="Leaderboard" text="Reps ranked by sales target attainment in the period: PO value divided by their target. Ties go to the higher PO value." /></h2>
       <ol className="mt-6 grid grid-cols-3 items-end gap-3 sm:gap-6">
         {order.map((r) => (
           <li key={r.key} className="flex min-w-0 flex-col items-center text-center" aria-label={`${top.indexOf(r) + 1}: ${r.label}, ${pct(r.attainment_pct)}`}>

@@ -13,6 +13,7 @@ import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
 import ClockDialog from "@/components/attendance/ClockDialog";
 import WhosIn from "@/components/attendance/WhosIn";
+import InfoTip from "@/components/ui/InfoTip";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
@@ -43,7 +44,8 @@ function Tiles({ tiles, can }) {
           </>
         );
         return (
-          <li key={t.label}>
+          <li key={t.label} data-metric="" className="relative">
+            <InfoTip label={t.label} className="absolute right-0 top-0" />
             {t.to ? <Link to={t.to} className="group block rounded-xl transition active:scale-[0.98] [&:hover_span:first-child]:text-jb-soft">{inner}</Link> : inner}
           </li>
         );
@@ -59,7 +61,7 @@ function ClockCard({ clock, onChange, user }) {
   const geo = clock.geo;
   return (
     <section aria-label="Attendance" className="rounded-[20px] bg-ink-800 p-5">
-      <h2 className="text-[17px] font-semibold text-white">Attendance</h2>
+      <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Attendance <InfoTip label="Attendance" text="Clock in when you start work and clock out when you finish. Late means after the shift start plus the grace minutes." /></h2>
       <p className="mt-3 text-[34px] font-bold leading-none tracking-tight tabular-nums text-white">
         {clock.time_in ? hhmm(clock.time_out || clock.time_in) : "Not clocked in"}
       </p>
@@ -108,7 +110,7 @@ function Itinerary({ items, done, onDone, canDone }) {
   };
   return (
     <section aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
-      <h2 className="text-[17px] font-semibold text-white">Today <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span></h2>
+      <h2 className="text-[17px] font-semibold text-white">Today <InfoTip label="Today" /> <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span></h2>
       {!items.length && <p className="mt-3 text-[14px] text-white/60">No visits or tasks due today.</p>}
       <ul className="mt-3 grid gap-1">
         {shown.map((it) => (

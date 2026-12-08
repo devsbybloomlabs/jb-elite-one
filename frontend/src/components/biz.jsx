@@ -17,6 +17,7 @@ import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/shadcn/command";
 import { cn } from "@/lib/utils";
+import InfoTip from "@/components/ui/InfoTip";
 
 export function SectionTabs({ tabs }) {
   return (
@@ -144,22 +145,22 @@ const FIGURE_SIZE = {
 };
 
 /** A headline number with its label: one style for every module's figure row. */
-export function Figure({ label, value, note, tone, title, size = "lg" }) {
+export function Figure({ label, value, note, tone, title, size = "lg", info }) {
   return (
-    <div className="min-w-0" title={title}>
+    <div className="min-w-0" title={title} data-metric="">
       <p className={cn("font-bold leading-tight tracking-tight tabular-nums", FIGURE_SIZE[size], FIGURE_TONE[tone] || "text-white")}>{value}</p>
-      <p className="mt-1 text-sm text-white/70">{label}</p>
+      <p className="mt-1 flex items-center gap-1 text-sm text-white/70">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} />}</p>
       {note && <p className="text-xs text-white/45">{note}</p>}
     </div>
   );
 }
 
 /** A small stat card. `tone` is a figure tone ("warn" means amber) or a text class. */
-export function Tile({ label, value, sub, tone }) {
+export function Tile({ label, value, sub, tone, info }) {
   const cls = tone === "warn" ? FIGURE_TONE.amber : FIGURE_TONE[tone] || tone || "";
   return (
-    <div className="card p-4">
-      <p className="text-xs text-white/50">{label}</p>
+    <div className="card p-4" data-metric="">
+      <p className="flex items-center gap-1 text-xs text-white/50">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} size={13} />}</p>
       <p className={cn("mt-1 text-2xl font-bold tabular-nums", cls)}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
     </div>

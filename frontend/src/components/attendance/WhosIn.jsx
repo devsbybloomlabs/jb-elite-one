@@ -7,6 +7,7 @@ import { presencePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { PresenceCtx, STATE_LABEL } from "@/lib/presence";
 import { Avatar } from "@/components/feed/StoryCard";
+import InfoTip from "@/components/ui/InfoTip";
 
 const SHOWN = 8;
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
@@ -21,7 +22,7 @@ export default function WhosIn({ department, refreshKey }) {
     <PresenceCtx.Provider value={map}>
       <section aria-label="Who's in today" className="rounded-[20px] bg-ink-800 p-5">
         <h2 className="text-[17px] font-semibold text-white">
-          Who&apos;s in today{" "}
+          Who&apos;s in today <InfoTip label="Who's in today" />{" "}
           <span className="font-normal text-white/55">{data.counts.clocked_in} of {data.counts.people} clocked in · {data.counts.online} online</span>
         </h2>
         <ul className="mt-3 grid gap-1">

@@ -8,6 +8,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { useApi } from "@/lib/useApi";
 import { tagHref } from "@/components/feed/StoryCard";
 import { useChartColors } from "@/lib/theme";
+import InfoTip from "@/components/ui/InfoTip";
 
 const SERIES = [{ key: "posts", label: "Posts", color: "#1F99DD" }, { key: "comments", label: "Comments", color: "#D18A2A" }];
 const AXIS = "rgba(255,255,255,0.45)";
@@ -47,7 +48,7 @@ export default function ActivityCharts({ days: initial = 30 }) {
   return (
     <section aria-label="Team activity" className="rounded-[20px] bg-ink-800 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-white">Team activity</h2>
+        <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Team activity <InfoTip label="Team activity" /></h2>
         <div className="flex items-center gap-1" role="group" aria-label="Period">
           {[7, 30, 90].map((d) => (
             <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}
@@ -62,7 +63,7 @@ export default function ActivityCharts({ days: initial = 30 }) {
       <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[15px] font-semibold text-white">Posts and comments per day</h3>
+            <h3 className="flex items-center gap-1 text-[15px] font-semibold text-white">Posts and comments per day <InfoTip label="Posts and comments per day" /></h3>
             <Legend />
           </div>
           {table ? (
@@ -92,7 +93,7 @@ export default function ActivityCharts({ days: initial = 30 }) {
           )}
         </div>
         <div className="min-w-0">
-          <h3 className="mb-3 text-[15px] font-semibold text-white">Most used ziptags</h3>
+          <h3 className="mb-3 flex items-center gap-1 text-[15px] font-semibold text-white">Most used tags <InfoTip label="Most used tags" /></h3>
           {!data?.top_tags?.length && <p className="text-[14px] text-white/55">No tags used in this period.</p>}
           <ol className="grid gap-1.5">
             {(data?.top_tags || []).map((t) => (

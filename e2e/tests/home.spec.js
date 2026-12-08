@@ -12,6 +12,12 @@ test.describe("P11 Home feed", () => {
     await expect(page.getByRole("region", { name: "Attendance" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Today", exact: true })).toBeVisible();
     await expect(page.locator("[data-post]").first()).toBeVisible();
+    // P11.1: every number on Home has its "i"
+    const metrics = page.locator("[data-metric]");
+    expect(await metrics.count()).toBeGreaterThan(0);
+    expect(await page.locator("[data-metric] [data-infotip]").count()).toEqual(await metrics.count());
+    await page.locator("[data-metric] [data-infotip]").first().hover();
+    await expect(page.getByRole("dialog").last()).toContainText(/assigned to you|deals|decision/i);
   });
 
   test("P11 SAL-09 post a sales activity report with a ziptag and company; it shows on the tag page", async ({ page, request }) => {

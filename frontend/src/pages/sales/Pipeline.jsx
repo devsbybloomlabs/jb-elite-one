@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
 import { DealActions } from "./deals";
+import InfoTip from "@/components/ui/InfoTip";
 
 function NewOpportunity({ open, onOpenChange, onDone }) {
   const [f, setF] = useState({ customer_code: "", title: "", value: "", currency: "PHP", reference: "" });
@@ -63,7 +64,7 @@ function Summary({ mine }) {
   const fig = (n, label, tone = "text-white") => (
     <div>
       <p className={`text-[40px] font-bold leading-none tracking-tight tabular-nums ${tone}`}>{n ?? "\u2013"}</p>
-      <p className="mt-2 text-[14px] text-white/65">{label}</p>
+      <p className="mt-2 flex items-center gap-1 text-[14px] text-white/65">{label}<InfoTip label={label} /></p>
     </div>
   );
   return (
@@ -81,7 +82,8 @@ function Summary({ mine }) {
         </div>
       </div>
       {data && (
-        <ol aria-label="Pass-through by stage" className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-[14px]">
+        <ol aria-label="Pass-through by stage" className="mt-5 flex flex-wrap items-center gap-x-8 gap-y-2 text-[14px]">
+          <li className="-mr-6"><InfoTip label="Pass-through by stage" /></li>
           {data.steps.map((s) => (
             <li key={s.key} className="text-white/65">
               <span className="font-semibold text-white">{s.label}</span> {s.reached}

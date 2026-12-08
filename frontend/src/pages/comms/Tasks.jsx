@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
+import InfoTip from "@/components/ui/InfoTip";
 
 const STATUS_OPTS = [
   { value: "open", label: "Not started" }, { value: "in_progress", label: "In progress" }, { value: "on_hold", label: "On hold" },
@@ -42,7 +43,7 @@ function ScoreCard({ mine }) {
   return (
     <section aria-label="Task score card" className="mb-5 rounded-[20px] bg-ink-800 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-white">Task score card</h2>
+        <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Task score card <InfoTip label="Task score card" /></h2>
         <Select aria-label="Score card period" className="w-40" value={days} onChange={(e) => setDays(e.target.value)}
           options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }]} />
       </div>
@@ -50,7 +51,7 @@ function ScoreCard({ mine }) {
         <div className="flex items-center gap-4">
           <Donut value={data?.completion_rate} />
           <div className="text-[14px] text-white/65">
-            <p className="font-semibold text-white">Completed</p>
+            <p className="flex items-center gap-1 font-semibold text-white">Completed <InfoTip label="Completed" /></p>
             <p>of the {data?.total ?? 0} tasks created in this period</p>
             <p>{data?.on_hold_rate ?? 0}% on hold</p>
             <p>{data?.abandoned_rate ?? 0}% abandoned</p>
@@ -60,14 +61,14 @@ function ScoreCard({ mine }) {
           {rows.map(([k, l]) => (
             <div key={k}>
               <dd className={`text-[28px] font-bold leading-none tabular-nums ${k === "late" && c.late ? "text-amber-300" : "text-white"}`}>{c[k] ?? 0}</dd>
-              <dt className="mt-1.5 text-[13px] text-white/60">{l}</dt>
+              <dt className="mt-1.5 flex items-center gap-1 text-[13px] text-white/60">{l}<InfoTip label={l} size={12} /></dt>
             </div>
           ))}
         </dl>
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-[14px] sm:grid-cols-4">
           {[["Average to complete", data?.avg_complete_hours], ["Average response", data?.avg_response_hours],
             ["Average resolution", data?.avg_resolution_hours], ["Average on hold", data?.avg_hold_hours]].map(([l, v]) => (
-            <div key={l}><dd className="text-[17px] font-semibold text-white">{hrs(v)}</dd><dt className="text-white/60">{l}</dt></div>
+            <div key={l}><dd className="text-[17px] font-semibold text-white">{hrs(v)}</dd><dt className="flex items-center gap-1 text-white/60">{l}<InfoTip label={l} size={12} /></dt></div>
           ))}
         </dl>
       </div>
