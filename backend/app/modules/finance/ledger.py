@@ -22,6 +22,7 @@ from app.core.notifications import notify
 from app.core.rbac import can, require, scope_filter
 from app.modules.common import actor, ensure_company, out, search
 from app.modules.finance.common import ACCOUNT_TYPES, CF_CLASSES, COA_TEMPLATE, DEFAULT_TAX, company, iso
+from app.rules import get as get_rule
 
 register(Dataset("journal_entries", "Journal entries", "journal_entries", "finance",
                  [("number", "Entry"), ("company_id", "Company"), ("date", "Date"), ("memo", "Memo"),
@@ -118,6 +119,11 @@ async def post(*, company_id: str, on: str, lines: list[dict], memo: str, source
         if not auto:
             raise LedgerError(f"Period {period_of(on)} is closed for {company_id}", 409)
         on = await first_open_date(company_id, on)
+    lock = (await get_rule("finance_lock_date", {}) or {}).get(company_id)  # P13c lock date (Manager.io)
+    if lock and on <= lock:
+        if not auto:
+            raise LedgerError(f"The books are locked up to {lock} for {company_id}. Date the entry after it.", 409)
+        on = (date.fromisoformat(lock) + timedelta(days=1)).isoformat()
     built, dr, cr = [], 0, 0
     for ln in lines:
         d, c = int(ln.get("debit_minor") or 0), int(ln.get("credit_minor") or 0)

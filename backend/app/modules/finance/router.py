@@ -11,9 +11,10 @@ from app.modules.finance.invoices import router as invoices_router
 from app.modules.finance.ledger import router as ledger_router
 from app.modules.finance.manager import router as manager_router
 from app.modules.finance.reports import router as reports_router
+from app.modules.finance.books import router as books_router
 
 router = APIRouter()
-for r in (ledger_router, invoices_router, collections_router, bank_router, reports_router, analyst_router, manager_router):
+for r in (ledger_router, invoices_router, collections_router, bank_router, reports_router, analyst_router, manager_router, books_router):
     router.include_router(r)
 
 
