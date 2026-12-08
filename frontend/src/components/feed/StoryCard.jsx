@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Lock, MapPin, Users } from "lucide-react";
+import { CheckCheck, FileText, Lock, MapPin, PartyPopper, ThumbsUp, Users } from "lucide-react";
 import { api, activityFileUrl, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
@@ -116,12 +116,12 @@ function Comments({ post, onCount }) {
       .catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
   }, [post.id]);
-  const send = async (e) => {
-    e.preventDefault();
-    if (!body.trim()) return;
+  const send = async (e, quicktag) => {
+    e?.preventDefault?.();
+    if (!body.trim() && !quicktag) return;
     setBusy(true);
     try {
-      const c = (await api.post(`/activity/posts/${post.id}/comments`, { body })).data;
+      const c = (await api.post(`/activity/posts/${post.id}/comments`, { body, quicktag })).data;
       setItems((xs) => [...(xs || []).filter((x) => x.id !== c.id), c]);
       setBody("");
       onCount(1);
@@ -135,10 +135,17 @@ function Comments({ post, onCount }) {
           <Avatar name={c.author?.name} size={28} userId={c.author?.id} />
           <div className="min-w-0">
             <p className="text-[13px]"><span className="font-semibold text-white">{c.author?.name}</span> <span className="text-white/45">{timeAgo(c.at)}</span></p>
+            {c.quicktag && <span className="mr-2 inline-block rounded-full bg-jb/15 px-2.5 py-0.5 text-[13px] font-semibold text-jb-soft">{c.quicktag}</span>}
             <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={c.body} /></p>
           </div>
         </div>
       ))}
+      <div className="flex flex-wrap gap-1.5" aria-label="Quick replies">
+        {QUICK.map((q) => (
+          <button key={q} type="button" disabled={busy} onClick={() => send(null, q)}
+                  className="rounded-full bg-white/[0.07] px-3 py-1 text-[13px] text-white/80 transition hover:bg-white/[0.12] active:scale-[0.97]">{q}</button>
+        ))}
+      </div>
       <form onSubmit={send} className="flex gap-2">
         <label className="sr-only" htmlFor={`c-${post.id}`}>Write a comment</label>
         <input id={`c-${post.id}`} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment"
@@ -147,6 +154,39 @@ function Comments({ post, onCount }) {
                 className="rounded-full bg-jb px-4 py-2 text-[14px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-40">Send</button>
       </form>
     </div>
+  );
+}
+
+const QUICK = ["Noted", "Follow up", "Approved", "Great job", "Call me", "Needs photo"];
+const REACTIONS = [{ type: "like", label: "Like", Icon: ThumbsUp }, { type: "celebrate", label: "Celebrate", Icon: PartyPopper },
+  { type: "noted", label: "Noted", Icon: CheckCheck }];
+
+/** Like, celebrate or mark as noted (P13a). One tap toggles; the count updates from the server. */
+function Reactions({ post }) {
+  const [counts, setCounts] = useState(post.reactions || {});
+  const [mine, setMine] = useState(post.my_reactions || []);
+  const toggle = async (type) => {
+    const on = !mine.includes(type);
+    setMine((m) => (on ? [...m, type] : m.filter((t) => t !== type)));
+    setCounts((c) => ({ ...c, [type]: Math.max(0, (c[type] || 0) + (on ? 1 : -1)) }));
+    try {
+      const r = (await api.post(`/activity/posts/${post.id}/reactions`, { type })).data;
+      setCounts(r.reactions);
+      setMine((m) => (r.on ? [...new Set([...m, type])] : m.filter((t) => t !== type)));
+    } catch { setMine((m) => (on ? m.filter((t) => t !== type) : [...m, type])); }
+  };
+  return (
+    <span className="flex items-center gap-1">
+      {REACTIONS.map(({ type, label, Icon }) => {
+        const on = mine.includes(type);
+        return (
+          <button key={type} type="button" onClick={() => toggle(type)} aria-pressed={on} aria-label={`${label}${counts[type] ? `, ${counts[type]}` : ""}`}
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-1 transition active:scale-[0.95] ${on ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/[0.06] hover:text-white"}`}>
+            <Icon size={14} aria-hidden />{counts[type] ? <span className="tabular-nums">{counts[type]}</span> : null}
+          </button>
+        );
+      })}
+    </span>
   );
 }
 
@@ -196,7 +236,8 @@ export default function StoryCard({ post }) {
         </p>
       )}
 
-      <footer className="mt-3 flex items-center gap-4 text-[13px]">
+      <footer className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+        <Reactions post={post} />
         {(post.refs || []).filter((r) => r.link).slice(0, 2).map((r) => (
           <Link key={`${r.type}-${r.id}`} to={r.link} className="text-white/60 hover:text-white">Open {r.type} {r.label}</Link>
         ))}

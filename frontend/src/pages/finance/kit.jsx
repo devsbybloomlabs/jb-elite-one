@@ -59,6 +59,8 @@ export const FINANCE_NAV = [
   ] },
   { group: "Books", items: [
     { to: "/finance/journal-entries", label: "Journal entries", key: "journal-entries" },
+    { to: "/finance/fixed-assets", label: "Fixed assets" },
+    { to: "/finance/notes", label: "Credit and debit notes" },
   ] },
   { group: "Reports", items: [
     { to: "/finance/reports", label: "Reports", key: "reports" },

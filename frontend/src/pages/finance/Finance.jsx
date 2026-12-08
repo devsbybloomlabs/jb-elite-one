@@ -7,6 +7,7 @@ import InvoiceDetail from "./InvoiceDetail";
 import Payables from "./Payables";
 import Bank from "./Bank";
 import Ledger from "./Ledger";
+import { FixedAssets, Notes } from "./Books";
 import { FinanceNav, FinanceProvider } from "./kit";
 
 // charts (recharts) only load on the pages that draw them
@@ -58,6 +59,8 @@ export default function Finance() {
               <Route path="bank-reconciliations" element={<Bank />} />
               <Route path="journal-entries" element={<Ledger title="Journal entries" views={["journal", "adjust", "tb"]}
                 sub="Every posting from invoices, receipts, deliveries, purchases and the bank. Adjustments go to an approver first." />} />
+              <Route path="fixed-assets" element={<FixedAssets />} />
+              <Route path="notes" element={<Notes />} />
               <Route path="reports" element={<Reports />} />
               <Route path="settings" element={<Settings />} />
               <Route path="statements" element={<Statements />} />

@@ -70,7 +70,7 @@ function Clock() {
         </div>
       </section>
       <ClockDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} action={dialog || "in"} user={user}
-                   photoRequired={dialog === "in" && !!home.data?.clock?.photo_required} onDone={reload} />
+                   photoRequired={dialog === "in" && !!home.data?.clock?.photo_required} onDone={reload} privacy={home.data?.clock?.privacy} />
       <div className="mb-4"><Input label="Month" type="month" className="w-44" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <Figures label="This month">
         <Figure label="Days present" value={s.present + s.late} note={`${s.late} late, ${s.late_minutes} min`} />

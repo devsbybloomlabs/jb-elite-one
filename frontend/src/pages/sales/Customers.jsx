@@ -8,6 +8,7 @@ import { Input, PageHeader, Select, Button } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, useAction } from "@/components/biz";
 import { useMyCompanies } from "@/lib/companies";
+import BatchPaste from "@/components/BatchPaste";
 
 function NewCustomer({ open, onOpenChange, onDone }) {
   const own = useMyCompanies();
@@ -33,6 +34,7 @@ function NewCustomer({ open, onOpenChange, onDone }) {
 }
 
 export default function Customers() {
+  const [paste, setPaste] = useState(false);
   const nav = useNavigate();
   const { can } = useAuth();
   const [q, setQ] = useState("");
@@ -42,7 +44,11 @@ export default function Customers() {
   return (
     <>
       <PageHeader title="Customers" sub="Customers, contacts and decision-makers."
-        actions={can("sales", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New customer</Button>} />
+        actions={can("sales", "create") && <>
+          <Button variant="ghost" onClick={() => setPaste(true)}>Paste from sheet</Button>
+          <Button onClick={() => setOpen(true)}><Plus size={15} /> New customer</Button>
+        </>} />
+      <BatchPaste entity="customer" label="customers" columns="name, industry, country, payment_terms_days, currency, address" open={paste} onOpenChange={setPaste} />
       <Input aria-label="Search customers" placeholder="Search by name, code or industry" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
       <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="customers"
         onRowClick={(c) => nav(`/sales/customers/${c.code}`)}

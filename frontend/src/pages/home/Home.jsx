@@ -94,7 +94,7 @@ function ClockCard({ clock, onChange, user }) {
         <Link to="/me/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
       </div>
       <ClockDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} action={dialog || "in"} user={user}
-                   photoRequired={dialog === "in" && clock.photo_required} onDone={onChange} />
+                   photoRequired={dialog === "in" && clock.photo_required} onDone={onChange} privacy={clock.privacy} />
     </section>
   );
 }
@@ -138,7 +138,9 @@ function Itinerary({ items, done, onDone, canDone }) {
   );
 }
 
-const SCOPES = [{ value: "all", label: "All posts" }, { value: "department", label: "My department" }, { value: "mine", label: "Mine and tagging me" }];
+const SCOPES = [{ value: "all", label: "All posts" }, { value: "people", label: "People's posts" }, { value: "system", label: "System updates" },
+  { value: "department", label: "My department" }, { value: "mine", label: "Mine and tagging me" }];
+const feedParams = (scope) => (scope === "all" ? undefined : ["people", "system"].includes(scope) ? { group: scope } : { scope });
 
 function FeedFilter({ value, onChange }) {
   return (
@@ -181,7 +183,7 @@ export default function Home() {
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
           <Composer user={user} onPosted={(p) => feed.current?.prepend(p)} />
           <FeedFilter value={scope} onChange={setScope} />
-          <Feed ref={feed} params={scope === "all" ? undefined : { scope }} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
+          <Feed ref={feed} params={feedParams(scope)} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
         </div>
       </div>
     </div>

@@ -111,11 +111,13 @@ test.describe("P11 Home feed", () => {
     await page.goto("/home");
     await page.getByRole("button", { name: "Clock in with photo" }).click();
     const dlg = page.getByRole("dialog", { name: "Clock in" });
-    await expect(dlg.getByText(/Location found · accuracy 18 m/)).toBeVisible({ timeout: 20000 });
+    await expect(dlg.getByText(/Exact location · accuracy 18 m/)).toBeVisible({ timeout: 20000 });
     await expect(dlg.getByRole("button", { name: "Clock in" })).toBeDisabled();  // photo required for reps
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     await dlg.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
     await expect(dlg.getByRole("img", { name: /stamped with time and location/ })).toBeVisible();
+    await expect(dlg.getByRole("group", { name: "Privacy notice" })).toContainText("Data Privacy Act");  // P13e, first clock-in
+    await dlg.getByLabel("I have read this notice").check();
     await dlg.getByRole("button", { name: "Clock in" }).click();
     await expect(page.getByText("Clocked in", { exact: true }).first()).toBeVisible();
     const who = page.getByRole("region", { name: "Who's in today" });

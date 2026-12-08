@@ -8,6 +8,8 @@ import Skills from "./Skills";
 import Recruitment from "./Recruitment";
 import Assets from "./Assets";
 import Parallel from "./Parallel";
+import Geofences from "./Geofences";
+import Statutory from "./Statutory";
 
 export default function Hr() {
   return (
@@ -16,12 +18,14 @@ export default function Hr() {
         { to: "/hr", label: "Employees", end: true },
         { to: "/hr/org", label: "Org chart" },
         { to: "/hr/attendance", label: "Attendance" },
+        { to: "/hr/geofences", label: "Geofences" },
         { to: "/hr/leave", label: "Leave and overtime" },
         { to: "/hr/payroll", label: "Payroll" },
         { to: "/hr/skills", label: "Skills and training" },
         { to: "/hr/recruitment", label: "Recruitment" },
         { to: "/hr/assets", label: "Assets and requests" },
         { to: "/hr/parallel", label: "Parallel run" },
+        { to: "/hr/statutory", label: "Statutory reports" },
       ]} />
       <Routes>
         <Route index element={<Employees />} />
@@ -35,6 +39,8 @@ export default function Hr() {
         <Route path="recruitment" element={<Recruitment />} />
         <Route path="assets" element={<Assets />} />
         <Route path="parallel" element={<Parallel />} />
+        <Route path="geofences" element={<Geofences />} />
+        <Route path="statutory" element={<Statutory />} />
       </Routes>
     </>
   );

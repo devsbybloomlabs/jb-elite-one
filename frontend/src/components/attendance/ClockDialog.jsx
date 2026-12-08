@@ -39,7 +39,9 @@ async function stamped(source, lines) {
   return new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.85));
 }
 
-export default function ClockDialog({ open, onOpenChange, action = "in", user, photoRequired, onDone }) {
+export default function ClockDialog({ open, onOpenChange, action = "in", user, photoRequired, onDone, privacy }) {
+  const [agreed, setAgreed] = useState(false);
+  const needAck = privacy && !privacy.accepted;
   const video = useRef(null);
   const stream = useRef(null);
   const fileRef = useRef(null);
@@ -64,7 +66,12 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   useEffect(() => {
     if (!open) { stop(); setBlob(null); setPreview(null); setGeo(null); setGeoErr(null); return undefined; }
     start();
-    locate().then(setGeo).catch((e) => setGeoErr(e.message));
+    // approximate first (a cached fix shown at once), then the exact one replaces it (P13b)
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition((p) => setGeo((g) => g || { lat: p.coords.latitude, lng: p.coords.longitude,
+        accuracy_m: Math.round(p.coords.accuracy || 0), approx: true, source: "last_known" }), () => {}, { maximumAge: 600000, timeout: 3000, enableHighAccuracy: false });
+    }
+    locate().then((g) => setGeo({ ...g, approx: false, source: "browser" })).catch((e) => setGeoErr(e.message));
     return stop;
   }, [open, start, stop]);
 
@@ -88,6 +95,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
 
   const submit = async () => {
     if (photoRequired && !blob) { toast.error("Take a photo to clock in."); return; }
+    if (needAck && !agreed) { toast.error("Read the privacy notice and tick the box to continue."); return; }
     setBusy(true);
     try {
       const fd = new FormData();
@@ -96,6 +104,8 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       if (geo) { fd.append("lat", geo.lat); fd.append("lng", geo.lng); fd.append("accuracy_m", geo.accuracy_m); }
       if (blob) fd.append("photo", blob, `clock-${action}.jpg`);
       fd.append("captured_at", new Date().toISOString());  // kept if this waits offline
+      if (privacy?.version) fd.append("privacy_ack", privacy.version);
+      if (geo?.source) fd.append("source", geo.source);
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form: fd });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
       else toast.success(action === "in" ? "Clocked in" : "Clocked out");
@@ -112,7 +122,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={action === "in" ? "Clock in" : "Clock out"}
       description={photoRequired ? "Take a photo where you are. Your role clocks in with a photo and your location." : "Add a photo if you like. Your location is saved with the clock-in."}
-      submitLabel={action === "in" ? "Clock in" : "Clock out"} onSubmit={submit} busy={busy} submitDisabled={photoRequired && !blob}>
+      submitLabel={action === "in" ? "Clock in" : "Clock out"} onSubmit={submit} busy={busy} submitDisabled={(photoRequired && !blob) || (needAck && !agreed)}>
       <div className="overflow-hidden rounded-xl bg-black">
         {preview ? <img src={preview} alt="You at clock-in, stamped with time and location" className="aspect-[4/3] w-full object-cover" />
           : <video ref={video} playsInline muted aria-label="Camera preview" className={`aspect-[4/3] w-full -scale-x-100 object-cover ${live ? "" : "hidden"}`} />}
@@ -142,10 +152,19 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       </div>
       <p className={`flex items-center gap-1.5 text-[13px] ${vague ? "text-amber-300" : "text-white/60"}`}>
         <MapPin size={14} aria-hidden />
-        {geo ? `Location found · accuracy ${geo.accuracy_m} m${vague ? ". That is vague; move near a window or outside if you can." : ""}`
+        {geo ? `${geo.approx ? "Approximate" : "Exact"} location · accuracy ${geo.accuracy_m} m${vague ? ". That is vague; move near a window or outside if you can." : ""}`
           : geoErr || "Finding your location"}
       </p>
       <p className="text-[13px] text-white/55">The photo and location are visible to you, HR and management, not your colleagues.</p>
+      {needAck && (
+        <div className="rounded-xl bg-inset p-3 text-[13px] leading-snug text-white/80" role="group" aria-label="Privacy notice">
+          <p className="font-semibold text-white">Privacy notice</p>
+          <p className="mt-1">{privacy.text}</p>
+          <label className="mt-2 flex items-center gap-2 font-semibold text-white">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="accent-[#1F99DD]" /> I have read this notice
+          </label>
+        </div>
+      )}
     </FormDialog>
   );
 }
