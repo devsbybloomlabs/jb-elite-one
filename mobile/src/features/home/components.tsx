@@ -7,7 +7,7 @@ import { API } from "@/lib/config";
 import { getToken } from "@/lib/api";
 import { outbox } from "@/lib/outbox";
 import { colors, space } from "@/lib/theme";
-import { currentPosition, takePhoto } from "@/features/field/capture";
+import { currentPosition, lastKnown, takePhoto } from "@/features/field/capture";
 import type { FilePart } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { noticeFor, type Notice } from "@/features/field/notices";
@@ -49,7 +49,8 @@ export function TileBand({ tiles, canSales }: { tiles: Tiles; canSales: boolean 
 }
 
 export type Clock = { has_employee: boolean; time_in?: string | null; time_out?: string | null; status?: string | null;
-  photo_required?: boolean; geo?: { lat: number; lng: number; accuracy_m?: number | null } | null };
+  photo_required?: boolean; geo?: { lat: number; lng: number; accuracy_m?: number | null } | null;
+  privacy?: { version: string; text: string; accepted: boolean } };
 
 /** Clock in or out with the phone's position; goes through the offline queue so it is never lost. */
 export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void }) {
@@ -69,8 +70,12 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
       setPhoto(shot);
     }
     let g: { lat?: number; lng?: number; accuracy_m?: number | null } = {};
+    const approx = await lastKnown();  // shown first, kept if the exact fix never comes (P13b)
     try { g = await currentPosition(); } catch { /* the server says if location is required */ }
     const form: Record<string, string | number | FilePart> = { action, via: Platform.OS, captured_at: new Date().toISOString() };
+    if (clock.privacy?.version) form.privacy_ack = clock.privacy.version;  // the notice is shown on this card
+    if (approx) { form.approx_lat = approx.lat; form.approx_lng = approx.lng; if (approx.accuracy_m != null) form.approx_accuracy_m = Math.round(approx.accuracy_m); }
+    form.source = g.lat != null ? "gps" : approx ? "last_known" : "gps";
     if (g.lat != null && g.lng != null) { form.lat = g.lat; form.lng = g.lng; if (g.accuracy_m != null) form.accuracy_m = Math.round(g.accuracy_m); }
     if (shot && action === "in") form.photo = shot;
     try {
@@ -88,6 +93,9 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
       <Text style={st.meta}>{clock.status === "leave" ? "You are on leave today" : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}` : clock.time_in ? "Clocked in" : "Clock in to start your day"}</Text>
       {acc != null ? <Text style={[st.meta, acc > 150 && { color: colors.warn }]}>{`Location accuracy ${acc} m`}</Text> : null}
       <Text style={st.meta}>Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</Text>
+      {clock.privacy && !clock.privacy.accepted ? (
+        <Text style={st.meta} accessibilityLabel="Privacy notice">{`${clock.privacy.text} By clocking in you accept this notice.`}</Text>
+      ) : null}
       {!clock.time_out && clock.status !== "leave" ? (
         <Pressable accessibilityRole="button" accessibilityLabel={inNow ? "Clock out" : "Clock in"} disabled={busy} onPress={() => act(inNow ? "out" : "in")}
           style={({ pressed }) => [st.pill, inNow ? { backgroundColor: "#202024" } : { backgroundColor: colors.blue }, (pressed || busy) && { opacity: 0.7 }]}>

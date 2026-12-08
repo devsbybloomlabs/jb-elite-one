@@ -24,6 +24,16 @@ export async function currentPosition(): Promise<Position> {
   }
 }
 
+/** The last known position, at once and without waiting for GPS (approximate), or null. */
+export async function lastKnown(): Promise<Position | null> {
+  try {
+    const p = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
+    return p ? { lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: p.coords.accuracy ?? null } : null;
+  } catch {
+    return null;
+  }
+}
+
 function toFile(asset: ImagePicker.ImagePickerAsset, base: string): FilePart {
   return { uri: asset.uri, name: asset.fileName || `${base}.jpg`, type: asset.mimeType || "image/jpeg" };
 }
