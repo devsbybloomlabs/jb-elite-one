@@ -59,6 +59,20 @@ async def table_for(country: str, on: str) -> dict:
     return hit[-1]
 
 
+def _comp(slip: dict) -> tuple[int, int]:
+    """(compensation, taxable compensation) from the payslip lines. Reimbursements are not compensation; commissions
+    and other one-off pay are (they sit outside gross_minor on the payslip)."""
+    comp = taxable = 0
+    for ln in slip.get("lines") or []:
+        if ln.get("type") != "earning" or ln.get("code") == "reimbursement":
+            continue
+        amt = int(ln.get("amount_minor") or 0)
+        comp += amt
+        if ln.get("taxable"):
+            taxable += amt
+    return comp, taxable
+
+
 def _line(slip: dict, code: str) -> int:
     return sum(int(ln.get("amount_minor") or 0) for ln in slip.get("lines") or [] if ln.get("code") == code)
 
@@ -135,8 +149,8 @@ async def bir_1601c(user: dict = Depends(require("hr", "export")), period: str =
     """BIR 1601-C: monthly remittance of tax withheld on compensation."""
     start, _ = _month(period)
     slips = await _slips(user, company_id, start, start)
-    gross = sum(int(s.get("gross_minor") or 0) for s in slips)
-    taxable = sum(int(s.get("taxable_minor") or 0) for s in slips)
+    gross = sum(_comp(s)[0] for s in slips)
+    taxable = sum(_comp(s)[1] for s in slips)
     contrib = sum(int(s.get("employee_contrib_minor") or 0) for s in slips)
     tax = sum(int(s.get("withholding_minor") or 0) for s in slips)
     row = {"period": period, "employees": len({s["employee_id"] for s in slips}), "total_compensation_minor": gross,
@@ -155,8 +169,9 @@ async def _year_rows(user: dict, company_id: str, year: int, show_ids: bool) -> 
     per = defaultdict(lambda: {"gross_minor": 0, "taxable_minor": 0, "contrib_minor": 0, "tax_minor": 0, "basic_minor": 0, "slips": 0})
     for s in slips:
         p = per[s["employee_id"]]
-        p["gross_minor"] += int(s.get("gross_minor") or 0)
-        p["taxable_minor"] += int(s.get("taxable_minor") or 0)
+        comp, tx = _comp(s)
+        p["gross_minor"] += comp
+        p["taxable_minor"] += tx
         p["contrib_minor"] += int(s.get("employee_contrib_minor") or 0)
         p["tax_minor"] += int(s.get("withholding_minor") or 0)
         p["basic_minor"] += _line(s, "basic") + _line(s, "tardiness")
