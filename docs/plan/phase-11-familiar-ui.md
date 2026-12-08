@@ -33,3 +33,16 @@ JB Elite staff work in Squadzip today (research: [docs/research/squadzip/SPEC.md
 - [x] Leaderboard (KPI targets)
 - [x] Activity dashboard panels (KPI dashboard)
 - [x] Tests: `tests/test_activity.py` (20), `e2e/tests/home.spec.js` (6), P11 test in `mobile-field.spec.js`, `mobile/__tests__/home.feed.test.ts`; help guide `home-feed.md`
+
+## P11.1 (2026-12-08)
+
+- [x] Clock-in with a geo-tagged photo (rule `attendance_capture`, PLACEHOLDER: photo and location required for sales and service roles). Web camera dialog burns name, time, place and accuracy into the photo; mobile uses the front camera through the offline queue with the capture time. HR > Attendance shows the photo and place.
+- [x] Presence: heartbeat every minute, avatar dots, Who's in today (web and mobile); times, accuracy and photo for HR and managers only
+- [x] Draggable pipeline (dnd-kit; keyboard from the grip; PO received refused; Lost asks why)
+- [x] Light and dark mode for the whole web app (theme tokens; header switch; saved in users.prefs.theme)
+- [x] Info tip next to every figure, tile and chart (`components/ui/InfoTip.jsx`, `lib/glossary.js`)
+- [x] CEO Performance panel in tabs, at most four headline figures each
+- [x] Pagination: every DataTable pages long lists; server paging (`usePagedApi`) on Tasks, Customers, Visits, Tickets
+- [x] Offline on the web (service worker, IndexedDB outbox, last Home and feed)
+- [ ] Mobile light theme (follow-up)
+

@@ -17,6 +17,22 @@ Clocking in is part of your attendance. Posting is optional unless your manager 
 - **Today**: your visits and tasks due today, with what is left at the top. Tick a task to mark it done.
 - **The feed**: posts from your company, newest first. Visits, visit reports, deal moves and finished tasks appear here by themselves. Use **All posts**, **My department** or **Mine and tagging me** above the feed to choose what you see.
 
+## How to clock in with a photo
+1. On Home, click **Clock in with photo** (sales and service roles) or **Clock in**.
+2. Allow the camera and location when the browser or phone asks. Take the photo where you are; it is stamped with your name, the time, the place and how accurate the location is.
+3. Click **Clock in**. With no connection, the clock-in waits on your device and sends with the time you took it, once you are back online (up to 24 hours).
+
+Your clock-in photo and location are visible to you, HR and management only.
+
+## Who's in today
+The **Who's in today** card lists your department: **Online** (the app is open now), **Clocked in**, **Away** (seen today) or **Offline**. Avatars in the feed show the same as a coloured dot. HR and managers also see clock-in times, location accuracy and the photo.
+
+## How to switch between light and dark
+Click the sun or moon icon at the top right and choose **Light**, **Dark** or **Same as device**. Your choice is saved and follows you to other computers.
+
+## What the "i" means
+The small **i** next to a number, tile or chart explains what it counts and how. Hover over it, or tap it on a phone.
+
 ## How to write a story
 1. Click **What's happening?** and type. Start a word with **#** to add a ziptag; suggestions appear as you type.
 2. Optional: click **Company** to tag a customer, **Photo** to add pictures or files, and **Location** to turn your location off for this post.
