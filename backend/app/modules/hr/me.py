@@ -19,6 +19,7 @@ from app.core.dates import local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
 from app.modules.hr.rules import capture_rule
 from app.modules.geo import router as geofence
+from app.modules.hr import privacy
 
 LOW_ACCURACY_M = 150
 
@@ -67,6 +68,7 @@ class ClockIn(BaseModel):
     source: str | None = Field(None, pattern="^(gps|network|last_known|browser)$")
     mocked: bool = False
     reason: str | None = Field(None, max_length=300)  # why outside a geofence, when the rule asks
+    privacy_ack: str | None = None  # the privacy notice version accepted with this clock-in (P13e)
 
 
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
@@ -104,6 +106,13 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
             and (body.approx_lat is None or body.approx_lng is None):
         raise HTTPException(422, "Turn on location to clock in. Your role clocks in with your location.")
     company_id = emp.get("company_id")
+    collects = bool(photo) or body.lat is not None or body.approx_lat is not None
+    if collects and not await privacy.accepted(user["_id"]):  # RA 10173: notice before the first photo or location
+        n = await privacy.notice()
+        if body.privacy_ack != n["version"]:
+            raise HTTPException(428, {"code": "privacy_notice", "message": "Read and accept the clock-in privacy notice first.",
+                                      "version": n["version"], "text": n["text"]})
+        await privacy.record(user, n["version"])
     fence = await geofence.check(user, company_id, body.lat, body.lng, body.accuracy_m) if body.action == "in" else {"fenced": False}
     if fence.get("fenced") and fence.get("inside") is False and cfg.get("fence_reason_required") and not (body.reason or "").strip():
         raise HTTPException(422, "You are outside your office or site area. Add a reason to clock in here.")

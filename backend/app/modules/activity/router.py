@@ -319,6 +319,12 @@ async def _approvals_waiting(user: dict) -> tuple[int, int]:
     return total, expenses
 
 
+async def _privacy_state(user: dict) -> dict:
+    from app.modules.hr import privacy  # late import: hr imports activity
+    n = await privacy.notice()
+    return {"version": n["version"], "text": n["text"], "accepted": await privacy.accepted(user["_id"])}
+
+
 @router.get("/home")
 async def home(user: dict = Depends(current_user)):
     """Everything above the feed on Home: clock, today's itinerary and the tiles."""
@@ -337,6 +343,7 @@ async def home(user: dict = Depends(current_user)):
     cap = await capture_rule()
     clock = {"has_employee": bool(emp), "time_in": (att or {}).get("time_in"), "time_out": (att or {}).get("time_out"),
              "photo_required": bool(set(user.get("role_ids") or []) & set(cap["photo_required_roles"])),
+             "privacy": await _privacy_state(user),
              "status": (att or {}).get("status"), "geo": (att or {}).get("clock_geo"),
              "last_time_out": (last or {}).get("time_out")}
 

@@ -12,9 +12,13 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 GEO = {"lat": "14.5547", "lng": "121.0244", "accuracy_m": "18"}
 
 
+def ack(headers) -> str:
+    return requests.get(f"{BASE}/hr/me/privacy", headers=headers).json()["version"]
+
+
 def clock(headers, action="in", photo=True, **form):
     files = {"photo": ("selfie.png", PNG, "image/png")} if photo else None
-    data = {"action": action, **form}
+    data = {"action": action, "privacy_ack": ack(headers), **form}
     if files:
         return requests.post(f"{BASE}/hr/me/clock", headers=headers, data=data, files=files)
     return requests.post(f"{BASE}/hr/me/clock", headers=headers, data=data, files={"_": ("", b"", "text/plain")})

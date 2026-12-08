@@ -181,7 +181,8 @@ def test_opportunity_stage_change_posts():
 
 def test_clock_posts_with_location_once():
     who = "qa"
-    r = requests.post(f"{BASE}/hr/me/clock", headers=h(who), json={"action": "in", "lat": 14.55, "lng": 121.02, "accuracy_m": 28})
+    v = requests.get(f"{BASE}/hr/me/privacy", headers=h(who)).json()["version"]
+    r = requests.post(f"{BASE}/hr/me/clock", headers=h(who), json={"action": "in", "lat": 14.55, "lng": 121.02, "accuracy_m": 28, "privacy_ack": v})
     if r.status_code != 200:
         return  # already clocked in today (or no employee record); the hook is covered on the first run of the day
     att = r.json()
