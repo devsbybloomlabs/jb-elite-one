@@ -34,9 +34,15 @@ test.describe("P7 CEO view", () => {
   test("CEO-04 performance: conversion, service, machines, competitors, KPIs, country and company", async ({ page, request }) => {
     await loginAs(page, request, "usr_ceo", "/dashboard");
     const perf = page.getByRole("region", { name: "Performance" });
-    for (const h of ["Visit conversion", "Machine and service issues", "KPIs and commissions", "Machines at risk",
-      "Competitor opportunities", "Country and company performance"]) {
-      await expect(perf.getByRole("heading", { name: h })).toBeVisible();
+    // P11.1: one subject per tab, at most four headline figures, each with an info tip
+    for (const [tab, h] of [["Sales conversion", "Visit conversion"], ["Service", "Machine and service issues"],
+      ["KPIs and commissions", "KPIs and commissions"], ["Machines", "Machines at risk"], ["Competitors", "Competitor opportunities"],
+      ["By company", "Country and company performance"]]) {
+      await perf.getByRole("tab", { name: tab, exact: true }).click();
+      await expect(perf.getByRole("heading", { name: h })).toBeAttached();
+      const panel = perf.getByRole("tabpanel");
+      expect(await panel.getByTestId("perf-value").count()).toBeLessThanOrEqual(4);
+      expect(await panel.locator("[data-metric]").count()).toEqual(await panel.locator("[data-metric] [data-infotip]").count());
     }
     await expect(perf.getByRole("cell", { name: "JB Elite Philippines" })).toBeVisible();
   });
@@ -50,6 +56,8 @@ test.describe("P7 CEO view", () => {
     await pick(page, "Country", "PH");
     await expect(head.getByRole("heading", { name: /JBE-PH/ })).toBeVisible();
     const perf = page.getByRole("region", { name: "Performance" });
+    await perf.getByRole("tab", { name: "By company" }).click();
+    await expect(perf.getByRole("cell", { name: "JB Elite Philippines" })).toBeVisible();
     await expect(perf.getByRole("cell", { name: "JB Elite Thailand" })).toHaveCount(0);
     await pick(page, "Product line", "kit");
     await expect(head.getByText(/Targets are set per rep/)).toBeVisible();
@@ -98,7 +106,7 @@ test.describe("P7 CEO view", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loginAs(page, request, "usr_ceo", "/dashboard");
     const perf = page.getByRole("region", { name: "Performance" });
-    await expect(perf.getByRole("heading", { name: "Visit conversion" })).toBeVisible();
+    await perf.getByRole("tab", { name: "Sales conversion" }).click();
     const value = perf.getByTestId("perf-value").first();
     await perf.scrollIntoViewIfNeeded();
     await expect(value).toBeVisible();

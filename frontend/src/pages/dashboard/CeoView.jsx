@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useRiseSelf } from "@/lib/motion";
 import { useApi } from "@/lib/useApi";
@@ -6,6 +7,8 @@ import { localToday } from "@/lib/format";
 import { Badge, Input, Select } from "@/components/ui";
 import { label as nice } from "@/components/biz";
 import { filterParams, pctText, php } from "./util";
+import InfoTip from "@/components/ui/InfoTip";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
 
 export const EMPTY_FILTERS = { period: "month", start: "", company_id: "", country: "", department: "", supplier: "", product_line: "" };
 
@@ -41,9 +44,9 @@ function HeadCard({ h, index = 0 }) {
   const floor = h.target_kind === "floor";
   const ratio = h.target_minor ? Math.min(1, Math.max(0, h.value_minor / h.target_minor)) : null;
   return (
-    <div ref={riseRef} className="card p-4" data-testid={`headline-${h.key}`}>
+    <div ref={riseRef} className="card p-4" data-testid={`headline-${h.key}`} data-metric="">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-white/50">{h.label}</p>
+        <p className="flex items-center gap-1 text-xs text-white/50">{h.label}<InfoTip label={h.label} size={12} /></p>
         {h.delta_pct != null && (
           <Badge tone={h.delta_pct >= 0 ? "green" : "amber"}>{h.delta_pct >= 0 ? "+" : ""}{h.delta_pct}% vs {floor ? "floor" : "target"}</Badge>
         )}
@@ -69,14 +72,14 @@ function Tile({ title, value, sub, to }) {
   const { can } = useAuth();
   const body = (
     <>
-      <p className="text-xs text-white/50">{title}</p>
+      <p className="flex items-center gap-1 text-xs text-white/50">{title}<InfoTip label={title} size={12} /></p>
       <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
       {sub && <p className="text-xs text-white/45">{sub}</p>}
     </>
   );
   const mod = to?.split("/")[1];
-  return to && can(mod) ? <Link to={to} className="rounded-xl bg-white/[0.03] p-3 hover:bg-white/[0.06]">{body}</Link>
-    : <div className="rounded-xl bg-white/[0.03] p-3">{body}</div>;
+  return to && can(mod) ? <Link to={to} data-metric="" className="rounded-xl bg-white/[0.03] p-3 hover:bg-white/[0.06]">{body}</Link>
+    : <div data-metric="" className="rounded-xl bg-white/[0.03] p-3">{body}</div>;
 }
 
 function Operations({ ops }) {
@@ -108,10 +111,12 @@ function Operations({ ops }) {
   );
 }
 
-function Stat({ k, v, hint }) {
+/** A headline figure in the Performance tabs: large value, label with its "i". */
+function Big({ k, v, hint, tone }) {
   return (
-    <div className="flex min-w-0 flex-wrap justify-between gap-x-2 py-1 text-sm" title={hint}>
-      <span className="min-w-0 text-white/55">{k}</span><span className="ml-auto shrink-0 tabular-nums" data-testid="perf-value">{v}</span>
+    <div className="min-w-0" data-metric="">
+      <p className={`text-[28px] font-bold leading-none tracking-tight tabular-nums ${tone || "text-white"}`} data-testid="perf-value">{v}</p>
+      <p className="mt-2 flex items-center gap-1 text-[13px] text-white/65">{k}<InfoTip label={k} text={hint} size={12} /></p>
     </div>
   );
 }
@@ -122,77 +127,124 @@ const hours = (v) => {
   return v < 1 ? `${Math.round(v * 60)} min` : `${Math.round(v * 10) / 10} h`;
 };
 
+const PERF_TAB = "jb_ceo_perf_tab";
+
+function SeeAll({ to, label }) {
+  const { can } = useAuth();
+  const mod = to.split("/")[1];
+  return can(mod) ? <Link to={to} className="mt-4 inline-block text-[13px] font-semibold text-jb-soft hover:underline">{label}</Link> : null;
+}
+
+/** CEO-04, regrouped (P11.1): one subject per tab, at most four headline figures each, details one click away. */
 function Performance({ p }) {
   const { can } = useAuth();
   const vc = p.visit_conversion, svc = p.service, k = p.kpis, comm = p.commissions, comp = p.competitors;
+  const tabs = [
+    vc && { key: "sales", label: "Sales conversion" },
+    svc && { key: "service", label: "Service" },
+    k && { key: "kpis", label: "KPIs and commissions" },
+    p.engineers?.length > 0 && { key: "engineers", label: "Engineers" },
+    p.machines && { key: "machines", label: "Machines" },
+    comp && can("intel") && { key: "competitors", label: "Competitors" },
+    { key: "companies", label: "By company" },
+  ].filter(Boolean);
+  const [tab, setTabState] = useState(() => {
+    const t = localStorage.getItem(PERF_TAB);
+    return tabs.some((x) => x.key === t) ? t : tabs[0].key;
+  });
+  const setTab = (t) => { setTabState(t); localStorage.setItem(PERF_TAB, t); };
+  const grid = "mt-5 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4";
   return (
     <section className="card min-w-0 p-5" aria-label="Performance">
       <h2 className="card-title">Performance</h2>
-      <p className="card-sub">Sales conversion, service, machines, competitors, KPIs and commissions</p>
-      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
-        {vc && <div>
-          <h3 className="text-sm font-semibold">Visit conversion</h3>
-          <Stat k="Visits" v={vc.visits ?? 0} />
-          <Stat k="Visit to RFQ" v={pctText(vc.visit_to_rfq_pct)} hint={vc.definitions?.visit_to_rfq_pct} />
-          <Stat k="RFQ to quote" v={pctText(vc.rfq_to_quote_pct)} hint={vc.definitions?.rfq_to_quote_pct} />
-          <Stat k="Quoted RFQ to PO" v={pctText(vc.quote_to_po_pct)} hint={vc.definitions?.quote_to_po_pct} />
-          <Stat k="Quote win rate" v={pctText(vc.quote_win_rate_pct)} hint={vc.definitions?.quote_win_rate_pct} />
-          <p className="mt-1 text-xs text-white/40">Each rate follows the same visits or requests through the funnel, so it stays at or below 100%.</p>
-        </div>}
-        {svc && <div>
-          <h3 className="text-sm font-semibold">Machine and service issues</h3>
-          <Stat k="Open tickets" v={svc.open_tickets} /><Stat k="At risk / past SLA" v={`${svc.sla_at_risk} / ${svc.sla_breached}`} />
-          <Stat k="First-time fix" v={pctText(svc.summary?.first_time_fix_pct)} /><Stat k="Repeat failures" v={svc.summary?.repeat_failures ?? 0} />
-          <Stat k="Avg resolution" v={hours(svc.summary?.resolution_hours)} />
-        </div>}
-        {k && <div>
-          <h3 className="text-sm font-semibold">KPIs and commissions</h3>
-          <Stat k="Sales target attainment" v={pctText(k.sales?.attainment_pct)} /><Stat k="GP margin" v={pctText(k.sales?.gp_margin_pct)} />
-          <Stat k="Attendance" v={pctText(k.people?.attendance_rate_pct)} />
-          {comm && <Stat k={`Commissions earned (${comm.runs} runs)`} v={php(comm.total_minor)}
-            hint="Approved, in payroll or paid runs; cancelled and rejected runs are left out" />}
-          {comm?.pending_minor > 0 && <Stat k="Commissions pending approval" v={php(comm.pending_minor)} hint="Draft or submitted runs" />}
-        </div>}
-        {p.engineers?.length > 0 && <div className="md:col-span-2 xl:col-span-1">
-          <h3 className="text-sm font-semibold">Engineer performance</h3>
-          <table className="mt-1 w-full text-sm">
-            <thead><tr className="text-left text-xs text-white/45"><th className="py-1 font-normal">Engineer</th><th className="font-normal">Jobs</th><th className="font-normal">Fix rate</th></tr></thead>
-            <tbody>{p.engineers.slice(0, 5).map((e) => (
-              <tr key={e.user_id} className="border-t border-white/[0.05]"><td className="py-1">{e.name}</td><td className="tabular-nums">{e.jobs_completed}</td><td className="tabular-nums">{pctText(e.first_time_fix_pct)}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>}
-        {p.machines && <div>
-          <h3 className="text-sm font-semibold">Machines at risk</h3>
-          <ul className="text-sm">
+      <p className="card-sub">One subject at a time. Pick a tab.</p>
+      <Tabs value={tab} onValueChange={setTab} className="mt-3">
+        <TabsList className="flex h-auto w-full justify-start overflow-x-auto bg-white/5">
+          {tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
+        </TabsList>
+        {vc && <TabsContent value="sales">
+          <h3 className="sr-only">Visit conversion</h3>
+          <div className={grid}>
+            <Big k="Visits" v={vc.visits ?? 0} />
+            <Big k="Visit to RFQ" v={pctText(vc.visit_to_rfq_pct)} hint={vc.definitions?.visit_to_rfq_pct} />
+            <Big k="Quoted RFQ to PO" v={pctText(vc.quote_to_po_pct)} hint={vc.definitions?.quote_to_po_pct} />
+            <Big k="Quote win rate" v={pctText(vc.quote_win_rate_pct)} hint={vc.definitions?.quote_win_rate_pct} />
+          </div>
+          <p className="mt-4 text-[13px] text-white/55">RFQ to quote: {pctText(vc.rfq_to_quote_pct)}. Each rate follows the same visits or requests through the funnel.</p>
+          <SeeAll to="/kpi/funnel" label="See the full funnel" />
+        </TabsContent>}
+        {svc && <TabsContent value="service">
+          <h3 className="sr-only">Machine and service issues</h3>
+          <div className={grid}>
+            <Big k="Open tickets" v={svc.open_tickets} />
+            <Big k="At risk / past SLA" v={`${svc.sla_at_risk} / ${svc.sla_breached}`} tone={svc.sla_breached ? "text-amber-300" : undefined} />
+            <Big k="First-time fix" v={pctText(svc.summary?.first_time_fix_pct)} />
+            <Big k="Avg resolution" v={hours(svc.summary?.resolution_hours)} />
+          </div>
+          <p className="mt-4 text-[13px] text-white/55">Repeat failures: {svc.summary?.repeat_failures ?? 0}.</p>
+          <SeeAll to="/service/metrics" label="See service metrics" />
+        </TabsContent>}
+        {k && <TabsContent value="kpis">
+          <h3 className="sr-only">KPIs and commissions</h3>
+          <div className={grid}>
+            <Big k="Sales target attainment" v={pctText(k.sales?.attainment_pct)} />
+            <Big k="GP margin" v={pctText(k.sales?.gp_margin_pct)} />
+            <Big k="Attendance" v={pctText(k.people?.attendance_rate_pct)} />
+            {comm && <Big k="Commissions earned" v={php(comm.total_minor)} hint={`From ${comm.runs} approved, in-payroll or paid runs; cancelled and rejected runs are left out.`} />}
+          </div>
+          {comm?.pending_minor > 0 && <p className="mt-4 text-[13px] text-white/55">Commissions pending approval: {php(comm.pending_minor)}.</p>}
+          <SeeAll to="/kpi" label="See the KPI dashboard" />
+        </TabsContent>}
+        {p.engineers?.length > 0 && <TabsContent value="engineers">
+          <h3 className="sr-only">Engineer performance</h3>
+          <ol className="mt-4 grid gap-1">
+            {p.engineers.slice(0, 5).map((e) => (
+              <li key={e.user_id} className="flex items-center justify-between gap-3 rounded-xl px-1 py-2 text-[15px]">
+                <span className="min-w-0 truncate">{e.name}</span>
+                <span className="shrink-0 tabular-nums text-white/65">{e.jobs_completed} jobs · <span className="text-white">{pctText(e.first_time_fix_pct)}</span> first-time fix</span>
+              </li>
+            ))}
+          </ol>
+          <SeeAll to="/service/metrics" label="See all engineers" />
+        </TabsContent>}
+        {p.machines && <TabsContent value="machines">
+          <h3 className="sr-only">Machines at risk</h3>
+          <ul className="mt-4 grid gap-1">
             {p.machines.slice(0, 5).map((m) => (
-              <li key={m.serial_no} className="flex justify-between gap-2 py-1">
+              <li key={m.serial_no} className="flex items-center justify-between gap-3 py-2 text-[15px]">
                 {can("service") ? <Link to={m.link} className="min-w-0 truncate hover:underline">{m.serial_no} · {m.customer_name}</Link> : <span className="min-w-0 truncate">{m.serial_no} · {m.customer_name}</span>}
                 <Badge tone={m.risk === "high" ? "red" : "amber"}>{m.risk}</Badge>
               </li>
             ))}
-            {!p.machines.length && <li className="py-1 text-white/40">No machines flagged.</li>}
+            {!p.machines.length && <li className="py-2 text-white/55">No machines flagged.</li>}
           </ul>
-        </div>}
-        {comp && can("intel") && <div>
-          <h3 className="text-sm font-semibold">Competitor opportunities</h3>
-          <Stat k="Accounts" v={comp.accounts ?? 0} /><Stat k="Competitor units" v={comp.units ?? 0} />
-          <ul className="text-xs text-white/60">{(comp.top || []).slice(0, 3).map((t, i) => <li key={t.customer_code || i} className="truncate py-0.5">{t.customer_name || t.customer_code}{t.units ? ` · ${t.units} units` : ""}</li>)}</ul>
-        </div>}
-      </div>
-      <h3 className="mt-4 text-sm font-semibold">Country and company performance</h3>
-      <div className="mt-1 overflow-x-auto">
-        <table className="w-full min-w-[420px] text-sm">
-          <thead><tr className="text-left text-xs text-white/45"><th className="py-1 font-normal">Company</th><th className="font-normal">Country</th>
-            <th className="text-right font-normal">Bookings</th><th className="text-right font-normal">Revenue</th><th className="text-right font-normal">Gross profit</th></tr></thead>
-          <tbody>{p.by_company.map((c) => (
-            <tr key={c.company_id} className="border-t border-white/[0.05]"><td className="py-1">{c.name}</td><td>{c.country}</td>
-              <td className="text-right tabular-nums">{php(c.bookings_minor)}</td>
-              <td className="text-right tabular-nums">{c.revenue_minor != null ? php(c.revenue_minor) : "n/a"}</td>
-              <td className="text-right tabular-nums">{c.gross_profit_minor != null ? php(c.gross_profit_minor) : "n/a"}</td></tr>
-          ))}</tbody>
-        </table>
-      </div>
+          <SeeAll to="/service/machines" label="See all machines" />
+        </TabsContent>}
+        {comp && can("intel") && <TabsContent value="competitors">
+          <h3 className="sr-only">Competitor opportunities</h3>
+          <div className={grid}>
+            <Big k="Accounts" v={comp.accounts ?? 0} />
+            <Big k="Competitor units" v={comp.units ?? 0} />
+          </div>
+          <ul className="mt-4 text-[14px] text-white/70">{(comp.top || []).slice(0, 3).map((t, i) => <li key={t.customer_code || i} className="truncate py-0.5">{t.customer_name || t.customer_code}{t.units ? ` · ${t.units} units` : ""}</li>)}</ul>
+          <SeeAll to="/intel/competitors" label="See competitors" />
+        </TabsContent>}
+        <TabsContent value="companies">
+          <h3 className="sr-only">Country and company performance</h3>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[420px] text-sm">
+              <thead><tr className="text-left text-xs text-white/55"><th className="py-2 font-normal">Company</th><th className="font-normal">Country</th>
+                <th className="text-right font-normal">Bookings</th><th className="text-right font-normal">Revenue</th><th className="text-right font-normal">Gross profit</th></tr></thead>
+              <tbody>{p.by_company.map((c) => (
+                <tr key={c.company_id} className="border-t border-white/[0.05]"><td className="py-2">{c.name}</td><td>{c.country}</td>
+                  <td className="text-right tabular-nums">{php(c.bookings_minor)}</td>
+                  <td className="text-right tabular-nums">{c.revenue_minor != null ? php(c.revenue_minor) : "n/a"}</td>
+                  <td className="text-right tabular-nums">{c.gross_profit_minor != null ? php(c.gross_profit_minor) : "n/a"}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }
