@@ -133,7 +133,7 @@ test.describe("Expenses", () => {
     expect(d.status).toBe("approved");
     await loginAs(page, request, "usr_fin", `/expenses/claims/${c.id}`);
     await expect(page.getByTestId("claim-journal")).toContainText(d.journal.number);
-    await expect(page.getByRole("link", { name: d.journal.number })).toHaveAttribute("href", new RegExp("/finance/ledger"));
+    await expect(page.getByRole("link", { name: d.journal.number })).toHaveAttribute("href", new RegExp("/finance/journal-entries"));
     await expect(page.getByRole("link", { name: "Open the ledger" })).toBeVisible();
     await loginAs(page, request, "usr_qa", `/expenses/claims/${c.id}`);
     await expect(page.getByTestId("claim-journal")).toContainText(d.journal.number);
