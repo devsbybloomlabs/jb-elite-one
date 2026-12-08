@@ -50,11 +50,11 @@ export const FINANCE_NAV = [
     { to: "/finance/bank-reconciliations", label: "Bank reconciliations", key: "bank-reconciliations" },
   ] },
   { group: "Sales", items: [
-    { to: "/finance/customers", label: "Customers", key: "customers", soon: true },
+    { to: "/finance/customers", label: "Customers", key: "customers" },
     { to: "/finance/sales-invoices", label: "Sales invoices", key: "sales-invoices" },
   ] },
   { group: "Purchases", items: [
-    { to: "/finance/suppliers", label: "Suppliers", key: "suppliers", soon: true },
+    { to: "/finance/suppliers", label: "Suppliers", key: "suppliers" },
     { to: "/finance/purchase-invoices", label: "Purchase invoices", key: "purchase-invoices" },
   ] },
   { group: "Books", items: [
@@ -156,5 +156,68 @@ export function Panel({ title, aside, children, className, bodyClassName }) {
       )}
       <div className={cn("p-5", bodyClassName)}>{children}</div>
     </section>
+  );
+}
+
+/** The printed page of a document (invoice, receipt, report): white on the dark app, the only white surface. */
+export function PaperSheet({ children, label }) {
+  return (
+    <article aria-label={label} className="paper rounded-[6px] bg-white px-6 py-8 text-[14px] text-neutral-800 sm:px-10 sm:py-10">
+      {children}
+    </article>
+  );
+}
+
+const TAX_LABEL = { zero_rated: "Zero rated", exempt: "Exempt" };
+
+/** A sales invoice as it prints: who, when, lines, totals. */
+export function InvoicePaper({ inv, companyName }) {
+  const disc = inv.lines.some((l) => l.discount_pct);
+  const span = disc ? 4 : 3;
+  return (
+    <PaperSheet label="Invoice document">
+      <header className="flex flex-wrap justify-between gap-6">
+        <div>
+          <p className="text-[26px] font-bold tracking-tight text-neutral-900">{inv.number ? "Sales invoice" : "Draft invoice"}</p>
+          <p className="mt-4 font-semibold text-neutral-900">{inv.customer_name}</p>
+          <p className="text-neutral-500">{inv.customer_code}</p>
+        </div>
+        <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-start text-right">
+          <dt className="col-span-2 mb-2 font-semibold text-neutral-900">{companyName}</dt>
+          <dt className="text-neutral-500">Invoice number</dt><dd>{inv.number || "Not issued"}</dd>
+          <dt className="text-neutral-500">Issue date</dt><dd>{inv.issue_date || "-"}</dd>
+          <dt className="text-neutral-500">Due date</dt><dd>{inv.due_date || `${inv.terms_days} days after issue`}</dd>
+          {inv.so_number && <><dt className="text-neutral-500">Order</dt><dd>{inv.so_number}</dd></>}
+        </dl>
+      </header>
+      {(inv.description || inv.milestone) && <p className="mt-6 text-neutral-700">{inv.description || inv.milestone.label}</p>}
+      <table className="mt-8 w-full text-left">
+        <thead className="text-[13px] text-neutral-500">
+          <tr><th className="pb-2 font-semibold">Description</th><th className="pb-2 text-right font-semibold">Qty</th>
+            <th className="pb-2 text-right font-semibold">Unit price</th>{disc && <th className="pb-2 text-right font-semibold">Discount</th>}
+            <th className="pb-2 text-right font-semibold">Amount</th></tr>
+        </thead>
+        <tbody className="tabular-nums">
+          {inv.lines.map((l, i) => (
+            <tr key={i} className="align-top">
+              <td className="py-2 pr-4">{l.description}{TAX_LABEL[l.tax_code] && <span className="text-neutral-500"> ({TAX_LABEL[l.tax_code]})</span>}</td>
+              <td className="py-2 text-right">{l.qty}</td>
+              <td className="py-2 text-right">{amt(l.unit_price_minor)}</td>
+              {disc && <td className="py-2 text-right">{l.discount_pct ? `${l.discount_pct}%` : ""}</td>}
+              <td className="py-2 text-right">{amt(l.amount_minor)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="tabular-nums">
+          <tr><td colSpan={span} className="pt-5 text-right text-neutral-500">Subtotal</td><td className="pt-5 text-right">{amt(inv.subtotal_minor)}</td></tr>
+          <tr><td colSpan={span} className="py-1 text-right text-neutral-500">VAT {inv.tax_rate_pct ? `${inv.tax_rate_pct}%` : ""}</td><td className="py-1 text-right">{amt(inv.tax_minor)}</td></tr>
+          <tr className="text-[16px] font-bold text-neutral-900"><td colSpan={span} className="pt-2 text-right">Total {inv.currency}</td><td className="pt-2 text-right">{amt(inv.total_minor)}</td></tr>
+          {inv.paid_minor > 0 && <>
+            <tr><td colSpan={span} className="pt-3 text-right text-neutral-500">Paid</td><td className="pt-3 text-right">({amt(inv.paid_minor)})</td></tr>
+            <tr className="font-semibold text-neutral-900"><td colSpan={span} className="text-right">Balance due</td><td className="text-right">{amt(inv.balance_minor)}</td></tr>
+          </>}
+        </tfoot>
+      </table>
+    </PaperSheet>
   );
 }

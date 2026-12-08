@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
-import { CompanyPicker, money, php } from "./common";
+import { FormDialog, Status, useAction } from "@/components/biz";
+import { localToday } from "@/lib/format";
+import { money, php } from "./common";
+import { DueBadge, useFinance } from "./kit";
 
 const BUCKET_LABEL = { current: "Not yet due", "1_30": "1-30 days", "31_60": "31-60 days", "61_90": "61-90 days", over_90: "Over 90 days" };
 
-export function Aging({ kind }) {
-  const { data } = useApi("/finance/aging", { kind });
+export function Aging({ kind, companyId }) {
+  const { data } = useApi("/finance/aging", { kind, ...(companyId && { company_id: companyId }) });
   if (!data) return null;
   const total = data.totals.total_php_minor || 1;
   return (
@@ -36,44 +38,6 @@ export function Aging({ kind }) {
         ))}
       </dl>
     </section>
-  );
-}
-
-function NewInvoice({ open, onOpenChange, onDone }) {
-  const [form, setForm] = useState({ company_id: "JBE-PH", customer_code: "", currency: "PHP" });
-  const [lines, setLines] = useState([{ description: "", qty: 1, price: "" }]);
-  const { data: cust } = useApi(open ? "/finance/customers" : null, { company_id: form.company_id });
-  const [run, busy] = useAction();
-  const save = async () => {
-    const body = { ...form, lines: lines.map((l) => ({ description: l.description, qty: Number(l.qty) || 1, unit_price_minor: toMinor(l.price || 0) })) };
-    const r = await run("n", () => api.post("/finance/invoices", body), "Draft invoice created");
-    if (r) { onOpenChange(false); onDone(r.data); }
-  };
-  const set = (i, k, v) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} title="New invoice" wide busy={busy === "n"} onSubmit={save} submitLabel="Create draft"
-      description="For service work or one-off charges. Order invoices are raised from their billing milestones.">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <CompanyPicker value={form.company_id} onChange={(v) => setForm({ ...form, company_id: v, customer_code: "" })} className="w-full" />
-        <Select label="Customer" value={form.customer_code} onChange={(e) => {
-          const c = cust?.items?.find((x) => x.code === e.target.value);
-          setForm({ ...form, customer_code: e.target.value, currency: c?.currency || form.currency });
-        }} placeholder="Choose customer" options={(cust?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
-        <Select label="Currency" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} options={["PHP", "USD", "THB", "SGD"]} />
-      </div>
-      <div className="space-y-2">
-        {lines.map((l, i) => (
-          <div key={i} className="grid grid-cols-[1fr_70px_120px_auto] items-end gap-2">
-            <Input label={i === 0 ? "Description" : undefined} aria-label="Description" required value={l.description} onChange={(e) => set(i, "description", e.target.value)} />
-            <Input label={i === 0 ? "Qty" : undefined} aria-label="Quantity" type="number" min="1" value={l.qty} onChange={(e) => set(i, "qty", e.target.value)} />
-            <Input label={i === 0 ? "Unit price" : undefined} aria-label="Unit price" required inputMode="decimal" value={l.price} onChange={(e) => set(i, "price", e.target.value)} />
-            <Button type="button" variant="ghost" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
-          </div>
-        ))}
-        <Button type="button" variant="ghost" onClick={() => setLines([...lines, { description: "", qty: 1, price: "" }])}><Plus size={14} /> Add line</Button>
-      </div>
-      <p className="text-xs text-white/50">VAT is added from the company's tax rate; customers in another country are zero-rated.</p>
-    </FormDialog>
   );
 }
 
@@ -106,20 +70,22 @@ function Unapplied({ reload: reloadList }) {
   );
 }
 
+/** Sales invoices (P12; was Receivables): Manager's list for the company in focus, with the aging bar and the
+ * payments still waiting to be applied. New opens Manager's invoice form. */
 export default function Receivables() {
   const nav = useNavigate();
   const { can } = useAuth();
+  const { companyId } = useFinance();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") || "open";
-  const [q, setQ] = useState("");
-  const [creating, setCreating] = useState(false);
-  const { data, loading, error, reload } = useApi("/finance/invoices", {
+  const [q, setQ] = useState(params.get("q") || "");
+  const { data, loading, error, reload } = useApi(companyId ? "/finance/invoices" : null, { company_id: companyId,
     status: status === "overdue" || status === "all" ? undefined : status, overdue: status === "overdue" || undefined, q: q || undefined });
   return (
     <>
-      <PageHeader title="Receivables" sub="Customer invoices from billing milestones and manual charges, with what is still owed."
-        actions={can("finance", "create") && <Button onClick={() => setCreating(true)}><Plus size={15} /> New invoice</Button>} />
-      <Aging kind="ar" />
+      <PageHeader title="Sales invoices" sub="Invoices from billing milestones and one-off charges, with what each customer still owes."
+        actions={can("finance", "edit") && <Button onClick={() => nav("/finance/sales-invoices/new")}><Plus size={15} /> New sales invoice</Button>} />
+      <Aging kind="ar" companyId={companyId} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select label="Show" className="w-48" value={status} onChange={(e) => setParams(e.target.value === "open" ? {} : { status: e.target.value })}
           options={[{ value: "open", label: "Unpaid" }, { value: "overdue", label: "Overdue" }, { value: "draft", label: "Drafts to issue" },
@@ -127,19 +93,20 @@ export default function Receivables() {
         <Input label="Search" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Invoice, customer or order" />
       </div>
       {error && <Alert>{error}</Alert>}
-      <DataTable rows={data?.items} loading={loading} exportDataset="invoices" onRowClick={(i) => nav(`/finance/receivables/${i.id}`)}
+      <DataTable rows={data?.items} loading={loading} exportDataset="invoices" onRowClick={(i) => nav(`/finance/sales-invoices/${i.id}`)}
         empty="No invoices match."
         columns={[
           { key: "number", label: "Invoice", render: (i) => i.number || <span className="text-white/50">Draft</span> },
+          { key: "issue_date", label: "Issued", className: "whitespace-nowrap", render: (i) => i.issue_date || "" },
           { key: "customer_name", label: "Customer" },
           { key: "so_number", label: "Order", render: (i) => i.so_number ? `${i.so_number}${i.milestone ? ` · ${i.milestone.pct}%` : ""}` : "" },
-          { key: "due_date", label: "Due", render: (i) => i.due_date ? <span className={i.overdue ? "text-red-300" : ""}>{i.due_date}{i.overdue ? ` (${i.days_overdue}d late)` : ""}</span> : "" },
-          { key: "status", label: "Status", render: (i) => <Status value={i.status} /> },
+          { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (i) => i.due_date || "" },
+          { key: "status", label: "Status", render: (i) => (i.status === "partially_paid" && !i.overdue
+            ? <Status value={i.status} /> : <DueBadge status={i.status} dueDate={i.due_date} daysOverdue={i.days_overdue} today={localToday()} />) },
           { key: "total", label: "Total", className: "text-right", render: (i) => money(i.total_minor, i.currency) },
           { key: "balance", label: "Owed", className: "text-right", render: (i) => money(i.balance_minor, i.currency) },
         ]} />
       <Unapplied reload={reload} />
-      <NewInvoice open={creating} onOpenChange={setCreating} onDone={(inv) => nav(`/finance/receivables/${inv.id}`)} />
     </>
   );
 }

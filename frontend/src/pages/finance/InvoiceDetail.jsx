@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Copy, Mail, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
@@ -9,6 +9,8 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { money, today } from "./common";
+import { InvoicePaper, useFinance } from "./kit";
+import "./document.css";
 
 function Entries({ entries }) {
   if (!entries?.length) return <p className="text-sm text-white/50">Nothing posted yet. Issuing the invoice posts it to the ledger.</p>;
@@ -40,6 +42,7 @@ export default function InvoiceDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const { can } = useAuth();
+  const { companies } = useFinance();
   const { data: inv, error, reload } = useApi(`/finance/invoices/${id}`);
   const [run, busy] = useAction();
   const [dialog, setDialog] = useState(null);
@@ -49,10 +52,13 @@ export default function InvoiceDetail() {
   if (error) return <Alert>{error}</Alert>;
   if (!inv) return null;
   const open = ["issued", "partially_paid"].includes(inv.status);
+  const companyName = companies.find((c) => c.value === inv.company_id)?.label || inv.company_id;
+  const mailto = `mailto:${inv.customer_email || ""}?subject=${encodeURIComponent(`Sales invoice ${inv.number} from ${companyName}`)}&body=${encodeURIComponent(
+    `Hello,\n\nSales invoice ${inv.number} for ${money(inv.total_minor, inv.currency)} is due on ${inv.due_date}.\n\nThank you.`)}`;
   const edit = can("finance", "edit");
   return (
     <>
-      <Link to="/finance/receivables" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Receivables</Link>
+      <Link to="/finance/sales-invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Sales invoices</Link>
       <PageHeader title={inv.number ? `Invoice ${inv.number}` : "Draft invoice"} sub={`${inv.customer_name}${inv.so_number ? ` · ${inv.so_number}` : ""}${inv.milestone ? ` · ${inv.milestone.label}` : ""}`}
         actions={<>
           {inv.status === "draft" && edit && <Button busy={busy === "issue"} onClick={() => act("issue", () => api.post(`/finance/invoices/${id}/issue`, {}), "Invoice issued and posted")}>Issue invoice</Button>}
@@ -60,6 +66,9 @@ export default function InvoiceDetail() {
           {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
+          {can("finance", "edit") && <Button variant="ghost" onClick={() => nav(`/finance/sales-invoices/new?clone=${id}`)}><Copy size={14} /> Clone</Button>}
+          <Button variant="ghost" onClick={() => window.print()} title="Print, or choose Save as PDF in the print dialog"><Printer size={14} /> Print or PDF</Button>
+          {inv.number && <Button variant="ghost" onClick={() => { window.location.href = mailto; }}><Mail size={14} /> Email</Button>}
           {["draft", "issued"].includes(inv.status) && !inv.paid_minor && can("finance", "approve") && can("finance", "edit") && <Button variant="danger" onClick={() => { setF({ reason: "" }); setDialog("void"); }}>Void</Button>}
         </>} />
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -79,24 +88,7 @@ export default function InvoiceDetail() {
                 inv.credit_note && ["Credit note", inv.credit_note.number]]} />
             </div>
           </section>
-          <Card title="Lines">
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Invoice lines">
-              <table className="w-full min-w-[480px] text-sm">
-                <tbody>
-                  {inv.lines.map((l, i) => (
-                    <tr key={i} className="text-white/85">
-                      <td className="py-1.5 pr-3">{l.description}</td>
-                      <td className="py-1.5 text-right text-white/55">{l.qty} × {money(l.unit_price_minor, inv.currency)}</td>
-                      <td className="py-1.5 pl-3 text-right tabular-nums">{money(l.amount_minor, inv.currency)}</td>
-                    </tr>
-                  ))}
-                  <tr className="text-white/60"><td className="pt-3">Subtotal</td><td /><td className="pt-3 text-right tabular-nums">{money(inv.subtotal_minor, inv.currency)}</td></tr>
-                  <tr className="text-white/60"><td>Tax {inv.tax_rate_pct}%</td><td /><td className="text-right tabular-nums">{money(inv.tax_minor, inv.currency)}</td></tr>
-                  <tr className="font-semibold text-white"><td className="pt-1">Total</td><td /><td className="pt-1 text-right tabular-nums">{money(inv.total_minor, inv.currency)}</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <InvoicePaper inv={inv} companyName={companyName} />
           <Card title="In the ledger"><Entries entries={inv.entries} /></Card>
         </div>
         <div className="min-w-0 space-y-5">
@@ -151,7 +143,7 @@ export default function InvoiceDetail() {
       </FormDialog>
       <FormDialog open={dialog === "void"} onOpenChange={close} title="Void invoice" busy={busy === "v"} submitLabel="Void invoice"
         description={inv.status === "issued" ? "A credit note reverses the ledger entry. The milestone can then be invoiced again." : "The draft is cancelled."}
-        onSubmit={async () => { if (await run("v", () => api.post(`/finance/invoices/${id}/void`, { reason: f.reason }), "Invoice voided")) { close(); nav("/finance/receivables"); } }}>
+        onSubmit={async () => { if (await run("v", () => api.post(`/finance/invoices/${id}/void`, { reason: f.reason }), "Invoice voided")) { close(); nav("/finance/sales-invoices"); } }}>
         <Input label="Reason" required minLength={5} value={f.reason || ""} onChange={(e) => setF({ ...f, reason: e.target.value })} />
       </FormDialog>
     </>

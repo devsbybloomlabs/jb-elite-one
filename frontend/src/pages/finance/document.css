@@ -1,0 +1,6 @@
+/* Finance documents (P12): an invoice or receipt is shown as the white page it prints as. Printing shows only the page. */
+@media print {
+  body * { visibility: hidden; }
+  .paper, .paper * { visibility: visible; }
+  .paper { position: absolute; inset: 0 auto auto 0; width: 100%; border-radius: 0; padding: 0; }
+}

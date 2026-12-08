@@ -90,6 +90,25 @@ function Period({ value, onApply }) {
   );
 }
 
+/** What needs doing, from the finance overview: each links to the list it is about. */
+function Todo() {
+  const { data } = useApi("/finance/overview");
+  const t = data?.todo;
+  if (!t) return null;
+  const items = [
+    t.draft_invoices > 0 && { to: "/finance/sales-invoices?status=draft", label: `${t.draft_invoices} invoices to issue` },
+    t.unmatched_bank_lines > 0 && { to: "/finance/bank-reconciliations", label: `${t.unmatched_bank_lines} bank lines to match` },
+    t.payments_awaiting_approval > 0 && { to: "/approvals", label: `${t.payments_awaiting_approval} payments awaiting approval` },
+    t.journals_awaiting_approval > 0 && { to: "/approvals", label: `${t.journals_awaiting_approval} journals awaiting approval` },
+  ].filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-wrap gap-2 text-sm">
+      {items.map((i) => <Link key={i.label} to={i.to} className="rounded-xl bg-white/5 px-3 py-2 text-white/85 transition hover:bg-white/10 active:scale-[0.97]">{i.label}</Link>)}
+    </div>
+  );
+}
+
 export default function Summary() {
   const { companyId, company } = useFinance();
   const [range, setRange] = useState({ start: "", end: "" });
@@ -106,6 +125,7 @@ export default function Summary() {
       {d && (
         <div className="space-y-8">
           <Figures d={d} />
+          <Todo />
           <div className="grid gap-5 xl:grid-cols-2">
             <div className="space-y-3">
               <h2 className="text-[17px] font-semibold text-white/55">Balance sheet</h2>

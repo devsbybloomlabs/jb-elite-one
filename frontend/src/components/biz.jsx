@@ -237,7 +237,9 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
  * Customer picker that searches on the server as you type (the customer list is too long to load whole).
  * value is the customer code; onChange receives the chosen customer row.
  */
-export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer", disabled, placeholder = "Search customer name or code" }) {
+export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer", disabled, placeholder = "Search customer name or code",
+  path = "/customers", params }) {
+  // `path`/`params`: Finance searches /accounting/customers (its own access) instead of the sales customer list
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]);
@@ -245,7 +247,7 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
   useEffect(() => {
     if (!value) { setPicked(null); return; }
     if (picked?.code === value) return;
-    api.get("/customers", { params: { q: value, limit: 10 } })
+    api.get(path, { params: { ...params, q: value, limit: 10 } })
       .then((r) => setPicked(r.data.items.find((c) => c.code === value) || { code: value, name: value }))
       .catch(() => setPicked({ code: value, name: value }));
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -253,11 +255,11 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
     if (!open) return undefined;
     let live = true;
     const t = setTimeout(() => {
-      api.get("/customers", { params: { q: q || undefined, limit: 25 } })
+      api.get(path, { params: { ...params, q: q || undefined, limit: 25 } })
         .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [q, open]);
+  }, [q, open]); // eslint-disable-line react-hooks/exhaustive-deps -- path and params are fixed per picker
   const shown = picked && picked.code === value ? `${picked.name}${picked.name !== picked.code ? ` (${picked.code})` : ""}` : "";
   return (
     <div>
