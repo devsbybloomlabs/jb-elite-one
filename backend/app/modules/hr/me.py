@@ -18,6 +18,7 @@ from app.modules.hr import time as tm
 from app.core.dates import local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
 from app.modules.hr.rules import capture_rule
+from app.modules.geo import router as geofence
 
 LOW_ACCURACY_M = 150
 
@@ -58,6 +59,14 @@ class ClockIn(BaseModel):
     accuracy_m: float | None = Field(None, ge=0, le=100_000)
     via: str = "web"
     captured_at: datetime | None = None  # when the phone took the clock-in (queued offline)
+    # P13b: the quick approximate fix shown first, the device's permission level and where the fix came from
+    approx_lat: float | None = Field(None, ge=-90, le=90)
+    approx_lng: float | None = Field(None, ge=-180, le=180)
+    approx_accuracy_m: float | None = Field(None, ge=0, le=1_000_000)
+    permission: str | None = Field(None, pattern="^(full|reduced|fine|coarse|denied)$")
+    source: str | None = Field(None, pattern="^(gps|network|last_known|browser)$")
+    mocked: bool = False
+    reason: str | None = Field(None, max_length=300)  # why outside a geofence, when the rule asks
 
 
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
@@ -91,8 +100,13 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     need_photo = body.action == "in" and field_role
     if need_photo and not photo:
         raise HTTPException(422, "Take a photo to clock in. Your role clocks in with a photo and your location.")
-    if field_role and body.action == "in" and cfg.get("location_required") and (body.lat is None or body.lng is None):
+    if field_role and body.action == "in" and cfg.get("location_required") and (body.lat is None or body.lng is None) \
+            and (body.approx_lat is None or body.approx_lng is None):
         raise HTTPException(422, "Turn on location to clock in. Your role clocks in with your location.")
+    company_id = emp.get("company_id")
+    fence = await geofence.check(user, company_id, body.lat, body.lng, body.accuracy_m) if body.action == "in" else {"fenced": False}
+    if fence.get("fenced") and fence.get("inside") is False and cfg.get("fence_reason_required") and not (body.reason or "").strip():
+        raise HTTPException(422, "You are outside your office or site area. Add a reason to clock in here.")
     at, skew = None, None
     if body.captured_at:  # a clock-in queued offline keeps the time it was taken, within limits
         cap = body.captured_at if body.captured_at.tzinfo else body.captured_at.replace(tzinfo=timezone.utc)
@@ -107,9 +121,18 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     att = await tm.clock(emp, body.action, at=at)
     geo = activity.geo_of(body.lat, body.lng, body.accuracy_m)
     sets: dict = {}
-    if geo:  # Home shows where the clock-in happened, with its accuracy (Squadzip-style)
-        geo = {**geo, "at": (at or now()), "low_accuracy": body.accuracy_m is not None and body.accuracy_m > LOW_ACCURACY_M}
+    approx = activity.geo_of(body.approx_lat, body.approx_lng, body.approx_accuracy_m)
+    if geo or approx:  # Home shows where the clock-in happened, with its accuracy (Squadzip-style)
+        geo = {**(geo or approx), "at": (at or now()), "exact": bool(geo), "approx": approx, "permission": body.permission,
+               "source": body.source, "low_accuracy": (geo or approx).get("accuracy_m") is not None and (geo or approx)["accuracy_m"] > LOW_ACCURACY_M}
         sets.update({f"clock_{body.action}_geo": geo, "clock_geo": geo})
+    flags = [f for f, on in (("low_accuracy", bool(geo and geo.get("low_accuracy"))), ("mocked_location", body.mocked),
+                             ("clock_skew", skew is not None and abs(skew) > cfg["max_clock_skew_min"] * 60 and at is None),
+                             ("outside_fence", fence.get("inside") is False and bool(fence.get("fenced"))),
+                             ("approximate_only", bool(approx and not activity.geo_of(body.lat, body.lng))) ) if on]
+    if body.action == "in":
+        sets.update({"clock_in_flags": flags, "clock_in_status": "flagged" if flags else "ok", "geofence": fence.get("fence"),
+                     "inside_fence": fence.get("inside"), "out_of_fence_reason": (body.reason or "").strip() or None})
     ref = None
     if photo:
         ref = await files.save(photo, user=user, module="hr", entity="attendance", entity_id=att["_id"],

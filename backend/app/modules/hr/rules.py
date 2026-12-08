@@ -14,7 +14,8 @@ WITHHOLDING_METHODS = ("brackets_monthly", "annual_progressive", "flat", "none")
 # with a photo and their location; office roles may add them. A clock-in queued offline keeps its capture time for up
 # to max_queue_hours; a phone clock ahead of real time by more than max_clock_skew_min is refused.
 DEFAULT_CAPTURE = {"photo_required_roles": ["sales_rep", "sales_manager", "service_engineer", "service_manager"],
-                   "location_required": True, "max_queue_hours": 24, "max_clock_skew_min": 10}
+                   "location_required": True, "max_queue_hours": 24, "max_clock_skew_min": 10,
+                   "fence_reason_required": True}
 
 
 async def capture_rule() -> dict:
