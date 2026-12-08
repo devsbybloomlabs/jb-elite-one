@@ -51,6 +51,7 @@ async def ensure_module_indexes():
     from app.modules.location.router import ensure_indexes as p9_loc_indexes; await p9_loc_indexes()  # noqa: E702
     from app.core.idempotency import ensure_indexes as p9_idem_indexes; await p9_idem_indexes()  # noqa: E702
     from app.modules.activity.service import ensure_indexes as p11_indexes; await p11_indexes()  # noqa: E702
+    from app.modules.accounting.router import ensure_indexes as p12_indexes; await p12_indexes()  # noqa: E702
     await db.contacts.create_index("email")
     await db.installed_equipment.create_index("serial_no")
     await db.suppliers.create_index("code")

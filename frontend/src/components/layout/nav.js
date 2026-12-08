@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bot, Boxes, CheckSquare, CircleDollarSign, Coins, Ellipsis, Headset, House, Inbox, LayoutGrid, Lightbulb, MapPin, Megaphone, Package,
+  BarChart3, BookOpenCheck, Bot, Boxes, CheckSquare, CircleDollarSign, Coins, Ellipsis, Headset, House, Inbox, LayoutGrid, Lightbulb, MapPin, Megaphone, Package,
   Receipt, Settings, Shield, ShoppingCart, Target, TrendingUp, Truck, Users, Wrench,
 } from "lucide-react";
 
@@ -10,6 +10,7 @@ export const MODULE_META = {
   inventory: { icon: Boxes, path: "/inventory" },
   purchasing: { icon: ShoppingCart, path: "/purchasing" },
   logistics: { icon: Truck, path: "/logistics" },
+  accounting: { icon: BookOpenCheck, path: "/accounting" },
   finance: { icon: Coins, path: "/finance" },
   expenses: { icon: Receipt, path: "/expenses" },
   hr: { icon: Users, path: "/hr" },
@@ -31,7 +32,7 @@ export const NAV_SECTIONS = [
   { key: "overview", label: "Overview", icon: House, modules: ["dashboard", "kpi", "intel", "approvals", "ai"] },
   { key: "sales", label: "Sales", icon: TrendingUp, modules: ["sales", "field", "marketing", "comms", "support"] },
   { key: "operations", label: "Operations", icon: Package, modules: ["inventory", "purchasing", "logistics", "service"] },
-  { key: "finance", label: "Finance", icon: CircleDollarSign, modules: ["finance", "expenses"] },
+  { key: "finance", label: "Finance", icon: CircleDollarSign, modules: ["accounting", "finance", "expenses"] },
   { key: "people", label: "People", icon: Users, modules: ["hr"] },
   { key: "system", label: "System", icon: Settings, modules: ["admin"] },
 ];
@@ -39,6 +40,8 @@ export const NAV_SECTIONS = [
 // Builds the sections for this user's modules ({key, label} from /auth). Modules no section lists go under "More".
 export function buildSections(modules) {
   const byKey = Object.fromEntries((modules || []).map((m) => [m.key, m]));
+  // P12 Accounting (Manager.io-style books) is part of the finance module, so finance users get it too
+  if (byKey.finance && !byKey.accounting) byKey.accounting = { key: "accounting", label: "Accounting" };
   const listed = new Set(NAV_SECTIONS.flatMap((s) => s.modules));
   const sections = NAV_SECTIONS
     .map((s) => ({ ...s, items: s.modules.filter((k) => byKey[k]).map((k) => byKey[k]) }))
