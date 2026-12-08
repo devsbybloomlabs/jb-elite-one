@@ -5,13 +5,19 @@ import { Empty } from "@/components/ui";
 /**
  * columns: [{ key, label, render?(row), className? }]
  * exportDataset: name registered on the backend (PLT-12) to show CSV / Excel buttons.
+ * totals: optional footer row, { [columnKey]: node }; the first column shows totalsLabel when it has no total.
+ * hidden: optional Set of column keys to leave out (the Finance lists' Columns menu).
+ * toolbar: optional node shown left of the export buttons.
  */
-export default function DataTable({ columns, rows, loading, error, empty = "Nothing here yet.", exportDataset, onRowClick, rowKey = "id" }) {
+export default function DataTable({ columns: allColumns, rows, loading, error, empty = "Nothing here yet.", exportDataset, onRowClick, rowKey = "id",
+  totals, totalsLabel = "Total", hidden, toolbar }) {
+  const columns = hidden ? allColumns.filter((c) => !hidden.has(c.key)) : allColumns;
   return (
     <div className="card">
-      {exportDataset && (
-        <div className="flex justify-end gap-2 border-b border-white/[0.06] px-4 py-2.5">
-          {["csv", "xlsx"].map((f) => (
+      {(exportDataset || toolbar) && (
+        <div className="flex items-center justify-end gap-2 border-b border-white/[0.06] px-4 py-2.5">
+          {toolbar && <div className="mr-auto flex flex-wrap items-center gap-2">{toolbar}</div>}
+          {exportDataset && ["csv", "xlsx"].map((f) => (
             <a key={f} href={exportUrl(exportDataset, f)} target="_blank" rel="noreferrer"
                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white/60 transition hover:bg-white/5 hover:text-white">
               <Download size={13} /> {f === "csv" ? "CSV" : "Excel"}
@@ -41,6 +47,17 @@ export default function DataTable({ columns, rows, loading, error, empty = "Noth
               </tr>
             ))}
           </tbody>
+          {totals && rows?.length > 0 && (
+            <tfoot>
+              <tr className="bg-white/[0.03] font-semibold text-white">
+                {columns.map((c, i) => (
+                  <td key={c.key} className={`px-4 py-3 ${c.className || ""}`}>
+                    {totals[c.key] ?? (i === 0 ? totalsLabel : "")}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {loading && !rows && <Empty>Loading…</Empty>}

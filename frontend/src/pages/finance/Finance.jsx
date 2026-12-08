@@ -1,42 +1,59 @@
+/** Finance (P4, reshaped in P12 after Manager.io, which JB Elite's accountants already use): a grouped side list of
+ * Manager's tabs beside the page. Old paths (receivables, payables, ledger, bank, /accounting) redirect. */
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
-import { SectionTabs } from "@/components/biz";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import Receivables from "./Receivables";
 import InvoiceDetail from "./InvoiceDetail";
 import Payables from "./Payables";
 import Bank from "./Bank";
 import Ledger from "./Ledger";
+import { FinanceNav, FinanceProvider } from "./kit";
 
 // charts (recharts) only load on the pages that draw them
 const Overview = lazy(() => import("./Overview"));
 const Statements = lazy(() => import("./Statements"));
 const Budget = lazy(() => import("./Budget"));
+const Summary = lazy(() => import("./Summary"));
+const AccountTransactions = lazy(() => import("./AccountTransactions"));
+
+/** Old Finance paths, kept working for saved links and notifications. */
+function Moved({ to }) {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/finance/${to}${id ? `/${id}` : ""}${search}`} replace />;
+}
 
 export default function Finance() {
   return (
-    <>
-      <SectionTabs tabs={[
-        { to: "/finance", label: "Overview", end: true },
-        { to: "/finance/receivables", label: "Receivables" },
-        { to: "/finance/payables", label: "Payables" },
-        { to: "/finance/bank", label: "Bank" },
-        { to: "/finance/ledger", label: "Ledger" },
-        { to: "/finance/statements", label: "Statements" },
-        { to: "/finance/budget", label: "Budget and segments" },
-      ]} />
-      <Suspense fallback={null}>
-        <Routes>
-          <Route index element={<Overview />} />
-          <Route path="receivables" element={<Receivables />} />
-          <Route path="receivables/:id" element={<InvoiceDetail />} />
-          <Route path="payables" element={<Payables />} />
-          <Route path="payables/:id" element={<Payables />} />
-          <Route path="bank" element={<Bank />} />
-          <Route path="ledger" element={<Ledger />} />
-          <Route path="statements" element={<Statements />} />
-          <Route path="budget" element={<Budget />} />
-        </Routes>
-      </Suspense>
-    </>
+    <FinanceProvider>
+      <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+        <FinanceNav />
+        <div className="min-w-0">
+          <Suspense fallback={null}>
+            <Routes>
+              <Route index element={<Summary />} />
+              <Route path="insights" element={<Overview />} />
+              <Route path="accounts/:code" element={<AccountTransactions />} />
+              <Route path="sales-invoices" element={<Receivables />} />
+              <Route path="sales-invoices/:id" element={<InvoiceDetail />} />
+              <Route path="purchase-invoices" element={<Payables />} />
+              <Route path="purchase-invoices/:id" element={<Payables />} />
+              <Route path="bank-reconciliations" element={<Bank />} />
+              <Route path="journal-entries" element={<Ledger />} />
+              <Route path="settings" element={<Ledger />} />
+              <Route path="statements" element={<Statements />} />
+              <Route path="budget" element={<Budget />} />
+              <Route path="receivables" element={<Moved to="sales-invoices" />} />
+              <Route path="receivables/:id" element={<Moved to="sales-invoices" />} />
+              <Route path="payables" element={<Moved to="purchase-invoices" />} />
+              <Route path="payables/:id" element={<Moved to="purchase-invoices" />} />
+              <Route path="ledger" element={<Moved to="journal-entries" />} />
+              <Route path="bank" element={<Moved to="bank-reconciliations" />} />
+              <Route path="*" element={<Navigate to="/finance" replace />} />
+            </Routes>
+          </Suspense>
+        </div>
+      </div>
+    </FinanceProvider>
   );
 }
