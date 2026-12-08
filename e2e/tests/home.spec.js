@@ -160,4 +160,21 @@ test.describe("P11 Home feed", () => {
     await dlg.getByRole("button", { name: "Mark lost" }).click();
     await expect.poll(async () => (await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("lost");
   });
+
+  test("P11.1 MOB-05 offline on the web: a post waits in the browser and sends when back online", async ({ page, context, request }) => {
+    const word = `Webofl_${uid()}`;
+    await loginAs(page, request, "usr_rep_ph", "/home");
+    await expect(page.getByLabel("What's happening?")).toBeVisible();
+    await page.getByRole("button", { name: "Location" }).click();
+    await context.setOffline(true);
+    await expect(page.getByRole("status").filter({ hasText: "You are offline" })).toBeVisible();
+    await page.getByLabel("What's happening?").fill(`Offline from the web #${word}`);
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(page.getByText(/Saved offline/)).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /1 item is waiting/ })).toBeVisible();
+    await context.setOffline(false);
+    const rep = await apiAs(request, "usr_rep_ph");
+    await expect.poll(async () => (await rep.get(`/activity/feed?tag=activity:${word.toLowerCase()}`)).body.items.length, { timeout: 45000 }).toBe(1);
+    await expect(page.getByRole("status").filter({ hasText: /waiting|Sending/ })).toHaveCount(0);
+  });
 });

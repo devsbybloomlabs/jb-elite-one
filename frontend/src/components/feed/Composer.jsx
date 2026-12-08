@@ -9,6 +9,7 @@ import { api, errorText } from "@/lib/api";
 import { locate } from "@/lib/geo";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { Avatar } from "@/components/feed/StoryCard";
+import { sendOrQueue } from "@/lib/offline";
 
 const AUDIENCE = [
   { value: "everyone", label: "Everyone in my company" },
@@ -150,11 +151,15 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
           fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m);
         } catch { /* posting never waits on a location the browser won't give */ }
       }
-      const key = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random()}`;
-      const r = await api.post("/activity/stories", fd, { headers: { "Idempotency-Key": key } });
-      onPosted?.(r.data);
-      reset();
-      toast.success("Posted");
+      const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd });
+      if (r.queued) {
+        reset();
+        toast.message("Saved offline. It will post when you are back online.");
+      } else {
+        onPosted?.(r.data);
+        reset();
+        toast.success("Posted");
+      }
     } catch (err) {
       toast.error(errorText(err));
     } finally {

@@ -3,9 +3,12 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } fro
 import { api, errorText } from "@/lib/api";
 import StoryCard from "@/components/feed/StoryCard";
 import { PresenceCtx, usePresence } from "@/lib/presence";
+import { useAuth } from "@/lib/auth";
+import { isNetworkError, recall, remember } from "@/lib/offline";
 
 const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." }, ref) {
   const key = JSON.stringify(params || {});
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [next, setNext] = useState(null);
   const [state, setState] = useState({ loading: true, error: null });
@@ -14,13 +17,16 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
     setState({ loading: true, error: null });
     try {
       const r = await api.get("/activity/feed", { params: { ...JSON.parse(key), before: before || undefined, limit: 20 } });
+      if (!before && user?.id) remember(user.id, `feed:${key}`, r.data.items);
       setItems((xs) => (before ? [...xs, ...r.data.items] : r.data.items));
       setNext(r.data.next);
       setState({ loading: false, error: null });
     } catch (e) {
+      const last = !before && user?.id ? recall(user.id, `feed:${key}`) : null;
+      if (last && isNetworkError(e)) { setItems(last); setState({ loading: false, error: null }); return; }
       setState({ loading: false, error: errorText(e) });
     }
-  }, [key]);
+  }, [key, user?.id]);
 
   useEffect(() => { load(); }, [load]);
   useImperativeHandle(ref, () => ({ prepend: (p) => setItems((xs) => [p, ...xs.filter((x) => x.id !== p.id)]), reload: () => load() }), [load]);

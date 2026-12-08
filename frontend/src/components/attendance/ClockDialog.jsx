@@ -6,9 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, MapPin, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorText } from "@/lib/api";
+import { errorText } from "@/lib/api";
 import { locate } from "@/lib/geo";
 import { FormDialog } from "@/components/biz";
+import { sendOrQueue } from "@/lib/offline";
 
 const LOW_ACCURACY_M = 150;
 
@@ -94,9 +95,10 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       fd.append("via", "web");
       if (geo) { fd.append("lat", geo.lat); fd.append("lng", geo.lng); fd.append("accuracy_m", geo.accuracy_m); }
       if (blob) fd.append("photo", blob, `clock-${action}.jpg`);
-      const key = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random()}`;
-      await api.post("/hr/me/clock", fd, { headers: { "Idempotency-Key": key } });
-      toast.success(action === "in" ? "Clocked in" : "Clocked out");
+      fd.append("captured_at", new Date().toISOString());  // kept if this waits offline
+      const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form: fd });
+      if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
+      else toast.success(action === "in" ? "Clocked in" : "Clocked out");
       onOpenChange(false);
       onDone?.();
     } catch (e) {

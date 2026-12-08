@@ -14,6 +14,7 @@ import Feed from "@/components/feed/Feed";
 import ClockDialog from "@/components/attendance/ClockDialog";
 import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
+import { recall, remember } from "@/lib/offline";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
@@ -154,7 +155,10 @@ function FeedFilter({ value, onChange }) {
 
 export default function Home() {
   const { user, can } = useAuth();
-  const { data, reload } = useApi("/activity/home");
+  const live = useApi("/activity/home");
+  const reload = live.reload;
+  useEffect(() => { if (live.data && user?.id) remember(user.id, "home", live.data); }, [live.data, user?.id]);
+  const data = live.data || (live.error && user?.id ? recall(user.id, "home") : null);
   const feed = useRef(null);
   const [scope, setScope] = useState(() => localStorage.getItem("jb_home_scope") || "all");
   useEffect(() => { localStorage.setItem("jb_home_scope", scope); }, [scope]);

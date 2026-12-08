@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePresenceHeartbeat } from "@/lib/presence";
 import ThemeToggle from "@/components/layout/ThemeToggle";
+import OfflineBar from "@/components/layout/OfflineBar";
 import { useTheme } from "@/lib/theme";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
@@ -125,6 +126,7 @@ export default function AppShell() {
             <LogOut size={17} />
           </button>
         </header>
+        <OfflineBar />
         <div ref={contentRef}>{outlet}</div>
       </main>
       <CommandPalette open={palette} onOpenChange={setPalette} lastPaths={navState.lastPaths} />
