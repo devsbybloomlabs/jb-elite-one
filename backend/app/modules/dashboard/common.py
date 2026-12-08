@@ -166,8 +166,8 @@ LINKS = {
     "customer": lambda r: f"/sales/customers/{r['id']}",
     "rep": lambda r: f"/kpi/people/{r['id']}",
     "purchase_order": lambda r: f"/purchasing/orders/{r['id']}",
-    "invoice": lambda r: f"/finance/receivables/{r['id']}",
-    "supplier_invoice": lambda r: f"/finance/payables/{r['id']}",
+    "invoice": lambda r: f"/finance/sales-invoices/{r['id']}",
+    "supplier_invoice": lambda r: f"/finance/purchase-invoices/{r['id']}",
     "ticket": lambda r: f"/service/tickets/{r['id']}",
     "service_report": lambda r: (f"/service/work-orders/{r['work_order_id']}" if r.get("work_order_id")
                                  else f"/service/tickets/{r['ticket_id']}" if r.get("ticket_id") else "/service"),

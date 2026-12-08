@@ -40,7 +40,7 @@ function LedgerEntry({ journal }) {
   const { data: je } = useApi(fin ? `/finance/journals/${journal.id}` : null);
   const cur = je?.currency;
   return (
-    <Card title="In the ledger" actions={fin && <Link className="text-sm text-jb-soft hover:underline" to={`/finance/ledger?q=${encodeURIComponent(journal.number)}`}>Open the ledger</Link>}>
+    <Card title="In the ledger" actions={fin && <Link className="text-sm text-jb-soft hover:underline" to={`/finance/journal-entries?q=${encodeURIComponent(journal.number)}`}>Open the ledger</Link>}>
       <p className="text-sm text-white/70" data-testid="claim-journal">Journal entry <span className="font-semibold text-white">{journal.number}</span>, posted {journal.date}</p>
       {je?.lines?.length > 0 && (
         <table className="mt-3 w-full text-sm">
@@ -95,7 +95,7 @@ export default function ClaimDetail() {
           c.advance_number && ["Advance", <Link className="text-jb-soft" to={`/expenses/advances/${c.advance_id}`}>{c.advance_number}</Link>],
           ["Receipt", c.receipt?.file ? <FileLink file={c.receipt.file} /> : "None attached"], c.approved_on && ["Approved on", c.approved_on],
           c.journal && ["Journal entry", can("finance")
-            ? <Link className="text-jb-soft" to={`/finance/ledger?q=${encodeURIComponent(c.journal.number)}`}>{c.journal.number}</Link>
+            ? <Link className="text-jb-soft" to={`/finance/journal-entries?q=${encodeURIComponent(c.journal.number)}`}>{c.journal.number}</Link>
             : c.journal.number],
           ["What for", c.description]]} /></div>
         {c.note && <p className="mt-4 text-sm text-white/60">{c.note}</p>}

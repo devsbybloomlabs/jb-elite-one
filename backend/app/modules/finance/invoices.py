@@ -157,7 +157,7 @@ async def invoice_milestone(so: dict, key: str, *, by: dict, on: str | None = No
     else:
         await notify(title=f"Invoice ready to issue: {so['number']} {ms['label']}",
                      body=f"{so['customer_name']}: draft {so['currency']} {inv['total_minor'] / 100:,.2f}",
-                     roles=["accountant", "finance_manager"], link=f"/finance/receivables/{inv['_id']}",
+                     roles=["accountant", "finance_manager"], link=f"/finance/sales-invoices/{inv['_id']}",
                      entity="invoice", entity_id=inv["_id"])
     return inv
 
@@ -818,7 +818,7 @@ async def schedule_payment(inv: dict, *, amount_minor: int, pay_date: str, bank_
     apr = await approvals.request(doc_type="payment", doc_id=pmt["_id"],
                                   title=f"Pay {inv['supplier_name']} {inv['invoice_no']}", requester=user,
                                   amount_minor=amount_minor, currency=inv["currency"], company_id=inv["company_id"],
-                                  reason=note, link=f"/finance/payables/{inv['_id']}")
+                                  reason=note, link=f"/finance/purchase-invoices/{inv['_id']}")
     await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"approval_id": apr["_id"],
                                                                    **({"status": "approved"} if apr["status"] == "approved" else {})}})
     await db.supplier_invoices.update_one({"_id": inv["_id"], "ap.status": "open"}, {"$set": {"ap.status": "scheduled"}})

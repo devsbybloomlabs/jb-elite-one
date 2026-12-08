@@ -91,9 +91,9 @@ function Operations({ ops }) {
         <Tile title="Purchase orders" value={`${po.open} · ${php(po.value_minor)}`} sub={`${po.late} past supplier date`} to="/purchasing/orders" />
         <Tile title="Deliveries" value={`${d.open} open`} sub={`${d.late} late · ${d.due_14} due in 14 days`} to="/logistics" />
         {ops.collections && <Tile title="Collections this period" value={php(ops.collections.collected_minor)}
-          sub={`${ops.collections.receipts} receipts · ${ops.collections.overdue_count} invoices overdue`} to="/finance/receivables" />}
-        {ops.receivables && <Tile title="Receivables" value={php(ops.receivables.open_minor)} sub={`${php(ops.receivables.overdue_minor)} overdue`} to="/finance/receivables" />}
-        {ops.payables && <Tile title="Payables" value={php(ops.payables.open_minor)} sub={`${php(ops.payables.due_30_minor)} due in 30 days`} to="/finance/payables" />}
+          sub={`${ops.collections.receipts} receipts · ${ops.collections.overdue_count} invoices overdue`} to="/finance/sales-invoices" />}
+        {ops.receivables && <Tile title="Receivables" value={php(ops.receivables.open_minor)} sub={`${php(ops.receivables.overdue_minor)} overdue`} to="/finance/sales-invoices" />}
+        {ops.payables && <Tile title="Payables" value={php(ops.payables.open_minor)} sub={`${php(ops.payables.due_30_minor)} due in 30 days`} to="/finance/purchase-invoices" />}
       </div>
       <h3 className="mt-4 text-sm font-semibold">Delayed orders ({ops.delayed_orders.count})</h3>
       <ul className="mt-1 divide-y divide-white/[0.05] text-sm">

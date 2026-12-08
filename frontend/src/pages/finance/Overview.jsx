@@ -45,7 +45,7 @@ function Analyst() {
           <ul className="space-y-1">
             {f.overdue.slice(0, 6).map((o) => (
               <li key={o.invoice_id}>
-                <Link to={`/finance/receivables/${o.invoice_id}`} className="flex justify-between gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-white/5">
+                <Link to={`/finance/sales-invoices/${o.invoice_id}`} className="flex justify-between gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-white/5">
                   <span className="min-w-0 truncate text-white/85">{o.number} · {o.customer}</span>
                   <span className="shrink-0 tabular-nums text-red-300">{php(o.php_minor)} · {o.days}d</span>
                 </Link>
@@ -75,7 +75,7 @@ export default function Overview() {
   const t = data?.todo;
   return (
     <>
-      <PageHeader title="Finance" sub="Receivables, payables and cash across every company, in PHP at today's BSP rate." />
+      <PageHeader title="Insights" sub="Receivables, payables and cash across every company, in PHP at today's BSP rate, with the financial analyst's notes." />
       {error && <Alert>{error}</Alert>}
       {data && (
         <div className="space-y-5">
@@ -87,8 +87,8 @@ export default function Overview() {
           </section>
           {(t.draft_invoices || t.unmatched_bank_lines || t.payments_awaiting_approval || t.journals_awaiting_approval) > 0 && (
             <div className="flex flex-wrap gap-2 text-sm">
-              {t.draft_invoices > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/finance/receivables?status=draft">{t.draft_invoices} invoices to issue</Link>}
-              {t.unmatched_bank_lines > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/finance/bank">{t.unmatched_bank_lines} bank lines to match</Link>}
+              {t.draft_invoices > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/finance/sales-invoices?status=draft">{t.draft_invoices} invoices to issue</Link>}
+              {t.unmatched_bank_lines > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/finance/bank-reconciliations">{t.unmatched_bank_lines} bank lines to match</Link>}
               {t.payments_awaiting_approval > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/approvals">{t.payments_awaiting_approval} payments awaiting approval</Link>}
               {t.journals_awaiting_approval > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/approvals">{t.journals_awaiting_approval} journals awaiting approval</Link>}
             </div>

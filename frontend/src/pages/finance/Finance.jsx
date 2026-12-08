@@ -23,6 +23,8 @@ const BankAccounts = cash("BankAccounts");
 const Receipts = cash("Receipts");
 const Payments = cash("Payments");
 const Transfers = cash("Transfers");
+const Reports = lazy(() => import("./Reports"));
+const Settings = lazy(() => import("./Reports").then((m) => ({ default: m.Settings })));
 
 /** Old Finance paths, kept working for saved links and notifications. */
 function Moved({ to }) {
@@ -54,8 +56,10 @@ export default function Finance() {
               <Route path="payments/*" element={<Payments />} />
               <Route path="transfers" element={<Transfers />} />
               <Route path="bank-reconciliations" element={<Bank />} />
-              <Route path="journal-entries" element={<Ledger />} />
-              <Route path="settings" element={<Ledger />} />
+              <Route path="journal-entries" element={<Ledger title="Journal entries" views={["journal", "adjust", "tb"]}
+                sub="Every posting from invoices, receipts, deliveries, purchases and the bank. Adjustments go to an approver first." />} />
+              <Route path="reports" element={<Reports />} />
+              <Route path="settings" element={<Settings />} />
               <Route path="statements" element={<Statements />} />
               <Route path="budget" element={<Budget />} />
               <Route path="receivables" element={<Moved to="sales-invoices" />} />

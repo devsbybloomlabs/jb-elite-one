@@ -61,7 +61,7 @@ export const FINANCE_NAV = [
     { to: "/finance/journal-entries", label: "Journal entries", key: "journal-entries" },
   ] },
   { group: "Reports", items: [
-    { to: "/finance/reports", label: "Reports", key: "reports", soon: true },
+    { to: "/finance/reports", label: "Reports", key: "reports" },
     { to: "/finance/statements", label: "Financial statements" },
     { to: "/finance/budget", label: "Budget and segments" },
   ] },

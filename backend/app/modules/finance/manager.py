@@ -22,7 +22,8 @@ from app.modules.finance.ledger import finance_manager
 
 router = APIRouter(prefix="/accounting", tags=["accounting"])
 
-# Manager's tab list, in Manager's order. `coll` is counted per company for the badge; None shows no badge.
+# Manager's finance tabs, in Manager's order (quotes, orders, inventory and people live in their own modules).
+# `coll` is counted per company for the side list; None shows no count.
 TABS = [
     ("summary", "Summary", None),
     ("bank-accounts", "Bank and Cash Accounts", "bank_accounts"),
@@ -31,16 +32,11 @@ TABS = [
     ("transfers", "Inter Account Transfers", "account_transfers"),
     ("bank-reconciliations", "Bank Reconciliations", "bank_reconciliations"),
     ("customers", "Customers", "customers"),
-    ("sales-quotes", "Sales Quotes", "quotations"),
     ("sales-invoices", "Sales Invoices", "invoices"),
     ("credit-notes", "Credit Notes", "credit_notes"),
     ("suppliers", "Suppliers", "suppliers"),
-    ("purchase-orders", "Purchase Orders", "purchase_orders"),
     ("purchase-invoices", "Purchase Invoices", "supplier_invoices"),
     ("debit-notes", "Debit Notes", "debit_notes"),
-    ("inventory-items", "Inventory Items", "inventory_items"),
-    ("employees", "Employees", "employees"),
-    ("payslips", "Payslips", "payslips"),
     ("fixed-assets", "Fixed Assets", "fixed_assets"),
     ("depreciation-entries", "Depreciation Entries", "depreciation_entries"),
     ("journal-entries", "Journal Entries", "journal_entries"),
@@ -657,7 +653,7 @@ async def create_payment(body: PaymentIn, user: dict = Depends(require("finance"
         await db.ap_payments.insert_one(pmt)
         apr = await approvals.request(doc_type="payment", doc_id=pmt["_id"], title=f"Pay {payee or 'expenses'} {number}",
                                       requester=user, amount_minor=total, currency=currency, company_id=body.company_id,
-                                      reason=body.description, link="/accounting/payments")
+                                      reason=body.description, link="/finance/payments")
         await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {
             "approval_id": apr["_id"], **({"status": "approved"} if apr["status"] == "approved" else {})}})
         made.append(await db.ap_payments.find_one({"_id": pmt["_id"]}))

@@ -118,7 +118,7 @@ async def run(as_of: date | None = None) -> dict:
             await notify(title=f"Overdue {days_rel} days: {inv['number']} {inv['customer_name']}", tier="urgent",
                          body=f"{inv['currency']} {inv['balance_minor'] / 100:,.2f} unpaid since {inv['due_date']}",
                          roles=[cfg["escalate_to_role"], "finance_manager"], user_ids=[owner["_id"]] if owner else None,
-                         link=f"/finance/receivables/{inv['_id']}", entity="invoice", entity_id=inv["_id"])
+                         link=f"/finance/sales-invoices/{inv['_id']}", entity="invoice", entity_id=inv["_id"])
             await db.invoices.update_one({"_id": inv["_id"]}, {"$set": {"escalated_at": now()}})
             escalated += 1
     return {"reminders": sent, "escalated": escalated, "skipped": skipped}

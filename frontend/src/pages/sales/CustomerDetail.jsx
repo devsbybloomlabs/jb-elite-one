@@ -122,6 +122,7 @@ export default function CustomerDetail() {
     <>
       <PageHeader title={c.name} sub={`${c.code} · ${c.prospect ? "Prospect" : c.industry || "Customer"} · ${c.country}`}
         actions={<>
+          {can("finance") && <Button variant="ghost" onClick={() => nav(`/finance/sales-invoices?q=${encodeURIComponent(c.name)}`)}>Invoices and balance</Button>}
           {edit && <Button variant="ghost" onClick={() => setDlg("customer")}><Pencil size={14} /> Edit customer</Button>}
           {can("sales", "create") && <Button onClick={() => nav(`/sales/quotations/new?customer=${c.code}`)}><Plus size={15} /> New quotation</Button>}
         </>} />

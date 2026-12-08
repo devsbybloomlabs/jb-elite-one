@@ -8,7 +8,9 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
-import { CompanyPicker, money, today } from "./common";
+import { useSearchParams } from "react-router-dom";
+import { money, today } from "./common";
+import { useFinance } from "./kit";
 
 const VIEWS = [["journal", "Journal"], ["tb", "Trial balance"], ["coa", "Chart of accounts"], ["adjust", "Adjustments"], ["periods", "Periods"]];
 const SOURCES = ["", "invoice", "receipt", "delivery", "goods_receipt", "supplier_invoice", "ap_payment", "bank", "manual", "reversal", "import", "intercompany", "opening",
@@ -223,18 +225,21 @@ function Periods({ company }) {
   );
 }
 
-export default function Ledger() {
-  const [view, setView] = useState("journal");
-  const [company, setCompany] = useState("");
-  const { data: cos } = useApi("/finance/companies");
-  const co = company || cos?.items?.[0]?.id;
+/** The ledger's views, shown in two Finance places (P12): Journal entries (journal, adjustments, trial balance)
+ * and Settings (chart of accounts, periods). The company comes from the Finance side list. */
+export default function Ledger({ title = "General ledger", sub = "Every posting from invoices, receipts, deliveries, purchases and the bank, per company.",
+  views = VIEWS.map(([k]) => k), children }) {
+  const [sp] = useSearchParams();
+  const shownViews = VIEWS.filter(([k]) => views.includes(k));
+  const [view, setView] = useState(views.includes(sp.get("view")) ? sp.get("view") : views[0]);
+  const { companyId: co } = useFinance();
   return (
     <>
-      <PageHeader title="General ledger" sub="Every posting from invoices, receipts, deliveries, purchases and the bank, per company." />
+      <PageHeader title={title} sub={sub} />
+      {children}
       <div className="mb-5 flex flex-wrap items-end gap-3">
-        <CompanyPicker value={co} onChange={setCompany} />
         <div role="tablist" aria-label="Ledger views" className="flex flex-wrap gap-1">
-          {VIEWS.map(([k, l]) => (
+          {shownViews.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
               className={cn("rounded-xl px-3 py-2 text-sm font-semibold transition", view === k ? "bg-white/10 text-white" : "text-white/55 hover:bg-white/5 hover:text-white")}>{l}</button>
           ))}

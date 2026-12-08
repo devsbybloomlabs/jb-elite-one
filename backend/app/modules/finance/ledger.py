@@ -364,7 +364,7 @@ async def request_manual_journal(body: ManualJournalIn, user: dict = Depends(req
     await db.journal_requests.insert_one(jr)
     apr = await approvals.request(doc_type="journal", doc_id=jr["_id"], title=f"Manual journal: {body.memo}",
                                   requester=user, amount_minor=dr, currency=co["currency"], company_id=body.company_id,
-                                  reason=body.reason, link="/finance/ledger")
+                                  reason=body.reason, link="/finance/journal-entries")
     await db.journal_requests.update_one({"_id": jr["_id"]}, {"$set": {"approval_id": apr["_id"]}})
     if apr["status"] == "approved":
         await _post_request(jr["_id"])
@@ -389,7 +389,7 @@ async def _post_request(jr_id: str):
         await db.journal_requests.update_one({"_id": jr_id}, {"$set": {"status": "failed", "error": e.detail}})
         await notify(title=f"Journal not posted: {jr['memo']}", body=f"{e.detail}. Submit it again in an open period.",
                      tier="urgent", user_ids=[jr["requested_by"]["id"]], roles=["finance_manager"],
-                     link="/finance/ledger", entity="journal_request", entity_id=jr_id)
+                     link="/finance/journal-entries", entity="journal_request", entity_id=jr_id)
         return
     await db.journal_requests.update_one({"_id": jr_id}, {"$set": {"status": "posted", "entry_id": je["_id"],
                                                                    "entry_number": je["number"]}})
@@ -461,7 +461,7 @@ async def trial_balance_job() -> dict:
     if bad or unbalanced:
         await notify(title="Ledger out of balance", tier="urgent", roles=["finance_manager", "super_admin"],
                      body=f"Companies: {', '.join(b['company_id'] for b in bad) or 'none'}; unbalanced entries: {unbalanced}",
-                     link="/finance/ledger", entity="ledger")
+                     link="/finance/journal-entries", entity="ledger")
     return {"companies_out_of_balance": bad, "unbalanced_entries": unbalanced}
 
 
