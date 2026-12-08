@@ -57,3 +57,18 @@ def test_offline_clock_in_keeps_capture_time_within_limits():
     att = ok(clock(me, captured_at=cap.isoformat(), **GEO))
     t_in = datetime.fromisoformat(att["time_in"])
     assert abs((t_in - cap).total_seconds()) < 5 and att["clock_in_queued"]["age_s"] >= 1100
+
+
+def test_presence_states_and_who_sees_details():
+    emp, me = new_person(roles=("sales_rep",))
+    uid_ = emp["user_id"]
+    ok(requests.post(f"{BASE}/activity/presence", headers=me, json={"via": "web"}))
+    ok(clock(me, **GEO))
+    mine = ok(requests.get(f"{BASE}/activity/presence", headers=me, params={"ids": uid_}))["items"][0]
+    assert mine["state"] == "online" and mine["clocked_in"] and mine["photo"]
+    peer = ok(requests.get(f"{BASE}/activity/presence", headers=h("rep.ph"), params={"ids": uid_}))
+    assert peer["items"][0]["clocked_in"] and "photo" not in peer["items"][0] and not peer["details"]
+    mgr = ok(requests.get(f"{BASE}/activity/presence", headers=h("salesmgr"), params={"ids": uid_}))
+    assert mgr["details"] and mgr["items"][0]["accuracy_m"] == 18
+    assert requests.get(f"{BASE}/activity/presence/photo/{uid_}", headers=h("salesmgr")).status_code == 200
+    assert requests.get(f"{BASE}/activity/presence/photo/{uid_}", headers=h("rep.ph")).status_code == 404

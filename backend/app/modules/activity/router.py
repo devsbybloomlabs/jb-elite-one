@@ -317,4 +317,86 @@ async def home(user: dict = Depends(current_user)):
                       "approvals": approvals_n, "expense_approvals": expenses_n}}
 
 
+# ---------- P11.1 presence: online and clocked in ----------
+ONLINE_S = 180
+
+
+class PresenceIn(BaseModel):
+    via: str = Field("web", pattern="^(web|android|ios)$")
+
+
+@router.post("/presence")
+async def heartbeat(body: PresenceIn, user: dict = Depends(current_user)):
+    """Sent every minute by a visible web tab or the foregrounded app."""
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "last_seen_via": body.via}})
+    return {"ok": True}
+
+
+async def _sees_details(user: dict) -> bool:
+    from app.core.rbac import can
+    return await can(user, "hr", "view") or any([await can(user, m, "approve") for m in ("field", "service", "sales")])
+
+
+@router.get("/presence")
+async def presence(user: dict = Depends(current_user), ids: str | None = None, department: str | None = None):
+    """Who is online and who is clocked in today. Everyone sees the state; HR and managers also see clock-in times,
+    location accuracy and the photo (the same audience as the clock-in itself)."""
+    q: dict = {"kind": {"$ne": "customer"}, "active": {"$ne": False}}
+    if ids:
+        q["_id"] = {"$in": [i for i in ids.split(",") if i][:200]}
+    else:
+        dept = department or user.get("department")
+        if dept:
+            q["department"] = dept
+        companies = [c for c in user.get("company_ids") or [] if c != "*"]
+        if companies and "*" not in (user.get("company_ids") or []):
+            q["company_ids"] = {"$in": companies}
+    proj = {"name": 1, "department": 1, "last_seen_at": 1, "last_seen_via": 1, "role_ids": 1}
+    people = await db.users.find(q, proj).sort("last_seen_at", -1).to_list(300)  # most recently active first
+    if not ids and not any(p["_id"] == user["_id"] for p in people):
+        me = await db.users.find_one({"_id": user["_id"]}, proj)
+        if me:
+            people.insert(0, me)
+    day = local_today().isoformat()
+    emps = {e["user_id"]: e["_id"] async for e in db.employees.find({"user_id": {"$in": [p["_id"] for p in people]}}, {"user_id": 1})}
+    atts = {a["employee_id"]: a async for a in db.attendance.find({"employee_id": {"$in": list(emps.values())}, "date": day})}
+    details = await _sees_details(user)
+    t = now()
+    items = []
+    for p in people:
+        seen = p.get("last_seen_at")
+        if seen is not None and seen.tzinfo is None:
+            seen = seen.replace(tzinfo=t.tzinfo)
+        a = atts.get(emps.get(p["_id"])) or {}
+        clocked = bool(a.get("time_in") and not a.get("time_out"))
+        online = bool(seen and (t - seen).total_seconds() <= ONLINE_S)
+        seen_today = bool(seen and seen.astimezone(TZ).date().isoformat() == day)
+        state = "online" if online else "clocked_in" if clocked else "away" if seen_today else "offline"
+        row = {"id": p["_id"], "name": p.get("name"), "department": p.get("department"), "state": state,
+               "online": online, "clocked_in": clocked, "clocked_out": bool(a.get("time_out"))}
+        if details or p["_id"] == user["_id"]:
+            geo = a.get("clock_in_geo") or {}
+            row.update(time_in=a.get("time_in"), time_out=a.get("time_out"), last_seen_at=seen, via=p.get("last_seen_via"),
+                       accuracy_m=geo.get("accuracy_m"), photo=(a.get("clock_in_photo") or {}).get("id"))
+        items.append(row)
+    order = {"online": 0, "clocked_in": 1, "away": 2, "offline": 3}
+    items.sort(key=lambda r: (r["id"] != user["_id"], order[r["state"]], (r["name"] or "").lower()))  # me first
+    return {"items": items, "details": details, "counts": {
+        "people": len(items), "online": sum(r["online"] for r in items), "clocked_in": sum(r["clocked_in"] for r in items)}}
+
+
+@router.get("/presence/photo/{uid}")
+async def presence_photo(uid: str, user: dict = Depends(current_user)):
+    """Today's clock-in photo, for the person, HR and managers (the "Who's in" card)."""
+    if uid != user["_id"] and not await _sees_details(user):
+        raise HTTPException(404, "Photo not found")
+    emp = await db.employees.find_one({"user_id": uid}, {"_id": 1})
+    a = await db.attendance.find_one({"employee_id": (emp or {}).get("_id"), "date": local_today().isoformat()}) if emp else None
+    ref = (a or {}).get("clock_in_photo")
+    if not ref:
+        raise HTTPException(404, "Photo not found")
+    return Response(await files.read(ref["id"]), media_type=ref.get("content_type") or "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=300"})
+
+
 ensure_indexes = svc.ensure_indexes
