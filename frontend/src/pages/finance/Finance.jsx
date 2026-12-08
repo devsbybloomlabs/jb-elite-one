@@ -18,6 +18,11 @@ const AccountTransactions = lazy(() => import("./AccountTransactions"));
 const SalesInvoiceForm = lazy(() => import("./SalesInvoiceForm"));
 const Customers = lazy(() => import("./Parties").then((m) => ({ default: m.Customers })));
 const Suppliers = lazy(() => import("./Parties").then((m) => ({ default: m.Suppliers })));
+const cash = (name) => lazy(() => import("./Cash").then((m) => ({ default: m[name] })));
+const BankAccounts = cash("BankAccounts");
+const Receipts = cash("Receipts");
+const Payments = cash("Payments");
+const Transfers = cash("Transfers");
 
 /** Old Finance paths, kept working for saved links and notifications. */
 function Moved({ to }) {
@@ -44,6 +49,10 @@ export default function Finance() {
               <Route path="suppliers" element={<Suppliers />} />
               <Route path="purchase-invoices" element={<Payables />} />
               <Route path="purchase-invoices/:id" element={<Payables />} />
+              <Route path="bank-accounts" element={<BankAccounts />} />
+              <Route path="receipts/*" element={<Receipts />} />
+              <Route path="payments/*" element={<Payments />} />
+              <Route path="transfers" element={<Transfers />} />
               <Route path="bank-reconciliations" element={<Bank />} />
               <Route path="journal-entries" element={<Ledger />} />
               <Route path="settings" element={<Ledger />} />

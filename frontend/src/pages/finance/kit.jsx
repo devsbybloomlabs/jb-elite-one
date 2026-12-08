@@ -43,10 +43,10 @@ export const FINANCE_NAV = [
     { to: "/finance/insights", label: "Insights" },
   ] },
   { group: "Cash", items: [
-    { to: "/finance/bank-accounts", label: "Bank and cash accounts", key: "bank-accounts", soon: true },
-    { to: "/finance/receipts", label: "Receipts", key: "receipts", soon: true },
-    { to: "/finance/payments", label: "Payments", key: "payments", soon: true },
-    { to: "/finance/transfers", label: "Transfers", key: "transfers", soon: true },
+    { to: "/finance/bank-accounts", label: "Bank and cash accounts", key: "bank-accounts" },
+    { to: "/finance/receipts", label: "Receipts", key: "receipts" },
+    { to: "/finance/payments", label: "Payments", key: "payments" },
+    { to: "/finance/transfers", label: "Transfers", key: "transfers" },
     { to: "/finance/bank-reconciliations", label: "Bank reconciliations", key: "bank-reconciliations" },
   ] },
   { group: "Sales", items: [

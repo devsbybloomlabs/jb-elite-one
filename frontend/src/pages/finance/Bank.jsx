@@ -7,7 +7,9 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, useAction } from "@/components/biz";
 import SearchPicker from "@/components/SearchPicker";
+import { useSearchParams } from "react-router-dom";
 import { money } from "./common";
+import { ReconciliationRecords } from "./Cash";
 
 function Summary({ accountId, version }) {
   const { data, reload } = useApi(`/finance/bank/accounts/${accountId}/reconciliation`);
@@ -50,7 +52,8 @@ function PostingAccount({ companyId, value, onChange, selectedLabel }) {
 export default function Bank() {
   const { can } = useAuth();
   const { data: accts, reload: reloadAccts } = useApi("/finance/bank/accounts");
-  const [aid, setAid] = useState("");
+  const [sp] = useSearchParams();
+  const [aid, setAid] = useState(sp.get("account") || "");
   const [status, setStatus] = useState("unmatched");
   const [version, setVersion] = useState(0);
   const account = accts?.items?.find((a) => a.id === aid) || accts?.items?.[0];
@@ -79,7 +82,7 @@ export default function Bank() {
 
   return (
     <>
-      <PageHeader title="Bank" sub="Load a statement, match each line to what the books hold, post bank-only items."
+      <PageHeader title="Bank reconciliations" sub="Load a statement, match each line to what the books hold, post bank-only items, then reconcile to the statement balance."
         actions={account && edit && <>
           <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl bg-jb px-4 py-2 text-sm font-semibold text-black transition hover:bg-jb-soft ${busy === "up" ? "opacity-60" : ""}`}>
             <Upload size={15} /> Import statement
@@ -122,6 +125,7 @@ export default function Bank() {
                 </div>
               ) },
             ]} />
+          <ReconciliationRecords account={account} />
         </>
       )}
       <FormDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} busy={busy === "d"} onSubmit={submit}
