@@ -20,10 +20,18 @@ const SalesInvoices = lazy(() => import("./SalesInvoices"));
 const Customers = lazy(() => import("./Parties").then((m) => ({ default: m.Customers })));
 const Suppliers = lazy(() => import("./Parties").then((m) => ({ default: m.Suppliers })));
 const PurchaseInvoices = lazy(() => import("./Parties").then((m) => ({ default: m.PurchaseInvoices })));
+const cash = (name) => lazy(() => import("./Cash").then((m) => ({ default: m[name] })));
+const BankAccounts = cash("BankAccounts");
+const Receipts = cash("Receipts");
+const Payments = cash("Payments");
+const Transfers = cash("Transfers");
+const BankReconciliations = cash("BankReconciliations");
 
 // Tabs rebuilt in the Manager style; the rest still point at the existing screens (NotYet)
 const BUILT = {
   "sales-invoices": SalesInvoices, customers: Customers, suppliers: Suppliers, "purchase-invoices": PurchaseInvoices,
+  "bank-accounts": BankAccounts, receipts: Receipts, payments: Payments, transfers: Transfers,
+  "bank-reconciliations": BankReconciliations,
 };
 
 const ICONS = {

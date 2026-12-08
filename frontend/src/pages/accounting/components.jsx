@@ -158,3 +158,23 @@ export function MgrList({ id, title, newTo, newLabel, rows, columns, search, onS
     </Box>
   );
 }
+
+/** Labeled form field, Manager style (bold label above the input). */
+export function Field({ label, id, children }) {
+  return <div><label className="mgr-label" htmlFor={id}>{label}</label>{children}</div>;
+}
+
+/** Major units typed by a person ("1,234.50") to minor units. */
+export const toMinor = (v) => Math.round(Number(String(v ?? "").replace(/,/g, "")) * 100) || 0;
+
+/** Bank and cash accounts for "Received in" / "Paid from" selects. */
+export function CashSelect({ id, value, onChange, accounts, exclude }) {
+  return (
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Choose an account</option>
+      {(accounts || []).filter((a) => a.id !== exclude).map((a) => (
+        <option key={a.id} value={a.id}>{a.name}{a.kind === "bank" ? ` (${a.currency})` : ""}</option>
+      ))}
+    </select>
+  );
+}

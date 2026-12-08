@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
-import { Box, DueStatus, Loading, MgrButton, MgrList, num, useAcct } from "./components";
+import { Box, DueStatus, Field, Loading, MgrButton, MgrList, num, toMinor, useAcct } from "./components";
 
 export default function SalesInvoices() {
   return (
@@ -48,7 +48,6 @@ function InvoiceList() {
 }
 
 const blankLine = () => ({ account: "4100", description: "", qty: 1, unit_price: "", discount_pct: "", tax_code: "vat" });
-const toMinor = (v) => Math.round(Number(String(v).replace(/,/g, "")) * 100) || 0;
 
 function InvoiceForm() {
   const { companyId } = useAcct();
@@ -177,10 +176,6 @@ function InvoiceForm() {
       </div>
     </Box>
   );
-}
-
-function Field({ label, id, children }) {
-  return <div><label className="mgr-label" htmlFor={id}>{label}</label>{children}</div>;
 }
 
 const TAX_LABEL = { vat: "VAT", zero_rated: "Zero rated", exempt: "Exempt" };
