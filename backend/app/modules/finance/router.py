@@ -1,4 +1,4 @@
-"""/api/finance: invoice to ledger (P4) - receivables, payables, collections, bank, ledger, statements, budgets."""
+"""/api/finance: invoice to ledger (P4), plus /api/accounting, the Manager.io-style area (P12, manager.py) - receivables, payables, collections, bank, ledger, statements, budgets."""
 
 from fastapi import APIRouter
 
@@ -9,10 +9,11 @@ from app.modules.finance.bank import router as bank_router
 from app.modules.finance.collections import router as collections_router
 from app.modules.finance.invoices import router as invoices_router
 from app.modules.finance.ledger import router as ledger_router
+from app.modules.finance.manager import router as manager_router
 from app.modules.finance.reports import router as reports_router
 
 router = APIRouter()
-for r in (ledger_router, invoices_router, collections_router, bank_router, reports_router, analyst_router):
+for r in (ledger_router, invoices_router, collections_router, bank_router, reports_router, analyst_router, manager_router):
     router.include_router(r)
 
 

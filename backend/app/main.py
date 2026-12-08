@@ -16,7 +16,6 @@ from app.modules.comms.router import router as comms_router
 from app.modules.support.router import router as support_router
 from app.modules.field.router import router as field_router
 from app.modules.finance.router import router as finance_router
-from app.modules.accounting.router import router as accounting_router
 from app.modules.hr.router import router as hr_router
 from app.modules.expenses.router import router as expenses_router
 from app.modules.kpi.router import router as kpi_router
@@ -91,7 +90,7 @@ def create_app() -> FastAPI:
     for r in (customers_router, pipeline_router, quotations_router, inventory_router, purchasing_router, receiving_router,
               logistics_router, comms_router, support_router, field_router, finance_router, hr_router, expenses_router,
               kpi_router, service_router, intel_router, supplier_intel_router, tracking_router, portal_router, marketing_router,
-              public_router, devices_router, location_router, help_router, activity_router, tasks_router, accounting_router):
+              public_router, devices_router, location_router, help_router, activity_router, tasks_router):
         api.include_router(r)
     app.include_router(api)
     from app.core import idempotency

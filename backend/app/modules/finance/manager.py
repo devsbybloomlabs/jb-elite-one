@@ -1,4 +1,4 @@
-"""/api/accounting: the Manager.io-style accounting area (P12).
+"""/api/accounting: the Manager.io-style accounting area (P12), part of the finance module.
 
 JB Elite's accountants already work in Manager.io, so this area copies its tabs, Summary and reports. It reads
 the books only through the finance ledger (`finance/ledger.balances`) and posts only through `finance/ledger.post`;
