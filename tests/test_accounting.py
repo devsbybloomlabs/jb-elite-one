@@ -157,3 +157,126 @@ def test_suppliers_list_with_balances():
     cid = company_id()
     items = ok(requests.get(f"{BASE}/accounting/suppliers", params={"company_id": cid}, headers=h("finance")))["items"]
     assert all("balance_due_minor" in s for s in items)
+
+
+# ---------- receipts, payments, transfers, reconciliations (step 3) ----------
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
+from p1_helpers import approve_all  # noqa: E402
+
+
+def a_bank(cid: str) -> dict:
+    accts = ok(requests.get(f"{BASE}/accounting/bank-accounts", params={"company_id": cid}, headers=h("finance")))
+    cur = accts["currency"]
+    return next(a for a in accts["items"] if a["kind"] == "bank" and a["currency"] == cur)
+
+
+def two_invoices(cid: str) -> tuple[str, list[dict]]:
+    """A fresh customer state is hard in a shared dev DB, so the tests pay specific invoices they just made."""
+    cust = a_customer(cid)["code"]
+    return cust, [new_invoice(cid, cust, due="immediate"), new_invoice(cid, cust, due="net", due_days=30)]
+
+
+def test_receipt_allocates_to_several_invoices_with_partial_payment():
+    cid = company_id()
+    cust, (a, b) = two_invoices(cid)
+    bank = a_bank(cid)
+    r = ok(requests.post(f"{BASE}/accounting/receipts", headers=h("finance"), json={
+        "company_id": cid, "received_in": bank["id"], "customer_code": cust, "reference": "P12-RC",
+        "lines": [{"invoice_id": a["id"], "amount_minor": a["total_minor"]},
+                  {"invoice_id": b["id"], "amount_minor": 50_000}]}))
+    assert r["amount_minor"] == a["total_minor"] + 50_000 and len(r["lines"]) == 2
+    ia = ok(requests.get(f"{BASE}/finance/invoices/{a['id']}", headers=h("finance")))
+    ib = ok(requests.get(f"{BASE}/finance/invoices/{b['id']}", headers=h("finance")))
+    assert ia["status"] == "paid" and ia["balance_minor"] == 0
+    assert ib["status"] == "partially_paid" and ib["balance_minor"] == b["total_minor"] - 50_000
+    listed = ok(requests.get(f"{BASE}/accounting/receipts", params={"company_id": cid, "q": r["number"]},
+                             headers=h("finance")))["items"]
+    assert [x["id"] for x in listed] == [r["id"]] and listed[0]["amount_minor"] == r["amount_minor"]
+
+
+def test_receipt_unallocated_amount_pays_oldest_invoices_first_and_cannot_overpay():
+    cid = company_id()
+    cust = a_customer(cid)["code"]
+    bank = a_bank(cid)
+    open_before = ok(requests.get(f"{BASE}/accounting/customers/{cust}/open-invoices", params={"company_id": cid},
+                                  headers=h("finance")))["items"]
+    oldest = open_before[0]
+    r = ok(requests.post(f"{BASE}/accounting/receipts", headers=h("finance"), json={
+        "company_id": cid, "received_in": bank["id"], "customer_code": cust, "unallocated_minor": 1_000}))
+    assert r["lines"][0]["invoice_id"] == oldest["id"]
+    owed = sum(i["balance_minor"] for i in open_before) - 1_000
+    too_much = requests.post(f"{BASE}/accounting/receipts", headers=h("finance"), json={
+        "company_id": cid, "received_in": bank["id"], "customer_code": cust, "unallocated_minor": owed + 1})
+    assert too_much.status_code == 400
+
+
+def test_concurrent_receipts_never_overpay_an_invoice():
+    cid = company_id()
+    cust, (inv, _) = two_invoices(cid)
+    bank = a_bank(cid)
+    body = {"company_id": cid, "received_in": bank["id"], "customer_code": cust,
+            "lines": [{"invoice_id": inv["id"], "amount_minor": inv["total_minor"]}]}
+    with ThreadPoolExecutor(4) as ex:
+        codes = list(ex.map(lambda _: requests.post(f"{BASE}/accounting/receipts", headers=h("finance"), json=body).status_code,
+                            range(4)))
+    assert codes.count(200) == 1, codes
+    after = ok(requests.get(f"{BASE}/finance/invoices/{inv['id']}", headers=h("finance")))
+    assert after["paid_minor"] == inv["total_minor"] and after["balance_minor"] == 0
+
+
+def test_receipt_to_an_income_account_posts_cash_and_income():
+    cid = company_id()
+    r = ok(requests.post(f"{BASE}/accounting/receipts", headers=h("finance"), json={
+        "company_id": cid, "received_in": "gl:1020", "payer": "Walk-in buyer",
+        "lines": [{"account": "4100", "description": "Scrap sale", "amount_minor": 77_700}]}))
+    je = ok(requests.get(f"{BASE}/finance/journals/{r['entry_ids'][0]}", headers=h("finance")))
+    assert {(ln["account"], ln["debit_minor"], ln["credit_minor"]) for ln in je["lines"]} == {("1020", 77_700, 0), ("4100", 0, 77_700)}
+    bad = requests.post(f"{BASE}/accounting/receipts", headers=h("finance"), json={
+        "company_id": cid, "received_in": "gl:1020", "lines": [{"account": "1100", "amount_minor": 1}]})
+    assert bad.status_code == 400  # control accounts only move through invoices
+
+
+def test_direct_payment_waits_for_approval_then_posts():
+    cid = company_id()
+    bank = a_bank(cid)
+    r = ok(requests.post(f"{BASE}/accounting/payments", headers=h("accountant"), json={
+        "company_id": cid, "paid_from": bank["id"], "payee": "Meralco", "description": "December power",
+        "lines": [{"account": "6200", "description": "Electricity", "amount_minor": 123_400}]}))
+    pmt = r["payments"][0]
+    assert pmt["kind"] == "direct" and pmt["status"] == "pending_approval"
+    assert requests.post(f"{BASE}/finance/ap-payments/{pmt['id']}/paid", headers=h("accountant"), json={}).status_code == 409
+    approve_all(pmt["id"], ["finance"])
+    paid = ok(requests.post(f"{BASE}/finance/ap-payments/{pmt['id']}/paid", headers=h("accountant"), json={}))
+    assert paid["status"] == "paid"
+    je = ok(requests.get(f"{BASE}/finance/journals/{paid['entry_id']}", headers=h("finance")))
+    assert {(ln["account"], ln["debit_minor"], ln["credit_minor"]) for ln in je["lines"]} == {("6200", 123_400, 0), ("1010", 0, 123_400)}
+    listed = ok(requests.get(f"{BASE}/accounting/payments", params={"company_id": cid, "q": pmt["number"]},
+                             headers=h("finance")))["items"]
+    assert listed[0]["status"] == "paid"
+
+
+def test_transfer_posts_one_balanced_entry():
+    cid = company_id()
+    bank = a_bank(cid)
+    t = ok(requests.post(f"{BASE}/accounting/transfers", headers=h("finance"), json={
+        "company_id": cid, "from_account": bank["id"], "to_account": "gl:1030", "amount_minor": 500_000,
+        "description": "Top up petty cash"}))
+    je = ok(requests.get(f"{BASE}/finance/journals/{t['entry_id']}", headers=h("finance")))
+    assert {(ln["account"], ln["debit_minor"], ln["credit_minor"]) for ln in je["lines"]} == {("1030", 500_000, 0), ("1010", 0, 500_000)}
+    same = requests.post(f"{BASE}/accounting/transfers", headers=h("finance"), json={
+        "company_id": cid, "from_account": bank["id"], "to_account": bank["id"], "amount_minor": 1})
+    assert same.status_code == 400
+
+
+def test_bank_reconciliation_records_statement_and_status():
+    cid = company_id()
+    bank = a_bank(cid)
+    r = ok(requests.post(f"{BASE}/accounting/bank-reconciliations", headers=h("finance"), json={
+        "company_id": cid, "bank_account_id": bank["id"], "date": "2026-11-30", "statement_balance_minor": 1_000_000}))
+    assert r["status"] in ("reconciled", "not_reconciled")
+    if r["book_balance_minor"] is not None:
+        assert r["discrepancy_minor"] == 1_000_000 - r["book_balance_minor"]
+    listed = ok(requests.get(f"{BASE}/accounting/bank-reconciliations", params={"company_id": cid}, headers=h("finance")))
+    assert any(x["id"] == r["id"] for x in listed["items"])

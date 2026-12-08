@@ -251,7 +251,8 @@ async def post_cogs(so: dict, on: str) -> dict | None:
 # ---------- receipts ----------
 
 async def apply_receipt(inv: dict, *, amount_minor: int, on: str, by: dict, method: str, reference: str | None,
-                        payment_id: str | None = None, bank_line_id: str | None = None) -> dict:
+                        payment_id: str | None = None, bank_line_id: str | None = None,
+                        cash_account: str | None = None) -> dict:
     if inv["status"] not in OPEN:
         raise HTTPException(409, "Receipts apply to issued invoices with a balance")
     if amount_minor <= 0:
@@ -271,7 +272,7 @@ async def apply_receipt(inv: dict, *, amount_minor: int, on: str, by: dict, meth
         relieve = share(func["total_minor"], inv["total_minor"], res["paid_minor"], amount_minor)
         diff = bank_f - relieve
         dims = {"customer": inv["customer_code"]}
-        lines = [{"account": ACC["bank"], "debit_minor": bank_f, "dims": dims},
+        lines = [{"account": cash_account or ACC["bank"], "debit_minor": bank_f, "dims": dims},
                  {"account": ACC["ar"], "credit_minor": relieve, "dims": dims}]
         if diff > 0:
             lines.append({"account": ACC["fx"], "credit_minor": diff, "memo": "Realised FX gain"})
@@ -389,10 +390,43 @@ async def post_goods_receipt(gr: dict, po: dict) -> dict | None:
                              txn={"currency": po["currency"], "amount_minor": total, "rate": rate})
 
 
+async def settle_direct_payment(pmt: dict, *, on: str, by: dict, bank_line_id: str | None = None) -> dict:
+    """An approved direct payment (P12 Payments tab, no supplier invoice) confirmed as paid: Dr each account / Cr Bank."""
+    claimed = await db.ap_payments.update_one({"_id": pmt["_id"], "status": "approved"}, {"$set": {"status": "paying"}})
+    if not claimed.modified_count:
+        raise HTTPException(409, "This payment is already being settled")
+    try:
+        func_cur = (await company(pmt["company_id"]))["currency"]
+        lines, total_f = [], 0
+        for ln in pmt["lines"]:
+            f, _ = await convert(ln["amount_minor"], pmt["currency"], func_cur, on)
+            lines.append({"account": ln["account"], "debit_minor": f, "memo": ln.get("description")})
+            total_f += f
+        lines.append({"account": ACC["bank"], "credit_minor": total_f,
+                      "dims": {"bank_account": pmt.get("bank_account_id")}})
+        je = await ledger.post(company_id=pmt["company_id"], on=on, lines=lines,
+                               memo=f"Payment {pmt['number']} to {pmt.get('payee') or pmt.get('supplier_name') or ''}".strip(),
+                               source={"type": "ap_payment", "id": pmt["_id"], "number": pmt["number"]},
+                               idempotency_key=f"ap_payment:{pmt['_id']}", by=by,
+                               txn={"currency": pmt["currency"], "amount_minor": pmt["amount_minor"]})
+    except Exception:
+        await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"status": "approved"}})
+        raise
+    await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {
+        "status": "paid", "paid_date": je["date"], "entry_id": je["_id"], "bank_line_id": bank_line_id,
+        "reconciled": bool(bank_line_id), "paid_by": by}})
+    await audit.log(by, "ap_payment.paid", "ap_payment", pmt["_id"], after={"payment": pmt["number"],
+                                                                         "amount_minor": pmt["amount_minor"]},
+                    company_id=pmt["company_id"])
+    return await db.ap_payments.find_one({"_id": pmt["_id"]})
+
+
 async def settle_ap_payment(pmt: dict, *, on: str, by: dict, bank_line_id: str | None = None) -> dict:
     """An approved payment confirmed as paid (by hand or by a matched bank line): Dr AP / Cr Bank (+ FX)."""
     if pmt["status"] != "approved":
         raise HTTPException(409, "Only an approved payment can be marked paid")
+    if pmt.get("kind") == "direct":
+        return await settle_direct_payment(pmt, on=on, by=by, bank_line_id=bank_line_id)
     claimed = await db.ap_payments.update_one({"_id": pmt["_id"], "status": "approved"}, {"$set": {"status": "paying"}})
     if not claimed.modified_count:
         raise HTTPException(409, "This payment is already being settled")
@@ -763,33 +797,43 @@ class PayIn(BaseModel):
     note: str | None = Field(None, max_length=300)
 
 
-@router.post("/payables/{iid}/payments")
-async def request_payment(iid: str, body: PayIn, user: dict = Depends(require("finance", "create"))):
-    """Schedule a supplier payment. Payments always need a person's approval (AI-07), by the payment chain."""
-    inv = await get_scoped("supplier_invoices", iid, user, "Supplier invoice")
+async def schedule_payment(inv: dict, *, amount_minor: int, pay_date: str, bank_account_id: str | None, note: str | None,
+                           user: dict, group: dict | None = None) -> dict:
+    """Schedule a supplier payment against an open payable; it waits for the payment approval chain (AI-07)."""
     if not inv.get("ap") or inv["ap"]["status"] == "paid":
         raise HTTPException(409, "This invoice isn't an open payable")
     # reserve the amount against the unscheduled balance in one conditional update (no over-scheduling)
     reserved = await db.supplier_invoices.find_one_and_update(
-        {"_id": iid, "ap.status": {"$ne": "paid"}, "$expr": {"$gte": [
-            {"$subtract": ["$ap.balance_minor", {"$ifNull": ["$ap.scheduled_minor", 0]}]}, body.amount_minor]}},
-        {"$inc": {"ap.scheduled_minor": body.amount_minor}})
+        {"_id": inv["_id"], "ap.status": {"$ne": "paid"}, "$expr": {"$gte": [
+            {"$subtract": ["$ap.balance_minor", {"$ifNull": ["$ap.scheduled_minor", 0]}]}, amount_minor]}},
+        {"$inc": {"ap.scheduled_minor": amount_minor}})
     if not reserved:
         raise HTTPException(400, "Amount is more than the balance not already scheduled")
     pmt = {"_id": new_id("app"), "number": await seq.next_number("PAY", inv["company_id"]), "company_id": inv["company_id"],
-           "supplier_invoice_id": iid, "invoice_no": inv["invoice_no"], "supplier_code": inv["supplier_code"],
-           "supplier_name": inv["supplier_name"], "currency": inv["currency"], "amount_minor": body.amount_minor,
-           "pay_date": (body.pay_date or local_today()).isoformat(), "bank_account_id": body.bank_account_id,
-           "note": body.note, "status": "pending_approval", "requested_by": actor(user), "created_at": now()}
+           "supplier_invoice_id": inv["_id"], "invoice_no": inv["invoice_no"], "supplier_code": inv["supplier_code"],
+           "supplier_name": inv["supplier_name"], "currency": inv["currency"], "amount_minor": amount_minor,
+           "pay_date": pay_date, "bank_account_id": bank_account_id,
+           "note": note, "status": "pending_approval", "requested_by": actor(user), "created_at": now()}
     await db.ap_payments.insert_one(pmt)
     apr = await approvals.request(doc_type="payment", doc_id=pmt["_id"],
                                   title=f"Pay {inv['supplier_name']} {inv['invoice_no']}", requester=user,
-                                  amount_minor=body.amount_minor, currency=inv["currency"], company_id=inv["company_id"],
-                                  reason=body.note, link=f"/finance/payables/{iid}")
+                                  amount_minor=amount_minor, currency=inv["currency"], company_id=inv["company_id"],
+                                  reason=note, link=f"/finance/payables/{inv['_id']}")
     await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"approval_id": apr["_id"],
                                                                    **({"status": "approved"} if apr["status"] == "approved" else {})}})
-    await db.supplier_invoices.update_one({"_id": iid, "ap.status": "open"}, {"$set": {"ap.status": "scheduled"}})
-    return out(await db.ap_payments.find_one({"_id": pmt["_id"]}))
+    await db.supplier_invoices.update_one({"_id": inv["_id"], "ap.status": "open"}, {"$set": {"ap.status": "scheduled"}})
+    if group:
+        await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": group})
+    return await db.ap_payments.find_one({"_id": pmt["_id"]})
+
+
+@router.post("/payables/{iid}/payments")
+async def request_payment(iid: str, body: PayIn, user: dict = Depends(require("finance", "create"))):
+    """Schedule a supplier payment. Payments always need a person's approval (AI-07), by the payment chain."""
+    inv = await get_scoped("supplier_invoices", iid, user, "Supplier invoice")
+    pmt = await schedule_payment(inv, amount_minor=body.amount_minor, pay_date=(body.pay_date or local_today()).isoformat(),
+                                 bank_account_id=body.bank_account_id, note=body.note, user=user)
+    return out(pmt)
 
 
 @approvals.on_decided("payment")
@@ -801,6 +845,8 @@ async def _on_payment(apr: dict):
         await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"status": "approved", "approved_at": now()}})
     else:
         await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"status": "rejected"}})
+        if not pmt.get("supplier_invoice_id"):  # a direct payment (P12) holds nothing on an invoice
+            return
         await db.supplier_invoices.update_one({"_id": pmt["supplier_invoice_id"]},
                                               {"$inc": {"ap.scheduled_minor": -pmt["amount_minor"]}})
         inv = await db.supplier_invoices.find_one({"_id": pmt["supplier_invoice_id"]})
