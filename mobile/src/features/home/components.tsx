@@ -49,7 +49,7 @@ export function TileBand({ tiles, canSales }: { tiles: Tiles; canSales: boolean 
 }
 
 export type Clock = { has_employee: boolean; time_in?: string | null; time_out?: string | null; status?: string | null;
-  geo?: { lat: number; lng: number; accuracy_m?: number | null } | null };
+  photo_required?: boolean; geo?: { lat: number; lng: number; accuracy_m?: number | null } | null };
 
 /** Clock in or out with the phone's position; goes through the offline queue so it is never lost. */
 export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void }) {
@@ -57,13 +57,25 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
   const [notice, setNotice] = useState<Notice | null>(null);
   if (!clock.has_employee) return null;
   const inNow = !!clock.time_in && !clock.time_out;
+  const [photo, setPhoto] = useState<FilePart | null>(null);
+  const needPhoto = !inNow && !!clock.photo_required;
   const act = async (action: "in" | "out") => {
     setBusy(true);
     setNotice(null);
+    let shot = photo;
+    if (action === "in" && needPhoto && !shot) {
+      try { shot = await takePhoto("clock-in", true); } catch (e) { setNotice({ tone: "error", text: (e as Error).message }); }
+      if (!shot) { setBusy(false); setNotice((n) => n || { tone: "warn", text: "Take a photo to clock in." }); return; }
+      setPhoto(shot);
+    }
     let g: { lat?: number; lng?: number; accuracy_m?: number | null } = {};
-    try { g = await currentPosition(); } catch { /* clocking in never waits on GPS */ }
+    try { g = await currentPosition(); } catch { /* the server says if location is required */ }
+    const form: Record<string, string | number | FilePart> = { action, via: Platform.OS, captured_at: new Date().toISOString() };
+    if (g.lat != null && g.lng != null) { form.lat = g.lat; form.lng = g.lng; if (g.accuracy_m != null) form.accuracy_m = Math.round(g.accuracy_m); }
+    if (shot && action === "in") form.photo = shot;
     try {
-      const item = await outbox.submit({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", json: { action, ...g, via: Platform.OS } });
+      const item = await outbox.submit({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form });
+      if (item.status !== "parked") setPhoto(null);
       setNotice(noticeFor(item, action === "in" ? "Clocked in" : "Clocked out"));
       if (item.status === "sent") onDone();
     } finally { setBusy(false); }
@@ -79,7 +91,7 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
       {!clock.time_out && clock.status !== "leave" ? (
         <Pressable accessibilityRole="button" accessibilityLabel={inNow ? "Clock out" : "Clock in"} disabled={busy} onPress={() => act(inNow ? "out" : "in")}
           style={({ pressed }) => [st.pill, inNow ? { backgroundColor: "#202024" } : { backgroundColor: colors.blue }, (pressed || busy) && { opacity: 0.7 }]}>
-          <Text style={[st.pillText, { color: inNow ? colors.text : "#0A0A0B" }]}>{busy ? "Finding your location" : inNow ? "Clock out" : "Clock in"}</Text>
+          <Text style={[st.pillText, { color: inNow ? colors.text : "#0A0A0B" }]}>{busy ? "Saving" : inNow ? "Clock out" : needPhoto ? "Clock in with photo" : "Clock in"}</Text>
         </Pressable>
       ) : null}
       {notice ? <Text style={[st.meta, { color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}

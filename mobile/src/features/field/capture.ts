@@ -29,10 +29,11 @@ function toFile(asset: ImagePicker.ImagePickerAsset, base: string): FilePart {
 }
 
 /** Camera photo, or null when the user backs out. */
-export async function takePhoto(base = "photo"): Promise<FilePart | null> {
+export async function takePhoto(base = "photo", front = false): Promise<FilePart | null> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) throw new CaptureError("Camera is off for JB Elite. Turn it on in Settings to add a photo.");
-  const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 });
+  const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7,
+    cameraType: front ? ImagePicker.CameraType.front : ImagePicker.CameraType.back });
   return res.canceled || !res.assets[0] ? null : toFile(res.assets[0], base);
 }
 
