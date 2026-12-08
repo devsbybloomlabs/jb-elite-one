@@ -162,7 +162,7 @@ export function Panel({ title, aside, children, className, bodyClassName }) {
 /** The printed page of a document (invoice, receipt, report): white on the dark app, the only white surface. */
 export function PaperSheet({ children, label }) {
   return (
-    <article aria-label={label} className="paper rounded-[6px] bg-white px-6 py-8 text-[14px] text-neutral-800 sm:px-10 sm:py-10">
+    <article aria-label={label} className="paper rounded-[6px] bg-[#fff] px-6 py-8 text-[14px] text-neutral-800 sm:px-10 sm:py-10">
       {children}
     </article>
   );

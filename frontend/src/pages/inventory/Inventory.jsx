@@ -65,7 +65,7 @@ function ItemSheet({ sku, onClose, onAction, canEdit }) {
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/40">By location</h3>
               <ul className="space-y-1.5">
                 {data.locations.map((l) => (
-                  <li key={l.id} className="rounded-lg bg-black/30 px-3 py-2">
+                  <li key={l.id} className="rounded-lg bg-inset px-3 py-2">
                     <div className="flex items-center justify-between gap-2">
                       <span>{l.location} <span className="text-white/40">{l.country}</span></span>
                       <span className="tabular-nums">{l.available} free · {l.qty_reserved} reserved · {l.qty_on_hand} on hand {l.alert && <Status value={l.alert} />}</span>

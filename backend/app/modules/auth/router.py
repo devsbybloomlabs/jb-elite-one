@@ -4,7 +4,7 @@ import jwt
 import pyotp
 import segno
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core import audit, config
 from app.core.auth import check_login_lock, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
@@ -97,6 +97,19 @@ async def mfa_verify(body: MfaVerifyIn):
 @router.get("/me")
 async def me(user: dict = Depends(current_user_allow_setup)):
     return {"user": public_user(user), "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user)}
+
+
+class PrefsIn(BaseModel):
+    theme: str | None = Field(None, pattern="^(system|light|dark)$")
+
+
+@router.patch("/me/prefs")
+async def set_prefs(body: PrefsIn, user: dict = Depends(current_user_allow_setup)):
+    """Personal display choices that follow the person across devices (P11.1: light or dark theme)."""
+    changes = {f"prefs.{k}": v for k, v in body.model_dump(exclude_none=True).items()}
+    if changes:
+        await db.users.update_one({"_id": user["_id"]}, {"$set": changes})
+    return {"prefs": {**(user.get("prefs") or {}), **body.model_dump(exclude_none=True)}}
 
 
 @router.post("/mfa/setup")

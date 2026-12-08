@@ -13,6 +13,7 @@ import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";
 import { php } from "./dashboard/util";
 import { CHART_RESIZE_MS } from "@/lib/motion";
+import { useChartColors } from "@/lib/theme";
 
 const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
 const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
@@ -82,6 +83,7 @@ function Tip({ active, payload }) {
 }
 
 export default function Dashboard() {
+  const cc = useChartColors();
   const { data: d, error } = useApi("/dashboard");
   const { can } = useAuth();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -110,7 +112,7 @@ export default function Dashboard() {
                 <YAxis axisLine={false} tickLine={false} width={64} tickFormatter={php} tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 11 }} />
                 <Tooltip cursor={false} content={<Tip />} />
                 <Bar dataKey="php_minor" radius={[6, 6, 6, 6]}>
-                  {d.sales_by_month.map((m) => <Cell key={m.month} fill={m.month === cur ? "#1F99DD" : "rgba(255,255,255,0.16)"} />)}
+                  {d.sales_by_month.map((m) => <Cell key={m.month} fill={m.month === cur ? "#1F99DD" : cc.muted} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer></div>

@@ -87,7 +87,7 @@ function Attachments({ post }) {
   return (
     <div className="mt-3 grid gap-2">
       {isImg(first) && (
-        <a href={activityFileUrl(post.id, first.id)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl bg-black/30">
+        <a href={activityFileUrl(post.id, first.id)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl bg-inset">
           <img src={activityFileUrl(post.id, first.id)} alt={first.name || "Photo"} loading="lazy" className="aspect-[4/3] w-full object-cover" />
         </a>
       )}
@@ -128,7 +128,7 @@ function Comments({ post, onCount }) {
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
   return (
-    <div className="mt-3 grid gap-3 rounded-xl bg-black/20 p-3">
+    <div className="mt-3 grid gap-3 rounded-xl bg-inset p-3">
       {error && <p className="text-[13px] text-red-300">{error}</p>}
       {(items || []).map((c) => (
         <div key={c.id} className="flex gap-2.5">

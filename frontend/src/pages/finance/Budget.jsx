@@ -82,7 +82,7 @@ function Patterns({ company }) {
                 <BarChart data={item.months.map((m, i) => ({ m, v: item.history[i], unusual: item.unusual.some((u) => u.month === m) }))}>
                   <XAxis dataKey="m" tickFormatter={(m) => m.slice(5)} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis hide />
-                  <Tooltip formatter={(v) => whole(v, data.currency)} labelStyle={{ color: "#fff" }} contentStyle={{ background: "#111214", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12 }} />
+                  <Tooltip formatter={(v) => whole(v, data.currency)} labelStyle={{ color: "rgb(var(--fg))" }} contentStyle={{ background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12 }} />
                   <Bar dataKey="v" radius={[4, 4, 0, 0]} fill="#1F99DD" />
                 </BarChart>
               </ResponsiveContainer></div>

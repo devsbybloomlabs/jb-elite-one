@@ -107,7 +107,7 @@ function DealCard({ o, staleDays, onOpen, onChanged, canDrag }) {
   const { onKeyDown, ...pointer } = listeners || {};
   return (
     <li ref={setNodeRef} style={style} {...pointer}
-        className={`rounded-xl transition-shadow ${o.stale ? "bg-amber-400/[0.12]" : "bg-black/30"} ${isDragging ? "opacity-90 shadow-2xl ring-2 ring-jb" : ""} ${canDrag && o.stage !== "won" ? "cursor-grab select-none touch-manipulation active:cursor-grabbing" : ""}`}>
+        className={`rounded-xl transition-shadow ${o.stale ? "bg-amber-400/[0.12]" : "bg-inset"} ${isDragging ? "opacity-90 shadow-2xl ring-2 ring-jb" : ""} ${canDrag && o.stage !== "won" ? "cursor-grab select-none touch-manipulation active:cursor-grabbing" : ""}`}>
       <div className="transition [contain-intrinsic-size:auto_150px] [content-visibility:auto] hover:bg-white/[0.06]">
         <div className="flex items-start">
           <button type="button" onClick={onOpen} className="min-w-0 flex-1 p-3 pb-2 text-left">

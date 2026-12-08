@@ -46,7 +46,7 @@ export default function MfaSetup({ embedded = false }) {
       </ol>
       {setup && (
         <div className="flex flex-col items-center gap-3">
-          <div className="rounded-xl bg-white p-2" dangerouslySetInnerHTML={{ __html: setup.qr_svg }} />
+          <div className="rounded-xl bg-[#fff] p-2" dangerouslySetInnerHTML={{ __html: setup.qr_svg }} />
           <code className="break-all rounded-lg bg-ink-900 px-3 py-2 text-xs text-white/70">{setup.secret}</code>
         </div>
       )}

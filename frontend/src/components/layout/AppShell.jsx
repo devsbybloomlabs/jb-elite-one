@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePresenceHeartbeat } from "@/lib/presence";
+import ThemeToggle from "@/components/layout/ThemeToggle";
+import { useTheme } from "@/lib/theme";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
@@ -18,6 +20,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 
 export default function AppShell() {
   usePresenceHeartbeat(true);
+  const { adopt } = useTheme();
   const { user, modules, logout, can } = useAuth();
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();
@@ -63,6 +66,7 @@ export default function AppShell() {
   // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden; the
   // sidebar's "Report a bug" opens a short form that can send the report or start pinning on the page.
   // The signed-in user is passed so the widget never asks for a name.
+  useEffect(() => { adopt(user?.prefs?.theme); }, [adopt, user?.prefs?.theme]);  // a saved choice from another device
   useEffect(() => startBugSmash(process.env, user && { name: user.name, email: user.email }), [user?.name, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reportOpen, setReportOpen] = useState(false);
   const reportBug = useMemo(() => (bugsmashEnabled() ? () => { setDrawer(false); setReportOpen(true); } : null), []);
@@ -79,13 +83,13 @@ export default function AppShell() {
       {/* One in-flow sidebar whose width is a CSS transition (compositor-friendly easing, no JS per frame). Its contents have fixed
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
       <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
-        <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-[#0f0f10] p-3">
+        <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
         </div>
       </aside>
 
       <Sheet open={drawer} onOpenChange={setDrawer}>
-        <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-[#0f0f10] p-4 text-white">
+        <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-panel p-4 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
           <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
@@ -104,6 +108,7 @@ export default function AppShell() {
             <span>Search</span>
             <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/60">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
           </button>
+          <ThemeToggle />
           <NavLink to="/help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <CircleQuestionMark size={18} />
           </NavLink>

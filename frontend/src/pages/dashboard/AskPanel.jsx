@@ -43,7 +43,7 @@ export default function AskPanel() {
         ))}
       </div>
       {res && (
-        <div className="mt-3 space-y-3 rounded-xl bg-black/30 p-3">
+        <div className="mt-3 space-y-3 rounded-xl bg-inset p-3">
           <p role="status" className="text-sm leading-relaxed text-white/85">{res.answer}</p>
           {res.recommendations?.length > 0 && (
             <div aria-label="Recommended actions" role="group">

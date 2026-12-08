@@ -108,7 +108,7 @@ export default function QuoteBuilder() {
           <Card title="Items">
             <div className="space-y-3">
               {lines.map((l, i) => (
-                <div key={i} className="grid gap-2 rounded-xl bg-black/25 p-3 sm:grid-cols-[1fr_80px_100px_130px_auto] sm:items-end">
+                <div key={i} className="grid gap-2 rounded-xl bg-inset p-3 sm:grid-cols-[1fr_80px_100px_130px_auto] sm:items-end">
                   <div>
                     <p className="mb-1.5 text-xs font-medium text-white/60">Part</p>
                     <SkuPicker value={l.sku} companyId={detail?.company_id} currency={currency} label={`Part for line ${i + 1}`}

@@ -26,10 +26,66 @@
   --radius: 0.75rem;
 
   --jb: #1f99dd;
-  --jb-soft: #5bb8ec;
   --surface: #131416;
   --surface-2: #1b1d20;
+
+  /* theme tokens as space-separated RGB (P11.1), read by tailwind.config.js */
+  --fg: 255 255 255;
+  --ink-950: 0 0 0;
+  --ink-900: 10 10 11;
+  --ink-800: 19 20 22;
+  --ink-700: 27 29 32;
+  --ink-600: 38 41 45;
+  --panel: 15 15 16;
+  --sunk: 0 0 0;
+  --jb-soft: 91 184 236;
 }
+
+/* Light theme: dark ink on a pale ground, white cards one tone step up, a deeper JB blue for small link text. */
+html.light {
+  --background: 220 20% 97%;
+  --foreground: 220 12% 5%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 12% 5%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 12% 5%;
+  --primary: 202 75% 49%;
+  --primary-foreground: 0 0% 0%;
+  --secondary: 220 14% 93%;
+  --secondary-foreground: 220 12% 5%;
+  --muted: 220 14% 93%;
+  --muted-foreground: 220 8% 38%;
+  --accent: 220 14% 91%;
+  --accent-foreground: 220 12% 5%;
+  --border: 220 13% 88%;
+  --input: 220 13% 85%;
+  --ring: 202 75% 40%;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+
+  --fg: 11 12 14;
+  --ink-950: 255 255 255;
+  --ink-900: 246 247 249;
+  --ink-800: 255 255 255;
+  --ink-700: 238 240 243;
+  --ink-600: 226 229 234;
+  --panel: 255 255 255;
+  --sunk: 120 130 145;
+  --jb-soft: 15 94 140;
+}
+
+/* Status text written for dark surfaces (amber-300, red-300, emerald-300) is too light on white: darker steps */
+html.light .text-amber-100, html.light .text-amber-200, html.light .text-amber-300 { color: #a14a06; }
+html.light .text-red-200, html.light .text-red-300, html.light .text-red-400,
+html.light .text-rose-300, html.light .text-rose-400 { color: #b91c1c; }
+html.light .text-emerald-300, html.light .text-emerald-400 { color: #047857; }
+
+/* Charts set dark-theme colours as SVG attributes; CSS beats those attributes, so the light theme restyles them here */
+html.light .recharts-text, html.light .recharts-cartesian-axis-tick-value { fill: rgba(11, 12, 14, 0.6); }
+html.light .recharts-cartesian-axis-line, html.light .recharts-cartesian-axis-tick-line { stroke: rgba(11, 12, 14, 0.2); }
+html.light .recharts-cartesian-grid line { stroke: rgba(11, 12, 14, 0.08); }
+html.light .recharts-reference-line line { stroke: rgba(11, 12, 14, 0.3); }
+html.light .recharts-tooltip-cursor { fill: rgba(11, 12, 14, 0.05); stroke: rgba(11, 12, 14, 0.25); }
 
 html,
 body,
@@ -39,8 +95,8 @@ body,
 
 body {
   margin: 0;
-  background: #0a0a0b;
-  color: #f4f6f8;
+  background: rgb(var(--ink-900));
+  color: rgb(var(--fg));
   font-family: "Manrope", ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -53,6 +109,13 @@ body {
 }
 
 @layer components {
+  /* a sunken area inside a card (code blocks, nested lists, comment threads): darker in dark mode, a faint grey in light */
+  .bg-inset {
+    background-color: rgb(0 0 0 / 0.3);
+  }
+  html.light .bg-inset {
+    background-color: rgb(11 12 14 / 0.04);
+  }
   .card {
     @apply relative overflow-hidden rounded-card border border-white/[0.06] bg-ink-800/90;
   }
@@ -71,6 +134,8 @@ body {
     radial-gradient(45% 40% at 85% 100%, rgba(31, 153, 221, 0.14), transparent 70%),
     #0a0a0b;
 }
+
+html.light .board-glow { background: rgb(var(--ink-900)); }
 
 .card-glow::before {
   content: "";

@@ -45,7 +45,7 @@ function AskBox() {
         ))}
       </div>
       {res && (
-        <div className="relative mt-3 space-y-3 rounded-xl bg-black/40 p-3" aria-live="polite">
+        <div className="relative mt-3 space-y-3 rounded-xl bg-inset p-3" aria-live="polite">
           <div role="status" aria-label="Answer">
             <p className="whitespace-pre-line text-sm leading-relaxed text-white/85">{res.answer}</p>
             {res.steps?.length > 0 && (

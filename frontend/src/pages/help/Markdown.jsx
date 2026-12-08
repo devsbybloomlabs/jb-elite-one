@@ -23,7 +23,7 @@ function GuideImage({ src, alt }) {
   }, [src]);
   if (url === "") return null;
   return (
-    <span className="my-4 block overflow-hidden rounded-xl border border-white/10 bg-black/40">
+    <span className="my-4 block overflow-hidden rounded-xl border border-white/10 bg-inset">
       {url ? <img src={url} alt={alt} loading="lazy" className="block w-full" /> : <span className="block aspect-[16/10]" aria-hidden />}
       {alt && <span className="block px-3 py-2 text-xs text-white/55">{alt}</span>}
     </span>

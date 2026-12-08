@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
 import MfaSetup from "@/pages/MfaSetup";
@@ -75,6 +76,7 @@ function Guard({ module, children }) {
 
 export default function App() {
   return (
+    <ThemeProvider>
     <AuthProvider>
       <BrowserRouter>
         <Suspense fallback={<Splash />}>
@@ -119,5 +121,6 @@ export default function App() {
         <Toaster position="bottom-right" />
       </BrowserRouter>
     </AuthProvider>
+    </ThemeProvider>
   );
 }

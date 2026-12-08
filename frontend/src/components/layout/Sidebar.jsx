@@ -122,9 +122,9 @@ function ModuleRow({ item, onNavigate }) {
 function Tile({ icon: Icon, active, count }) {
   return (
     <span className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
-      active ? "bg-white text-black" : "bg-white/[0.05] text-white/75 group-hover:bg-white/10"}`}>
+      active ? "bg-white text-ink-950" : "bg-white/[0.05] text-white/75 group-hover:bg-white/10"}`}>
       <Icon size={18} />
-      {count > 0 && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[#0f0f10] bg-jb" />}
+      {count > 0 && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-panel bg-jb" />}
     </span>
   );
 }
@@ -187,7 +187,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [onClose]);
   return (
-    <div ref={ref} className="nav-in fixed left-[92px] z-50 max-h-[70vh] w-60 overflow-y-auto rounded-2xl border border-white/10 bg-[#141414] p-2 text-white shadow-2xl"
+    <div ref={ref} className="nav-in fixed left-[92px] z-50 max-h-[70vh] w-60 overflow-y-auto rounded-2xl border border-white/10 bg-ink-800 p-2 text-white shadow-2xl"
          style={{ top: Math.max(12, Math.min(top, window.innerHeight - 320)) }}>
       <p className="px-3 pb-1 pt-1 text-xs font-semibold text-white/45">{section.label}</p>
       <nav aria-label={`${section.label} modules`} className="flex flex-col gap-0.5">

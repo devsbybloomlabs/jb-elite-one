@@ -7,7 +7,7 @@ import { usePortal } from "@/pages/portal/ui";
 
 function Frame({ title, sub, children }) {
   return (
-    <div className="board-glow grid min-h-screen place-items-center bg-black px-4 py-10 text-white">
+    <div className="board-glow grid min-h-screen place-items-center bg-ink-900 px-4 py-10 text-white">
       <main className="card w-full max-w-md p-6 sm:p-8">
         <div className="mb-5 flex items-center gap-3">
           <img src="/jb-logo.png" alt="" className="h-10 w-10 rounded-full" />

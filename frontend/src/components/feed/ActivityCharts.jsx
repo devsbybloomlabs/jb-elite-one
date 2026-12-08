@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApi } from "@/lib/useApi";
 import { tagHref } from "@/components/feed/StoryCard";
+import { useChartColors } from "@/lib/theme";
 
 const SERIES = [{ key: "posts", label: "Posts", color: "#1F99DD" }, { key: "comments", label: "Comments", color: "#D18A2A" }];
 const AXIS = "rgba(255,255,255,0.45)";
@@ -38,6 +39,7 @@ function Legend() {
 }
 
 export default function ActivityCharts({ days: initial = 30 }) {
+  const cc = useChartColors();
   const [days, setDays] = useState(initial);
   const [table, setTable] = useState(false);
   const { data } = useApi("/activity/stats", { days });
@@ -82,7 +84,7 @@ export default function ActivityCharts({ days: initial = 30 }) {
                   <Tooltip content={<Tip />} cursor={{ stroke: "rgba(255,255,255,0.25)", strokeWidth: 1 }} />
                   {SERIES.map((s) => (
                     <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false}
-                          activeDot={{ r: 4, stroke: "#131416", strokeWidth: 2 }} isAnimationActive={false} />
+                          activeDot={{ r: 4, stroke: cc.ring, strokeWidth: 2 }} isAnimationActive={false} />
                   ))}
                 </LineChart>
               </ResponsiveContainer>

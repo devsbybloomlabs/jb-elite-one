@@ -26,9 +26,9 @@ function Donut({ value }) {
   const c = 2 * Math.PI * r;
   return (
     <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0" role="img" aria-label={`Completion rate ${value ?? 0}%`}>
-      <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
-      <circle cx="50" cy="50" r={r} fill="none" stroke="#1F99DD" strokeWidth="10" strokeLinecap="round"
-              strokeDasharray={`${(v / 100) * c} ${c}`} transform="rotate(-90 50 50)" />
+      <circle cx="50" cy="50" r={r} fill="none" className="stroke-white/10" strokeWidth="10" />
+      {v > 0 && <circle cx="50" cy="50" r={r} fill="none" stroke="#1F99DD" strokeWidth="10" strokeLinecap="round"
+              strokeDasharray={`${(v / 100) * c} ${c}`} transform="rotate(-90 50 50)" />}
       <text x="50" y="55" textAnchor="middle" className="fill-white text-[20px] font-bold">{value == null ? "–" : `${Math.round(value)}%`}</text>
     </svg>
   );

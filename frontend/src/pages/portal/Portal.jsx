@@ -41,7 +41,7 @@ function Shell({ children }) {
   const { me, signOut } = usePortal();
   const nav = SECTION_NAV.filter((s) => me.sections.includes(s.key));
   return (
-    <div className="min-h-screen bg-black text-white">
+    <div className="min-h-screen bg-ink-900 text-white">
       <header className="sticky top-0 z-20 border-b border-white/10 bg-black/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Brand sub={me.customer.name} />

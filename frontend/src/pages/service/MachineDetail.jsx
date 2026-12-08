@@ -14,7 +14,7 @@ import { Risk } from "./Machines";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 
 const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
-const TIP = { contentStyle: { background: "#111", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, fontSize: 12 } };
+const TIP = { contentStyle: { background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12, fontSize: 12 } };
 const DAYS = [{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }];
 
 /** MAI-01 / INT-08: upload a machine export (USB stick or equipment interface). */

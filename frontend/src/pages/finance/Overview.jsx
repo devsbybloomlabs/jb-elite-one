@@ -6,6 +6,7 @@ import { Alert, Button, PageHeader } from "@/components/ui";
 import { Card, Status, useAction } from "@/components/biz";
 import { Figure, compact, php } from "./common";
 import { CHART_RESIZE_MS } from "@/lib/motion";
+import { useChartColors } from "@/lib/theme";
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -71,6 +72,7 @@ function Analyst() {
 }
 
 export default function Overview() {
+  const cc = useChartColors();
   const { data, error } = useApi("/finance/overview");
   const t = data?.todo;
   return (
@@ -105,7 +107,7 @@ export default function Overview() {
                   <Tooltip content={<Tip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
                   <ReferenceLine y={0} stroke="rgba(255,255,255,0.25)" />
                   <Bar dataKey="in_minor" stackId="a" fill="#1F99DD" radius={[4, 4, 0, 0]} name="In" />
-                  <Bar dataKey="out_neg" stackId="a" fill="rgba(255,255,255,0.28)" radius={[0, 0, 4, 4]} name="Out" />
+                  <Bar dataKey="out_neg" stackId="a" fill={cc.muted} radius={[0, 0, 4, 4]} name="Out" />
                 </BarChart>
               </ResponsiveContainer></div>
             </div>
