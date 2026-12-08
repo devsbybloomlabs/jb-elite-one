@@ -12,9 +12,11 @@ from app.modules.hr.parallel import router as parallel_router
 from app.modules.hr.payroll import router as payroll_router
 from app.modules.hr.talent import router as talent_router
 from app.modules.hr.time import router as time_router
+from app.modules.hr.statutory_reports import router as statutory_router
+from app.modules.hr.privacy import router as privacy_router
 
 router = APIRouter(prefix="/hr", tags=["hr"])
-for r in (me_router, employees_router, time_router, payroll_router, talent_router, admin_router, parallel_router):
+for r in (me_router, employees_router, time_router, payroll_router, talent_router, admin_router, parallel_router, statutory_router, privacy_router):
     router.include_router(r)
 
 
