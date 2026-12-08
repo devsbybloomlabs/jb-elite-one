@@ -121,4 +121,37 @@ test.describe("P11 Home feed", () => {
     expect(Math.round(row.record.clock_in_geo.accuracy_m)).toBe(18);
     await ctx.close();
   });
+
+  test("P11.1 SAL-03 drag a deal between pipeline stages; PO received is refused, Lost asks why", async ({ page, request }) => {
+    const rep = await apiAs(request, "usr_rep_ph");
+    const title = `Drag deal ${uid()}`;
+    const opp = (await rep.post("/opportunities", { customer_code: "CUS-0004", title, rfq: { items: [{ sku: "SPR-BELT-TH", qty: 1 }] } })).body;
+    await loginAs(page, request, "usr_rep_ph", "/sales");
+    await page.getByRole("button", { name: "My deals" }).or(page.getByRole("button", { name: "All deals" })).first().click();
+    const card = page.locator("li").filter({ hasText: title }).first();
+    await expect(card).toBeVisible({ timeout: 20000 });
+    const drag = async (stage) => {
+      await page.waitForLoadState("networkidle");
+      await card.scrollIntoViewIfNeeded();
+      const box = await card.boundingBox();
+      const target = await page.getByRole("region", { name: stage, exact: true }).boundingBox();
+      await page.mouse.move(box.x + 20, box.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 40, box.y + 40, { steps: 5 });
+      await page.mouse.move(target.x + target.width / 2, target.y + 60, { steps: 12 });
+      await page.mouse.up();
+    };
+    await drag("Quoted");
+    await expect(page.getByText(`Moved "${title}" to Quoted`)).toBeVisible();
+    await expect.poll(async () => (await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("quoted");
+    await expect(page.getByRole("region", { name: "Quoted", exact: true }).getByText(title)).toBeVisible();
+    await drag("PO received");
+    await expect(page.getByText(/moves to PO received when the customer's PO is recorded/)).toBeVisible();
+    expect((await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("quoted");
+    await drag("Lost");
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Why was it lost?").fill("Budget cut");
+    await dlg.getByRole("button", { name: "Mark lost" }).click();
+    await expect.poll(async () => (await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("lost");
+  });
 });

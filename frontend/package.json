@@ -4,6 +4,8 @@
   "private": true,
   "dependencies": {
     "@craco/craco": "7",
+    "@dnd-kit/core": "^6",
+    "@dnd-kit/utilities": "^3",
     "@gsap/react": "^2.1.2",
     "@radix-ui/react-checkbox": "^1.4.1",
     "@radix-ui/react-dialog": "^1.3.1",
