@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/useApi";
@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
 import { Aging } from "./Receivables";
 import { money, today } from "./common";
+import { DueBadge, useFinance } from "./kit";
 
 function PayableDetail({ id }) {
   const { can } = useAuth();
@@ -26,8 +27,9 @@ function PayableDetail({ id }) {
   };
   return (
     <>
-      <Link to="/finance/payables" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Payables</Link>
-      <PageHeader title={`${p.supplier_name} · ${p.invoice_no}`} sub={`PO ${p.po_number}, three-way match ${p.status.replace(/_/g, " ")}`}
+      <Link to="/finance/purchase-invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Purchase invoices</Link>
+      <PageHeader title={`${p.supplier_name} · ${p.invoice_no}`}
+        sub={<>Purchase order <Link to="/purchasing/orders" className="text-jb-soft hover:underline">{p.po_number}</Link>, three-way match {p.status.replace(/_/g, " ")}</>}
         actions={p.ap && p.ap.status !== "paid" && p.ap.balance_minor - scheduled > 0 && can("finance", "create") &&
           <Button onClick={() => { setF({ amount: fromMinor(p.ap.balance_minor - scheduled), date: p.ap.due_date < today() ? today() : p.ap.due_date, note: "" }); setOpen(true); }}>Schedule payment</Button>} />
       <section className="card mb-5 p-6">
@@ -65,18 +67,22 @@ function PayableDetail({ id }) {
   );
 }
 
+/** Purchase invoices (P12; was Payables): supplier invoices that passed the three-way match, for the company in focus. */
 export default function Payables() {
   const { id } = useParams();
   const nav = useNavigate();
+  const [sp] = useSearchParams();
+  const { companyId } = useFinance();
   const [status, setStatus] = useState("open");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(sp.get("q") || "");
   const dq = useDebounced(q);
-  const { data, loading, error } = useApi(id ? null : "/finance/payables", { status: status === "all" ? undefined : status, q: dq || undefined });
+  const { data, loading, error } = useApi(id || !companyId ? null : "/finance/payables",
+    { company_id: companyId, status: status === "all" ? undefined : status, q: dq || undefined });
   if (id) return <PayableDetail id={id} />;
   return (
     <>
-      <PageHeader title="Payables" sub="Supplier invoices that passed the three-way match, with due dates and payments." />
-      <Aging kind="ap" />
+      <PageHeader title="Purchase invoices" sub="Supplier invoices that passed the three-way match, with due dates and payments." />
+      <Aging kind="ap" companyId={companyId} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select label="Show" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "open", label: "Unpaid" }, { value: "scheduled", label: "Payment scheduled" }, { value: "paid", label: "Paid" }, { value: "all", label: "All" }]} />
@@ -84,11 +90,14 @@ export default function Payables() {
       </div>
       {error && <Alert>{error}</Alert>}
       {data?.awaiting_match > 0 && <p className="mb-3 text-sm text-amber-300">{data.awaiting_match} supplier invoices are waiting on a three-way match in Purchasing before they can be paid.</p>}
-      <DataTable rows={data?.items} loading={loading} exportDataset="payables" onRowClick={(r) => nav(`/finance/payables/${r.id}`)} empty="No payables match."
+      <DataTable rows={data?.items} loading={loading} exportDataset="payables" onRowClick={(r) => nav(`/finance/purchase-invoices/${r.id}`)} empty="No payables match."
         columns={[
+          { key: "invoice_date", label: "Issued", className: "whitespace-nowrap" },
           { key: "supplier_name", label: "Supplier" }, { key: "invoice_no", label: "Invoice" }, { key: "po_number", label: "PO" },
-          { key: "due", label: "Due", render: (r) => <span className={r.days_overdue ? "text-red-300" : ""}>{r.ap.due_date}{r.days_overdue ? ` (${r.days_overdue}d late)` : ""}</span> },
-          { key: "status", label: "Status", render: (r) => <><Status value={r.ap.status} />{r.pending_payment && <span className="ml-1"><Status value={r.pending_payment.status} /></span>}</> },
+          { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => r.ap.due_date },
+          { key: "status", label: "Status", render: (r) => <span className="flex flex-wrap gap-1">
+            <DueBadge status={r.ap.status === "paid" ? "paid" : "issued"} dueDate={r.ap.due_date} daysOverdue={r.days_overdue} today={today()} />
+            {r.pending_payment && <Status value={r.pending_payment.status} />}</span> },
           { key: "bal", label: "To pay", className: "text-right", render: (r) => money(r.ap.balance_minor, r.currency) },
         ]} />
     </>
