@@ -49,7 +49,7 @@ test("P4 FIN-01 FIN-02 FIN-03 FIN-04 FIN-05 FIN-06 FIN-09 INT-05 invoice to ledg
   const inv = (await acct.get(`/finance/invoices/${invId}`)).body;
   const ref = uid("FT");
   const csv = `date,description,reference,amount\n${new Date().toISOString().slice(0, 10)},INWARD TT CAVITE TEST,${ref} ${number},${(inv.balance_minor / 100).toFixed(2)}\n`;
-  await page.getByRole("link", { name: "Bank", exact: true }).click();
+  await page.getByRole("link", { name: "Bank reconciliations", exact: true }).click();
   await page.getByLabel("Account", { exact: true }).click();
   await page.getByRole("option", { name: /BDO Peso current/ }).click();
   await page.locator('input[type="file"]').setInputFiles({ name: "bdo.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -59,12 +59,12 @@ test("P4 FIN-01 FIN-02 FIN-03 FIN-04 FIN-05 FIN-06 FIN-09 INT-05 invoice to ledg
   await expect(page.getByRole("row").filter({ hasText: ref })).toHaveCount(0);
 
   // the invoice is paid, with both receipts
-  await page.goto(`/finance/receivables/${invId}`);
+  await page.goto(`/finance/sales-invoices/${invId}`);
   await expect(page.getByText("Paid in full")).toBeVisible();
   await expect(page.getByText(/reconciled/)).toBeVisible();
 
   // FIN-05: the journal holds the invoice, cost of sales and both receipts, all from documents
-  await page.getByRole("link", { name: "Ledger", exact: true }).click();
+  await page.getByRole("link", { name: "Journal entries", exact: true }).click();
   await page.getByLabel("Search").fill(number);
   await expect(page.getByRole("row").filter({ hasText: `Invoice ${number}` })).toBeVisible();
   await expect(page.getByRole("cell", { name: `receipt ${number}`, exact: true })).toHaveCount(2);

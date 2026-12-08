@@ -91,7 +91,7 @@ export function FinanceNav() {
       <aside className="hidden lg:block">
         <div className="sticky top-4 space-y-5">
           {companies.length > 1 && (
-            <select aria-label="Company" value={companyId || ""} onChange={(e) => setCompanyId(e.target.value)}
+            <select aria-label="Business" value={companyId || ""} onChange={(e) => setCompanyId(e.target.value)}
               className="w-full rounded-xl bg-ink-800 px-3 py-2.5 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-jb">
               {companies.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
@@ -109,7 +109,7 @@ export function FinanceNav() {
                           className={({ isActive }) => cn("flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-[14px] transition",
                             isActive ? "bg-white/[0.06] font-semibold text-white" : "text-white/60 hover:bg-white/[0.03] hover:text-white")}>
                           <span className="truncate">{i.label}</span>
-                          {n != null && <span className="shrink-0 text-[13px] tabular-nums text-white/40">{n.toLocaleString("en-US")}</span>}
+                          {n != null && <span aria-hidden className="shrink-0 text-[13px] tabular-nums text-white/40">{n.toLocaleString("en-US")}</span>}
                         </NavLink>
                       </li>
                     );

@@ -48,7 +48,7 @@ async function approve(request, docId, who = "usr_fin") {
 test.describe("Finance: receivables and payables", () => {
   test("FIN-01 a project order bills its down payment on acceptance, shown with the milestone", async ({ page, request }) => {
     const so = await acceptedOrder(request, "KIT-CHG-QFN55", 1);
-    await loginAs(page, request, "usr_acct", "/finance/receivables?status=draft");
+    await loginAs(page, request, "usr_acct", "/finance/sales-invoices?status=draft");
     await page.getByLabel("Search").fill(so.number);
     await expect(page.getByRole("cell", { name: `${so.number} · 30%` })).toBeVisible();
   });
@@ -59,7 +59,7 @@ test.describe("Finance: receivables and payables", () => {
     const fin = await apiAs(request, "usr_acct");
     const billing = await fin.get(`/finance/orders/${so.id}/billing`);
     const inv = billing.body.milestones[0].invoice;
-    await loginAs(page, request, "usr_acct", `/finance/receivables/${inv.id}`);
+    await loginAs(page, request, "usr_acct", `/finance/sales-invoices/${inv.id}`);
     await expect(page.getByRole("heading", { name: "Draft invoice" })).toBeVisible();
     await page.getByRole("button", { name: "Issue invoice" }).click();
     await expect(page.getByRole("heading", { name: /Invoice INV-PH-/ })).toBeVisible();
@@ -70,7 +70,7 @@ test.describe("Finance: receivables and payables", () => {
 
   test("FIN-02 recording receipts moves an invoice to partly paid then paid", async ({ page, request }) => {
     const inv = await issuedInvoice(request, 1000000);
-    await loginAs(page, request, "usr_acct", `/finance/receivables/${inv.id}`);
+    await loginAs(page, request, "usr_acct", `/finance/sales-invoices/${inv.id}`);
     await page.getByRole("button", { name: "Record receipt" }).click();
     await page.getByLabel("Amount (PHP)").fill("4000");
     await page.getByLabel("Reference").fill("CHK-1001");
@@ -94,7 +94,7 @@ test.describe("Finance: receivables and payables", () => {
     await buyer.post(`/purchasing/orders/${po.body.id}/receipts`, { lines: [{ sku, qty: 2 }] });
     const si = await buyer.post(`/purchasing/orders/${po.body.id}/invoices`, { invoice_no: uid("SI"), currency: "PHP",
       lines: [{ sku, qty: 2, unit_price_minor: 300000 }] });
-    await loginAs(page, request, "usr_acct", `/finance/payables/${si.body.id}`);
+    await loginAs(page, request, "usr_acct", `/finance/purchase-invoices/${si.body.id}`);
     await page.getByRole("button", { name: "Schedule payment" }).click();
     await page.getByRole("button", { name: "Send for approval" }).click();
     await expect(page.getByText("pending approval")).toBeVisible();
@@ -108,7 +108,7 @@ test.describe("Finance: receivables and payables", () => {
   });
 
   test("FIN-02 receivables aging shows every bucket and exports", async ({ page, request }) => {
-    await loginAs(page, request, "usr_fin", "/finance/receivables");
+    await loginAs(page, request, "usr_fin", "/finance/sales-invoices");
     const aging = page.getByRole("region", { name: "Receivables by age" });
     for (const b of ["Not yet due", "1-30 days", "31-60 days", "61-90 days", "Over 90 days"]) await expect(aging.getByText(b)).toBeVisible();
     await expect(page.getByRole("link", { name: "CSV" })).toBeVisible();
@@ -120,7 +120,7 @@ test.describe("Finance: collections and bank", () => {
     const inv = await issuedInvoice(request, 300000, 40); // 10 days overdue
     const admin = await apiAs(request, "usr_admin");
     await admin.post("/admin/jobs/collection_reminders/run");
-    await loginAs(page, request, "usr_acct", `/finance/receivables/${inv.id}`);
+    await loginAs(page, request, "usr_acct", `/finance/sales-invoices/${inv.id}`);
     await expect(page.getByText(`Payment reminder: invoice ${inv.number}`)).toBeVisible();
     await page.getByRole("button", { name: "Pause reminders" }).click();
     await page.getByLabel("Reason").fill("Customer disputes the quantity");
@@ -134,7 +134,7 @@ test.describe("Finance: collections and bank", () => {
     const ref = uid("FT");
     const csv = `date,description,reference,amount\n${today()},INWARD TT CAVITE,${ref} ${inv.number},${(inv.total_minor / 100).toFixed(2)}\n`
       + `${today()},SERVICE CHARGE,${uid("SC")},-75.00\n${today()},UNKNOWN CREDIT,${uid("U")},9.99\n`;
-    await loginAs(page, request, "usr_acct", "/finance/bank");
+    await loginAs(page, request, "usr_acct", "/finance/bank-reconciliations");
     await page.getByLabel("Account", { exact: true }).click();
     await page.getByRole("option", { name: /BDO Peso current/ }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -166,7 +166,7 @@ test.describe("Finance: collections and bank", () => {
 test.describe("Finance: ledger, statements, budgets", () => {
   test("FIN-05 a manual journal waits for approval, posts, and is corrected by reversal", async ({ page, request }) => {
     const memo = `E2E accrual ${uid()}`;
-    await loginAs(page, request, "usr_acct", "/finance/ledger");
+    await loginAs(page, request, "usr_acct", "/finance/journal-entries");
     await page.getByRole("tab", { name: "Adjustments" }).click();
     await page.getByRole("button", { name: "New journal" }).click();
     await page.getByLabel("Memo").fill(memo);
@@ -185,7 +185,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
     const reqs = await (await apiAs(request, "usr_acct")).get("/finance/journal-requests");
     await approve(request, reqs.body.items.find((r) => r.memo === memo).id);
     // finance manager reverses it from the journal
-    await loginAs(page, request, "usr_fin", "/finance/ledger");
+    await loginAs(page, request, "usr_fin", "/finance/journal-entries");
     await page.getByLabel("Search").fill(memo);
     await page.getByRole("row").filter({ hasText: memo }).first().click();
     await expect(page.getByText(/can't be edited or deleted/)).toBeVisible();
@@ -196,14 +196,16 @@ test.describe("Finance: ledger, statements, budgets", () => {
   });
 
   test("FIN-05 trial balance balances and the chart of accounts is per company", async ({ page, request }) => {
-    await loginAs(page, request, "usr_fin", "/finance/ledger");
+    await loginAs(page, request, "usr_fin", "/finance/journal-entries");
     await page.getByRole("tab", { name: "Trial balance" }).click();
     await expect(page.getByText("Debits equal credits.")).toBeVisible();
-    await page.getByLabel("Company").click();
-    await page.getByRole("option", { name: /Thailand|JBE-TH|\(THB\)/ }).click();
+    // the business in focus is chosen once, in the Finance side list (P12)
+    await page.getByLabel("Business").selectOption("JBE-TH");
+    await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("tab", { name: "Chart of accounts" }).click();
     await expect(page.getByRole("cell", { name: "Accounts receivable" })).toBeVisible();
     await expect(page.getByText(/THB/).first()).toBeVisible();
+    await page.getByLabel("Business").selectOption("JBE-PH");
   });
 
   test("FIN-06 FIN-09 PLT-04 statements per company and consolidated in PHP", async ({ page, request }) => {
@@ -237,7 +239,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
   });
 
   test("AI-05 the financial analyst summarises overdue, budget and cash risks", async ({ page, request }) => {
-    await loginAs(page, request, "usr_fin", "/finance");
+    await loginAs(page, request, "usr_fin", "/finance/insights");
     await expect(page.getByText("Owed to us")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Financial analyst" })).toBeVisible();
     await page.getByRole("button", { name: "Run again" }).click();
@@ -258,11 +260,11 @@ test.describe("Finance: ledger, statements, budgets", () => {
 });
 
 test("@mobile FIN-02 AI-05 finance overview and receivables on a phone", async ({ page, request }) => {
-  await loginAs(page, request, "usr_fin", "/finance");
+  await loginAs(page, request, "usr_fin", "/finance/insights");
   await expect(page.getByText("Owed to us")).toBeVisible({ timeout: 20_000 });  // cold overview call under load
   await expect(page.getByText("Cash in the books")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBeFalsy();
-  await page.getByRole("link", { name: "Receivables", exact: true }).click();
+  await page.getByRole("link", { name: "Sales invoices", exact: true }).click();
   await expect(page.getByRole("region", { name: "Receivables by age" })).toBeVisible();
 });

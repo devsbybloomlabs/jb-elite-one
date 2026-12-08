@@ -16,7 +16,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
   for (const path of ["/home", "/dashboard", "/approvals", "/admin/users", "/admin/roles", "/admin/rules/authority_matrix",
     "/sales", "/sales/quotations/new", "/inventory", "/purchasing/orders", "/purchasing/lead-times", "/logistics",
     "/comms", "/comms/tasks", "/support", "/support/knowledge", "/admin/ai", "/field", "/field/map", "/field/matching",
-    "/field/targets", "/finance", "/finance/receivables", "/finance/payables", "/finance/bank", "/finance/ledger",
+    "/field/targets", "/finance", "/finance/sales-invoices", "/finance/purchase-invoices", "/finance/bank-reconciliations", "/finance/journal-entries", "/finance/receipts", "/finance/payments", "/finance/reports", "/finance/settings",
     "/finance/statements", "/finance/budget", "/expenses", "/expenses/new", "/expenses/approvals", "/expenses/advances",
     "/expenses/review", "/expenses/liquidation", "/kpi", "/kpi/people", "/kpi/targets", "/kpi/funnel", "/kpi/commissions",
     "/kpi/performance", "/kpi/incentives", "/hr", "/hr/org", "/hr/attendance", "/hr/leave", "/hr/payroll", "/hr/skills",

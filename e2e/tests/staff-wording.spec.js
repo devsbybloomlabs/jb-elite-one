@@ -14,7 +14,7 @@ const PAGES = [
   ["usr_svcmgr", "/support/knowledge", "Approved knowledge"],
   ["usr_hr", "/hr/attendance", null],
   ["usr_fin", "/kpi/targets", "Targets against actuals"],
-  ["usr_fin", "/finance/payables", null],
+  ["usr_fin", "/finance/purchase-invoices", null],
   ["usr_rep_ph", "/field", "Customer visits"],
   ["usr_salesmgr", "/field/map", "Customer heat map"],
   ["usr_salesmgr", "/field/matching", "Visit-to-PO matching"],
