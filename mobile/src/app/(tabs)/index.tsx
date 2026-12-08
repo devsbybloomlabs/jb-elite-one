@@ -6,7 +6,10 @@ import { useAuth } from "@/lib/auth";
 import { greetingName } from "@/lib/names";
 import { useApi } from "@/lib/useApi";
 import { workOrdersLine } from "@/features/jobs/format";
-import { ClockBand, Composer, Itinerary, StoryCard, TileBand, type Clock, type Stop, type Tiles } from "@/features/home/components";
+import { useEffect } from "react";
+import { AppState, Platform } from "react-native";
+import { request } from "@/lib/api";
+import { ClockBand, Composer, Itinerary, StoryCard, TileBand, WhosIn, type Clock, type Stop, type Tiles } from "@/features/home/components";
 import { orderItinerary, type Post } from "@/features/home/feed";
 
 type Home = { date: string; clock: Clock; itinerary: Stop[]; itinerary_done: number; tiles: Tiles };
@@ -19,6 +22,13 @@ export default function Today() {
   const unread = useApi<{ count: number }>("/notifications/unread-count");
   const refresh = () => { void home.reload(); void feed.reload(); void jobs.reload(); void unread.reload(); };
   const stale = home.stale || feed.stale;
+  useEffect(() => {  // presence heartbeat while the app is open (P11.1)
+    const beat = () => { if (AppState.currentState === "active") request("/activity/presence", { json: { via: Platform.OS }, quiet401: true }).catch(() => {}); };
+    beat();
+    const t = setInterval(beat, 60000);
+    const sub = AppState.addEventListener("change", beat);
+    return () => { clearInterval(t); sub.remove(); };
+  }, []);
   return (
     <Screen refreshing={home.loading || feed.loading} onRefresh={refresh}>
       <H1>{`Hello, ${greetingName(user?.name)}`}</H1>
@@ -26,6 +36,7 @@ export default function Today() {
       {stale ? <Banner tone="warn">You are offline. Showing what was last loaded; posts and clock-ins will sync.</Banner> : null}
       {home.data ? <TileBand tiles={home.data.tiles} canSales={can("sales")} /> : null}
       {home.data ? <ClockBand clock={home.data.clock} onDone={refresh} /> : null}
+      <WhosIn />
       {home.data ? <Itinerary items={orderItinerary(home.data.itinerary)} done={home.data.itinerary_done} /> : null}
       {can("service") ? (
         <Card onPress={() => router.push("/jobs")} label="My jobs">

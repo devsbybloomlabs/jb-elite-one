@@ -55,9 +55,9 @@ export type Clock = { has_employee: boolean; time_in?: string | null; time_out?:
 export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [photo, setPhoto] = useState<FilePart | null>(null);
   if (!clock.has_employee) return null;
   const inNow = !!clock.time_in && !clock.time_out;
-  const [photo, setPhoto] = useState<FilePart | null>(null);
   const needPhoto = !inNow && !!clock.photo_required;
   const act = async (action: "in" | "out") => {
     setBusy(true);
@@ -231,6 +231,41 @@ export function Composer({ name, onPosted }: { name?: string; onPosted: () => vo
         </Pressable>
       </View>
       {notice ? <Text style={[st.meta, { color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}
+    </View>
+  );
+}
+
+type Person = { id: string; name: string; state: "online" | "clocked_in" | "away" | "offline"; time_in?: string | null;
+  accuracy_m?: number | null };
+const STATE: Record<Person["state"], string> = { online: "Online", clocked_in: "Clocked in", away: "Away", offline: "Offline" };
+const STATE_DOT: Record<Person["state"], string> = { online: colors.ok, clocked_in: colors.blue, away: colors.warn, offline: "#3A3A40" };
+
+/** Who in my department is online or clocked in today (P11.1). */
+export function WhosIn() {
+  const { data } = useApi<{ items: Person[]; counts: { people: number; online: number; clocked_in: number } }>("/activity/presence");
+  const [all, setAll] = useState(false);
+  if (!data?.items?.length) return null;
+  const items = all ? data.items : data.items.slice(0, 6);
+  return (
+    <View style={st.card} accessibilityLabel="Who's in today">
+      <Text style={st.h}>{"Who's in today  "}<Text style={st.meta}>{`${data.counts.clocked_in} of ${data.counts.people} clocked in`}</Text></Text>
+      {items.map((p) => (
+        <View key={p.id} style={[st.stop, { alignItems: "center" }]}>
+          <View>
+            <Avatar name={p.name} size={32} />
+            <View style={{ position: "absolute", right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: STATE_DOT[p.state], borderWidth: 2, borderColor: colors.card }} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.body} numberOfLines={1}>{p.name}</Text>
+            <Text style={st.meta}>{`${STATE[p.state]}${p.time_in ? ` · in at ${hhmm(p.time_in)}` : ""}${p.accuracy_m != null ? ` · ${Math.round(p.accuracy_m)} m` : ""}`}</Text>
+          </View>
+        </View>
+      ))}
+      {data.items.length > 6 ? (
+        <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={[st.meta, { fontWeight: "700", color: colors.text }]}>{all ? "Show less" : `Show all ${data.items.length}`}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
