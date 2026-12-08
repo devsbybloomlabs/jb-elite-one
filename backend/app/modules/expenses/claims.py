@@ -332,9 +332,17 @@ async def _president_last(apr: dict):
 
 
 @router.post("/claims/{cid}/submit")
-async def post_submit(cid: str, user: dict = Depends(require("expenses", "create"))):
+async def post_submit(cid: str, user: dict = Depends(require("expenses", "create"))):  # noqa: D401
     c = await _own_draft(cid, user)
-    return out(await submit_claim(c, user))
+    done = await submit_claim(c, user)
+    from app.modules.activity import service as activity  # P13a: the expense report shows on the feed, team only
+    await activity.post("expense", user=user, module="expenses", company_id=done.get("company_id"),
+                        title=f"Expense report: {done.get('merchant') or 'claim'}",
+                        body=f"{done.get('currency')} {done.get('amount_minor', 0) / 100:,.2f} · {done.get('category') or ''}".strip(" ·"),
+                        refs=[{"type": "expense_claim", "id": done["_id"], "label": done.get("number") or "Claim",
+                               "link": f"/expenses/claims/{done['_id']}"}],
+                        tags=[activity.activity_tag("Expense_report")], key=f"expense_submit:{done['_id']}")
+    return out(done)
 
 
 # ---------- EXP-06 approval and payroll ----------

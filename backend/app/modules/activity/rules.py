@@ -38,7 +38,7 @@ DEFAULT_TEMPLATES = [
         {"key": "company", "type": "company", "label": "Company"},
         {"key": "classification", "type": "checkbox_group", "label": "Account",
          "options": _opts([("Key account", "Key_account"), ("New lead", "New_lead")])},
-        {"key": "remarks", "type": "text", "label": "What happened today", "long": True}]},
+        {"key": "remarks", "type": "text", "label": "What happened today", "long": True, "required": True}]},
     {"key": "internal_meeting", "label": "Internal meeting", "tag": "Internal_Meeting", "fields": [
         {"key": "medium", "type": "checkbox_group", "label": "Medium",
          "options": _opts([("In person", "In_person"), ("Video call", "Video_call")])},

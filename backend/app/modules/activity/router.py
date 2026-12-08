@@ -23,6 +23,9 @@ from app.modules.common import actor, out, search
 
 router = APIRouter(prefix="/activity", tags=["activity"])
 MAX_FILES = 6
+PEOPLE_KINDS = {"story", "visit_report", "expense"}
+REACTIONS = ("like", "celebrate", "noted")
+QUICKTAGS = ["Noted", "Follow up", "Approved", "Great job", "Call me", "Needs photo"]
 
 
 def _post_out(d: dict) -> dict:
@@ -42,7 +45,8 @@ async def _visible_post(pid: str, user: dict) -> dict:
 async def feed(user: dict = Depends(current_user), customer: str | None = None, tag: str | None = None,
                actor_id: str | None = Query(None, alias="actor"), kind: str | None = None,
                before: datetime | None = None, limit: int = Query(20, ge=1, le=100),
-               scope: str | None = Query(None, pattern="^(all|department|mine)$")):
+               scope: str | None = Query(None, pattern="^(all|department|mine)$"),
+               group: str | None = Query(None, pattern="^(people|system)$")):
     q: dict = {**await svc.visible_filter(user)}
     extra = []
     if scope == "mine":  # my own posts and posts that tag me
@@ -59,11 +63,17 @@ async def feed(user: dict = Depends(current_user), customer: str | None = None, 
         extra.append({"kind": kind})
     if before:
         extra.append({"at": {"$lt": before}})
+    if group:  # people's own posts vs automatic ones (visits, deal moves, clock-ins, tasks)
+        extra.append({"kind": {"$in" if group == "people" else "$nin": list(PEOPLE_KINDS)}})
     if extra:
         q = {"$and": [q, *extra]}
     items = [_post_out(d) async for d in db.activity.find(q).sort("at", -1).limit(limit + 1)]
     more = len(items) > limit
     items = items[:limit]
+    mine = {(r["post_id"], r["type"]) async for r in db.activity_reactions.find(
+        {"post_id": {"$in": [i["id"] for i in items]}, "user_id": user["_id"]}, {"post_id": 1, "type": 1})}
+    for i in items:
+        i["my_reactions"] = [t for t in REACTIONS if (i["id"], t) in mine]
     return {"items": items, "next": items[-1]["at"] if more and items else None}
 
 
@@ -108,6 +118,8 @@ async def _report(template_key: str, answers_raw: str | None) -> tuple[dict, lis
             continue  # the company is the post's customer, tagged separately
         elif isinstance(val, str) and val.strip():
             fields.append({"key": f["key"], "label": f["label"], "value": val.strip()[:4000]})
+        elif f.get("required"):
+            raise HTTPException(422, f"Fill in {f['label']} - this report needs it")
     return {"template_key": tpl["key"], "label": tpl["label"], "tag": tpl["tag"], "fields": fields}, tags
 
 
@@ -172,7 +184,8 @@ async def attachment(pid: str, fid: str, user: dict = Depends(current_user)):
 
 
 class CommentIn(BaseModel):
-    body: str = Field(..., min_length=1, max_length=4000)
+    body: str = Field("", max_length=4000)
+    quicktag: str | None = Field(None, max_length=40)
 
 
 @router.get("/posts/{pid}")
@@ -189,12 +202,43 @@ async def comments(pid: str, user: dict = Depends(current_user)):
 @router.post("/posts/{pid}/comments")
 async def add_comment(pid: str, body: CommentIn, user: dict = Depends(current_user)):
     d = await _visible_post(pid, user)
+    if body.quicktag and body.quicktag not in QUICKTAGS:
+        raise HTTPException(422, "Unknown quick reply")
+    if not body.body.strip() and not body.quicktag:
+        raise HTTPException(422, "Write a comment or pick a quick reply")
     c = {"_id": new_id("acm"), "post_id": pid, "author": actor(user), "body": body.body.strip(), "at": now(),
-         "tags": svc.hashtags(body.body)}
+         "tags": svc.hashtags(body.body), "quicktag": body.quicktag}
     await db.activity_comments.insert_one(c)
     await db.activity.update_one({"_id": pid}, {"$inc": {"comment_count": 1}})
     await audit.log(user, "activity.commented", "activity", pid, company_id=d.get("company_id"))
     return out(c)
+
+
+@router.get("/quicktags")
+async def quicktags(user: dict = Depends(current_user)):
+    return {"items": QUICKTAGS}
+
+
+class ReactionIn(BaseModel):
+    type: str = Field("like", pattern="^(like|celebrate|noted)$")
+
+
+@router.post("/posts/{pid}/reactions")
+async def react(pid: str, body: ReactionIn, user: dict = Depends(current_user)):
+    """Toggle my reaction on a post (P13a). One of each type per person; counts kept on the post."""
+    await _visible_post(pid, user)
+    q = {"post_id": pid, "user_id": user["_id"], "type": body.type}
+    res = await db.activity_reactions.delete_one(q)
+    on = not res.deleted_count
+    if on:
+        try:
+            await db.activity_reactions.insert_one({**q, "_id": new_id("rct"), "at": now()})
+        except Exception:  # a double tap raced us: already on
+            on = True
+    counts = {r["_id"]: r["n"] async for r in db.activity_reactions.aggregate([
+        {"$match": {"post_id": pid}}, {"$group": {"_id": "$type", "n": {"$sum": 1}}}])}
+    await db.activity.update_one({"_id": pid}, {"$set": {"reactions": counts}})
+    return {"on": on, "reactions": counts}
 
 
 @router.get("/tags")

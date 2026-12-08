@@ -122,3 +122,6 @@ async def ensure_indexes():
     await db.activity.create_index([("actor.id", 1), ("at", -1)])
     await db.activity.create_index("key", unique=True, partialFilterExpression={"key": {"$type": "string"}})
     await db.activity_comments.create_index([("post_id", 1), ("at", 1)])
+    await db.activity_reactions.create_index([("post_id", 1), ("user_id", 1), ("type", 1)], unique=True)
+    await db.outbox_receipts.create_index("client_uuid", unique=True)
+    await db.geofences.create_index([("company_id", 1), ("active", 1)])
