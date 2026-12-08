@@ -1,0 +1,59 @@
+"""P11.1 geo-tagged clock-in: photo and location for field roles, offline capture time, who sees the photo."""
+
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+from conftest import BASE
+from p1_helpers import h, ok
+from test_hr import new_person
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+GEO = {"lat": "14.5547", "lng": "121.0244", "accuracy_m": "18"}
+
+
+def clock(headers, action="in", photo=True, **form):
+    files = {"photo": ("selfie.png", PNG, "image/png")} if photo else None
+    data = {"action": action, **form}
+    if files:
+        return requests.post(f"{BASE}/hr/me/clock", headers=headers, data=data, files=files)
+    return requests.post(f"{BASE}/hr/me/clock", headers=headers, data=data, files={"_": ("", b"", "text/plain")})
+
+
+def test_field_role_needs_photo_and_location():
+    _, me = new_person(roles=("sales_rep",))
+    r = clock(me, photo=False, **GEO)
+    assert r.status_code == 422 and "photo" in r.text.lower()
+    r = clock(me)  # photo but no location
+    assert r.status_code == 422 and "location" in r.text.lower()
+    att = ok(clock(me, **GEO))
+    assert att["clock_in_photo"]["id"] and att["clock_in_geo"]["accuracy_m"] == 18 and att["time_in"]
+
+
+def test_office_role_may_clock_in_with_json_and_no_photo():
+    _, me = new_person()
+    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in"}))
+    assert att["time_in"] and not att.get("clock_in_photo")
+
+
+def test_clock_post_carries_photo_for_hr_only():
+    emp, me = new_person(roles=("sales_rep",))
+    ok(clock(me, **GEO))
+    feed = ok(requests.get(f"{BASE}/activity/feed", headers=me, params={"kind": "clock", "scope": "mine"}))["items"]
+    post = feed[0]
+    assert post["attachments"] and post["visibility"] == "team"
+    fid = post["attachments"][0]["id"]
+    assert requests.get(f"{BASE}/activity/files/{post['id']}/{fid}", headers=me).status_code == 200
+    assert requests.get(f"{BASE}/activity/files/{post['id']}/{fid}", headers=h("rep.ph")).status_code == 404
+
+
+def test_offline_clock_in_keeps_capture_time_within_limits():
+    _, me = new_person(roles=("sales_rep",))
+    old = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat()
+    assert clock(me, captured_at=old, **GEO).status_code == 422
+    future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    assert clock(me, captured_at=future, **GEO).status_code == 422
+    cap = datetime.now(timezone.utc) - timedelta(minutes=20)
+    att = ok(clock(me, captured_at=cap.isoformat(), **GEO))
+    t_in = datetime.fromisoformat(att["time_in"])
+    assert abs((t_in - cap).total_seconds()) < 5 and att["clock_in_queued"]["age_s"] >= 1100

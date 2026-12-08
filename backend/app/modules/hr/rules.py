@@ -10,6 +10,17 @@ FREQUENCIES = ("semi_monthly", "monthly")
 WITHHOLDING_METHODS = ("brackets_monthly", "annual_progressive", "flat", "none")
 
 # ---------- HR-02 leave and attendance ----------
+# P11.1 geo-tagged clock-in (PLACEHOLDER until JB Elite confirms, with its Data Privacy Act notice): field roles clock in
+# with a photo and their location; office roles may add them. A clock-in queued offline keeps its capture time for up
+# to max_queue_hours; a phone clock ahead of real time by more than max_clock_skew_min is refused.
+DEFAULT_CAPTURE = {"photo_required_roles": ["sales_rep", "sales_manager", "service_engineer", "service_manager"],
+                   "location_required": True, "max_queue_hours": 24, "max_clock_skew_min": 10}
+
+
+async def capture_rule() -> dict:
+    from app.rules import get
+    return {**DEFAULT_CAPTURE, **(await get("attendance_capture", {}) or {})}
+
 DEFAULT_LEAVE_POLICY = {
     "PH": {"vacation": {"label": "Vacation leave", "days": 15, "paid": True},
            "sick": {"label": "Sick leave", "days": 15, "paid": True},
@@ -260,6 +271,9 @@ async def seed_rules(db):
     await seed(db, "leave_policy", DEFAULT_LEAVE_POLICY, category="hr", label="Leave types and entitlements",
                description="Leave types per country: days per year (null = no limit) and whether they are paid "
                            "(HR-02).", placeholder=True)
+    await seed(db, "attendance_capture", DEFAULT_CAPTURE, category="hr", label="Clock-in photo and location",
+               description="Which roles clock in with a photo and location, and how long an offline clock-in may wait "
+                           "(P11.1)", placeholder=True)
     await seed(db, "attendance_policy", DEFAULT_ATTENDANCE, category="hr", label="Attendance policy",
                description="Shift start, grace minutes before a clock-in counts as late, hours per day and working "
                            "days (HR-02).", placeholder=True)

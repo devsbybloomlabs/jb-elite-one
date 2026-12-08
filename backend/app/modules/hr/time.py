@@ -74,9 +74,11 @@ async def upsert_attendance(emp: dict, d: date, *, time_in: datetime | None = No
     return await db.attendance.find_one({"employee_id": emp["_id"], "date": d.isoformat()})
 
 
-async def clock(emp: dict, action: str) -> dict:
-    """Self-service clock in / out for today (local time)."""
-    d, t = local_today(), local_now()
+async def clock(emp: dict, action: str, at: datetime | None = None) -> dict:
+    """Self-service clock in / out for today (local time). `at` is a phone's capture time for a clock-in queued
+    offline (checked by the caller); the day is the local day of that time."""
+    t = at.astimezone(TZ) if at else local_now()
+    d = t.date()
     cur = await db.attendance.find_one({"employee_id": emp["_id"], "date": d.isoformat()})
     if action == "in":
         if cur and cur.get("time_in"):

@@ -1,8 +1,13 @@
 """HR-08 employee self-service (/api/hr/me/*). Every route needs only a signed-in user and is always scoped to that
 user's own employee record: profile, attendance clock, leave, overtime, payslips, requests and their approvals."""
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from pydantic import BaseModel, Field, ValidationError
+
+from app.core import files
+from app.core.ids import now
 
 from app.core.db import db
 from app.core.auth import current_user
@@ -12,6 +17,9 @@ from app.modules.hr import admin as adm
 from app.modules.hr import time as tm
 from app.core.dates import local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
+from app.modules.hr.rules import capture_rule
+
+LOW_ACCURACY_M = 150
 
 router = APIRouter(prefix="/me")
 
@@ -49,20 +57,72 @@ class ClockIn(BaseModel):
     lng: float | None = Field(None, ge=-180, le=180)
     accuracy_m: float | None = Field(None, ge=0, le=100_000)
     via: str = "web"
+    captured_at: datetime | None = None  # when the phone took the clock-in (queued offline)
+
+
+PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
+
+
+async def _clock_body(request: Request) -> tuple[ClockIn, UploadFile | None]:
+    """JSON (older clients, no photo) or multipart with a `photo` (geo-tagged clock-in, P11.1)."""
+    if (request.headers.get("content-type") or "").startswith("multipart/"):
+        form = await request.form()
+        photo = form.get("photo")
+        data = {k: v for k, v in form.items() if k != "photo" and v not in (None, "")}
+        try:
+            body = ClockIn.model_validate(data)
+        except ValidationError as e:
+            raise HTTPException(422, e.errors(include_url=False, include_context=False))
+        return body, photo if getattr(photo, "filename", None) is not None else None
+    try:
+        return ClockIn.model_validate(await request.json()), None
+    except (ValueError, ValidationError) as e:
+        raise HTTPException(422, str(e))
 
 
 @router.post("/clock")
-async def my_clock(body: ClockIn, user: dict = Depends(current_user)):
+async def my_clock(request: Request, user: dict = Depends(current_user)):
+    body, photo = await _clock_body(request)
+    if body.action not in ("in", "out"):
+        raise HTTPException(400, "action must be in or out")
     emp = await my_employee(user)
-    att = await tm.clock(emp, body.action)
+    cfg = await capture_rule()
+    field_role = bool(set(user.get("role_ids") or []) & set(cfg["photo_required_roles"]))
+    need_photo = body.action == "in" and field_role
+    if need_photo and not photo:
+        raise HTTPException(422, "Take a photo to clock in. Your role clocks in with a photo and your location.")
+    if field_role and body.action == "in" and cfg.get("location_required") and (body.lat is None or body.lng is None):
+        raise HTTPException(422, "Turn on location to clock in. Your role clocks in with your location.")
+    at, skew = None, None
+    if body.captured_at:  # a clock-in queued offline keeps the time it was taken, within limits
+        cap = body.captured_at if body.captured_at.tzinfo else body.captured_at.replace(tzinfo=timezone.utc)
+        age = (now() - cap).total_seconds()
+        if age > cfg["max_queue_hours"] * 3600:
+            raise HTTPException(422, f"This clock-in is more than {cfg['max_queue_hours']} hours old. Ask HR to correct your attendance.")
+        if age < -cfg["max_clock_skew_min"] * 60:
+            raise HTTPException(422, "Your phone's clock is ahead of the real time. Fix the phone's date and time, then try again.")
+        if age > 120:
+            at = cap
+        skew = round(age)
+    att = await tm.clock(emp, body.action, at=at)
     geo = activity.geo_of(body.lat, body.lng, body.accuracy_m)
+    sets: dict = {}
     if geo:  # Home shows where the clock-in happened, with its accuracy (Squadzip-style)
-        await db.attendance.update_one({"_id": att["_id"]}, {"$set": {f"clock_{body.action}_geo": geo,
-                                                                       "clock_geo": geo}})
+        geo = {**geo, "at": (at or now()), "low_accuracy": body.accuracy_m is not None and body.accuracy_m > LOW_ACCURACY_M}
+        sets.update({f"clock_{body.action}_geo": geo, "clock_geo": geo})
+    ref = None
+    if photo:
+        ref = await files.save(photo, user=user, module="hr", entity="attendance", entity_id=att["_id"],
+                               kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES)
+        sets[f"clock_{body.action}_photo"] = ref
+    if body.captured_at:
+        sets[f"clock_{body.action}_queued"] = {"captured_at": body.captured_at, "received_at": now(), "age_s": skew}
+    if sets:
+        await db.attendance.update_one({"_id": att["_id"]}, {"$set": sets})
         att = await db.attendance.find_one({"_id": att["_id"]})
     await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
                         title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
-                        tags=[activity.activity_tag("Attendance")], via=body.via,
+                        tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [],
                         key=f"clock:{att['_id']}:{body.action}")
     return tm.att_out(att)
 
