@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 
 /** GET a resource; returns { data, error, loading, reload }. A null path skips the request.
@@ -31,4 +32,29 @@ export function useDebounced(value, ms = 250) {
     return () => clearTimeout(t);
   }, [value, ms]);
   return v;
+}
+
+/** A server-paged list (P11.1): GET path with skip/limit, page and size kept in the URL (?page=2&size=50) so back,
+ * forward and shared links land on the same page. Filters changing sends you back to page 1. Returns useApi's state
+ * plus a `pager` to hand to DataTable. The endpoint must answer { items, total }. */
+export function usePagedApi(path, params, { key = "" } = {}) {
+  const [search, setSearch] = useSearchParams();
+  const pk = `${key}page`, sk = `${key}size`;
+  const page = Math.max(1, Number(search.get(pk)) || 1);
+  const size = [25, 50, 100].includes(Number(search.get(sk))) ? Number(search.get(sk)) : 25;
+  const filters = JSON.stringify(params || {});
+  const first = useRef(true);
+  const update = useCallback((p, s) => setSearch((cur) => {
+    const n = new URLSearchParams(cur);
+    if (p > 1) n.set(pk, String(p)); else n.delete(pk);
+    if (s !== 25) n.set(sk, String(s)); else n.delete(sk);
+    return n;
+  }, { replace: true }), [setSearch, pk, sk]);
+  useEffect(() => {  // new filters: back to the first page
+    if (first.current) { first.current = false; return; }
+    update(1, size);
+  }, [filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const state = useApi(path, { ...(params || {}), skip: (page - 1) * size, limit: size });
+  const pager = { page, size, total: state.data?.total ?? 0, setPage: (p) => update(p, size), setSize: (s) => update(1, s) };
+  return { ...state, pager };
 }

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CalendarPlus, MapPin, Navigation } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi, useDebounced } from "@/lib/useApi";
+import { useApi, useDebounced, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -85,7 +85,7 @@ export default function Visits() {
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState(null);
   const dq = useDebounced(q);
-  const { data, error, loading } = useApi("/field/visits", { status: status || undefined, q: dq || undefined, limit: 200 });
+  const { data, error, loading, pager } = usePagedApi("/field/visits", { status: status || undefined, q: dq || undefined });
   const today = new Date().toDateString();
   const soon = (data?.items || []).filter((v) => v.status !== "cancelled" &&
     (new Date(v.planned_at).toDateString() === today || v.status === "checked_in"));
@@ -113,7 +113,7 @@ export default function Visits() {
           ))}
         </div>
       </div>
-      <DataTable rows={data?.items} loading={loading} error={null} exportDataset="visits" onRowClick={open}
+      <DataTable rows={data?.items} pager={pager} loading={loading} error={null} exportDataset="visits" onRowClick={open}
         empty="No visits yet."
         columns={[
           { key: "number", label: "No." },

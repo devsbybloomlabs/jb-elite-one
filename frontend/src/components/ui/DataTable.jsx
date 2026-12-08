@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import Pager, { PAGE_SIZES } from "@/components/ui/Pager";
 import { exportUrl } from "@/lib/api";
 import { Empty } from "@/components/ui";
 
@@ -8,10 +10,17 @@ import { Empty } from "@/components/ui";
  * totals: optional footer row, { [columnKey]: node }; the first column shows totalsLabel when it has no total.
  * hidden: optional Set of column keys to leave out (the Finance lists' Columns menu).
  * toolbar: optional node shown left of the export buttons.
+ * pager: server paging from usePagedApi ({ page, size, total, setPage, setSize }). Without it, long lists are paged in
+ *   the browser (100 rows to a page by default), so no page renders hundreds of rows at once.
  */
 export default function DataTable({ columns: allColumns, rows, loading, error, empty = "Nothing here yet.", exportDataset, onRowClick, rowKey = "id",
-  totals, totalsLabel = "Total", hidden, toolbar }) {
+  totals, totalsLabel = "Total", hidden, toolbar, pager }) {
   const columns = hidden ? allColumns.filter((c) => !hidden.has(c.key)) : allColumns;
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[PAGE_SIZES.length - 1]);  // lists paged in the browser show 100 rows a page
+  const count = rows?.length || 0;
+  useEffect(() => { if ((page - 1) * size >= count && page > 1) setPage(1); }, [count, page, size]);
+  const shown = pager || !rows ? rows : rows.slice((page - 1) * size, page * size);
   return (
     <div className="card">
       {(exportDataset || toolbar) && (
@@ -29,12 +38,12 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
-            <tr className="border-b border-white/[0.06] text-xs uppercase tracking-wide text-white/40">
+            <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/40">
               {columns.map((c) => <th key={c.key} className={`px-4 py-3 font-semibold ${c.className || ""}`}>{c.label}</th>)}
             </tr>
           </thead>
           <tbody>
-            {rows?.map((r) => (
+            {shown?.map((r) => (
               <tr key={r[rowKey]} onClick={onRowClick ? () => onRowClick(r) : undefined}
                   tabIndex={onRowClick ? 0 : undefined}
                   onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
@@ -60,6 +69,9 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           )}
         </table>
       </div>
+      {pager ? <Pager label={exportDataset || "List"} page={pager.page} size={pager.size} total={pager.total}
+                      onPage={pager.setPage} onSize={pager.setSize} />
+        : <Pager label={exportDataset || "List"} page={page} size={size} total={count} onPage={setPage} onSize={(s) => { setSize(s); setPage(1); }} />}
       {loading && !rows && <Empty>Loading…</Empty>}
       {error && <p role="alert" className="px-4 py-6 text-sm text-red-300">{error}</p>}
       {!loading && !error && rows?.length === 0 && <Empty>{empty}</Empty>}

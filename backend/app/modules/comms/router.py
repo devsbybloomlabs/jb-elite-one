@@ -225,7 +225,7 @@ async def close_message(mid: str, user: dict = Depends(require("comms", "edit"))
 @router.get("/tasks")
 async def list_tasks(user: dict = Depends(require("comms")), status: str | None = "open", mine: bool = True,
                      department: str | None = None, q: str | None = None,
-                     limit: int = Query(200, ge=1, le=1000)):
+                     limit: int = Query(200, ge=1, le=1000), skip: int = Query(0, ge=0)):
     f = {**scope_filter(user), **search(q, "title")}
     if status:  # "open" means every active task (not started, in progress, on hold)
         f["status"] = {"$in": ACTIVE_TASKS} if status == "open" else "open" if status == "not_started" else status
@@ -233,7 +233,7 @@ async def list_tasks(user: dict = Depends(require("comms")), status: str | None 
         f["assigned_to.id"] = user["_id"]
     if department:
         f["department"] = department
-    return await page("tasks", f, [("due_at", 1)], limit)
+    return await page("tasks", f, [("due_at", 1)], limit, skip)
 
 
 @router.post("/tasks/{tid}/done")

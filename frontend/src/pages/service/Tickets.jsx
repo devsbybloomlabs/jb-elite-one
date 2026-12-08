@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi, useDebounced } from "@/lib/useApi";
+import { useApi, useDebounced, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -64,9 +64,8 @@ export default function Tickets() {
   const params = {
     q: q || undefined, priority: priority || undefined, serial_no: serial || undefined,
     ...(status === "active" ? { open: true } : { status: status || undefined }),
-    limit: 200,
   };
-  const { data, error, loading } = useApi("/service/tickets", params);
+  const { data, error, loading, pager } = usePagedApi("/service/tickets", params);
   const open = (t) => nav(`/service/tickets/${t.id}`);
   const rows = data?.items;
   const breached = (rows || []).filter((t) => slaOf(t)?.state === "breached").length;
@@ -84,7 +83,7 @@ export default function Tickets() {
         {serial && <p className="pb-2 text-xs text-jb-soft">Machine {serial}</p>}
         {data && <p className="pb-2 text-xs text-white/55" role="status">{data.total ?? rows?.length} ticket(s){breached ? `, ${breached} past SLA` : ""}</p>}
       </div>
-      <DataTable rows={rows} loading={loading} exportDataset={can("service", "export") ? "service_tickets" : undefined} onRowClick={open}
+      <DataTable rows={rows} pager={pager} loading={loading} exportDataset={can("service", "export") ? "service_tickets" : undefined} onRowClick={open}
         empty={status === "active" ? "No open tickets." : "No tickets match."}
         columns={[
           { key: "number", label: "No.", render: (t) => <span className="whitespace-nowrap font-mono text-xs text-white">{t.number}</span> },

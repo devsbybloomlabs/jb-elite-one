@@ -62,6 +62,8 @@ test.describe("Sales & CRM", () => {
     const ctx = await browser.newContext();
     const mgr = await ctx.newPage();
     await loginAs(mgr, request, "usr_salesmgr", "/approvals");
+    const qno = (await page.getByRole("heading", { name: /Quotation QT-/ }).innerText()).match(/QT-[\w-]+/)[0];
+    await mgr.getByLabel("Search approvals").fill(qno);  // the dev DB piles up hundreds of approvals
     await mgr.getByRole("cell", { name: /3% below list/ }).first().click();
     await mgr.getByRole("button", { name: "Approve" }).click();
     await expect(mgr.getByText("approved").first()).toBeVisible();

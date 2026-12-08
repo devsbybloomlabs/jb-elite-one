@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { useApi, useDebounced } from "@/lib/useApi";
+import { useDebounced, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Input, PageHeader, Select, Button } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -37,14 +37,14 @@ export default function Customers() {
   const { can } = useAuth();
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
-  const { data, loading, error } = useApi("/customers", { q: dq || undefined, limit: 500 });
+  const { data, loading, error, pager } = usePagedApi("/customers", { q: dq || undefined });
   const [open, setOpen] = useState(false);
   return (
     <>
       <PageHeader title="Customers" sub="Customers, contacts and decision-makers."
         actions={can("sales", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New customer</Button>} />
       <Input aria-label="Search customers" placeholder="Search by name, code or industry" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
-      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="customers"
+      <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="customers"
         onRowClick={(c) => nav(`/sales/customers/${c.code}`)}
         columns={[
           { key: "code", label: "Code", className: "font-mono text-xs" },

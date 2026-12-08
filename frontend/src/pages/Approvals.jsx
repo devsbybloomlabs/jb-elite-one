@@ -81,6 +81,9 @@ export default function Approvals() {
   const nav = useNavigate();
   const [tab, setTab] = useState("inbox");
   const { data, loading, error } = useApi(`/approvals/${tab}`);
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const rows = needle ? data?.items?.filter((x) => `${x.title} ${x.doc_type} ${x.requester?.name || ""}`.toLowerCase().includes(needle)) : data?.items;
   return (
     <>
       <PageHeader title="Approvals" sub="Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and requests routed by the authority matrix."
@@ -89,7 +92,8 @@ export default function Approvals() {
           <Button variant={tab === "mine" ? "primary" : "ghost"} onClick={() => setTab("mine")}>My requests</Button>
         </>} />
       {id && <div className="mb-4"><Detail id={id} key={id} /></div>}
-      <DataTable loading={loading} error={error} rows={data?.items} exportDataset="approvals"
+      <div className="mb-4"><Input aria-label="Search approvals" className="w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, type or requester" /></div>
+      <DataTable loading={loading} error={error} rows={rows} exportDataset="approvals"
         empty={tab === "inbox" ? "Nothing is waiting on you." : "You haven't requested anything."}
         onRowClick={(a) => nav(`/approvals/${a.id}`)}
         columns={[

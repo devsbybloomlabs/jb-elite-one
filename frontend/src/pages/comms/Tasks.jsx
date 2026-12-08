@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -109,7 +109,7 @@ export default function Tasks() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
-  const { data, loading, error, reload } = useApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
+  const { data, loading, error, reload, pager } = usePagedApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
   const [run] = useAction();
   const refresh = () => { reload(); setTick((t) => t + 1); };
   const change = (t, s) => run(`s-${t.id}`, () => api.post(`/comms/tasks/${t.id}/status`, { status: s }), "Task updated").then((r) => r && refresh());
@@ -126,7 +126,7 @@ export default function Tasks() {
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Mine only
         </label>
       </div>
-      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
+      <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
         onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && can("field") && nav(`/field/visits/${t.visit_id}`))}
         columns={[
           { key: "title", label: "Task" },

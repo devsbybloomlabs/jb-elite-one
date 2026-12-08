@@ -38,6 +38,7 @@ test.describe("EXP-08 authority matrix and PLT-07 audit", () => {
     expect(created.body.steps.map((s) => s.role)).toEqual(["sales_manager", "finance_manager"]);
 
     await loginAs(page, request, "usr_salesmgr", "/approvals");
+    await page.getByLabel("Search approvals").fill(title);  // the dev DB piles up hundreds of approvals
     await page.getByRole("cell", { name: title }).click();
     await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText("Finance Manager").first()).toBeVisible();
