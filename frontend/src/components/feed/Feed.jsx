@@ -2,6 +2,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { api, errorText } from "@/lib/api";
 import StoryCard from "@/components/feed/StoryCard";
+import { PresenceCtx, usePresence } from "@/lib/presence";
 
 const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." }, ref) {
   const key = JSON.stringify(params || {});
@@ -24,7 +25,9 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
   useEffect(() => { load(); }, [load]);
   useImperativeHandle(ref, () => ({ prepend: (p) => setItems((xs) => [p, ...xs.filter((x) => x.id !== p.id)]), reload: () => load() }), [load]);
 
+  const presence = usePresence(items.map((p) => p.actor?.id));
   return (
+    <PresenceCtx.Provider value={presence}>
     <section aria-label="Activity feed" className="grid gap-4">
       {items.map((p) => <StoryCard key={p.id} post={p} />)}
       {state.error && <p role="alert" className="text-[14px] text-red-300">{state.error}</p>}
@@ -37,6 +40,7 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
         </button>
       )}
     </section>
+    </PresenceCtx.Provider>
   );
 });
 

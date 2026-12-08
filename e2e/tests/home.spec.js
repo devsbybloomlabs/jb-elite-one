@@ -10,7 +10,7 @@ test.describe("P11 Home feed", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Paolo");
     await expect(page.getByText("Unfinished tasks").or(page.getByText("Unfinished task"))).toBeVisible();
     await expect(page.getByRole("region", { name: "Attendance" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Today" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Today", exact: true })).toBeVisible();
     await expect(page.locator("[data-post]").first()).toBeVisible();
   });
 
@@ -112,6 +112,9 @@ test.describe("P11 Home feed", () => {
     await expect(dlg.getByRole("img", { name: /stamped with time and location/ })).toBeVisible();
     await dlg.getByRole("button", { name: "Clock in" }).click();
     await expect(page.getByText("Clocked in", { exact: true }).first()).toBeVisible();
+    const who = page.getByRole("region", { name: "Who's in today" });
+    await expect(who.getByText(u.user.name)).toBeVisible();
+    await expect(who.getByText(/Online|Clocked in/).first()).toBeVisible();
     const att = (await fin.get("/hr/attendance/board")).body;
     const row = (att.items || []).find((r) => r.name === u.user.name);
     expect(row?.record?.clock_in_photo?.id).toBeTruthy();

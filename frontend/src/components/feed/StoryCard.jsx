@@ -7,15 +7,24 @@ import { Link } from "react-router-dom";
 import { FileText, Lock, MapPin, Users } from "lucide-react";
 import { api, activityFileUrl, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
+import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
 
 const LOW_ACCURACY_M = 150;
 
-export function Avatar({ name, size = 40 }) {
+const DOT = { online: "bg-emerald-400", clocked_in: "bg-jb", away: "bg-amber-300" };
+
+/** Initials avatar; with `userId` it shows a presence dot (green online, blue clocked in, amber away). */
+export function Avatar({ name, size = 40, userId }) {
   const initials = (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const p = usePresenceOf(userId);
+  const dot = p && DOT[p.state];
   return (
-    <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.36 }}
-          className="grid shrink-0 place-items-center rounded-full bg-white/[0.08] font-bold text-white/85">
-      {initials}
+    <span className="relative shrink-0" title={p ? STATE_LABEL[p.state] : undefined}>
+      <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.36 }}
+            className="grid place-items-center rounded-full bg-white/[0.08] font-bold text-white/85">
+        {initials}
+      </span>
+      {dot && <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-ink-800 ${dot}`} aria-label={STATE_LABEL[p.state]} role="img" />}
     </span>
   );
 }
@@ -123,7 +132,7 @@ function Comments({ post, onCount }) {
       {error && <p className="text-[13px] text-red-300">{error}</p>}
       {(items || []).map((c) => (
         <div key={c.id} className="flex gap-2.5">
-          <Avatar name={c.author?.name} size={28} />
+          <Avatar name={c.author?.name} size={28} userId={c.author?.id} />
           <div className="min-w-0">
             <p className="text-[13px]"><span className="font-semibold text-white">{c.author?.name}</span> <span className="text-white/45">{timeAgo(c.at)}</span></p>
             <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={c.body} /></p>
@@ -150,7 +159,7 @@ export default function StoryCard({ post }) {
   return (
     <article data-post={post.id} className="feed-in rounded-[20px] bg-ink-800 p-5">
       <header className="flex items-start gap-3">
-        <Avatar name={post.actor?.name} />
+        <Avatar name={post.actor?.name} userId={post.actor?.id} />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] leading-snug text-white">
             <span className="font-semibold">{post.actor?.name}</span>

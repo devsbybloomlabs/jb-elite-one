@@ -94,6 +94,9 @@ export const exportUrl = (dataset, format = "csv") =>
 export const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
 
 /** A photo or file on a feed post (checked against the post, so it works for files of any module). */
+export const presencePhotoUrl = (userId) =>
+  `${API}/activity/presence/photo/${userId}?token=${encodeURIComponent(getToken() || "")}`;
+
 export const activityFileUrl = (postId, fileId) =>
   `${API}/activity/files/${postId}/${fileId}?token=${encodeURIComponent(getToken() || "")}`;
 

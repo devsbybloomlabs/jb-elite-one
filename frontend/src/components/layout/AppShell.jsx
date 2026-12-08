@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePresenceHeartbeat } from "@/lib/presence";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
@@ -16,6 +17,7 @@ import ReportBugDialog from "@/components/layout/ReportBugDialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
+  usePresenceHeartbeat(true);
   const { user, modules, logout, can } = useAuth();
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();

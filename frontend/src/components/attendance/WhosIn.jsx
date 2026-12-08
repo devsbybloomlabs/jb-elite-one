@@ -1,0 +1,53 @@
+/**
+ * "Who's in today" (P11.1, Squadzip reference): the people in my department, who is online and who is clocked in.
+ * HR and managers also see the clock-in time, GPS accuracy and photo, the same audience as the clock-in itself.
+ */
+import { useState } from "react";
+import { presencePhotoUrl } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+import { PresenceCtx, STATE_LABEL } from "@/lib/presence";
+import { Avatar } from "@/components/feed/StoryCard";
+
+const SHOWN = 8;
+const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+
+export default function WhosIn({ department, refreshKey }) {
+  const { data } = useApi("/activity/presence", { department, refreshKey });
+  const [all, setAll] = useState(false);
+  if (!data?.items?.length) return null;
+  const items = all ? data.items : data.items.slice(0, SHOWN);
+  const map = Object.fromEntries(data.items.map((p) => [p.id, p]));
+  return (
+    <PresenceCtx.Provider value={map}>
+      <section aria-label="Who's in today" className="rounded-[20px] bg-ink-800 p-5">
+        <h2 className="text-[17px] font-semibold text-white">
+          Who&apos;s in today{" "}
+          <span className="font-normal text-white/55">{data.counts.clocked_in} of {data.counts.people} clocked in · {data.counts.online} online</span>
+        </h2>
+        <ul className="mt-3 grid gap-1">
+          {items.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-1.5">
+              {p.photo ? (
+                <img src={presencePhotoUrl(p.id)} alt={`${p.name} at clock-in`} loading="lazy" className="h-9 w-9 shrink-0 rounded-full object-cover" />
+              ) : <Avatar name={p.name} size={36} userId={p.id} />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] text-white">{p.name}</span>
+                <span className="block text-[13px] text-white/55">
+                  {STATE_LABEL[p.state]}
+                  {p.time_in ? ` · in at ${hhmm(p.time_in)}` : ""}
+                  {p.time_out ? ` · out at ${hhmm(p.time_out)}` : ""}
+                  {p.accuracy_m != null ? <span className={p.accuracy_m > 150 ? "text-amber-300" : ""}>{` · ${Math.round(p.accuracy_m)} m`}</span> : null}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {data.items.length > SHOWN && (
+          <button type="button" onClick={() => setAll((a) => !a)} className="mt-2 text-[14px] font-semibold text-white/65 hover:text-white">
+            {all ? "Show less" : `Show all ${data.items.length}`}
+          </button>
+        )}
+      </section>
+    </PresenceCtx.Provider>
+  );
+}

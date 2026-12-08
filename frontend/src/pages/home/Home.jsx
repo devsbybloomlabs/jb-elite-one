@@ -12,6 +12,7 @@ import { useApi } from "@/lib/useApi";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
 import ClockDialog from "@/components/attendance/ClockDialog";
+import WhosIn from "@/components/attendance/WhosIn";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
@@ -168,6 +169,7 @@ export default function Home() {
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
         <aside className="grid content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
           {data && <ClockCard clock={data.clock} onChange={reload} user={user} />}
+          {data && <WhosIn refreshKey={`${data.clock.time_in}|${data.clock.time_out}`} />}
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
