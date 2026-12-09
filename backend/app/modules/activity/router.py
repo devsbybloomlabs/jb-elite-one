@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app import rules
-from app.core import audit, events, files
+from app.core import audit, events, files, offline
 from app.core.auth import current_user
 from app.core.dates import TZ, local_today
 from app.core.db import db
@@ -144,7 +144,7 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
                        tags: str | None = Form(None), skus: str | None = Form(None),
                        visibility: str = Form("everyone"), lat: float | None = Form(None, ge=-90, le=90),
                        lng: float | None = Form(None, ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
-                       via: str = Form("web"), photos: list[UploadFile] = File([])):
+                       via: str = Form("web"), captured_at: str | None = Form(None), photos: list[UploadFile] = File([])):
     """A free story or a template report, with optional company, people, products, photos and location."""
     if visibility not in svc.VISIBILITY:
         raise HTTPException(422, "visibility must be everyone, team or private")
@@ -173,6 +173,7 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     company_id = (cust or {}).get("company_id") or (user.get("company_ids") or [None])[0]
     if company_id == "*":
         company_id = None
+    occ = await offline.when(captured_at, "story")  # P20: a queued story keeps the time it was written
     pid = new_id("act")
     attachments = [await files.save(p, user=user, module="activity", entity="activity", entity_id=pid, kind="story",
                                     company_id=company_id) for p in photos]
@@ -183,9 +184,17 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     doc = await svc.post("story", user=user, module="activity", company_id=company_id, body=text,
                          customer={"code": cust["code"], "name": cust["name"]} if cust else None,
                          geo=geo, tags=tag_list, mentions=people,
-                         visibility=visibility, attachments=attachments, report=report, via=via, key=f"story:{pid}")
+                         visibility=visibility, attachments=attachments, report=report, via=via, key=f"story:{pid}",
+                         at=occ.at)
     if not doc:
         raise HTTPException(500, "The story could not be saved")
+    stamp = occ.stamp()
+    if stamp:
+        doc["offline"], doc["received_at"] = stamp, occ.received_at
+        await db.activity.update_one({"_id": doc["_id"]}, {"$set": {"offline": stamp, "received_at": occ.received_at}})
+        await offline.review(occ, user, module="activity", entity="activity", entity_id=doc["_id"],
+                             summary=f"{user.get('name')}'s {'report' if report else 'story'} was sent offline",
+                             link="/home", company_id=company_id)
     await audit.log(user, "activity.story_posted", "activity", doc["_id"], company_id=company_id)
     if geo:
         places.schedule_fill(geo, [("activity", doc["_id"], ["geo"])])
@@ -205,6 +214,7 @@ async def attachment(pid: str, fid: str, user: dict = Depends(current_user)):
 class CommentIn(BaseModel):
     body: str = Field("", max_length=4000)
     quicktag: str | None = Field(None, max_length=40)
+    captured_at: datetime | None = None  # P20: when it was written, if it waited offline
 
 
 @router.get("/posts/{pid}")
@@ -225,12 +235,18 @@ async def add_comment(pid: str, body: CommentIn, user: dict = Depends(current_us
         raise HTTPException(422, "Unknown quick reply")
     if not body.body.strip() and not body.quicktag:
         raise HTTPException(422, "Write a comment or pick a quick reply")
-    c = {"_id": new_id("acm"), "post_id": pid, "author": actor(user), "body": body.body.strip(), "at": now(),
+    occ = await offline.when(body.captured_at, "comment")
+    c = {"_id": new_id("acm"), "post_id": pid, "author": actor(user), "body": body.body.strip(), "at": occ.at,
          "tags": svc.hashtags(body.body), "quicktag": body.quicktag}
+    if occ.stamp():
+        c.update(offline=occ.stamp(), received_at=occ.received_at)
     await db.activity_comments.insert_one(c)
     await db.activity.update_one({"_id": pid}, {"$inc": {"comment_count": 1}})
     await audit.log(user, "activity.commented", "activity", pid, company_id=d.get("company_id"))
     svc.announce("comment", pid, actor_id=user["_id"])
+    await offline.review(occ, user, module="activity", entity="activity_comment", entity_id=c["_id"],
+                         summary=f"{user.get('name')}'s comment was sent offline", link="/home",
+                         company_id=d.get("company_id"))
     return out(c)
 
 
@@ -241,25 +257,31 @@ async def quicktags(user: dict = Depends(current_user)):
 
 class ReactionIn(BaseModel):
     type: str = Field("like", pattern="^(like|celebrate|noted)$")
+    on: bool | None = None  # P20: set the state the person saw (a queued tap is not a blind toggle); absent toggles
+    captured_at: datetime | None = None
 
 
 @router.post("/posts/{pid}/reactions")
 async def react(pid: str, body: ReactionIn, user: dict = Depends(current_user)):
     """Toggle my reaction on a post (P13a). One of each type per person; counts kept on the post."""
     await _visible_post(pid, user)
+    occ = await offline.when(body.captured_at, "reaction")
     q = {"post_id": pid, "user_id": user["_id"], "type": body.type}
-    res = await db.activity_reactions.delete_one(q)
-    on = not res.deleted_count
-    if on:
+    exists = bool(await db.activity_reactions.find_one(q, {"_id": 1}))
+    on = body.on if body.on is not None else not exists
+    if on and not exists:
         try:
-            await db.activity_reactions.insert_one({**q, "_id": new_id("rct"), "at": now()})
+            await db.activity_reactions.insert_one({**q, "_id": new_id("rct"), "at": occ.at,
+                                                    **({"offline": occ.stamp(), "received_at": occ.received_at} if occ.stamp() else {})})
         except Exception:  # a double tap raced us: already on
-            on = True
+            pass
+    elif not on and exists:
+        await db.activity_reactions.delete_one(q)
     counts = {r["_id"]: r["n"] async for r in db.activity_reactions.aggregate([
         {"$match": {"post_id": pid}}, {"$group": {"_id": "$type", "n": {"$sum": 1}}}])}
     await db.activity.update_one({"_id": pid}, {"$set": {"reactions": counts}})
     svc.announce("reaction", pid, actor_id=user["_id"], reactions=counts)
-    return {"on": on, "reactions": counts}
+    return {"on": on, "reactions": counts, **({"offline": occ.stamp()} if occ.stamp() else {})}
 
 
 @router.get("/tags")
