@@ -224,11 +224,18 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
   [role="tab"], select:not([data-compact]), input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   nav[aria-label="Section"] a, a[role="button"] { min-height: 44px; }
   button:has(> svg:only-child):not([data-infotip]):not([role="switch"]) { min-width: 44px; }
-  button[data-infotip]:not(.absolute) { position: relative; }
-  button[data-infotip]::after { content: ""; position: absolute; inset: -12px; }
-  /* Links inside table cells are one line of small text: give them a taller tap area, vertically only. */
-  td a:not([role="button"]) { position: relative; }
-  td a:not([role="button"])::after { content: ""; position: absolute; inset: -14px 0; }
+  /* Small controls keep their look but get an invisible hit area at least 44 x 44, centred on them: the "i" tips, record
+     links in table cells and phone row cards, labels around a checkbox or radio, and anything marked `hit-44`
+     (tab pills, embed buttons). The percentages are of the control's own size, so a 20 px tip grows 12 px each way and a
+     control already 44 px or more gains nothing. */
+  button[data-infotip]:not(.absolute), td a:not([role="button"]), ul[aria-label="Rows"] a:not([role="button"]),
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]), .hit-44:not(.absolute):not(.fixed) { position: relative; }
+  button[data-infotip]::after, td a:not([role="button"])::after, ul[aria-label="Rows"] a:not([role="button"])::after,
+  label:has(> input[type="checkbox"])::after, label:has(> input[type="radio"])::after, .hit-44::after {
+    content: ""; position: absolute;
+    top: min(0px, calc(50% - 22px)); bottom: min(0px, calc(50% - 22px));
+    left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px));
+  }
 }
 
 /* Page scroll lock while a modal, sheet or drawer is open (lib/scrollLock.js). Position fixed is what iOS honours; the rule is

@@ -41,7 +41,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
     return () => clearTimeout(t);
   }, [product, path, nonce]);
 
-  const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/75 transition hover:bg-white/10";
+  const btn = "hit-44 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/75 transition hover:bg-white/10";
   const title = `${p.name}${label ? ` ${label}` : ""}`;
 
   return (
@@ -73,7 +73,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
               </p>
               <div className="mt-4 flex justify-center gap-2">
                 <button type="button" onClick={() => setNonce((n) => n + 1)} className={btn}><RefreshCw size={13} aria-hidden="true" /> Retry</button>
-                <a href={openUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-jb px-3 py-1.5 text-xs font-semibold text-black">Open in new tab</a>
+                <a href={openUrl} target="_blank" rel="noopener noreferrer" className="hit-44 rounded-lg bg-jb px-3 py-1.5 text-xs font-semibold text-black">Open in new tab</a>
               </div>
             </div>
           </div>
