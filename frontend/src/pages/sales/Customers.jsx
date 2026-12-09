@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { FormDialog, useAction } from "@/components/biz";
 import { useMyCompanies } from "@/lib/companies";
 import Avatar from "@/components/layout/Avatar";
+import { usePhone } from "@/components/feed/phone";
 import BatchPaste from "@/components/BatchPaste";
 
 function NewCustomer({ open, onOpenChange, onDone }) {
@@ -42,6 +43,9 @@ export default function Customers() {
   const dq = useDebounced(q);
   const { data, loading, error, pager } = usePagedApi("/customers", { q: dq || undefined });
   const [open, setOpen] = useState(false);
+  const phone = usePhone();
+  // SALES-14: on a phone a customer is its name, then industry and open deals; the code and the rest stay on the desktop table
+  const hidden = phone ? new Set(["code", "country", "company_id", "account_owner", "equipment_count"]) : undefined;
   return (
     <>
       <PageHeader title="Customers" sub="Customers, contacts and decision-makers."
@@ -53,9 +57,10 @@ export default function Customers() {
       <Input aria-label="Search customers" placeholder="Search by name, code or industry" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
       <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="customers"
         onRowClick={(c) => nav(`/sales/customers/${c.code}`)}
+        hidden={hidden}
         columns={[
-          { key: "code", label: "Code", className: "whitespace-nowrap font-mono text-xs" },
           { key: "name", label: "Customer" },
+          { key: "code", label: "Code", className: "whitespace-nowrap font-mono text-xs" },
           { key: "industry", label: "Industry" },
           { key: "country", label: "Country" },
           { key: "company_id", label: "Company" },
