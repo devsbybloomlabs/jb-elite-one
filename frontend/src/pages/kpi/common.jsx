@@ -7,6 +7,7 @@ import { fmtCompact, fmtMoney, fmtWhole } from "@/lib/format";
 import { Alert, Select } from "@/components/ui";
 import { Card, label as human } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { fmtMinutes } from "@/lib/clock";
 import { Figure as BizFigure } from "@/components/biz";
 
 /** Whole units, rounded (not truncated): for big dashboard figures. */
@@ -190,7 +191,7 @@ export function PersonKpis({ data, commissionLink }) {
         <Card title="Attendance and tasks">
           <div className="grid grid-cols-3 gap-4">
             <Figure label="Attendance" value={pct(a?.attendance_rate_pct)} note={a ? `${a.days_present} days in` : "No time records yet"} />
-            <Figure label="Times late" value={a ? a.late_count : "-"} note={a?.late_minutes ? `${a.late_minutes} min in all` : null} />
+            <Figure label="Times late" value={a ? a.late_count : "-"} note={a?.late_minutes ? `${fmtMinutes(a.late_minutes)} in all` : null} />
             <Figure label="Tasks done" value={pct(t?.task_completion_pct)} note={t ? `${t.tasks_done} of ${t.tasks}` : "No tasks"} />
           </div>
         </Card>
