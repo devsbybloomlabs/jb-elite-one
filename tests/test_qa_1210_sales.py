@@ -99,3 +99,27 @@ def test_sales20_equipment_due_carries_customer_names():
     rows = ok(requests.get(f"{BASE}/equipment/due", headers=h("rep.ph"), params={"within_days": 3650}))["items"]
     assert rows, "seeded equipment is due within ten years"
     assert all(r.get("customer_name") for r in rows if r.get("customer_code"))
+
+
+ISO_DAY = r"\b20\d\d-\d\d-\d\d\b"
+
+
+def test_sales21_29_visit_minutes_and_heat_map_speak_in_words():
+    import re
+    from test_field import checked_in_visit
+    v = checked_in_visit()
+    d = ok(requests.post(f"{BASE}/field/visits/{v['id']}/notes", headers=h("rep.ph"),
+                         json={"notes": "They want a quotation for 3 units of SKT-QFN-55. Please call the plant director next week."}))
+    m = d["minutes"]
+    assert "(s)" not in m["summary"] and "1 quotation request" in m["summary"] and "1 action item" in m["summary"]
+    assert not any(re.search(ISO_DAY, n) for n in m["next_best_actions"])
+    missed = ok(requests.get(f"{BASE}/field/map", headers=h("salesmgr")))["missed"]
+    reasons = [r for x in missed for r in x["reasons"]]
+    assert reasons and not any(re.search(ISO_DAY, r) or "(s)" in r for r in reasons)
+
+
+def test_sales24_walk_in_visit_is_marked():
+    from test_field import plan
+    v = plan(purpose="Walk-in", walk_in=True)
+    assert v["walk_in"] is True
+    assert plan(purpose="Planned")["walk_in"] is False

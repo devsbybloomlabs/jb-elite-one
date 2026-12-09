@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Bot, Camera, Check, LocateFixed, Mic, Square, Trash2, Upload } from "lucide-react";
 import { api, fileUrl } from "@/lib/api";
-import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
@@ -14,6 +14,7 @@ import Feed from "@/components/feed/Feed";
 import { locate } from "@/lib/geo";
 import { offlineDelivered, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import NativeSelect from "@/components/ui/NativeSelect";
+import { StageBadge } from "@/pages/sales/deals";
 
 const NATIVE_SELECT = "rounded-xl border border-white/10 bg-ink-900 px-2 py-2 text-sm text-white focus:border-jb focus:outline-none";
 
@@ -288,13 +289,13 @@ function Created({ v }) {
           <p className="text-white/55">The minutes are confirmed. This meeting had no action items, quotation requests or forecast signals, so nothing was created.</p>
         )}
         {v.opportunities.map((o) => (
-          <p key={o.id}><Link className="text-jb-soft hover:underline" to={`/sales/customers/${v.customer_code}`}>{o.number}</Link> {o.title} · <Status value={o.stage} /> {o.value_minor ? fmtMoney(o.value_minor, o.currency) : ""}</p>
+          <div key={o.id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1"><Link className="text-jb-soft hover:underline" to={`/sales/customers/${v.customer_code}`}>{o.number}</Link> {o.title} · <StageBadge stage={o.stage} /> {o.value_minor ? fmtMoney(o.value_minor, o.currency) : ""}</div>
         ))}
         {v.tasks.map((t) => (
           <p key={t.id} className="text-white/80">Task for {t.assigned_to?.name || t.department}: {t.title} <span className="text-white/40">· due {fmtDateTime(t.due_at)}</span></p>
         ))}
         {v.forecast_signals.map((s) => (
-          <p key={s.id} className="text-white/80">Forecast: {itemsText(s.items)} from {s.period_start} {s.value_minor ? `· ${fmtMoney(s.value_minor, s.currency)}` : ""}</p>
+          <p key={s.id} className="text-white/80">Forecast: {itemsText(s.items)} from {fmtDate(s.period_start)} {s.value_minor ? `· ${fmtMoney(s.value_minor, s.currency)}` : ""}</p>
         ))}
       </div>
     </Card>
@@ -328,6 +329,7 @@ export default function VisitDetail() {
   if (error) return <><Alert>{error}</Alert><Link to="/field" className="mt-3 inline-block text-sm text-jb-soft hover:underline">Back to visits</Link></>;
   if (!v) return null;
   const mine = v.rep.id === user?.id;
+  const walkIn = v.walk_in || (v.created_at && Math.abs(new Date(v.planned_at) - new Date(v.created_at)) < 2 * 60000);
   const editable = mine && can("field", "edit") && ["checked_in", "completed"].includes(v.status) && v.minutes_status !== "confirmed";
   const c = v.customer || {};
   const markers = [
@@ -343,7 +345,8 @@ export default function VisitDetail() {
     (x) => (x.queued ? "Saved on this device. Your check-out will send with this time when you are back online." : x.conflict || "Checked out")).then((r) => r && reload());
   return (
     <>
-      <PageHeader title={v.customer_name} sub={<>{v.number} · {v.rep.name} · planned {fmtDateTime(v.planned_at)}</>}
+      {/* SALES-24: a walk-in ("Start visit now") was never planned; say when it started */}
+      <PageHeader title={v.customer_name} sub={<>{v.number} · {v.rep.name} · {walkIn ? `walk-in, started ${fmtDateTime(v.checkin?.at || v.created_at)}` : `planned ${fmtDateTime(v.planned_at)}`}</>}
         actions={<>
           <Link to="/field"><Button variant="ghost">Back to visits</Button></Link>
           {mine && v.status === "checked_in" && <Button variant="ghost" busy={busy === "out"} onClick={checkout}>Check out</Button>}

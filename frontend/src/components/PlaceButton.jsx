@@ -133,7 +133,8 @@ export default function PlaceButton({ geo, photoUrl, who, when, title, className
         className={`inline-flex max-w-full items-center gap-1 text-left text-[13px] text-white/55 hover:text-white ${className}`}>
         <MapPin size={13} className="shrink-0" aria-hidden />
         <span className="min-w-0 truncate">{placeLine(geo)}</span>
-        {acc && <span className={acc.vague ? "shrink-0 text-amber-300" : "shrink-0"}>· {acc.text.replace(" accuracy", "")}</span>}
+        {/* SALES-24: "· 0 m" read as a distance; say it is the GPS accuracy */}
+        {acc && <span className={acc.vague ? "shrink-0 text-amber-300" : "shrink-0"}>· {acc.text}</span>}
       </button>
       {open && <LocationDialog open onOpenChange={setOpen} geo={geo} photoUrl={photoUrl} who={who} when={when} title={title} />}
     </>

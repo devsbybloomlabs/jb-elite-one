@@ -30,7 +30,7 @@ export function PlanVisit({ open, onOpenChange, onDone, onCreated, startNow }) {
     if (!f.customer_code) { await run("v", () => Promise.reject(new Error("Choose a customer first."))); return; }
     const r = await run("save", () => api.post("/field/visits", {
       customer_code: f.customer_code, purpose: f.purpose || null, rep_id: f.rep_id || null,
-      planned_at: startNow ? new Date().toISOString() : new Date(f.planned_at).toISOString(),
+      planned_at: startNow ? new Date().toISOString() : new Date(f.planned_at).toISOString(), walk_in: !!startNow,
     }), onCreated ? undefined : startNow ? "Visit started" : "Visit planned");
     if (r) { onOpenChange(false); (onCreated || onDone)(r.data); }
   };
@@ -78,6 +78,7 @@ function TodayCards({ items, onOpen }) {
 }
 
 const STATUSES = ["planned", "checked_in", "completed", "cancelled"];
+const STATUS_WORDS = { planned: "Planned", checked_in: "Checked in", completed: "Completed", cancelled: "Cancelled" };
 
 export default function Visits() {
   const nav = useNavigate();
@@ -116,7 +117,7 @@ export default function Visits() {
         <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by status">
           {["", ...STATUSES].map((s) => (
             <Button key={s || "all"} variant={status === s ? "primary" : "ghost"} onClick={() => setStatus(s)}>
-              {s ? s.replace("_", " ") : "All"}
+              {s ? STATUS_WORDS[s] : "All"}
             </Button>
           ))}
         </div>

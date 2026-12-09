@@ -14,6 +14,8 @@ import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextAre
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
 const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", complaint: "Complaint",
   invoice: "Invoice", general: "General", spam: "Spam" };
+/** "sales" -> "Sales" (stored keys shown as words). */
+const words = (s) => { const t = label(s); return t ? t[0].toUpperCase() + t.slice(1) : null; };
 const CHANNELS = [{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "viber", label: "Viber" },
   { value: "wechat", label: "WeChat" }];
 
@@ -227,8 +229,8 @@ function MessageDetail() {
             <KeyVals narrow items={[
               ["Category", m.category ? <span className="flex items-center gap-1"><Status value={m.category} /> {pct(m.confidence)}</span> : "-"],
               ["Status", <Status value={m.status} />],
-              ["Priority", m.priority],
-              ["Department", m.department],
+              ["Priority", words(m.priority)],
+              ["Department", words(m.department)],
               ["Owner", m.assigned_to?.name],
               ["Task due", m.task ? fmtDateTime(m.task.due_at) : null],
             ]} />
@@ -253,7 +255,7 @@ function MessageDetail() {
             <Card title="Quotation">
               {m.quotation ? (
                 <div className="space-y-2 text-sm">
-                  <p><Link className="font-mono text-jb-soft underline" to={`/sales/quotations/${m.quotation.id}`}>{m.quotation.number}</Link> <Status value={m.quotation.status} /></p>
+                  <div className="flex flex-wrap items-center gap-1.5"><Link className="font-mono text-jb-soft underline" to={`/sales/quotations/${m.quotation.id}`}>{m.quotation.number}</Link> <Status value={m.quotation.status} /></div>
                   <p className="tabular-nums">{fmtMoney(m.quotation.total_minor, m.quotation.currency)}</p>
                   <ul className="text-xs text-white/60">{m.quotation.lines.map((l) => <li key={l.sku}>{l.qty} x {l.sku}{l.shortfall ? ` (${l.shortfall} short)` : ""}</li>)}</ul>
                 </div>

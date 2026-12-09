@@ -18,7 +18,7 @@ from app.modules.activity import service as activity
 from app.modules.comms.routing import pick_person
 from app.modules.common import AI_USER, actor, ensure_company, out, page, search
 from app.modules.geo import place as places
-from app.modules.field.common import DEFAULT_RADIUS_M, distance_m, is_manager, period_start, visit_filter
+from app.modules.field.common import DEFAULT_RADIUS_M, day_words, distance_m, is_manager, period_start, visit_filter
 from app.modules.sales import customers
 from app.modules.sales import pricing
 from app.modules.sales.pipeline import new_opportunity
@@ -80,6 +80,7 @@ class VisitIn(BaseModel):
     planned_at: datetime | None = None
     purpose: str | None = Field(None, max_length=300)
     rep_id: str | None = None  # managers can plan a visit for a rep
+    walk_in: bool = False  # "Start visit now": never planned, so screens say when it started (SALES-24)
 
 
 class NotesIn(BaseModel):
@@ -219,7 +220,7 @@ async def plan_visit(body: VisitIn, user: dict = Depends(require("field", "creat
             raise HTTPException(400, "A visit must be planned within a year of today")
     doc = {"_id": new_id("vis"), "number": await seq.next_number("VIS", cust["company_id"]),
            "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
-           "country": cust.get("country"), "rep": rep, "purpose": body.purpose, "planned_at": body.planned_at or t,
+           "country": cust.get("country"), "rep": rep, "purpose": body.purpose, "planned_at": body.planned_at or t, "walk_in": body.walk_in,
            "status": "planned", "checkin": None, "checkout_at": None, "recording": None, "transcript": None,
            "notes": None, "minutes": None, "minutes_status": "none", "created_items": {},
            "created_by": actor(user), "created_at": t, "updated_at": t}
@@ -325,7 +326,7 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
 
 async def _context(v: dict) -> str:
     due_by = (local_today() + timedelta(days=365)).isoformat()
-    due = [f"{e['serial_no']} ({e.get('model')}, replace {e['replacement_date']})" async for e in
+    due = [f"{e['serial_no']} ({e.get('model')}, replace by {day_words(e['replacement_date'])})" async for e in
            db.installed_equipment.find({"customer_code": v["customer_code"], "replacement_date": {"$lte": due_by}},
                                        {"serial_no": 1, "model": 1, "replacement_date": 1}).limit(5)]
     open_q = await db.quotations.count_documents({"customer_code": v["customer_code"], "status": {"$in": ["sent", "draft"]}})
@@ -333,7 +334,7 @@ async def _context(v: dict) -> str:
     return (f"Customer: {v['customer_name']} ({v['customer_code']}), {v.get('country') or ''}\n"
             f"Equipment due: {'; '.join(due) or 'none'}\n"
             f"Open quotations: {open_q}\n"
-            f"Last order: {(last or {}).get('po_date') or 'none'}\n")
+            f"Last order: {day_words((last or {}).get('po_date')) or 'none'}\n")
 
 
 async def draft_minutes(v: dict) -> dict:

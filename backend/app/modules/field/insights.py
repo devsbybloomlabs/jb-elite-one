@@ -15,7 +15,7 @@ from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out, PhpConverter
 from app.core.dates import local_today, period_range, utc_midnight
-from app.modules.field.common import DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, is_manager
+from app.modules.field.common import DEFAULT_COMMISSION, DEFAULT_MISSED, DEFAULT_TARGETS, day_words, is_manager
 from app.rules import get
 
 register(Dataset("territories", "Sales territories", "territories", "field",
@@ -214,12 +214,14 @@ async def customer_map(user: dict = Depends(require("field")), company_id: str |
                 stale > rules["top_customer_no_visit_days"]:
             reasons.append(f"Top-third customer by revenue with no visit in {rules['top_customer_no_visit_days']} days")
         if p["open_quotations"] and stale > rules["open_quote_no_visit_days"]:
-            reasons.append(f"{p['open_quotations']} open quotation(s) and no visit in {rules['open_quote_no_visit_days']} days")
+            n = p["open_quotations"]
+            reasons.append(f"{n} open quotation{'' if n == 1 else 's'} and no visit in {rules['open_quote_no_visit_days']} days")
         if p["equipment_due"] and not p["open_opportunities"]:
-            reasons.append(f"{p['equipment_due']} machine(s) due for replacement within {rules['equipment_due_days']} "
+            n = p["equipment_due"]
+            reasons.append(f"{n} machine{'' if n == 1 else 's'} due for replacement within {rules['equipment_due_days']} "
                            "days and no open opportunity")
         if p["last_order"] and p["last_order"] < (today - timedelta(days=int(rules["lapsed_order_days"]))).isoformat():
-            reasons.append(f"No order since {p['last_order']}")
+            reasons.append(f"No order since {day_words(p['last_order'])}")
         p["flags"] = reasons
         if reasons:
             missed.append({"code": p["code"], "name": p["name"], "owner": p["owner"], "reasons": reasons,
