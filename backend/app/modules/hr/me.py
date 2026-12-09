@@ -215,7 +215,7 @@ async def my_leave(user: dict = Depends(current_user)):
         return {"balances": [], "types": [], "items": [], "has_employee": False}
     return {"balances": await tm.leave_balances(emp),
             "types": [{"type": k, **v} for k, v in (await leave_types(emp.get("country", "PH"))).items()],
-            "items": [out(r) async for r in db.leave_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)]}
+            "items": await tm._with_waiting([out(r) async for r in db.leave_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)])}
 
 
 @router.post("/leave")
@@ -233,7 +233,7 @@ async def my_overtime(user: dict = Depends(current_user)):
     emp = await _maybe_employee(user)
     if not emp:
         return {"items": [], "has_employee": False}
-    return {"items": [out(r) async for r in db.overtime_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)]}
+    return {"items": await tm._with_waiting([out(r) async for r in db.overtime_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)])}
 
 
 @router.post("/overtime")

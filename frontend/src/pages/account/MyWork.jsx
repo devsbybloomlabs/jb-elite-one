@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction, useConfirm } from "@/components/biz";
-import { Figure, Figures, cycleLabel, money, thisMonth, timeOf, todayIso } from "@/pages/hr/common";
+import { Figure, Figures, WaitingOn, cycleLabel, money, thisMonth, timeOf, todayIso } from "@/pages/hr/common";
 import { PayslipDialog } from "@/pages/hr/Payroll";
 import { ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
@@ -227,7 +227,7 @@ function Attendance() {
 }
 
 function ApprovalLink({ id }) {
-  return id ? <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${id}`}>Approval</Link> : null;
+  return id ? <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${id}`}>Approval trail</Link> : null;
 }
 
 function CancelButton({ r, busy, onAsk }) {
@@ -269,6 +269,7 @@ function MyLeave() {
         columns={[
           { key: "type_label", label: "Type" }, { key: "dates", label: "Dates", render: (r) => fmtRange(r.start, r.end) },
           { key: "days", label: "Days", className: "whitespace-nowrap text-right tabular-nums" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
+          { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} /><CancelButton r={r} busy={busy} onAsk={askCancel} /></span>) },
         ]} />
@@ -314,6 +315,7 @@ function MyOvertime() {
         columns={[
           { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums" }, { key: "kind", label: "Kind", render: (r) => cap(r.kind) },
           { key: "reason", label: "Reason", render: (r) => r.reason || "-" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
+          { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} /><CancelButton r={r} busy={busy} onAsk={askCancel} /></span>) },
         ]} />

@@ -369,11 +369,25 @@ def _req_filter(user, company_id, status, employee_id):
     return f
 
 
+async def _with_waiting(items: list[dict]) -> list[dict]:
+    """Who each pending request waits on (the current approval step's role) and for how many days."""
+    ids = [r["approval_id"] for r in items if r.get("approval_id") and r.get("status") == "pending"]
+    if ids:
+        info = {a["_id"]: a async for a in db.approvals.find({"_id": {"$in": ids}, "status": "pending"},
+                                                           {"steps": 1, "current": 1, "step_started_at": 1, "created_at": 1})}
+        for r in items:
+            a = info.get(r.get("approval_id"))
+            if a and a.get("steps"):
+                r["waiting_on"] = a["steps"][a["current"]]["role"]
+                r["waiting_since"] = a.get("step_started_at") or a.get("created_at")
+    return items
+
+
 @router.get("/leave")
 async def list_leave(user: dict = Depends(require("hr")), company_id: str | None = None, status: str | None = None,
                      employee_id: str | None = None):
     f = _req_filter(user, company_id, status, employee_id)
-    return {"items": [out(r) async for r in db.leave_requests.find(f).sort("start", -1).limit(1000)]}
+    return {"items": await _with_waiting([out(r) async for r in db.leave_requests.find(f).sort("start", -1).limit(1000)])}
 
 
 @router.get("/leave/balances/{eid}")
@@ -433,7 +447,7 @@ async def _ot_decided(apr: dict):
 async def list_overtime(user: dict = Depends(require("hr")), company_id: str | None = None, status: str | None = None,
                         employee_id: str | None = None):
     f = _req_filter(user, company_id, status, employee_id)
-    return {"items": [out(r) async for r in db.overtime_requests.find(f).sort("date", -1).limit(1000)]}
+    return {"items": await _with_waiting([out(r) async for r in db.overtime_requests.find(f).sort("date", -1).limit(1000)])}
 
 
 @router.post("/overtime/{rid}/cancel")
