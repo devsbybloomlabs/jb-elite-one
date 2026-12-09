@@ -32,6 +32,21 @@ async def feed_rule() -> dict:
     return {**DEFAULT_FEED, **stored, "visibility": {**DEFAULT_FEED["visibility"], **(stored.get("visibility") or {})}}
 
 
+# Words the code itself tags posts with. Posts written before tags carried `auto` get it on read from this list.
+SYSTEM_TAG_WORDS = {"lost_order", "proposal_sent", "face_to_face", "sales_activity", "expense_report", "attendance"}
+
+
+def with_auto(tags: list[dict] | None) -> list[dict]:
+    """Mark the system's own tags `auto` on posts stored before the flag existed (no data is rewritten)."""
+    res = []
+    for t in tags or []:
+        w = (t.get("label") or "").lower()
+        if t.get("type") == "activity" and not t.get("auto") and (w in SYSTEM_TAG_WORDS or w.startswith("stage_")):
+            t = {**t, "auto": True}
+        res.append(t)
+    return res
+
+
 def activity_tag(word: str, auto: bool = False) -> dict:
     """`auto` marks a tag the system or a report template put on the post (#Proposal_Sent), so the feed can show it
     as words ("#Proposal sent"); a tag a person typed keeps exactly what they typed."""

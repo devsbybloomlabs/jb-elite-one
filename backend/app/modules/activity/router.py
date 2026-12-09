@@ -31,6 +31,7 @@ QUICKTAGS = ["Noted", "Follow up", "Approved", "Great job", "Call me", "Needs ph
 def _post_out(d: dict) -> dict:
     p = out(d)
     p.pop("key", None)
+    p["tags"] = svc.with_auto(p.get("tags"))  # SALES-27: older posts' system tags read as words too
     return p
 
 
