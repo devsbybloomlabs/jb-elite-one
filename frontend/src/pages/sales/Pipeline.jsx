@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { api, exportUrl } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -65,6 +65,23 @@ function Summary({ mine, refresh }) {
   const [more, setMore] = useState(false);  // phones: the stage breakdown and range stay one tap away so the board is the first thing seen
   const start = localToday(new Date(Date.now() - (Number(days) - 1) * 86400000));
   const { data } = useApi("/opportunities/summary", { mine, start, refresh });
+  // SALES-22: the export follows the range and My deals shown here, with stage names and local days
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const r = await api.get("/opportunities/export", { params: { mine, start, format: "xlsx" }, responseType: "blob" });
+      const name = /filename="([^"]+)"/.exec(r.headers?.["content-disposition"] || "")?.[1] || "jbelite-pipeline.xlsx";
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const fig = (n, label, tone = "text-white", short) => (
     <div>
       <p className={`text-[24px] font-semibold leading-none tracking-tight tabular-nums md:text-[30px] ${tone}`}>{n ?? "–"}</p>
@@ -82,9 +99,10 @@ function Summary({ mine, refresh }) {
           className="col-span-4 min-h-11 rounded-full text-[13px] font-semibold text-jb-soft md:hidden">{more ? "Hide details" : "Range and stages"}</button>
         <div className={`${more ? "col-span-4 flex" : "hidden"} items-center gap-2 md:ml-auto md:flex`}>
           <Select aria-label="Date range" value={days} onChange={(e) => setDays(e.target.value)} options={RANGES} />
-          <a href={exportUrl("opportunities", "xlsx")} className="rounded-full px-4 py-2 text-[14px] font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white">
-            Export to XLS
-          </a>
+          <button type="button" onClick={download} disabled={busy} aria-busy={busy}
+            className="rounded-full px-4 py-2 text-[14px] font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white disabled:opacity-50">
+            {busy ? "Exporting…" : "Export to XLS"}
+          </button>
         </div>
       </div>
       {data && (

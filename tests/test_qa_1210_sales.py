@@ -123,3 +123,23 @@ def test_sales24_walk_in_visit_is_marked():
     v = plan(purpose="Walk-in", walk_in=True)
     assert v["walk_in"] is True
     assert plan(purpose="Planned")["walk_in"] is False
+
+
+def test_sales22_pipeline_export_follows_range_and_mine_with_stage_names_and_days():
+    import io
+    from openpyxl import load_workbook
+    start = (datetime.now(timezone.utc) - timedelta(days=29)).date().isoformat()
+    for mine in (True, False):
+        s = ok(requests.get(f"{BASE}/opportunities/summary", headers=h("rep.ph"), params={"mine": mine, "start": start}))
+        r = requests.get(f"{BASE}/opportunities/export", headers=h("rep.ph"), params={"mine": mine, "start": start, "format": "xlsx"})
+        assert r.status_code == 200, r.text
+        ws = load_workbook(io.BytesIO(r.content)).active
+        rows = list(ws.iter_rows(values_only=True))
+        head, body = rows[0], rows[1:]
+        assert len(body) == s["won"] + s["lost"] + s["active"]
+        stage, created = head.index("Stage"), head.index("Created")
+        assert all(row[stage] in ("Lead", "RFQ received", "Quoted", "PO received", "Lost") or row[stage] for row in body)
+        assert not any(row[stage] in ("lead", "rfq", "quoted", "won", "lost") for row in body)
+        assert all(not isinstance(row[created], str) or "T" not in row[created] for row in body)
+    assert requests.get(f"{BASE}/opportunities/export", headers=h("rep.ph"),
+                        params={"start": "2026-12-10", "end": "2026-12-01"}).status_code == 422
