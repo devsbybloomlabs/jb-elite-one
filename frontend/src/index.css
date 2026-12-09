@@ -97,6 +97,9 @@ html.light .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]) { border-c
 html.light thead tr { background-color: #f7f8fa; border-bottom-color: var(--hairline-strong); }
 html.light tbody tr { border-bottom-color: var(--hairline); }
 html.light input:not([type="checkbox"]):not([type="radio"]), html.light textarea, html.light select { border-color: var(--hairline-strong); }
+/* Fields you can type in are white with a visible border; only disabled ones keep the grey fill, so they no longer all look disabled */
+html.light input.bg-ink-900:not(:disabled):not([readonly]), html.light textarea.bg-ink-900:not(:disabled):not([readonly]),
+html.light button[role="combobox"].bg-ink-900:not(:disabled) { background-color: #fff; }
 html.light [role="dialog"], html.light [role="listbox"], html.light [data-radix-popper-content-wrapper] > * {
   border-color: var(--hairline); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12), 0 0 0 1px var(--hairline); }
 html.light .surface-raised { background-color: #fff; border: 1px solid var(--hairline); box-shadow: var(--lift); }
