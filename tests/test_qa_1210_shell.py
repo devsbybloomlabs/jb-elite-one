@@ -121,3 +121,20 @@ def test_sessions_name_device_and_place():
     assert _device_label("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605 Version/17.0 Mobile/15E148 Safari/604.1") == "Safari on iPhone"
     assert _device_label("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 HeadlessChrome/120 Safari/537.36") == "Automated Chrome on Mac"
     assert _device_label("") == "Unknown browser"
+
+
+# ---------- PLAT-32: the portal order timeline never dates a step it has not ticked ----------
+def test_portal_milestones_date_only_what_happened():
+    r = requests.post(f"{BASE}/portal/demo-login", json={"email": "portal.purchasing@cus-0003.example"})
+    pt = {"Authorization": f"Bearer {ok(r)['access_token']}"}
+    orders = ok(requests.get(f"{BASE}/portal/orders", params={"limit": 50}, headers=pt))["items"]
+    seen = 0
+    for o in orders[:25]:
+        d = ok(requests.get(f"{BASE}/portal/orders/{o['id']}", headers=pt))
+        for m in d["milestones"]:
+            if m.get("date") and m["key"] != "po":
+                assert m["done"] or m.get("partial"), (o["id"], m)
+            if m.get("partial"):
+                assert m["label"] == "Partly shipped" and not m["done"]
+        seen += 1
+    assert seen
