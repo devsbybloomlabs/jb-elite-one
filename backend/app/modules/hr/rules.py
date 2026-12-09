@@ -45,6 +45,9 @@ DEFAULT_ATTENDANCE = {
     "work_days": [0, 1, 2, 3, 4],  # Monday..Friday
 }
 
+# P18B: the shift-start nudge (PLACEHOLDER until JB Elite confirms it is wanted and how long to wait)
+DEFAULT_CLOCKIN_REMINDER = {"enabled": True, "minutes": 15}
+
 # ---------- HR-03 payroll ----------
 _PH_BIR = [  # TRAIN monthly table (2023 onwards): over, base tax, rate on the excess. Amounts in PHP minor units.
     {"over": 0, "base": 0, "rate_pct": 0},
@@ -293,3 +296,7 @@ async def seed_rules(db):
     await seed(db, "parallel_run", DEFAULT_PARALLEL_RUN, category="hr", label="Payroll parallel run",
                description="Net pay difference (minor units) flagged when comparing the current payroll tool with the "
                            "platform during the parallel run (INT-06).", placeholder=True)
+    await seed(db, "clockin_reminder", DEFAULT_CLOCKIN_REMINDER, category="hr", label="Clock-in reminder",
+               description="Push \"You haven't clocked in yet\" this many minutes after shift start plus grace, once a day, "
+                           "to staff with an employee record who have not clocked in (P18B). Skips rest days and leave.",
+               placeholder=True)

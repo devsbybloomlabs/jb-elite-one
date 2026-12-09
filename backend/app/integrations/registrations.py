@@ -35,7 +35,7 @@ def tiles_url() -> str | None:
 
 def public_config() -> dict:
     """Non-secret values the web app needs at run time (map tiles, Bloom embed addresses). Empty = use the built-in."""
-    return {"map_tiles_url": tiles_url() or "",
+    return {"map_tiles_url": tiles_url() or "", "vapid_public_key": get_setting("VAPID_PUBLIC_KEY") or "",
             "connect_embed_url": get_setting("CONNECT_EMBED_URL") or get_setting("REACT_APP_CONNECT_EMBED_URL") or "",
             "engage_embed_url": get_setting("ENGAGE_EMBED_URL") or get_setting("REACT_APP_ENGAGE_EMBED_URL") or ""}
 
@@ -498,6 +498,35 @@ register("push", "Expo push", "Messaging", mode_fn=lambda: "live" if get_setting
          links=[_link("Expo access tokens", "https://expo.dev/settings/access-tokens"),
                 _link("Sending notifications", "https://docs.expo.dev/push-notifications/sending-notifications/"),
                 _link("Push security", "https://docs.expo.dev/push-notifications/sending-notifications/#additional-security")])
+
+
+async def _check_web_push():
+    from app.integrations import webpush
+    n = await db.web_push_subscriptions.count_documents({})
+    if webpush.configured():
+        return {"ok": True, "detail": f"Keys saved; {n} browsers and installed apps subscribed"}
+    return {"ok": True, "detail": f"No keys yet: web pushes are only recorded in the outbox; {n} subscribed"}
+
+
+def _web_push_mode() -> str:
+    from app.integrations import webpush
+    return webpush.mode()
+
+
+register("web_push", "Web push", "Messaging", mode_fn=_web_push_mode,
+         check=_check_web_push, icon="bell",
+         blurb="Notifications to browsers and the installed web app, even when the app is closed.",
+         docs="Without keys, web pushes are only recorded in the outbox. Generate the keys once and people can allow notifications.",
+         fields=[field("VAPID_PUBLIC_KEY", "Public key", kind="text", optional=True,
+                       help="Shared with browsers so they can subscribe. Press Generate keys below to create the pair."),
+                 field("VAPID_PRIVATE_KEY", "Private key", secret=True, optional=True,
+                       help="Stays on the server. Generating new keys replaces both and people must allow notifications again."),
+                 field("VAPID_SUBJECT", "Contact address", optional=True, placeholder="mailto:it@yourcompany.com",
+                       help="Optional. A mailto: or https: address the push services can reach if there is a problem.")],
+         steps=["Press Generate keys. It creates the key pair and saves both.",
+                "Press Test. It should say the keys are saved.",
+                "People are asked to allow notifications after they install the app or after their first approval or assignment.",
+                "On iPhone and iPad, notifications only work once the app is added to the Home Screen (Share, then Add to Home Screen)."])
 
 
 async def _check_email():

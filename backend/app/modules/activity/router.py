@@ -377,6 +377,14 @@ async def home(user: dict = Depends(current_user)):
                       "approvals": approvals_n, "expense_approvals": expenses_n}}
 
 
+@router.get("/brief")
+async def morning_brief(refresh: bool = False, user: dict = Depends(current_user)):
+    """P18B: today's short note for me (cached per day; `refresh=true` rebuilds it)."""
+    from app.modules.activity import brief  # late import: it reads the Home summary built above
+    cfg = await svc.feed_rule()
+    return await brief.get_or_build(user, await home(user), int(cfg.get("stale_deal_days") or 14), refresh)
+
+
 # ---------- P11.1 presence: online and clocked in ----------
 ONLINE_S = 180
 

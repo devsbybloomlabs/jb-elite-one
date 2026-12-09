@@ -155,4 +155,20 @@ class CheckIn(BaseModel):
 async def check_point(body: CheckIn, user: dict = Depends(current_user)):
     """Before clocking in: am I inside a fence that applies to me?"""
     company = next((c for c in user.get("company_ids") or [] if c != "*"), None)
-    return await check(user, company, body.lat, body.lng, body.accuracy_m)
+    res = await check(user, company, body.lat, body.lng, body.accuracy_m)
+    res["work_hours"] = await _work_hours_now()  # P18B: the office-area clock-in card only shows then
+    return res
+
+
+async def _work_hours_now() -> bool:
+    """A working day, from an hour before shift start until an hour after the shift would end."""
+    from app.core.dates import local_now
+    from app.modules.hr.common import attendance_policy  # late import: hr imports geo
+    pol = await attendance_policy()
+    t = local_now()
+    if t.weekday() not in pol.get("work_days", [0, 1, 2, 3, 4]):
+        return False
+    hh, _, mm = str(pol.get("shift_start", "08:30")).partition(":")
+    start = int(hh) * 60 + int(mm)
+    minutes = t.hour * 60 + t.minute
+    return start - 60 <= minutes <= start + int(float(pol.get("hours_per_day") or 8) * 60) + 60
