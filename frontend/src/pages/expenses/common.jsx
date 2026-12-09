@@ -46,7 +46,7 @@ export function ClaimRow({ c, showWho }) {
             <p className="shrink-0 text-sm font-semibold tabular-nums text-white">{money(c.original?.amount_minor ?? c.amount_minor, c.original?.currency || c.currency)}</p>
           </div>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className="min-w-0 truncate text-xs text-white/50">{c.number} · {fmtDay(c.date)}{showWho ? ` · ${c.employee?.name}` : ""}</p>
+            <p className="min-w-0 truncate text-xs text-white/50">{c.number} · {fmtDay(c.date)}{showWho ? ` · ${c.employee?.name}` : ""}{c.waiting_on && c.status === "submitted" ? ` · waiting on ${c.waiting_on === "ceo" ? "President" : label(c.waiting_on).replace(/\b\w/g, (x) => x.toUpperCase())}` : ""}</p>
             <div className="flex flex-wrap justify-end gap-1">
               {c.ai?.status === "unsure" && !c.ai?.verified_by && c.status === "submitted" && <Badge tone="amber">AI unsure</Badge>}
               {c.budget?.over && c.status === "submitted" && <Badge tone="red">over budget</Badge>}

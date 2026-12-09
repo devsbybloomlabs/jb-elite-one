@@ -77,7 +77,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
             {can("sales")
               ? <Tile n={t.stale_deals} of={t.deals} label={`Stale ${t.stale_deal_days}d+`} to="/sales" />
               : <Tile n={t.approvals} label="To approve" to="/approvals" />}
-            <Tile n={t.expense_approvals} label="Expenses" to={can("expenses") ? "/expenses/approvals" : "/approvals"} />
+            <Tile n={t.expense_approvals} label="Claims to approve" to={can("expenses") ? "/expenses/approvals" : "/approvals"} />
           </ul>
         )}
 

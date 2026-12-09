@@ -58,6 +58,9 @@ export default function Approvals() {
   const [hidden, setHidden] = useState(() => new Set());
   const hide = (id, on) => setHidden((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   const items = data?.items?.filter((it) => !hidden.has(it.approval.id));
+  // the Sign-off Desk counts every approval waiting on this person; the claims and advances here are only part of it
+  const desk = useApi("/approvals/inbox");
+  const other = (desk.data?.items || []).filter((a) => !["expense", "cash_advance"].includes(a.doc_type)).length;
   return (
     <>
       <PageHeader title="Approvals and team" sub="Claims and cash advances waiting on you, with the AI check and the budget position." />
@@ -65,7 +68,8 @@ export default function Approvals() {
       <Card title={`Waiting on you${items ? ` (${items.length})` : ""}`} className="mb-5">
         {items?.length ? (
           <ul className="divide-y divide-white/[0.06]">{items.map((it, i) => <Item key={it.approval.id} first={i === 0} it={it} catLabel={cats.label} onPending={(on) => hide(it.approval.id, on)} onDone={() => { reload(); team.reload(); }} />)}</ul>
-        ) : <p className="text-sm text-white/50">{data ? "Nothing waiting on you." : "Loading…"}</p>}
+        ) : <p className="text-sm text-white/50">{data ? "No claims or advances waiting on you." : "Loading…"}</p>}
+        {other > 0 && <p className="mt-3 text-sm text-white/60">{other} other {other === 1 ? "item" : "items"} waiting on you are not expenses. <Link to="/approvals" className="text-jb-soft hover:underline">Open the Sign-off Desk</Link></p>}
       </Card>
       <Card title={seesAll ? "Recent claims" : "Team claims"}>
         <ClaimList items={team.data?.items} showWho empty={seesAll ? "No claims yet." : "No claims from your team yet."} />

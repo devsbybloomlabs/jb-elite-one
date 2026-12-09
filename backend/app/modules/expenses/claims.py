@@ -436,6 +436,13 @@ async def list_claims(user: dict = Depends(require("expenses")), scope: str = Qu
     q_ = {"$and": parts}
     total = await db.expense_claims.count_documents(q_)
     items = [_own_view(out(c), user) async for c in db.expense_claims.find(q_, {"history": 0}).sort("created_at", -1).limit(limit)]
+    # who a submitted claim is waiting on (the current approval step's role)
+    ids = [c["approval_id"] for c in items if c.get("status") == "submitted" and c.get("approval_id")]
+    if ids:
+        step = {a["_id"]: a["steps"][a["current"]]["role"] async for a in db.approvals.find(
+            {"_id": {"$in": ids}, "status": "pending"}, {"steps": 1, "current": 1})}
+        for c in items:
+            c["waiting_on"] = step.get(c.get("approval_id"))
     return {"items": items, "total": total}
 
 

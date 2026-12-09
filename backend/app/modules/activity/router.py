@@ -337,7 +337,7 @@ async def _approvals_waiting(user: dict) -> tuple[int, int]:
         step = (d.get("steps") or [{}])[d.get("current", 0)]
         if (step.get("role") in roles or "super_admin" in roles) and d["requester"]["id"] != user["_id"]:
             total += 1
-            expenses += d.get("doc_type") in ("expense_claim", "cash_advance")
+            expenses += d.get("doc_type") in ("expense", "cash_advance")  # approvals store claims as "expense"
     return total, expenses
 
 
