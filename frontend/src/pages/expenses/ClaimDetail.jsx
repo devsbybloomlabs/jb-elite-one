@@ -88,7 +88,7 @@ export default function ClaimDetail() {
           <DecideButtons approval={c.approval} onDone={reload} />
         </>} />
       <section className="card mb-5 p-6">
-        <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(c.original?.amount_minor, c.original?.currency)}</p>
+        <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(c.original?.amount_minor, c.original?.currency)}</p>
         <p className="mt-1 text-sm text-white/70">
           {cats.label(c.category)}{foreign ? ` · booked as ${money(c.amount_minor, c.currency)} (rate ${c.fx_rate})` : ""}
         </p>

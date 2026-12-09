@@ -1,6 +1,6 @@
 /** Finance shell pieces (P12): the company in focus, the Manager-shaped side list with counts, amounts and badges.
  * Manager.io's structure and flows, in the JB Elite look (P11 taste rules: tone steps, no outlines, one accent). */
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
@@ -84,9 +84,16 @@ const shown = (item, counts) => !item.soon && (!item.key || !counts[item.key] ||
 export function FinanceNav() {
   const { companyId, setCompanyId, companies, counts } = useFinance();
   const groups = FINANCE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => shown(i, counts)) })).filter((g) => g.items.length);
+  const strip = useRef(null);
+  const { pathname } = useLocation();
+  // on a phone the current tab may sit past the edge of the strip: bring it into view
+  useEffect(() => {
+    const el = strip.current?.querySelector("[aria-current=page]");
+    if (el && strip.current.offsetParent) strip.current.scrollTo({ left: el.offsetLeft - 16, behavior: "smooth" });
+  }, [pathname]);
   return (
     <>
-      <nav aria-label="Finance" className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1 lg:hidden">
+      <nav ref={strip} aria-label="Finance" className="relative -mx-1 mb-5 flex gap-1 overflow-x-auto pb-1 lg:hidden">
         {groups.flatMap((g) => g.items).map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end}
             className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",

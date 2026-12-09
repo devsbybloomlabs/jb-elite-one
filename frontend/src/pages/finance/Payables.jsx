@@ -34,7 +34,7 @@ function PayableDetail({ id }) {
         actions={p.ap && p.ap.status !== "paid" && p.ap.balance_minor - scheduled > 0 && can("finance", "create") &&
           <Button onClick={() => { setF({ amount: fromMinor(p.ap.balance_minor - scheduled), date: p.ap.due_date < today() ? today() : p.ap.due_date, note: "" }); setOpen(true); }}>Schedule payment</Button>} />
       <section className="card mb-5 p-6">
-        <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(p.ap?.balance_minor ?? p.total_minor, p.currency)}</p>
+        <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(p.ap?.balance_minor ?? p.total_minor, p.currency)}</p>
         <p className="mt-1 text-sm text-white/70">Still to pay of {money(p.total_minor, p.currency)}</p>
         <div className="mt-6"><KeyVals items={[["Invoice date", fmtDay(p.invoice_date)], ["Due", fmtDay(p.ap?.due_date)], ["Status", p.ap ? <Status value={p.ap.status} /> : "Not yet a payable"],
           p.ap?.functional && p.ap.functional.currency !== p.currency && ["Booked at", `${money(p.ap.functional.total_minor, p.ap.functional.currency)} (rate ${p.ap.functional.rate})`]]} /></div>

@@ -59,7 +59,7 @@ export function Requests() {
           { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <Status value={r.status} /> },
           { key: "source", label: "Source", className: "whitespace-nowrap", render: (r) => label(r.source) },
-          { key: "items", label: "Items", render: (r) => r.lines.map((l) => `${l.qty} x ${l.sku}`).join(", ") },
+          { key: "items", label: "Items", className: "min-w-[11rem]", render: (r) => r.lines.map((l, i) => <span key={l.sku + i}>{i > 0 && ", "}<span className="whitespace-nowrap">{l.qty} x {l.sku}</span></span>) },
           { key: "needed_by", label: "Needed by", className: "whitespace-nowrap", render: (r) => fmtDay(r.needed_by) },
           { key: "created_at", label: "Raised", className: "whitespace-nowrap", render: (r) => fmtDateTime(r.created_at) },
         ]} />

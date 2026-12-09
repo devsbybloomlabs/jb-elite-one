@@ -22,10 +22,10 @@ function BudgetVsActual({ company, period }) {
   const t = data.totals;
   return (
     <>
-      <section className="card mb-5 grid grid-cols-2 gap-6 p-6 lg:grid-cols-4">
-        <div><p className="text-3xl font-bold tabular-nums">{whole(t.income_actual_minor, cur)}</p><p className="text-sm text-white/70">Income, budget {whole(t.income_budget_minor, cur)}</p></div>
-        <div><p className="text-3xl font-bold tabular-nums">{whole(t.expense_actual_minor, cur)}</p><p className="text-sm text-white/70">Spending, budget {whole(t.expense_budget_minor, cur)}</p></div>
-        <div><p className={cn("text-3xl font-bold tabular-nums", data.flagged ? "text-amber-300" : "text-emerald-300")}>{data.flagged}</p><p className="text-sm text-white/70">Lines over the {data.threshold_pct}% threshold</p></div>
+      <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4 [&>div]:min-w-0">
+        <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{whole(t.income_actual_minor, cur)}</p><p className="text-sm text-white/70">Income, budget {whole(t.income_budget_minor, cur)}</p></div>
+        <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{whole(t.expense_actual_minor, cur)}</p><p className="text-sm text-white/70">Spending, budget {whole(t.expense_budget_minor, cur)}</p></div>
+        <div><p className={cn("text-2xl font-bold tabular-nums sm:text-3xl", data.flagged ? "text-amber-300" : "text-emerald-300")}>{data.flagged}</p><p className="text-sm text-white/70">Lines over the {data.threshold_pct}% threshold</p></div>
       </section>
       <DataTable rows={data.items.map((r) => ({ ...r, id: `${r.account}:${r.department || "-"}` }))} empty="No budget or actuals in this period."
         columns={[

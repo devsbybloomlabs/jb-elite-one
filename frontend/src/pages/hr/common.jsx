@@ -58,7 +58,7 @@ export function Payslip({ slip }) {
         <Status value={slip.status} />
       </div>
       <div className="rounded-xl bg-white/[0.04] p-4">
-        <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(slip.net_minor, cur)}</p>
+        <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(slip.net_minor, cur)}</p>
         <p className="mt-1 text-sm text-white/70">Net pay</p>
       </div>
       <Lines title="Earnings" lines={L("earning")} cur={cur} />

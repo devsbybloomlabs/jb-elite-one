@@ -39,7 +39,7 @@ export default function Assets() {
       </div>
       <DataTable rows={assets.data?.items} loading={assets.loading} error={assets.error} exportDataset="company_assets" empty="No assets."
         columns={[
-          { key: "tag", label: "Tag", render: (a) => <><span className="text-white">{a.tag}</span><span className="block text-xs text-white/45">{a.serial_no}</span></> },
+          { key: "tag", label: "Tag", className: "whitespace-nowrap", render: (a) => <><span className="text-white">{a.tag}</span><span className="block text-xs text-white/45">{a.serial_no}</span></> },
           { key: "name", label: "Asset", render: (a) => <>{a.name}<span className="block text-xs text-white/45">{a.category}</span></> },
           { key: "who", label: "Assigned to", render: (a) => a.assigned_to?.name || "-" },
           { key: "status", label: "Status", render: (a) => <Badge tone={{ available: "green", assigned: "blue", repair: "amber", retired: "neutral" }[a.status]}>{a.status}</Badge> },

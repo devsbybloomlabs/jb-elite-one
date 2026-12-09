@@ -28,10 +28,10 @@ export function Customers() {
       <DataTable rows={data?.items} loading={loading} error={error} rowKey="code" empty="No customers match."
         totals={data && { balance: homeTotal(data.items, cur, "balance_due_minor"), overdue: homeTotal(data.items, cur, "overdue_minor") }}
         columns={[
-          { key: "name", label: "Customer", render: (r) => <Link to={`/sales/customers/${r.code}`} className="text-white hover:text-jb-soft">{r.name}</Link> },
+          { key: "name", label: "Customer", className: "min-w-[14rem]", render: (r) => <Link to={`/sales/customers/${r.code}`} className="text-white hover:text-jb-soft">{r.name}</Link> },
           { key: "code", label: "Code", className: "whitespace-nowrap" },
           { key: "currency", label: "Currency", className: "whitespace-nowrap" },
-          { key: "invoices", label: "Invoices", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.invoices || "" },
+          { key: "invoices", label: "Invoices", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.invoices ? r.invoices.toLocaleString("en-US") : "") },
           { key: "balance", label: "Owes us", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.balance_due_minor
             ? <Link to={`/finance/sales-invoices?q=${encodeURIComponent(r.name)}`} className="text-jb-soft hover:underline">{amt(r.balance_due_minor)}</Link> : "") },
           { key: "overdue", label: "Overdue", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.overdue_minor
@@ -53,11 +53,11 @@ export function Suppliers() {
       <DataTable rows={data?.items} loading={loading} error={error} rowKey="code" empty="No suppliers match."
         totals={data && { balance: homeTotal(data.items, cur, "balance_due_minor") }}
         columns={[
-          { key: "name", label: "Supplier" },
+          { key: "name", label: "Supplier", className: "min-w-[12rem]" },
           { key: "code", label: "Code", className: "whitespace-nowrap" },
           { key: "currency", label: "Currency", className: "whitespace-nowrap" },
           { key: "email", label: "Email", render: (r) => r.email || "" },
-          { key: "invoices", label: "Invoices", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.invoices || "" },
+          { key: "invoices", label: "Invoices", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.invoices ? r.invoices.toLocaleString("en-US") : "") },
           { key: "balance", label: "We owe", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.balance_due_minor
             ? <Link to={`/finance/purchase-invoices?q=${encodeURIComponent(r.name)}`} className="text-jb-soft hover:underline">{amt(r.balance_due_minor)}</Link> : "") },
         ]} />

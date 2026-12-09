@@ -20,7 +20,7 @@ export function Rfqs() {
       <DataTable rows={data?.items} loading={loading} error={error} onRowClick={(r) => nav(`/purchasing/rfqs/${r.id}`)} columns={[
         { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
         { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
-        { key: "items", label: "Items", render: (r) => r.lines.map((l) => `${l.qty} x ${l.sku}`).join(", ") },
+        { key: "items", label: "Items", className: "min-w-[11rem]", render: (r) => r.lines.map((l, i) => <span key={l.sku + i}>{i > 0 && ", "}<span className="whitespace-nowrap">{l.qty} x {l.sku}</span></span>) },
         { key: "suppliers", label: "Replies", render: (r) => `${r.suppliers.filter((s) => s.status === "quoted").length} of ${r.suppliers.length}` },
         { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (r) => fmtDay(r.due_date) },
         { key: "created_at", label: "Sent", className: "whitespace-nowrap", render: (r) => fmtDateTime(r.created_at) },
