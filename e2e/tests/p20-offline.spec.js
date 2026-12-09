@@ -136,7 +136,8 @@ test.describe("P20 offline first on the web", () => {
     const rep = await apiAs(request, "usr_rep_ph");
     const title = `P20 task ${uid()}`;
     const due = new Date(Date.now() + 30 * 60_000).toISOString();
-    const t = await rep.post("/comms/tasks", { title, due_at: due });
+    // created before the offline tick: a task is never done before it was created (SALES-13 clamps that)
+    const t = await rep.post("/comms/tasks", { title, due_at: due, captured_at: new Date(Date.now() - SKEW - 10 * 60_000).toISOString() });
     expect(t.status, JSON.stringify(t.body)).toBe(200);
     await loginAs(page, request, "usr_rep_ph", "/home");
     const today = page.getByRole("region", { name: "Today", exact: true });
