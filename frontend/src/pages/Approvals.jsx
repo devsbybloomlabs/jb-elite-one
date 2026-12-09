@@ -67,8 +67,8 @@ function Detail({ id }) {
           <Input label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Alert>{err}</Alert>
           <div className="flex gap-2">
-            <Button busy={busy === "a"} onClick={() => decide(true)}>Approve</Button>
-            <Button variant="danger" busy={busy === "r"} onClick={() => decide(false)}>Reject</Button>
+            <Button info="Approve" busy={busy === "a"} onClick={() => decide(true)}>Approve</Button>
+            <Button info="Reject" variant="danger" busy={busy === "r"} onClick={() => decide(false)}>Reject</Button>
           </div>
         </div>
       )}
@@ -86,7 +86,7 @@ export default function Approvals() {
   const rows = needle ? data?.items?.filter((x) => `${x.title} ${x.doc_type} ${x.requester?.name || ""}`.toLowerCase().includes(needle)) : data?.items;
   return (
     <>
-      <PageHeader title="Approvals" sub="Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and requests routed by the authority matrix."
+      <PageHeader title="Sign-off Desk" plain="Approvals" sub="Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and requests routed by the authority matrix."
         actions={<>
           <Button variant={tab === "inbox" ? "primary" : "ghost"} onClick={() => setTab("inbox")}>Waiting on me</Button>
           <Button variant={tab === "mine" ? "primary" : "ghost"} onClick={() => setTab("mine")}>My requests</Button>

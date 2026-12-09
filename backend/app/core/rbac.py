@@ -11,26 +11,27 @@ from fastapi import Depends, HTTPException
 from app.core.db import db
 from app.core.auth import current_user
 
-# One tab per module (PLT-01). Order is the sidebar order.
+# One tab per module (PLT-01). Order is the sidebar order. Labels are JB Elite One's own names (P14A); the plain names live
+# in frontend/src/lib/brand.js (keep the two in step).
 MODULES = [
-    ("dashboard", "CEO Dashboard"),
-    ("sales", "Sales & CRM"),
-    ("field", "Field Sales"),
-    ("inventory", "Inventory"),
-    ("purchasing", "Purchasing"),
-    ("logistics", "Logistics"),
-    ("finance", "Finance"),
+    ("dashboard", "Command Deck"),
+    ("sales", "Deal Room"),
+    ("field", "Fieldwork"),
+    ("inventory", "Stockroom"),
+    ("purchasing", "Sourcing"),
+    ("logistics", "Freight Hub"),
+    ("finance", "Treasury"),
     ("expenses", "Expenses"),
-    ("hr", "HR & Payroll"),
-    ("kpi", "KPI & Commissions"),
-    ("service", "Service"),
-    ("intel", "Intelligence"),
-    ("marketing", "Marketing"),
-    ("comms", "Inbox & Tasks"),
-    ("support", "Client Support"),
-    ("ai", "AI Assistant"),
-    ("approvals", "Approvals"),
-    ("admin", "Super Admin"),
+    ("hr", "People Hub"),
+    ("kpi", "Scoreboard"),
+    ("service", "Service Bay"),
+    ("intel", "Radar"),
+    ("marketing", "Spotlight"),
+    ("comms", "The Desk"),
+    ("support", "Care Line"),
+    ("ai", "Ace (AI)"),
+    ("approvals", "Sign-off Desk"),
+    ("admin", "Control Room"),
 ]
 MODULE_KEYS = [m for m, _ in MODULES]
 ACTIONS = ["view", "create", "edit", "approve", "delete", "export"]

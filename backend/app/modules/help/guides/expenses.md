@@ -50,7 +50,7 @@ You never approve your own claim. The limits are PLACEHOLDER rules until JB Elit
 3. Click the item to see the receipt photo, the AI check and the budget.
 4. Click **Approve**, or **Reject** and enter a **Reason**. The person sees your reason.
 
-You can also approve from **Approvals** in the sidebar.
+You can also approve from **Sign-off Desk** in the sidebar.
 
 ## How Finance checks a receipt the AI was unsure of
 1. Open **Expenses** > **Review queue** (Finance and CEO only). It lists receipts the AI is unsure of and claims over budget.

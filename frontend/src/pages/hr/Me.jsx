@@ -226,7 +226,7 @@ export default function Me() {
   const { data: me, error } = useApi("/hr/me");
   return (
     <>
-      <PageHeader title={me ? `My HR · ${me.name}` : "My HR"} sub={me ? `${me.position || ""} · ${me.department} · ${me.company_id}` : undefined} />
+      <PageHeader title={me ? `My Space · ${me.name}` : "My Space"} plain="My HR" sub={me ? `${me.position || ""} · ${me.department} · ${me.company_id}` : undefined} />
       {error && <div className="mb-4"><Alert kind="info">{error}</Alert></div>}
       <SectionTabs tabs={[
         { to: "/me", label: "Profile", end: true },

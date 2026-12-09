@@ -3,7 +3,7 @@ title: Customer Portal
 summary: How customers use the JB Elite customer portal, and how JB Elite staff give, manage and remove a customer's portal access.
 roles: sales_manager, sales_rep, service_manager, ceo
 ---
-The customer portal lets approved customers see their own orders, quotations, machines and service tickets, and send RFQs and tickets, without emailing JB Elite. Customers use it at **/portal** (it has its own sign-in, separate from the staff app). Staff manage each customer's access on the customer page in **Sales & CRM**, on the **Portal access** tab. The first part of this guide is for customers; the second part is for JB Elite staff.
+The customer portal lets approved customers see their own orders, quotations, machines and service tickets, and send RFQs and tickets, without emailing JB Elite. Customers use it at **/portal** (it has its own sign-in, separate from the staff app). Staff manage each customer's access on the customer page in **Deal Room**, on the **Portal access** tab. The first part of this guide is for customers; the second part is for JB Elite staff.
 
 ## How a customer requests portal access
 1. Go to the portal sign-in page and click **Request access**.
@@ -75,7 +75,7 @@ This is the portal visibility rule. It is a PLACEHOLDER your super admin confirm
 ![Customer page > Portal access: approved domains and access requests](img/customer-portal-2.jpg)
 
 ## How staff approve a customer's email domains
-1. Open **Sales & CRM** > **Customers**, open the customer, then the **Portal access** tab.
+1. Open **Deal Room** > **Customers**, open the customer, then the **Portal access** tab.
 2. Under **Approved email domains**, type the domain in **Add domain** (for example customer.com) and click **Add domain**.
 3. To remove one, click the x on its chip.
 

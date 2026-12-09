@@ -97,8 +97,8 @@ export function RequestDetail() {
       <PageHeader title={`Purchase request ${pr.number}`} sub={pr.note}
         actions={<>
           {pr.status === "submitted" && can("purchasing", "approve") && <>
-            <Button busy={busy === "a"} onClick={() => decide(true)}>Approve</Button>
-            <Button variant="danger" busy={busy === "r"} onClick={() => decide(false)}>Reject</Button>
+            <Button info="Approve" busy={busy === "a"} onClick={() => decide(true)}>Approve</Button>
+            <Button info="Reject" variant="danger" busy={busy === "r"} onClick={() => decide(false)}>Reject</Button>
           </>}
           {pr.status === "approved" && can("purchasing", "create") && <>
             <Button onClick={() => setDlg("rfq")}>Request supplier quotes</Button>

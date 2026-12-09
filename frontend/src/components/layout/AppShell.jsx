@@ -13,7 +13,8 @@ import AceLauncher from "@/components/layout/AceLauncher";
 import CommandPalette from "@/components/layout/CommandPalette";
 import NotificationBell from "@/components/layout/NotificationBell";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
-import { buildSections } from "@/components/layout/nav";
+import { buildSections, isModuleActive } from "@/components/layout/nav";
+import { brandName } from "@/lib/brand";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
@@ -74,6 +75,11 @@ function Shell() {
   // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden; the
   // sidebar's "Report a bug" opens a short form that can send the report or start pinning on the page.
   // The signed-in user is passed so the widget never asks for a name.
+  // the browser tab names the part of the app (brand name first)
+  useEffect(() => {
+    const key = (modules || []).find((m) => isModuleActive(m.key, pathname))?.key || { me: "me", help: "help", home: "home" }[pathname.split("/")[1]];
+    document.title = key ? `${brandName(key)} | JB Elite One` : "JB Elite One";
+  }, [modules, pathname]);
   useEffect(() => { adopt(user?.prefs?.theme); }, [adopt, user?.prefs?.theme]);  // a saved choice from another device
   useEffect(() => startBugSmash(process.env, user && { name: user.name, email: user.email }), [user?.name, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reportOpen, setReportOpen] = useState(false);
@@ -91,7 +97,7 @@ function Shell() {
       {/* One in-flow sidebar whose width is a CSS transition (compositor-friendly easing, no JS per frame). Its contents have fixed
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
       <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
-        <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
+        <div className="surface-raised h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
         </div>
       </aside>
@@ -105,7 +111,7 @@ function Shell() {
       </Sheet>
 
       <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
-        <header className="mb-5 flex items-center gap-3">
+        <header className="surface-raised mb-5 flex items-center gap-3 rounded-2xl light:px-3 light:py-2">
           <button aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
             <Menu size={20} />
           </button>

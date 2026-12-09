@@ -48,7 +48,7 @@ Orders above PHP 100,000 need a supplier RFQ first. That limit is a PLACEHOLDER 
 ## How to submit a purchase order for approval
 1. Open the draft from **Purchasing** > **Purchase orders** and check the lines and prices.
 2. Click **Submit for approval**. The status becomes pending approval.
-3. Approvers decide in **Approvals**, following the authority matrix by amount in PHP: the Purchasing Manager up to PHP 50,000, then the Finance Manager up to PHP 500,000, then the CEO above that. These bands are PLACEHOLDERs.
+3. Approvers decide in **Sign-off Desk**, following the authority matrix by amount in PHP: the Purchasing Manager up to PHP 50,000, then the Finance Manager up to PHP 500,000, then the CEO above that. These bands are PLACEHOLDERs.
 4. If rejected, the PO goes back to draft with the approver's note. Fix it and submit again.
 
 A person always approves purchase orders unless your admin sets this step to automatic.
@@ -88,7 +88,7 @@ Stock goes up straight away and is reserved for any customer order waiting on it
 - The **ETA buffer** column shows extra days added to customer delivery estimates for orders waiting on a supplier that is often late.
 - **Open supplier flags** at the top lists recurring late or defective deliveries. Purchasing managers are notified once per flag. A manager clicks **Resolve** and records **What was agreed with the supplier**.
 
-Scorecard weights and flag rules are PLACEHOLDERs until JB Elite confirms its criteria. If you have Intelligence access, customer scorecards appear below the supplier table.
+Scorecard weights and flag rules are PLACEHOLDERs until JB Elite confirms its criteria. If you have Radar access, customer scorecards appear below the supplier table.
 
 ## What the statuses mean
 | Status | Meaning |

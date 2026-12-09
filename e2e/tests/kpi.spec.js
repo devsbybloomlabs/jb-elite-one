@@ -127,7 +127,7 @@ test.describe("KPI & Commissions", () => {
 
   test("KPI-04 reps have no KPI module; the API refuses them", async ({ page, request }) => {
     await loginAs(page, request, "usr_rep_ph", "/");
-    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "KPI & Commissions" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "Scoreboard" })).toHaveCount(0);
     const rep = await apiAs(request, "usr_rep_ph");
     expect((await rep.get("/kpi/commissions/runs")).status).toBe(403);
     expect((await rep.get("/kpi/me")).status).toBe(200);

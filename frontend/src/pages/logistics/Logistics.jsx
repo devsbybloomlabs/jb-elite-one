@@ -165,7 +165,7 @@ function OrderDetail() {
     <>
       <PageHeader title={`Order ${o.number}`} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
         actions={<>
-          {canShip && <Button onClick={() => setDlg({ kind: "ship" })}>Dispatch</Button>}
+          {canShip && <Button info="Dispatch" onClick={() => setDlg({ kind: "ship" })}>Dispatch</Button>}
           {edit && !["delivered", "closed"].includes(o.status) && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
             const r = await run("upd", () => api.post(`/logistics/orders/${id}/customer-update`), (res) => (res.data.held ? "Update sent (status held: no new supplier news)" : "Customer update sent"));
             if (r) reload();

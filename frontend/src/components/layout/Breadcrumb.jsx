@@ -2,8 +2,10 @@ import { Link, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { NAV_SECTIONS, isModuleActive, modulePath } from "@/components/layout/nav";
 import { useAuth } from "@/lib/auth";
+import { brandName, plainOf } from "@/lib/brand";
 
-const SPECIAL = { me: "My HR", help: "Help center", account: "Account and security", notifications: "Notifications", home: "Home", tags: "Tag" };
+const SPECIAL = { me: brandName("me"), help: brandName("help"), account: "Account and security", notifications: "Notifications", home: brandName("home"), tags: "Tag" };
+const SPECIAL_KEY = { me: "me", help: "help", home: "home" };
 const titleize = (s) => s.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
 // A path segment that holds a record id or number (CUS-0001, a uuid) is not worth a crumb.
 const isRecordId = (s) => /\d/.test(s);
@@ -20,11 +22,11 @@ export default function Breadcrumb() {
     const section = NAV_SECTIONS.find((s) => s.modules.includes(mod.key));
     if (section) crumbs.push({ label: section.label });
     const base = modulePath(mod.key);
-    crumbs.push({ label: mod.label, to: base });
+    crumbs.push({ label: brandName(mod.key, mod.label), plain: plainOf(mod.key), to: base });
     const sub = pathname.slice(base.length).split("/").filter(Boolean)[0];
     if (sub && !isRecordId(sub)) crumbs.push({ label: titleize(sub) });
   } else if (segs[0]) {
-    crumbs.push({ label: SPECIAL[segs[0]] || titleize(segs[0]) });
+    crumbs.push({ label: SPECIAL[segs[0]] || titleize(segs[0]), plain: plainOf(SPECIAL_KEY[segs[0]]) });
   }
   if (!crumbs.length) return null;
 
@@ -36,8 +38,9 @@ export default function Breadcrumb() {
           <span key={`${c.label}-${i}`} className="flex min-w-0 items-center gap-1.5">
             {i > 0 && <ChevronRight size={13} className="shrink-0 text-white/25" />}
             {c.to && !last
-              ? <Link to={c.to} className="truncate text-white/50 transition-colors hover:text-white">{c.label}</Link>
-              : <span aria-current={last ? "page" : undefined} className={`truncate ${last ? "font-semibold text-white" : "text-white/50"}`}>{c.label}</span>}
+              ? <Link to={c.to} title={c.plain || undefined} className="truncate text-white/50 transition-colors hover:text-white">{c.label}</Link>
+              : <span aria-current={last ? "page" : undefined} title={c.plain || undefined} className={`truncate ${last ? "font-semibold text-white" : "text-white/50"}`}>{c.label}</span>}
+            {c.plain && <span className="hidden truncate text-[11px] text-white/35 md:inline">{c.plain}</span>}
           </span>
         );
       })}

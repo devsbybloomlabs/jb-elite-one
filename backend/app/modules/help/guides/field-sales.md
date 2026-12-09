@@ -3,12 +3,12 @@ title: Field Sales
 summary: How to plan and check in to customer visits, record meetings with consent, confirm AI minutes, and use the heat map, PO matching and targets.
 roles: sales_manager, sales_rep, ceo, super_admin
 ---
-The **Field Sales** tab is for customer visits and the results they bring. Its sections are **Visits**, **Heat map**, **PO matching** and **Targets**. It works on a phone browser, so you can check in on site.
+The **Fieldwork** tab is for customer visits and the results they bring. Its sections are **Visits**, **Heat map**, **PO matching** and **Targets**. It works on a phone browser, so you can check in on site.
 
-![Field Sales: today's and upcoming visits](img/field-sales-1.jpg)
+![Fieldwork: today's and upcoming visits](img/field-sales-1.jpg)
 
 ## How to plan a customer visit
-1. Open **Field Sales** > **Visits** and click **Plan visit**.
+1. Open **Fieldwork** > **Visits** and click **Plan visit**.
 2. Type part of the customer's name or code in **Search by name or code**, then pick the **Customer**.
 3. Set **When** and a short **Purpose** (for example "Change kit trial follow-up").
 4. Sales managers can choose a **Rep (optional)** to plan the visit for someone on their team. Leave it empty to plan it for yourself.
@@ -17,7 +17,7 @@ The **Field Sales** tab is for customer visits and the results they bring. Its s
 Visits must be planned within a year of today. Today's visits and any visit in progress show at the top under **Today and in progress**.
 
 ## How to start a walk-in visit
-1. On **Field Sales** > **Visits**, click **Start visit now**.
+1. On **Fieldwork** > **Visits**, click **Start visit now**.
 2. Search and pick the **Customer**, add a **Purpose**, and click **Start**.
 3. The visit opens so you can check in straight away.
 
@@ -60,7 +60,7 @@ Confirming creates the tasks, new pipeline opportunities and forecast signals, l
 ![Customer heat map with territories and missed opportunities](img/field-sales-2.jpg)
 
 ## How to use the heat map
-1. Open **Field Sales** > **Heat map**.
+1. Open **Fieldwork** > **Heat map**.
 2. Choose what the heat shows: **Revenue (12m)**, **Visits (90d)** or **Missed opportunities**.
 3. Filter by territory (**All territories**) or country (**All countries**).
 4. Click a dot to see the customer's revenue, visits, penetration and any flags, then **Open customer**.
@@ -68,21 +68,21 @@ Confirming creates the tasks, new pipeline opportunities and forecast signals, l
 Dot size is 12-month revenue, colour is territory, and a red ring marks a flagged account. The **Territories** panel sums each territory. The **Missed opportunities** panel lists flagged accounts and why (for example a top customer with no recent visit, open quotations with no visit, or equipment due for replacement). The flag rules are PLACEHOLDERs.
 
 ## How to create a territory (sales managers)
-1. On **Field Sales** > **Heat map**, click **New territory**.
+1. On **Fieldwork** > **Heat map**, click **New territory**.
 2. Enter a **Name**, choose the **Company** and the owner **Rep**.
 3. Search and tick the customers to include, then click **Save**.
 
 A customer can be in one territory only, so adding it here moves it out of any other territory. To remove a territory, click the bin icon next to it and confirm **Remove territory**. Its customers become unassigned; history is not affected.
 
 ## How to read PO matching (worked vs windfall)
-**Field Sales** > **PO matching** compares customer POs from the last 12 months with the visits and forecasts behind them.
+**Fieldwork** > **PO matching** compares customer POs from the last 12 months with the visits and forecasts behind them.
 - **Worked**: a visit, forecast signal or deal owner's work came before the PO within the match window (90 days by default, a PLACEHOLDER).
 - **Windfall**: the PO arrived with nothing logged before it. The sales manager is notified.
 
 The **Behind it** column links the visits that count. Sales managers can click **Run matching** to refresh, and **Correct** to change a deal type with a reason (for example a phone campaign that never logged a visit). A correction is kept when matching runs again; choose **Automatic (remove my correction)** to undo it.
 
 ## How to check targets and commission forecast
-1. Open **Field Sales** > **Targets**.
+1. Open **Fieldwork** > **Targets**.
 2. Pick **This month**, **Last month**, **This quarter** or **This year**.
 3. Each rep row shows **Target**, **Actual** (with windfall), **Progress**, **Weighted pipeline**, **Commission earned** and **Commission forecast**.
 
