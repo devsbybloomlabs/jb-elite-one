@@ -57,3 +57,16 @@ def test_ops16_timeline_lines_use_day_words():
     from app.modules.logistics.orders import day_words
     assert day_words("carrier ETA 2026-12-14 is after the committed 2026-12-13") == \
         "carrier ETA Dec 14, 2026 is after the committed Dec 13, 2026"
+
+
+# OPS-11: a row with no reorder point and no safety stock (capital equipment, one-off stock) raises no alert
+def test_ops11_no_reorder_policy_means_no_alert():
+    from app.modules.inventory.stock import tier
+    assert tier({"qty_on_hand": 0, "qty_reserved": 0, "reorder_point": 0, "safety_stock": 0}) is None
+    assert tier({"qty_on_hand": 0, "reorder_point": 3, "safety_stock": 1}) == "urgent"
+    assert tier({"qty_on_hand": 3, "reorder_point": 3, "safety_stock": 1}) == "standard"
+    assert tier({"qty_on_hand": 1, "reorder_point": 0, "safety_stock": 2}) == "urgent"
+    sku = uniq("OPSNORP")
+    add_stock(sku, 1)  # a new row has reorder point 0
+    alerts = ok(requests.get(f"{BASE}/inventory/alerts", headers=h("purchasing")))["items"]
+    assert sku not in {a["sku"] for a in alerts}
