@@ -22,6 +22,9 @@ export const TRANSITIONS = {
 };
 export const WO_STATUSES = ["scheduled", "en_route", "on_site", "completed", "cancelled"];
 export const WO_OPEN = ["scheduled", "en_route", "on_site"];
+// OPS-23: work order types as words
+export const WO_TYPES = { repair: "Repair", pm: "Preventive maintenance", install: "Installation" };
+export const woType = (t) => WO_TYPES[t] || (t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, " ") : "");
 
 /** Managers hold service:approve; engineers only create/edit their own jobs. */
 export function useIsManager() {
