@@ -143,3 +143,9 @@ def test_sales22_pipeline_export_follows_range_and_mine_with_stage_names_and_day
         assert all(not isinstance(row[created], str) or "T" not in row[created] for row in body)
     assert requests.get(f"{BASE}/opportunities/export", headers=h("rep.ph"),
                         params={"start": "2026-12-10", "end": "2026-12-01"}).status_code == 422
+
+
+def test_sales26_team_targets_leave_test_reps_out():
+    d = ok(requests.get(f"{BASE}/field/targets", headers=h("salesmgr"), params={"period": datetime.now().strftime("%Y-%m")}))
+    names = [r["rep"]["name"] for r in d["rows"]]
+    assert "Paolo Garcia" in names and not any(n.startswith("Test ") for n in names)

@@ -271,6 +271,8 @@ async def targets(user: dict = Depends(require("field")), period: str | None = N
     if not await is_manager(user):
         q = {"_id": user["_id"]}
     people = [u async for u in db.users.find(q, {"name": 1, "company_ids": 1}).sort("name", 1)]
+    # SALES-26: leave test accounts out of the team view, as the KPI dashboard does (kpi/router.py top_reps)
+    people = [u for u in people if u["_id"] == user["_id"] or not str(u.get("name") or "").startswith("Test ")]
     php = PhpConverter()
     rows = []
     for u in people:
