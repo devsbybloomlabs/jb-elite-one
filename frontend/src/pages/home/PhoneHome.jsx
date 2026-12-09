@@ -9,7 +9,7 @@ import { Avatar } from "@/components/feed/StoryCard";
 import Feed from "@/components/feed/Feed";
 import PhoneComposer from "@/components/feed/PhoneComposer";
 import { ItineraryCtx } from "@/components/feed/ItineraryRows";
-import { openMyDay } from "@/components/attendance/MyDayHost";
+import { openMe } from "@/components/layout/MeSheet";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
 import { useQuickActions } from "@/pages/home/QuickActions";
 import { useApi } from "@/lib/useApi";
@@ -58,7 +58,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
         {!notIn && <ClockFeedCard className="mt-3" />}
         <section aria-label="Write a post" data-tour="composer" className="mt-3 rounded-[20px] bg-ink-800 px-3.5 pb-1.5 pt-3.5">
           <div className="flex items-center gap-3">
-            <button type="button" onClick={openMyDay} aria-label="Open your profile and clock" className="rounded-full transition active:scale-95">
+            <button type="button" onClick={openMe} aria-label="Open your profile and clock" className="rounded-full transition active:scale-95">
               <Avatar name={user?.name} size={46} userId={user?.id} />
             </button>
             <button type="button" onClick={() => openComposer()} data-testid="phone-composer-open"

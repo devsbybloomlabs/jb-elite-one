@@ -100,7 +100,7 @@ function ClockCard({ lastTimeOut }) {
             {busy ? "Working" : "Clock out"}
           </button>
         )}
-        <Link to="/me/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
+        <Link to="/account/work/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
       </div>
     </section>
   );
