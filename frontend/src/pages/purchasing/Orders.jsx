@@ -70,7 +70,7 @@ export function OrderDetail() {
   const canInvoice = !["draft", "pending_approval", "cancelled"].includes(po.status);
   return (
     <>
-      <PageHeader title={`Purchase order ${po.number}`} sub={po.supplier_name}
+      <PageHeader title={<>Purchase order <span className="whitespace-nowrap">{po.number}</span></>} sub={po.supplier_name}
         actions={edit && <>
           {po.status === "draft" && <Button busy={busy === "sub"} onClick={() => post("sub", `orders/${id}/submit`, {}, "Submitted for approval")}>Submit for approval</Button>}
           {po.status === "approved" && <Button busy={busy === "send"} onClick={() => post("send", `orders/${id}/send`, {}, "PO emailed to supplier")}>Send to supplier</Button>}

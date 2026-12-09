@@ -60,7 +60,7 @@ export default function InvoiceDetail() {
   return (
     <>
       <Link to="/finance/sales-invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Sales invoices</Link>
-      <PageHeader title={inv.number ? `Invoice ${inv.number}` : "Draft invoice"} sub={`${inv.customer_name}${inv.so_number ? ` · ${inv.so_number}` : ""}${inv.milestone ? ` · ${inv.milestone.label}` : ""}`}
+      <PageHeader title={inv.number ? <>Invoice <span className="whitespace-nowrap">{inv.number}</span></> : "Draft invoice"} sub={`${inv.customer_name}${inv.so_number ? ` · ${inv.so_number}` : ""}${inv.milestone ? ` · ${inv.milestone.label}` : ""}`}
         actions={<>
           {inv.status === "draft" && edit && <Button busy={busy === "issue"} onClick={() => act("issue", () => api.post(`/finance/invoices/${id}/issue`, {}), "Invoice issued and posted")}>Issue invoice</Button>}
           {open && edit && <Button onClick={() => { setF({ amount: fromMinor(inv.balance_minor), date: today(), method: "bank_transfer", reference: "" }); setDialog("receipt"); }}>Record receipt</Button>}
@@ -80,10 +80,10 @@ export default function InvoiceDetail() {
                 <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(inv.balance_minor, inv.currency)}</p>
                 <p className="mt-1 text-sm text-white/70">{inv.status === "paid" ? "Paid in full" : inv.status === "void" ? "Voided" : `Owed of ${money(inv.total_minor, inv.currency)}`}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2"><Status value={inv.status} />{inv.overdue && <Status value="overdue" />}{inv.hold && <Badge tone="amber">reminders paused</Badge>}</div>
+              <div className="flex flex-wrap items-center gap-2"><Status value={inv.status} />{inv.overdue && <Badge tone="red">Overdue {inv.days_overdue} {inv.days_overdue === 1 ? "day" : "days"}</Badge>}{inv.hold && <Badge tone="amber">reminders paused</Badge>}</div>
             </div>
             <div className="mt-6">
-              <KeyVals items={[["Issued", fmtDay(inv.issue_date)], ["Due", inv.due_date ? `${fmtDay(inv.due_date)}${inv.overdue ? ` (${inv.days_overdue} days late)` : ""}` : `${inv.terms_days} days after issue`],
+              <KeyVals narrow items={[["Issued", fmtDay(inv.issue_date)], ["Due", inv.due_date ? fmtDay(inv.due_date) : `${inv.terms_days} days after issue`],
                 ["Terms", `${inv.terms_days} days`], ["Send to", inv.customer_email], inv.promise_date && ["Promised to pay", fmtDay(inv.promise_date)],
                 inv.functional && inv.functional.currency !== inv.currency && ["Booked at", `${money(inv.functional.total_minor, inv.functional.currency)} (rate ${inv.functional.rate})`],
                 inv.credit_note && ["Credit note", inv.credit_note.number]]} />

@@ -44,7 +44,7 @@ function RunDetail({ id }) {
   return (
     <>
       <Link to="/hr/payroll" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Payroll runs</Link>
-      <PageHeader title={`${r.number} · ${fmtDay(r.period)}`} sub={`${r.company_id} · ${cycleLabel(r)} (${fmtDay(r.start)} to ${fmtDay(r.end)}) · pay date ${fmtDay(r.pay_date)}${r.kind === "partial" ? " · selected employees" : ""}`}
+      <PageHeader title={<><span className="whitespace-nowrap">{r.number}</span> · {fmtDay(r.period)}</>} sub={`${r.company_id} · ${cycleLabel(r)} (${fmtDay(r.start)} to ${fmtDay(r.end)}) · pay date ${fmtDay(r.pay_date)}${r.kind === "partial" ? " · selected employees" : ""}`}
         actions={edit && (
           <>
             {["draft", "computed", "rejected"].includes(r.status) && <Button variant={r.status === "draft" ? "primary" : "ghost"} busy={busy === "c"} onClick={() => act("c", "compute", "Computed")}>{r.status === "draft" ? "Compute" : "Recompute"}</Button>}
@@ -61,7 +61,7 @@ function RunDetail({ id }) {
       </div>
       {r.warnings?.length > 0 && <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}</Alert></div>}
       <Figures label="Run totals">
-        <Figure label="Net pay" value={whole(t.net_minor, cur)} tone="blue" note={`${r.employee_count} employees`} />
+        <Figure label="Net pay" value={whole(t.net_minor, cur)} tone="blue" note={`${r.employee_count} ${r.employee_count === 1 ? "employee" : "employees"}`} />
         <Figure label="Gross pay" value={whole(t.gross_minor, cur)} note="Basic, allowances, overtime" />
         <Figure label="Commissions and reimbursements" value={whole(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued inputs`} />
         <Figure label="Statutory and tax" value={whole(t.employee_contrib_minor + t.employer_contrib_minor + t.withholding_minor, cur)} note="Employee + employer + withholding" />

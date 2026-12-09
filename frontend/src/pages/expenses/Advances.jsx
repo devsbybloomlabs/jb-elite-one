@@ -166,7 +166,7 @@ export function AdvanceDetail() {
   return (
     <>
       <Link to="/expenses/advances" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Advances</Link>
-      <PageHeader title={`Cash advance ${a.number}`} sub={`${a.employee?.name}${a.department ? `, ${a.department}` : ""} · ${a.company_id}`}
+      <PageHeader title={<>Cash advance <span className="whitespace-nowrap">{a.number}</span></>} sub={`${a.employee?.name}${a.department ? `, ${a.department}` : ""} · ${a.company_id}`}
         actions={<>
           {finance && a.status === "approved" && <Button onClick={() => { setF({ source: "bank" }); setDlg("release"); }}>Release cash</Button>}
           {finance && open && t.available_minor > 0 && <Button variant="ghost" onClick={() => { setF({ amount: fromMinor(t.available_minor) }); setDlg("return"); }}>Record cash returned</Button>}

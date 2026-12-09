@@ -135,7 +135,7 @@ function Stock() {
           <button key={l.location} type="button" onClick={() => setF({ ...f, location: f.location === l.location ? "" : l.location })}
             className={`card p-4 text-left transition ${f.location === l.location ? "ring-1 ring-jb" : ""}`}>
             <p className="truncate text-sm font-semibold" title={l.location}>{l.location} <span className="text-white/40">{l.country}</span></p>
-            <p className="mt-1 text-xs text-white/50">{l.skus} SKUs · {l.units} units · {l.reserved} reserved</p>
+            <p className="mt-1 text-xs text-white/50">{l.skus} {l.skus === 1 ? "SKU" : "SKUs"} · {l.units} units · {l.reserved} reserved</p>
             {l.low > 0 && <div className="mt-2"><Badge tone="amber">{l.low} low</Badge></div>}
           </button>
         ))}

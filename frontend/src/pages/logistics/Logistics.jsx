@@ -37,9 +37,9 @@ function Orders() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="sales_orders" onRowClick={(o) => nav(`/logistics/orders/${o.id}`)}
         columns={[
           { key: "number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
-          { key: "customer_name", label: "Customer" },
-          { key: "customer_po", label: "Customer PO" },
-          { key: "status", label: "Status", render: (o) => <Status value={o.status} /> },
+          { key: "customer_name", label: "Customer", className: "min-w-[9rem]" },
+          { key: "customer_po", label: "Customer PO", className: "whitespace-nowrap" },
+          { key: "status", label: "Status", className: "whitespace-nowrap", render: (o) => <Status value={o.status} /> },
           { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) },
           { key: "flag", label: "", render: dateBadge },
           { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (o) => fmtMoney(o.total_minor, o.currency) },
@@ -164,7 +164,7 @@ function OrderDetail() {
   const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !["delivered", "closed"].includes(o.status);
   return (
     <>
-      <PageHeader title={`Order ${o.number}`} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
+      <PageHeader title={<>Order <span className="whitespace-nowrap">{o.number}</span></>} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
         actions={<>
           {canShip && <Button info="Dispatch" onClick={() => setDlg({ kind: "ship" })}>Dispatch</Button>}
           {edit && !["delivered", "closed"].includes(o.status) && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
@@ -275,8 +275,8 @@ function Shipments() {
       <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment." />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
         { key: "number", label: "Shipment", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
-        { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier" },
-        { key: "status", label: "Status", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
+        { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier", className: "whitespace-nowrap" },
+        { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
         { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) }, { key: "delivered_date", label: "Delivered", className: "whitespace-nowrap", render: (r) => fmtDay(r.delivered_date) },
       ]} />
     </>
@@ -291,7 +291,7 @@ function Payments() {
       <PageHeader title="Payments received" sub="Customer payments recorded with the invoice number and proof of payment." />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="payments" onRowClick={(p) => nav(`/logistics/orders/${p.so_id}`)} columns={[
         { key: "received_date", label: "Received", className: "whitespace-nowrap", render: (r) => fmtDay(r.received_date) }, { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
-        { key: "invoice_no", label: "Invoice" }, { key: "bank_reference", label: "Bank ref." },
+        { key: "invoice_no", label: "Invoice", className: "whitespace-nowrap" }, { key: "bank_reference", label: "Bank ref.", className: "whitespace-nowrap" },
         { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (p) => fmtMoney(p.amount_minor, p.currency) },
         { key: "proof", label: "Proof", render: (p) => (p.proof ? <FileLink file={p.proof} /> : <span className="text-white/30">history</span>) },
       ]} />

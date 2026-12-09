@@ -168,7 +168,7 @@ export function Panel({ title, aside, children, className, bodyClassName }) {
 /** The printed page of a document (invoice, receipt, report): white on the dark app, the only white surface. */
 export function PaperSheet({ children, label }) {
   return (
-    <article aria-label={label} className="paper rounded-[6px] bg-[#fff] px-6 py-8 text-[14px] text-neutral-800 sm:px-10 sm:py-10">
+    <article aria-label={label} className="paper rounded-[6px] bg-[#fff] px-5 py-8 text-[14px] text-neutral-800 sm:px-8 sm:py-10">
       {children}
     </article>
   );
@@ -198,7 +198,7 @@ export function InvoicePaper({ inv, companyName }) {
       </header>
       {(inv.description || inv.milestone) && <p className="mt-6 text-neutral-700">{inv.description || inv.milestone.label}</p>}
       <div className="mt-8 overflow-x-auto">
-      <table className="w-full min-w-[420px] text-left">
+      <table className="w-full min-w-[340px] text-left">
         <thead className="text-[13px] text-neutral-500">
           <tr><th className="pb-2 font-semibold">Description</th><th className="pb-2 text-right font-semibold">Qty</th>
             <th className="pb-2 text-right font-semibold">Unit price</th>{disc && <th className="pb-2 text-right font-semibold">Discount</th>}

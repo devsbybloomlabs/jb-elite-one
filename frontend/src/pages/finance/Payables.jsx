@@ -29,7 +29,7 @@ function PayableDetail({ id }) {
   return (
     <>
       <Link to="/finance/purchase-invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Purchase invoices</Link>
-      <PageHeader title={`${p.supplier_name} · ${p.invoice_no}`}
+      <PageHeader title={<>{p.supplier_name} · <span className="whitespace-nowrap">{p.invoice_no}</span></>}
         sub={<>Purchase order <Link to="/purchasing/orders" className="text-jb-soft hover:underline">{p.po_number}</Link>, three-way match {p.status.replace(/_/g, " ")}</>}
         actions={p.ap && p.ap.status !== "paid" && p.ap.balance_minor - scheduled > 0 && can("finance", "create") &&
           <Button onClick={() => { setF({ amount: fromMinor(p.ap.balance_minor - scheduled), date: p.ap.due_date < today() ? today() : p.ap.due_date, note: "" }); setOpen(true); }}>Schedule payment</Button>} />

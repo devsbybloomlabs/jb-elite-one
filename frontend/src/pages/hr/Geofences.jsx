@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { locate } from "@/lib/geo";
-import { Button, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, useAction } from "@/components/biz";
 
@@ -34,12 +34,12 @@ export default function Geofences() {
         onRowClick={can("hr", "edit") ? (g) => setF({ ...g, lat: g.lat ?? "", lng: g.lng ?? "", radius_m: g.radius_m ?? "" }) : undefined}
         columns={[
           { key: "name", label: "Area", render: (g) => <span className="text-white">{g.name}</span> },
-          { key: "type", label: "Type", render: (g) => TYPES.find((t) => t.value === g.type)?.label },
-          { key: "company_id", label: "Company" },
-          { key: "where", label: "Centre and radius", render: (g) => (g.polygon ? `${g.polygon.length}-point area` : `${g.lat?.toFixed(5)}, ${g.lng?.toFixed(5)} · ${g.radius_m} m`) },
-          { key: "roles", label: "Applies to", render: (g) => (g.roles?.length ? g.roles.join(", ").replace(/_/g, " ") : "Everyone") },
-          { key: "active", label: "Status", render: (g) => (g.active ? "On" : "Off") },
-          { key: "act", label: "", render: (g) => g.active && can("hr", "edit") && (
+          { key: "type", label: "Type", className: "whitespace-nowrap", render: (g) => TYPES.find((t) => t.value === g.type)?.label },
+          { key: "company_id", label: "Company", className: "whitespace-nowrap" },
+          { key: "where", label: "Centre and radius", className: "whitespace-nowrap tabular-nums", render: (g) => (g.polygon ? `${g.polygon.length}-point area` : `${g.lat?.toFixed(5)}, ${g.lng?.toFixed(5)} · ${g.radius_m} m`) },
+          { key: "roles", label: "Applies to", className: "min-w-[10rem]", render: (g) => (g.roles?.length ? g.roles.join(", ").replace(/_/g, " ") : "Everyone") },
+          { key: "active", label: "Status", className: "whitespace-nowrap", render: (g) => <Badge tone={g.active ? "green" : "neutral"}>{g.active ? "On" : "Off"}</Badge> },
+          { key: "act", label: "", className: "whitespace-nowrap text-right", render: (g) => g.active && can("hr", "edit") && (
             <Button variant="ghost" onClick={(e) => { e.stopPropagation(); remove(g); }} busy={busy === `d-${g.id}`}>Turn off</Button>) },
         ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title={f?.id ? "Edit area" : "New area"} busy={busy === "save"} onSubmit={save}>

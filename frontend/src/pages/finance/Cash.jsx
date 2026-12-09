@@ -231,7 +231,7 @@ function ReceiptView() {
   return (
     <>
       <BackLink to="/finance/receipts" label="Receipts" />
-      <PageHeader title={`Receipt ${r.number}`} sub={`${r.payer || "Payer not named"} · ${fmtDay(r.date)}`}
+      <PageHeader title={<>Receipt <span className="whitespace-nowrap">{r.number}</span></>} sub={`${r.payer || "Payer not named"} · ${fmtDay(r.date)}`}
         actions={<Button variant="ghost" onClick={() => window.print()}><Printer size={14} /> Print or PDF</Button>} />
       <div className="max-w-3xl">
         <PaperSheet label="Receipt document">

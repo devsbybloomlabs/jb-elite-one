@@ -95,7 +95,7 @@ export function RequestDetail() {
   };
   return (
     <>
-      <PageHeader title={`Purchase request ${pr.number}`} sub={pr.note}
+      <PageHeader title={<>Purchase request <span className="whitespace-nowrap">{pr.number}</span></>} sub={pr.note}
         actions={<>
           {pr.status === "submitted" && can("purchasing", "approve") && <>
             <Button info="Approve" busy={busy === "a"} onClick={() => decide(true)}>Approve</Button>

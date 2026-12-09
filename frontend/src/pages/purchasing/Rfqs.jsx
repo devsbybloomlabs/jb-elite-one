@@ -74,7 +74,7 @@ export function RfqDetail() {
   };
   return (
     <>
-      <PageHeader title={`Supplier ${rfq.number}`} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link> · replies due {fmtDay(rfq.due_date)}</>} />
+      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link> · replies due {fmtDay(rfq.due_date)}</>} />
       <div className="mb-4"><Status value={rfq.status} /></div>
       <Card title="Suppliers" className="mb-4">
         <ul className="divide-y divide-white/[0.06]">
