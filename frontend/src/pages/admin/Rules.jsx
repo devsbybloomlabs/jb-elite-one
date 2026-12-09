@@ -50,7 +50,7 @@ function AuthorityEditor({ value, onChange, roles }) {
                   </div>
                 );
               })}
-              <button className="text-xs font-semibold text-jb-soft hover:text-jb" onClick={() => addTier(doc)}>+ Add tier</button>
+              <button type="button" className="py-1.5 text-xs font-semibold text-jb-soft hover:text-jb" onClick={() => addTier(doc)}>+ Add tier</button>
             </div>
           </div>
         );
@@ -106,15 +106,15 @@ function FlagsEditor({ value, onChange, modules }) {
   );
 }
 
-function JsonEditor({ value, onChange }) {
+function JsonEditor({ value, onChange, onValid }) {
   const [text, setText] = useState(JSON.stringify(value, null, 2));
   const [bad, setBad] = useState(false);
   return (
     <>
       <textarea rows={14} spellCheck={false} value={text}
-                onChange={(e) => { setText(e.target.value); try { onChange(JSON.parse(e.target.value)); setBad(false); } catch { setBad(true); } }}
+                onChange={(e) => { setText(e.target.value); try { onChange(JSON.parse(e.target.value)); setBad(false); onValid?.(true); } catch { setBad(true); onValid?.(false); } }}
                 className="w-full rounded-xl border border-white/10 bg-ink-900 p-3 font-mono text-xs text-white outline-none focus:border-jb" />
-      {bad && <p className="text-xs text-red-300">Not valid JSON yet.</p>}
+      {bad && <p role="alert" className="text-xs text-red-300">This is not valid JSON yet, so Save is off. Your last valid version is what would be saved.</p>}
     </>
   );
 }
@@ -124,6 +124,7 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
   const [value, setValue] = useState(null);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState({});
+  const [valid, setValid] = useState(true);
   useEffect(() => { if (rule) { setValue(rule.value); setMsg({}); } }, [rule]);
   if (!rule || value === null) return null;
   const save = async (confirmed) => {
@@ -147,14 +148,14 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
       </div>
       <p className="text-sm text-white/55">{rule.description}</p>
       {rule.placeholder && <Alert kind="info">These are starting values. Replace them with JB Elite's rulebook, then save as confirmed.</Alert>}
-      {E ? <E value={value} onChange={setValue} roles={roles} modules={modules} /> : <JsonEditor value={value} onChange={setValue} />}
+      {E ? <E value={value} onChange={setValue} roles={roles} modules={modules} /> : <JsonEditor value={value} onChange={setValue} onValid={setValid} />}
       <Input label="Reason for change (goes in the audit trail)" value={reason} required aria-required="true"
-             hint="Required." onChange={(e) => setReason(e.target.value)} />
+             hint="Everything you change is logged with this note." onChange={(e) => setReason(e.target.value)} />
       <Alert>{msg.err}</Alert>
       <Alert kind="info">{msg.ok}</Alert>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => save(false)}>Save</Button>
-        {rule.placeholder && <Button variant="ghost" onClick={() => save(true)}>Save as confirmed</Button>}
+        <Button disabled={!valid} onClick={() => save(false)}>Save</Button>
+        {rule.placeholder && <Button variant="ghost" disabled={!valid} onClick={() => save(true)}>Save as confirmed</Button>}
       </div>
       {rule.history?.length > 0 && (
         <details className="text-sm text-white/60">

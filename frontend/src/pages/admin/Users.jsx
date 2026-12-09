@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime, roleLabel } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import Avatar from "@/components/layout/Avatar";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/biz";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 
 function Checks({ options, value, onChange }) {
@@ -33,6 +34,9 @@ function UserForm({ user, roles, companies, departments, onDone }) {
   const [temp, setTemp] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v?.target ? v.target.value : v }));
+  const [confirmUi, ask] = useConfirm();
+  const top = useRef(null);
+  useEffect(() => { top.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, []);  // a row far down the list opens its form above: bring it into view
 
   const save = async (e) => {
     e.preventDefault();
@@ -66,12 +70,16 @@ function UserForm({ user, roles, companies, departments, onDone }) {
       <div className="card space-y-3 p-5">
         <Alert kind="info">Share this temporary password with {f.email || f.name} through a private channel. It is shown once.</Alert>
         <code className="block rounded-lg bg-ink-900 px-3 py-2 text-sm">{temp}</code>
-        <Button onClick={() => onDone()}>Done</Button>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={() => navigator.clipboard?.writeText(temp).then(() => toast.success("Password copied"), () => toast.error("Could not copy. Select it and copy by hand."))}>Copy password</Button>
+          <Button onClick={() => onDone()}>Done</Button>
+        </div>
       </div>
     );
   }
   return (
-    <form onSubmit={save} className="card space-y-4 p-5">
+    <form ref={top} onSubmit={save} className="card space-y-4 p-5">
+      {confirmUi}
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Email" type="email" required disabled={!!user} value={f.email} onChange={set("email")} />
         <Input label="Name" required value={f.name} onChange={set("name")} />
@@ -93,9 +101,11 @@ function UserForm({ user, roles, companies, departments, onDone }) {
         <Button type="button" variant="ghost" onClick={() => onDone()}>Cancel</Button>
         {user && <>
           <span className="flex-1" />
-          <Button type="button" variant="ghost" onClick={() => action("reset-password")}>Reset password</Button>
-          <Button type="button" variant="ghost" onClick={() => action("reset-mfa", "mfa")}>Reset MFA</Button>
-          <Button type="button" variant={user.active ? "danger" : "ghost"} onClick={toggleActive}>{user.active ? "Deactivate" : "Reactivate"}</Button>
+          <Button type="button" variant="ghost" onClick={() => ask({ title: `Reset ${user.name}'s password?`, text: "Their current password stops working at once. You get a temporary one to share with them.", action: "Reset password", keep: "Keep it" }, () => action("reset-password"))}>Reset password</Button>
+          <Button type="button" variant="ghost" onClick={() => ask({ title: `Reset ${user.name}'s MFA?`, text: "They sign in with their password only, then set up multi-factor sign-in again.", action: "Reset MFA", keep: "Keep it" }, () => action("reset-mfa", "mfa"))}>Reset MFA</Button>
+          <Button type="button" variant={user.active ? "danger" : "ghost"} onClick={() => (user.active
+            ? ask({ title: `Deactivate ${user.name}?`, text: "They are signed out and cannot sign in until you reactivate them. Their work and history stay.", action: "Deactivate", keep: "Keep active" }, toggleActive)
+            : toggleActive())}>{user.active ? "Deactivate" : "Reactivate"}</Button>
         </>}
       </div>
     </form>

@@ -117,9 +117,9 @@ export default function Leads() {
             <div className="flex justify-end gap-2">
               {r.suggested_customer_code && (
                 <Button busy={busy === `a-${r.id}`} aria-label={`Attach ${r.name} to ${r.suggested_customer_name || r.suggested_customer_code}`}
-                        onClick={() => attach(r)}>Attach</Button>)}
-              <Button variant={r.suggested_customer_code ? "ghost" : undefined} onClick={() => setConverting(r)} aria-label={`Convert ${r.name}`}>Convert</Button>
-              <Button variant="ghost" onClick={() => setDiscarding(r)} aria-label={`Discard ${r.name}`}>Discard</Button>
+                        className="px-3" onClick={() => attach(r)}>Attach</Button>)}
+              <Button className="px-3" variant={r.suggested_customer_code ? "ghost" : undefined} onClick={() => setConverting(r)} aria-label={`Convert ${r.name}`}>Convert</Button>
+              <Button className="px-3" variant="ghost" onClick={() => setDiscarding(r)} aria-label={`Discard ${r.name}`}>Discard</Button>
             </div>) : null) },
         ]} />
       {converting && <ConvertDialog lead={converting} onOpenChange={() => setConverting(null)} onDone={() => reload()} />}

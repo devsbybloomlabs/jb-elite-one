@@ -27,6 +27,7 @@ export default function Roles() {
   if (!roles.data || !meta.data) return <p className="text-sm text-white/40">Loading…</p>;
   const { modules, actions } = meta.data;
   const has = (m, a) => (perms[m] || []).includes(a) || (perms[m] || []).includes("*") || (perms["*"] || []).includes(a) || (perms["*"] || []).includes("*");
+  const dirty = !!role && (JSON.stringify(perms) !== JSON.stringify(role.permissions || {}) || mfa !== !!role.mfa_required);
   const wildcard = (m, a) => !(perms[m] || []).includes(a) && has(m, a);
   const toggle = (m, a) => {
     const cur = new Set((perms[m] || []).filter((x) => x !== "*"));
@@ -83,7 +84,7 @@ export default function Roles() {
             <table className="w-full min-w-[560px] text-sm">
               <thead><tr className="text-xs uppercase tracking-wide text-white/40">
                 <th className="py-2 text-left font-semibold">Module</th>
-                {actions.map((a) => <th key={a} className="py-2 font-semibold">{a}</th>)}
+                {actions.map((a) => <th key={a} className="py-2 text-center font-semibold">{a}</th>)}
               </tr></thead>
               <tbody>
                 {modules.map((m) => (
@@ -101,10 +102,16 @@ export default function Roles() {
               </tbody>
             </table>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 space-y-2 rounded-b-card bg-ink-800 px-4 py-3">
             <Alert>{msg.err}</Alert>
             <Alert kind="info">{msg.ok}</Alert>
-            {!role.system && <Button onClick={save} busy={busy === "save"}>Save role</Button>}
+            {!role.system && (
+              <div className="flex items-center gap-3">
+                <Button onClick={save} busy={busy === "save"} disabled={!dirty}>Save role</Button>
+                <span className="text-sm text-white/55" role="status">{dirty ? "You have unsaved changes." : "No changes."}</span>
+                {dirty && <Button variant="ghost" onClick={() => { setPerms(role.permissions || {}); setMfa(!!role.mfa_required); }}>Discard changes</Button>}
+              </div>
+            )}
           </div>
         </div>
       )}
