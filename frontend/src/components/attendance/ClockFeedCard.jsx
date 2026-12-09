@@ -1,10 +1,11 @@
 /**
  * The clock card at the top of the Home feed (P17B). Not clocked in today: one clear card with one button. Clocked in:
- * a compact row with the running time and "Clock out". Clocked out, on leave or no employee record: nothing, so the
- * feed starts at the composer. Every tap goes through `useClock().begin`, so photo, location, privacy and office-area
+ * a compact row with the running time and "Clock out". Clocked out: a quiet "Done for today" row with the times.
+ * On leave or no employee record: nothing, so the feed starts at the composer. Every tap goes through `useClock().begin`, so photo, location, privacy and office-area
  * rules all apply.
  */
-import { Clock3, LogOut } from "lucide-react";
+import { Link } from "react-router-dom";
+import { CheckCircle2, Clock3, LogOut } from "lucide-react";
 import { fmtMinutes, useClock } from "@/lib/clock";
 import { useOfficeFence } from "@/pages/home/DayCards";
 
@@ -13,7 +14,20 @@ const hhmm = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute
 export default function ClockFeedCard({ className = "" }) {
   const { state, busy, begin, minutesIn } = useClock();
   const office = useOfficeFence();  // standing in an office or site area: say so on this one card
-  if (!state?.has_employee || state.status === "leave" || state.time_out) return null;
+  if (!state?.has_employee || state.status === "leave") return null;
+  if (state.time_out) {  // done for the day: say so, so the card never just vanishes and leaves people looking for it
+    return (
+      <section aria-label="Clocked out" data-testid="feed-clock-done"
+        className={`flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 py-2 pl-4 pr-2 ${className}`}>
+        <CheckCircle2 size={18} aria-hidden className="shrink-0 text-emerald-400" />
+        <p className="min-w-0 flex-1 truncate text-[15px] text-white">
+          <span className="font-semibold">Done for today</span>{" "}
+          <span className="tabular-nums text-white/70">{state.time_in ? `${hhmm(state.time_in)} to ` : "out at "}{hhmm(state.time_out)}</span>
+        </p>
+        <Link to="/account/work/attendance" className="inline-flex h-11 shrink-0 items-center rounded-full px-4 text-[14px] font-semibold text-jb-soft">Log</Link>
+      </section>
+    );
+  }
   if (state.time_in) {
     return (
       <section aria-label="Clocked in" data-testid="feed-clock-row"
