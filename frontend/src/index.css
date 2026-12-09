@@ -203,16 +203,13 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
 .tour-pop { animation: tour-pop 0.22s cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-reduced-motion: reduce) { .tour-pop { animation: none; } }
 
-/* Data tables on a phone: each row becomes a card, the first cell is its title and the rest read "label  value".
-   One markup for both sizes (no duplicate DOM), driven by the data-label each cell carries. */
-@media (max-width: 639px) {
-  table.dt-stack, table.dt-stack tbody, table.dt-stack tfoot, table.dt-stack tr, table.dt-stack td { display: block; min-width: 0; width: 100%; }
-  table.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  table.dt-stack tbody tr, table.dt-stack tfoot tr { padding: 12px 16px; border-bottom: 1px solid rgb(var(--fg) / 0.08); }
-  table.dt-stack td { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 3px 0; text-align: right; white-space: normal; }
-  table.dt-stack td::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; font-size: 12px; color: rgb(var(--fg) / 0.55); }
-  table.dt-stack td:first-child { display: block; text-align: left; font-weight: 600; color: rgb(var(--fg)); padding-bottom: 6px; }
-  table.dt-stack td:first-child::before { content: none; }
-  table.dt-stack td:has(> .dt-v:empty) { display: none; }
-  table.dt-stack .dt-v { min-width: 0; overflow-wrap: anywhere; }
+/* Touch: every control is at least 44 px tall on a finger-first device (Apple's minimum), without changing how it
+   looks with a mouse. Icon-only buttons get a 44 px square; the small "i" tips keep their look but gain a bigger hit area. */
+@media (pointer: coarse) {
+  button:not(p button):not([role="switch"]):not([data-compact]):not([data-infotip]),
+  [role="tab"], select:not([data-compact]), input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  nav[aria-label="Section"] a, a[role="button"] { min-height: 44px; }
+  button:has(> svg:only-child):not([data-infotip]):not([role="switch"]) { min-width: 44px; }
+  button[data-infotip]:not(.absolute) { position: relative; }
+  button[data-infotip]::after { content: ""; position: absolute; inset: -12px; }
 }

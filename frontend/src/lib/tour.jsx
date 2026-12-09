@@ -18,9 +18,9 @@ const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 // target: a data-tour name, or a list (first one on screen wins). route: the page the step lives on.
 const CORE = [
   { id: "sidebar", target: ["sidebar", "menu"], title: "Your modules", body: "Home Base, Deal Room, Treasury and the rest: everything you can open is on this list. Star a module to pin it to the top, and press [ to shrink the list.", side: "right" },
-  { id: "search", target: "search", title: "Find anything fast", body: `Search customers, quotes, tickets and pages. Press ${MAC ? "Cmd K" : "Ctrl K"} from anywhere.`, side: "bottom" },
+  { id: "search", desktopOnly: true, target: "search", title: "Find anything fast", body: `Search customers, quotes, tickets and pages. Press ${MAC ? "Cmd K" : "Ctrl K"} from anywhere.`, side: "bottom" },
   { id: "composer", target: "composer", route: "/home", title: "Share what you did", body: "Post a quick note, add a photo, or type # to tag it. Posting is optional, it just keeps the team in the loop.", side: "bottom" },
-  { id: "whos-in", target: "whos-in", route: "/home", title: "Who is in today", body: "See who has clocked in and who is online in your team.", side: "left" },
+  { id: "whos-in", desktopOnly: true, target: "whos-in", route: "/home", title: "Who is in today", body: "See who has clocked in and who is online in your team.", side: "left" },
   { id: "clock", target: "clock", title: "Clock in and out", body: "One tap here, on any page. Roles that work in the field also add a photo and location.", side: "bottom" },
   { id: "ace", target: "ace", title: "Meet JB AI", body: "Ask JB AI to look something up or prepare an action in plain words. Press Ctrl J or Cmd J to open it from anywhere.", side: "bottom" },
   { id: "infotip", target: "infotip", route: "/home", title: "Every number explains itself", body: "Hover or tap the little i next to a figure to see what it means and how it is worked out.", side: "bottom" },
@@ -34,10 +34,18 @@ const TAX = { id: "tax-forms", target: "tax-forms", route: "/finance/tax-forms",
 const INTEG = { id: "integrations", target: "admin-integrations", route: "/admin/integrations", title: "Control Room: Integrations", body: "Connect email, Teams, banks and maps here. Each one shows its status and a test button.", side: "bottom" };
 const HELP = { id: "help", target: "account", title: "Help Desk is one tap away", body: "Open your account card, then Help Desk: guides for every module, plus a box where you can ask how to do something in plain words. You can retake this tour from the card too.", side: "bottom" };
 
+// On a phone there is no sidebar, keyboard or side panel, so the wording and the list of stops change to match.
+const PHONE_BODY = {
+  sidebar: "Tap the menu button for everything you can open. Star a module to pin it to the top of the list.",
+  ace: "Ask JB AI to look something up or prepare an action in plain words. Find it in the bottom bar.",
+};
+const onPhone = () => typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023.98px)").matches;
+
 export function buildSteps(user, can) {
   const roles = user?.role_ids || [];
   const has = (...r) => r.some((x) => roles.includes(x));
-  const steps = [...CORE];
+  const phone = onPhone();
+  const steps = CORE.filter((st) => !(phone && st.desktopOnly)).map((st) => (phone && PHONE_BODY[st.id] ? { ...st, body: PHONE_BODY[st.id], side: "bottom" } : st));
   if (can("field") || has("sales_rep", "service_engineer")) steps.push(TODAY);
   if (has("ceo", "super_admin", "sales_manager", "finance_manager", "purchasing_manager", "logistics_manager", "service_manager") && can("approvals")) steps.push(APPROVALS);
   if (has("ceo", "super_admin") && can("dashboard")) steps.push(CEO);
@@ -49,9 +57,11 @@ export function buildSteps(user, can) {
 
 const visibleEl = (names) => {
   for (const n of [].concat(names)) {
-    for (const el of document.querySelectorAll(`[data-tour="${n}"]`)) {
+    for (const wrapper of document.querySelectorAll(`[data-tour="${n}"]`)) {
+      // a wrapper with display: contents has no box of its own; point at what it wraps
+      const el = getComputedStyle(wrapper).display === "contents" ? wrapper.firstElementChild || wrapper : wrapper;
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return el;
+      if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth) return el;
     }
   }
   return null;

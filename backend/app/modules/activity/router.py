@@ -451,4 +451,30 @@ async def presence_photo(uid: str, user: dict = Depends(current_user)):
                     headers={"Cache-Control": "private, max-age=300"})
 
 
+@router.get("/avatars")
+async def avatars(user: dict = Depends(current_user)):
+    """Who has a profile photo: {user id: version}. The pictures load one by one from /avatars/{id}, cached by version."""
+    import hashlib
+    rows = db.users.find({"photo": {"$nin": [None, ""]}, "kind": {"$ne": "customer"}}, {"photo": 1})
+    return {"items": {r["_id"]: hashlib.md5(r["photo"].encode()).hexdigest()[:10] async for r in rows}}
+
+
+@router.get("/avatars/{uid}")
+async def avatar(uid: str, user: dict = Depends(current_user)):
+    import base64
+    u = await db.users.find_one({"_id": uid, "kind": {"$ne": "customer"}}, {"photo": 1})
+    photo = (u or {}).get("photo") or ""
+    head, _, data = photo.partition(",")
+    if not head.startswith("data:image/") or not data:
+        raise HTTPException(404, "No photo")
+    media = head[5:].split(";")[0]
+    if media == "image/svg+xml":  # never serve scripts from an upload
+        raise HTTPException(404, "No photo")
+    try:
+        raw = base64.b64decode(data)
+    except Exception:
+        raise HTTPException(404, "No photo")
+    return Response(raw, media_type=media, headers={"Cache-Control": "private, max-age=86400"})
+
+
 ensure_indexes = svc.ensure_indexes

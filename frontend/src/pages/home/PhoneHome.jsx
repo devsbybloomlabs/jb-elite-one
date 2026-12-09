@@ -39,12 +39,12 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
   const itinerary = useMemo(() => (data ? { items: data.itinerary, done: data.itinerary_done, reload, canDone: can("comms", "edit") } : null), [data, reload, can]);
 
   const short = [
-    can("comms") && { label: "Task", to: "/comms/tasks" },
-    can("field") && { label: "Event", to: "/field" },
+    can("comms") && { label: "Task", to: "/comms/tasks?new=1" },
+    can("field") && { label: "Event", to: "/field?new=1" },
     can("expenses") && { label: "Expenses", to: "/expenses/new" },
     { label: "Templates", onClick: () => setPicker(true) },
   ].filter(Boolean);
-  const link = "rounded-full px-3 py-2 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
+  const link = "inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
 
   return (
     <ItineraryCtx.Provider value={itinerary}>

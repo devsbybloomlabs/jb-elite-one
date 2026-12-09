@@ -41,6 +41,7 @@ export default function Admin() {
         <Route path="integrations" element={<Integrations />} />
         <Route path="ai"element={<AiUsage />} />
         <Route path="broadcast" element={<Broadcast />} />
+        <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     </>
   );

@@ -107,10 +107,19 @@ export function Status({ value }) {
   return <Badge tone={TONES[value] || "neutral"}>{statusLabel(value)}</Badge>;
 }
 
+/** Focus the first field (not the first info tip) when a form opens, so you can type at once. On a touch screen nothing is
+ * focused, so the keyboard does not cover half the form before you have seen it. */
+function focusFirstField(e) {
+  e.preventDefault();
+  if (window.matchMedia?.("(pointer: coarse)").matches) return;
+  const root = e.currentTarget;
+  root.querySelector("input:not([type=hidden]):not([disabled]):not([type=checkbox]):not([type=radio]), textarea:not([disabled]), select:not([disabled])")?.focus();
+}
+
 export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+      <DialogContent onOpenAutoFocus={focusFirstField} className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
         <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
