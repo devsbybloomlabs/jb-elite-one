@@ -258,7 +258,7 @@ function OrderDetail() {
           {o.payments.map((p) => (
             <div key={p.id} className="border-b border-white/[0.06] py-2.5 text-sm last:border-0">
               <div className="flex flex-wrap justify-between gap-2"><span>{fmtDay(p.received_date)} · {PAY_METHODS.find((m) => m.value === p.method)?.label || label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
-              <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at the BSP rate of ${fmtDay(p.fx_rate_date) || "the day"}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
+              <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at the BSP rate${p.fx_rate_date ? ` of ${fmtDay(p.fx_rate_date)}` : ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
             </div>
           ))}
         </Card>
