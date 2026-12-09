@@ -17,6 +17,7 @@ import MfaSetup from "@/pages/MfaSetup";
 import Avatar from "@/components/layout/Avatar";
 import { Alert, Button, Input } from "@/components/ui";
 import { Switch } from "@/components/ui/shadcn/switch";
+import CodeSlots from "@/components/ui/motion/CodeSlots";
 
 /* ---------- building blocks ---------- */
 
@@ -185,7 +186,7 @@ function MfaEditor() {
   return (
     <form onSubmit={off} className="space-y-3">
       <p className="text-sm text-white/60">To reset your authenticator, turn two-factor sign-in off with a code from the app you use now, then set it up again with the new phone.</p>
-      <Input label="6-digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+      <CodeSlots label="6-digit code" required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
       <Alert>{err}</Alert>
       <Button type="submit" variant="danger" busy={busy}>Turn off to reset</Button>
     </form>

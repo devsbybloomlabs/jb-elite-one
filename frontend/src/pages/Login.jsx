@@ -3,6 +3,8 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input } from "@/components/ui";
+import CodeSlots from "@/components/ui/motion/CodeSlots";
+import AuroraBackdrop from "@/components/ui/motion/AuroraBackdrop";
 
 export default function Login() {
   const { status, startSession } = useAuth();
@@ -61,8 +63,9 @@ export default function Login() {
   };
 
   return (
-    <div className="board-glow grid min-h-screen place-items-center px-4 py-10">
-      <form onSubmit={submit} className="card w-full max-w-md space-y-4 p-6 sm:p-8">
+    <div className="board-glow relative grid min-h-screen place-items-center px-4 py-10">
+      <AuroraBackdrop />
+      <form onSubmit={submit} className="card relative w-full max-w-md space-y-4 p-6 sm:p-8">
         <div className="mb-2 flex items-center gap-3">
           <img src="/jb-logo.png" alt="" className="h-10 w-10 rounded-full" />
           <div>
@@ -76,8 +79,7 @@ export default function Login() {
             <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </>
         ) : (
-          <Input label="Authentication code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
-                 required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          <CodeSlots label="Authentication code" required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
         )}
         <Alert>{error}</Alert>
         <Button type="submit" busy={busy === true} disabled={!!busy} className="w-full py-2.5">{mfaToken ? "Verify" : "Sign in"}</Button>

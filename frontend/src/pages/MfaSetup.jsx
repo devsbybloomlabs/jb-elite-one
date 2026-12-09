@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Alert, Button, Input } from "@/components/ui";
+import { Alert, Button } from "@/components/ui";
+import CodeSlots from "@/components/ui/motion/CodeSlots";
 
 /** Enrol a TOTP authenticator (PLT-08). Forced when the user's role requires MFA. */
 export default function MfaSetup({ embedded = false }) {
@@ -50,8 +51,7 @@ export default function MfaSetup({ embedded = false }) {
           <code className="break-all rounded-lg bg-ink-900 px-3 py-2 text-xs text-white/70">{setup.secret}</code>
         </div>
       )}
-      <Input label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code}
-             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+      <CodeSlots label="Code" required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
       <Alert>{error}</Alert>
       <Button type="submit" busy={busy} disabled={!setup} className="w-full">Turn on</Button>
       {!embedded && <button type="button" onClick={logout} className="w-full text-xs text-white/50 hover:text-white">Sign out</button>}

@@ -327,3 +327,27 @@ html:not(.light) .jb-spotlight[data-lit]::before, html:not(.light) .jb-spotlight
 @keyframes jb-pin { 0% { transform: scale(0.35); opacity: 0.55; } 100% { transform: scale(1.6); opacity: 0; } }
 .jb-pin-pulse { transform-box: fill-box; transform-origin: center; animation: jb-pin 2.4s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .jb-arc { animation: none; stroke-dashoffset: 0; } .jb-pin-pulse { animation: none; opacity: 0; } }
+/* Code Slots (components/ui/motion/CodeSlots.jsx): each digit pops in, the caret blinks in the next box */
+@keyframes jb-slot-in { from { transform: translateY(6px) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.jb-slot-in { animation: jb-slot-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-blink { 50% { opacity: 0; } }
+.jb-caret { animation: jb-blink 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .jb-slot-in, .jb-caret { animation: none; } }
+/* Aurora Background on the sign-in page (components/ui/motion/AuroraBackdrop.jsx): JB blue only. It drifts on wide
+   screens with motion allowed; phones, reduced motion and Save-Data see the same bands standing still. */
+.jb-aurora {
+  --aurora: repeating-linear-gradient(100deg, #1F99DD 10%, #5bb8ec 15%, #0e6fa6 20%, #8fd0f3 25%, #1F99DD 30%);
+  --veil: repeating-linear-gradient(100deg, hsl(var(--background)) 0%, hsl(var(--background)) 7%, transparent 10%, transparent 12%, hsl(var(--background)) 16%);
+  background-image: var(--veil), var(--aurora);
+  background-size: 300%, 200%;
+  background-position: 50% 50%, 50% 50%;
+  filter: blur(14px);
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000 10%, transparent 72%);
+  mask-image: radial-gradient(ellipse at 100% 0%, #000 10%, transparent 72%);
+}
+html.light .jb-aurora { opacity: 0.28; }
+@keyframes jb-aurora { from { background-position: 50% 50%, 50% 50%; } to { background-position: 350% 50%, 350% 50%; } }
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .jb-aurora:not([data-lite]) { animation: jb-aurora 60s linear infinite; will-change: background-position; }
+}
