@@ -44,7 +44,7 @@ export function Button({ variant = "primary", className = "", busy, children, in
   return (
     <span className="relative inline-flex items-center">
       {btn}
-      <InfoTip size={13} {...tip} className={cn("absolute right-2 top-1/2 -translate-y-1/2", tone)} />
+      <InfoTip size={13} ariaLabel="More about this action" {...tip} className={cn("absolute right-2 top-1/2 -translate-y-1/2", tone)} />
     </span>
   );
 }
@@ -59,7 +59,7 @@ function Field({ id, label, hint, className, children }) {
         <div className="mb-1.5 flex items-center gap-1">
           <Label htmlFor={id} className="block text-xs font-medium text-white/60">{label}</Label>
           {/* beside the label, not inside it, so the control's accessible name stays the plain label */}
-          {typeof label === "string" && <InfoTip label={label} size={12} className="h-4 w-4" />}
+          {typeof label === "string" && <InfoTip label={label} size={12} className="h-4 w-4" ariaLabel="More about this field" />}
         </div>
       )}
       {children}

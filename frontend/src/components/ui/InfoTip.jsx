@@ -11,7 +11,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/
 import { glossFor } from "@/lib/glossary";
 import { cn } from "@/lib/utils";
 
-export default function InfoTip({ label, title, text, how, action, className, size = 14 }) {
+/** `ariaLabel`: a name for the button that does not repeat the label it sits beside (fields and buttons), so the field or
+ * button stays the only control with that name. */
+export default function InfoTip({ label, title, text, how, action, className, size = 14, ariaLabel }) {
   const g = text ? { title: title || label, text, how, action } : glossFor(label);
   const [open, setOpen] = useState(false);
   const timer = useRef(null);
@@ -21,7 +23,7 @@ export default function InfoTip({ label, title, text, how, action, className, si
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`About ${shown || "this figure"}`} data-infotip="" data-tour="infotip"
+        <button type="button" aria-label={ariaLabel || `About ${shown || "this figure"}`} data-infotip="" data-tour="infotip"
                 onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}
                 onFocus={(e) => { if (e.target.matches?.(":focus-visible")) hover(true); }}
                 onBlur={() => hover(false)}

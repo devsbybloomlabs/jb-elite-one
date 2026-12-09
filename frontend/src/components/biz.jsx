@@ -240,7 +240,7 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
     let live = true; // a slower, older search must not overwrite the newer one's results
     const t = setTimeout(() => {
       api.get("/catalog", { params: { q, company_id: companyId, currency } })
-        .then((r) => live && setItems(rowsOf(r.data))).catch(() => live && setItems([]));
+        .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
     }, 180);
     return () => { live = false; clearTimeout(t); };
   }, [q, open, companyId, currency]);
@@ -306,7 +306,7 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
     let live = true;
     const t = setTimeout(() => {
       api.get(path, { params: { ...params, q: q || undefined, limit: 25 } })
-        .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
+        .then((r) => live && setItems(rowsOf(r.data))).catch(() => live && setItems([]));
     }, 250);
     return () => { live = false; clearTimeout(t); };
   }, [q, open]); // eslint-disable-line react-hooks/exhaustive-deps -- path and params are fixed per picker
