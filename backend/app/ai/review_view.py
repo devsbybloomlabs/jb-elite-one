@@ -461,6 +461,18 @@ async def _p_clockin_face_check(r, p, ctx):
     }
 
 
+async def _p_offline_review(r, p, ctx):
+    """P20: a field action done offline that arrived very late or no longer fit. It is already kept; this is a look."""
+    rows = _clean([_row("Who", ctx.get("user_name")), _row("What", (ctx.get("entity") or "").replace("_", " ")),
+                   _row("Done at", str(ctx["captured_at"])[:16] if ctx.get("captured_at") else None),
+                   _row("Reached the server", str(ctx["received_at"])[:16] if ctx.get("received_at") else None),
+                   _row("Why it is here", "; ".join(r.get("reasons") or []) or None),
+                   _row("Conflict", ctx.get("conflict"))])
+    return {"title": r.get("summary") or "A field action sent late", "proposal": {"kind": "fields", "label": "What happened", "rows": rows},
+            "editable": None, "sources": [], "on_approve": "Marked as checked. The record stays as it is.",
+            "on_reject": "Marked as not accepted. Correct the record by hand if it is wrong."}
+
+
 async def _p_always_human(r, p, ctx):
     return {"title": r.get("summary") or r.get("label") or "A decision that always needs a person",
             "proposal": {"kind": "json", "label": "The AI's proposal", "data": p} if p is not None else {"kind": "none", "label": "No details were attached."},
@@ -476,7 +488,7 @@ PRESENTERS = {
     "carrier_tracking": _p_carrier_tracking, "machine_diagnosis": _p_machine_diagnosis,
     "forecast_shortfall": _p_forecast_shortfall, "competitor_extract": _p_competitor_extract,
     "market_brief": _p_market_brief, "management_advice": _p_management_advice,
-    "clockin_face_check": _p_clockin_face_check,
+    "clockin_face_check": _p_clockin_face_check, "offline_review": _p_offline_review,
 }
 
 
