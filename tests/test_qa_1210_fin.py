@@ -44,6 +44,7 @@ def test_fin6_leave_approval_card_has_dates_balance_and_a_link_the_viewer_can_op
     apr = _approval_for(lv["id"], "salesmgr")
     assert d.isoformat() not in apr["title"] and "1 day," in apr["title"]  # FIN-25: no ISO date in the title
     card = ok(requests.get(f"{BASE}/approvals/{apr['id']}", headers=h("salesmgr")))
+    assert d.isoformat() not in card["title"] and card["title"].startswith("Vacation leave: ")
     facts = {f["label"]: f for f in card["document"]["facts"]}
     assert facts["Dates"]["start"] == d.isoformat() and facts["Type"]["value"] == "Vacation leave"
     assert "Balance after this" in facts and facts["Reason"]["value"] == "Family"

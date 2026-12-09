@@ -294,7 +294,7 @@ class LeaveIn(BaseModel):
 
 def _leave_title(label: str, name: str, days: int, s: date, e: date) -> str:
     when = day_label(s) if s == e else f"{day_label(s)} to {day_label(e)}"
-    return f"{label}: {name}, {days} day{'' if days == 1 else 's'}, {when}"
+    return f"{label}: {name}, {days:g} day{'' if days == 1 else 's'}, {when}"
 
 
 async def file_leave(emp: dict, user: dict, body: LeaveIn) -> dict:
@@ -430,7 +430,10 @@ async def _leave_card(apr: dict, user: dict) -> dict:
                            "status": r["status"]})
     if req.get("reason"):
         facts.append({"label": "Reason", "value": req["reason"]})
-    return {"document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts,
+    # FIN-25: requests filed before the titles were reworded still read "2 day(s) from 2026-12-17"; show today's wording
+    title = _leave_title(req.get("type_label") or req["type"], req["employee_name"], req["days"], start,
+                         date.fromisoformat(req["end"]))
+    return {"title": title, "document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts,
                          "history": others, "history_title": f"Other leave in {start.year}"},
             "link": await _viewer_link(user, req, f"/hr/leave?req={req['_id']}", "/account/work/leave")}
 
@@ -446,7 +449,8 @@ async def _ot_card(apr: dict, user: dict) -> dict:
              {"label": "Day", "value": kinds.get(req.get("kind"), req.get("kind"))}]
     if req.get("reason"):
         facts.append({"label": "Reason", "value": req["reason"]})
-    return {"document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts},
+    title = f"Overtime: {req['employee_name']}, {req['hours']:g} h on {day_label(date.fromisoformat(req['date']))}"
+    return {"title": title, "document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts},
             "link": await _viewer_link(user, req, f"/hr/leave?req={req['_id']}", "/account/work/overtime")}
 
 

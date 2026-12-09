@@ -210,6 +210,9 @@ test.describe("Finance: ledger, statements, budgets", () => {
 
   test("FIN-06 FIN-09 PLT-04 statements per company and consolidated in PHP", async ({ page, request }) => {
     await loginAs(page, request, "usr_fin", "/finance/statements");
+    // FIN-13: statements open on the business picked in Treasury; the group is one pick away
+    await page.getByLabel("Company").click();
+    await page.getByRole("option", { name: "Consolidated (PHP)" }).click();
     await expect(page.getByText("JB Elite group · PHP")).toBeVisible();
     await expect(page.getByText("Net income")).toBeVisible();
     await expect(page.getByText(/Intercompany income and expenses eliminated/)).toBeVisible();
