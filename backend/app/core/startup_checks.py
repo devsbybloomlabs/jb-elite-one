@@ -7,9 +7,9 @@ public development defaults would let anyone forge Bloom events or Teams notific
 """
 
 import logging
-import os
 
 from app.core import config
+from app.core.settings_store import get_setting
 
 log = logging.getLogger(__name__)
 
@@ -31,9 +31,19 @@ def weak_webhook_secret(value: str | None, dev_default: str) -> bool:
     return v == dev_default or len(v) < MIN_WEBHOOK_SECRET_LEN
 
 
+class _Env:
+    """Reads a given mapping (tests), or the saved settings then the server environment when none is given."""
+
+    def __init__(self, env: dict | None):
+        self._env = env
+
+    def get(self, name: str):
+        return get_setting(name) if self._env is None else self._env.get(name)
+
+
 def webhook_warnings(env: dict | None = None) -> list[str]:
     """Webhook secrets still on their public development defaults (warned in every mode)."""
-    env = os.environ if env is None else env
+    env = _Env(env)
     out = []
     if weak_webhook_secret(env.get("BLOOM_WEBHOOK_SECRET"), DEV_BLOOM_SECRET):
         out.append("BLOOM_WEBHOOK_SECRET is unset or the public development default: anyone can sign Bloom webhook events")
@@ -46,7 +56,7 @@ def problems(*, jwt_secret: str | None, demo_login: bool, env: dict | None = Non
     """What blocks a start with these settings (empty when it may start)."""
     if demo_login:
         return []
-    env = os.environ if env is None else env
+    env = _Env(env)
     out = []
     s = (jwt_secret or "").strip()
     if s in DEV_JWT_SECRETS or len(s) < MIN_SECRET_LEN:

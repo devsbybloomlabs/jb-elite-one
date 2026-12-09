@@ -1,7 +1,6 @@
 """/api/support: Teams webhook (TMS-02), the support inbox (TMS-10), takeover (TMS-09), response times (TMS-11),
 client verification (TMS-03) and the approved knowledge the agent may use (TMS-04)."""
 
-import os
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,7 +12,8 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
-from app.integrations.m365 import M365_MODE, teams
+from app.core.settings_store import get_setting
+from app.integrations.m365 import mode as m365_mode, teams
 from app.modules.common import actor, out, page
 from app.modules.support import agent
 
@@ -24,7 +24,12 @@ register(Dataset("support_conversations", "Teams support conversations", "suppor
                  scoped=True, sort=[("last_message_at", -1)]))
 
 router = APIRouter(prefix="/support", tags=["support"])
-CLIENT_STATE = os.environ.get("TEAMS_CLIENT_STATE", "jb-dev-client-state")
+
+
+def client_state() -> str:
+    return get_setting("TEAMS_CLIENT_STATE", "jb-dev-client-state")
+
+
 RESOURCE_RX = re.compile(r"chats\('([^']+)'\)/messages\('([^']+)'\)")
 
 
@@ -45,9 +50,10 @@ async def webhook(request: Request, validationToken: str | None = None):
         raise HTTPException(400, "Invalid body")
     queued = dup = rejected = 0
     from app.core.startup_checks import DEV_TEAMS_CLIENT_STATE, dev_webhook_secrets_allowed, weak_webhook_secret
-    trusted = dev_webhook_secrets_allowed() or not weak_webhook_secret(CLIENT_STATE, DEV_TEAMS_CLIENT_STATE)
+    expected = client_state()
+    trusted = dev_webhook_secrets_allowed() or not weak_webhook_secret(expected, DEV_TEAMS_CLIENT_STATE)
     for n in body.get("value", []):
-        if not trusted or n.get("clientState") != CLIENT_STATE:  # PLT-08: never trust the public dev default
+        if not trusted or n.get("clientState") != expected:  # PLT-08: never trust the public dev default
             rejected += 1
             continue
         m = RESOURCE_RX.search(n.get("resource", ""))
@@ -84,7 +90,7 @@ class MockTeamsIn(BaseModel):
 @router.post("/mock/inbound")
 async def mock_inbound(body: MockTeamsIn, user: dict = Depends(require("support", "create"))):
     """Dev/demo only: a client message 'arrives in Teams'. wait=true processes it before returning."""
-    if M365_MODE != "mock":
+    if m365_mode() != "mock":
         raise HTTPException(404, "Not available")
     chat_id = body.chat_id or f"19:mock-{new_id('chat')}@thread.v2"
     note = await teams().inbound(chat_id=chat_id, sender_id=body.sender_id, sender_name=body.sender_name,
@@ -300,7 +306,7 @@ async def metrics(user: dict = Depends(require("support")), days: int = Query(30
     by_status = {x["_id"]: x["n"] async for x in db.support_conversations.aggregate([
         {"$match": _scope(user)}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
     failures = await db.ai_failures.count_documents({"at": {"$gte": now() - timedelta(hours=24)}})
-    return {**r, "by_status": by_status, "failures_24h": failures, "mode": M365_MODE}
+    return {**r, "by_status": by_status, "failures_24h": failures, "mode": m365_mode()}
 
 
 class KnowledgeIn(BaseModel):

@@ -6,8 +6,9 @@ exception). events: [{at, status, location, description}] oldest first. eta: YYY
 CARRIERS is PLACEHOLDER: the carriers seen in demo data with the email domains their tracking notices come from,
 so the AI only reads carrier emails from known senders. Replace with JB Elite's real carrier list."""
 
-import os
 import re
+
+from app.core.settings_store import get_setting
 
 CARRIERS = {
     "lbc": {"label": "LBC Express", "domains": ["lbcexpress.com", "lbc.example"], "transit_days": 3},
@@ -45,7 +46,7 @@ class Courier:
 
 def get_courier(carrier: str | None = None) -> Courier:
     """One adapter per carrier once real APIs exist; COURIER_MODE=mock (default) serves every carrier."""
-    mode = os.environ.get("COURIER_MODE", "mock")
+    mode = get_setting("COURIER_MODE", "mock")
     if mode == "mock":
         from app.integrations.couriers.mock import MockCourier
         return MockCourier()

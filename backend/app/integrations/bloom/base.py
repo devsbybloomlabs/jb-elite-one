@@ -7,15 +7,16 @@ Stats: {sent, delivered, replies, leads, credits_used}. Credit usage: {used, by_
 
 import hashlib
 import hmac
-import os
 from datetime import datetime
 from typing import Protocol
+
+from app.core.settings_store import get_setting
 
 DEV_SECRET = "jb-dev-bloom-secret"
 
 
 def secret() -> str:
-    return os.environ.get("BLOOM_WEBHOOK_SECRET") or DEV_SECRET
+    return get_setting("BLOOM_WEBHOOK_SECRET") or DEV_SECRET
 
 
 def sign(body: bytes, key: str | None = None) -> str:
