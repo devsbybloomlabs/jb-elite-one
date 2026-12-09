@@ -1,0 +1,77 @@
+"""P14B: clock state for the top bar, readable place lines, fence outline and photo for the in-app map, and the
+CEO Simplified view data."""
+
+import uuid
+
+import requests
+
+from conftest import BASE
+from p1_helpers import h, ok
+from test_hr import new_person
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def ack(headers) -> str:
+    return requests.get(f"{BASE}/hr/me/privacy", headers=headers).json()["version"]
+
+
+def _fence(**kw):
+    body = {"name": f"Makati office {uuid.uuid4().hex[:5]}", "type": "office", "company_id": "JBE-PH", "lat": 14.5547,
+            "lng": 121.0244, "radius_m": 200, "roles": ["sales_rep"], **kw}
+    return ok(requests.post(f"{BASE}/geofences", headers=h("finance"), json=body))
+
+
+def test_p14b_clock_state_office_and_field_roles():
+    _, office = new_person()
+    s = ok(requests.get(f"{BASE}/hr/me/clock", headers=office))
+    assert s["has_employee"] and not s["time_in"] and s["photo_required"] is False and s["privacy"]["version"]
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "in"}))
+    s = ok(requests.get(f"{BASE}/hr/me/clock", headers=office))
+    assert s["time_in"] and not s["time_out"]
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "out"}))
+    assert ok(requests.get(f"{BASE}/hr/me/clock", headers=office))["time_out"]
+    _, rep = new_person(roles=("sales_rep",))
+    f = ok(requests.get(f"{BASE}/hr/me/clock", headers=rep))
+    assert f["photo_required"] is True and f["location_required"] is True
+
+
+def test_p14b_clock_state_without_employee_record():
+    s = ok(requests.get(f"{BASE}/hr/me/clock", headers=h("ceo")))
+    assert "has_employee" in s and "photo_required" in s
+
+
+def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
+    f = _fence()
+    try:
+        _, me = new_person(roles=("sales_rep",))
+        files = {"photo": ("s.png", PNG, "image/png")}
+        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={
+            "action": "in", "privacy_ack": ack(me), "lat": "14.5548", "lng": "121.0245", "accuracy_m": "9"}))
+        g = att["clock_in_geo"]
+        assert g["near"] == f["name"] and g["near_inside"] is True and g["near_m"] == 0
+        assert g["fence"]["radius_m"] == 200 and g["fence"]["lat"] == 14.5547
+        post = ok(requests.get(f"{BASE}/activity/feed", headers=me, params={"kind": "clock", "scope": "mine"}))["items"][0]
+        assert post["geo"]["near"] == f["name"] and post["geo"]["fence"]["name"] == f["name"]
+        # HR can open the photo through the attendance row; a rep cannot
+        r = requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=h("finance"))
+        assert r.status_code == 200 and r.content.startswith(b"\x89PNG")
+        assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=h("rep.ph")).status_code == 403
+        assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/out", headers=h("finance")).status_code == 404
+        # outside, but near: still names the office and says how far
+        _, me2 = new_person(roles=("sales_rep",))
+        att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=me2, files=files, data={
+            "action": "in", "privacy_ack": ack(me2), "lat": "14.5590", "lng": "121.0244", "accuracy_m": "9",
+            "reason": "Customer visit"}))
+        g2 = att2["clock_in_geo"]
+        assert g2["near"] == f["name"] and g2["near_inside"] is False and 200 < g2["near_m"] < 400
+    finally:
+        requests.delete(f"{BASE}/geofences/{f['id']}", headers=h("finance"))
+
+
+def test_p14b_presence_rows_carry_location_for_hr():
+    emp, me = new_person(roles=("sales_rep",))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={
+        "action": "in", "privacy_ack": ack(me), "lat": "14.5", "lng": "121.0", "accuracy_m": "20"}))
+    row = ok(requests.get(f"{BASE}/activity/presence", headers=h("finance"), params={"ids": emp["user_id"]}))["items"][0]
+    assert row["geo"]["lat"] == 14.5 and row["photo"]

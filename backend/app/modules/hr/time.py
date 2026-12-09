@@ -9,7 +9,7 @@ import csv
 import io
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core import approvals, audit, jobs, seq
@@ -159,6 +159,20 @@ async def board(user: dict = Depends(require("hr")), on: str | None = None, comp
                       "department": e.get("department"), "company_id": e["company_id"], "status": st,
                       "record": att_out(a)})
     return {"date": d.isoformat(), "items": items, "counts": counts}
+
+
+@router.get("/attendance/{aid}/photo/{which}")
+async def attendance_photo(aid: str, which: str, user: dict = Depends(require("hr"))):
+    """The clock-in or clock-out photo of one attendance row, for HR and managers (P14B in-app map dialog)."""
+    if which not in ("in", "out"):
+        raise HTTPException(404, "Photo not found")
+    a = await db.attendance.find_one({"_id": aid, **scope_filter(user)})
+    ref = (a or {}).get(f"clock_{which}_photo")
+    if not ref:
+        raise HTTPException(404, "Photo not found")
+    from app.core import files
+    return Response(await files.read(ref["id"]), media_type=ref.get("content_type") or "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=300"})
 
 
 @router.get("/attendance")
