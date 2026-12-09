@@ -10,7 +10,8 @@ import Feed from "@/components/feed/Feed";
 import PhoneComposer from "@/components/feed/PhoneComposer";
 import { ItineraryCtx } from "@/components/feed/ItineraryRows";
 import { openMyDay } from "@/components/attendance/MyDayHost";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
+import ClockFeedCard from "@/components/attendance/ClockFeedCard";
+import { useQuickActions } from "@/pages/home/QuickActions";
 import { useApi } from "@/lib/useApi";
 
 const SCOPES = [{ value: "all", label: "All" }, { value: "people", label: "People" }, { value: "system", label: "System" },
@@ -29,19 +30,19 @@ function Tile({ n, of, label, to }) {
 
 const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope, setScope, params }, feedRef) {
   const [composer, setComposer] = useState(false);
-  const [picker, setPicker] = useState(false);
   const [tpl, setTpl] = useState("");
   const { data: tplData } = useApi("/activity/templates");
   const templates = useMemo(() => tplData?.items || [], [tplData]);
   const t = data?.tiles;
   const openComposer = (key = "") => { setTpl(key); setComposer(true); };
+  const qa = useQuickActions({ templates, onTemplate: openComposer, onChanged: reload });
   const itinerary = useMemo(() => (data ? { items: data.itinerary, done: data.itinerary_done, reload, canDone: can("comms", "edit") } : null), [data, reload, can]);
 
   const short = [
-    can("comms") && { label: "Task", to: "/comms/tasks?new=1" },
-    can("field") && { label: "Event", to: "/field?new=1" },
-    can("expenses") && { label: "Expenses", to: "/expenses/new" },
-    { label: "Templates", onClick: () => setPicker(true) },
+    can("comms") && { label: "Task", kind: "task" },
+    can("field") && { label: "Event", kind: "event" },
+    can("expenses") && { label: "Expenses", kind: "expense" },
+    { label: "Templates", kind: "templates" },
   ].filter(Boolean);
   const link = "inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
 
@@ -59,11 +60,11 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
             </button>
           </div>
           <div className="mt-1 flex items-center justify-between px-0.5" role="group" aria-label="Shortcuts">
-            {short.map((s) => (s.to
-              ? <Link key={s.label} to={s.to} className={link}>{s.label}</Link>
-              : <button key={s.label} type="button" onClick={s.onClick} className={link}>{s.label}</button>))}
+            {short.map((s) => <button key={s.label} type="button" onClick={() => qa.open(s.kind)} className={link}>{s.label}</button>)}
           </div>
         </section>
+
+        <ClockFeedCard className="mt-2" />
 
         {t && (
           <ul className="mt-2 grid grid-cols-3 gap-2" aria-label="Summary">
@@ -92,24 +93,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
       <PhoneComposer open={composer} onClose={() => setComposer(false)} user={user} templates={templates} initialTemplate={tpl}
                      onPosted={(p) => feedRef.current?.prepend(p)} />
 
-      <Sheet open={picker} onOpenChange={setPicker}>
-        <SheetContent side="bottom" aria-describedby={undefined} className="max-h-[80vh] overflow-y-auto rounded-t-[28px] border-0 bg-ink-800 px-4 pb-[calc(1.5rem+var(--bottom-bar-h,0px))] pt-6 text-white">
-          <SheetTitle className="text-[19px] font-bold text-white">Report templates</SheetTitle>
-          <SheetDescription className="text-[14px] text-white/60">A two-minute report for your team. Ticked options become ziptags.</SheetDescription>
-          <ul className="mt-4 grid gap-2">
-            {templates.map((x) => (
-              <li key={x.key}>
-                <button type="button" onClick={() => { setPicker(false); openComposer(x.key); }}
-                        className="flex w-full items-center justify-between rounded-2xl bg-ink-700 px-4 py-3.5 text-left transition active:scale-[0.98]">
-                  <span className="text-[16px] font-semibold text-white">{x.label}</span>
-                  <span className="text-[13px] font-medium text-jb-soft">#{x.tag}</span>
-                </button>
-              </li>
-            ))}
-            {!templates.length && <li className="py-4 text-[14px] text-white/60">No templates yet.</li>}
-          </ul>
-        </SheetContent>
-      </Sheet>
+      {qa.ui}
     </ItineraryCtx.Provider>
   );
 });

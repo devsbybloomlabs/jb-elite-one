@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, ClipboardList, ImagePlus, MapPin, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
-import { locate } from "@/lib/geo";
+import { useLocationGate } from "@/components/attendance/LocationHelp";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { Avatar } from "@/components/feed/StoryCard";
 import { sendOrQueue } from "@/lib/offline";
@@ -101,7 +101,7 @@ export function hashAt(text, caret) {
   return m ? m[1] : null;
 }
 
-export default function Composer({ user, onPosted, customer: fixedCustomer }) {
+export default function Composer({ user, onPosted, customer: fixedCustomer, presetTemplate }) {
   const { data: tpl } = useApi("/activity/templates");
   const templates = useMemo(() => tpl?.items || [], [tpl]);
   const [body, setBody] = useState("");
@@ -114,9 +114,11 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
   const [useLocation, setUseLocation] = useState(true);
   const [audience, setAudience] = useState("everyone");
   const [busy, setBusy] = useState(false);
+  const [gate, gateUi] = useLocationGate();
   const fileRef = useRef(null);
   const textRef = useRef(null);
   const template = useMemo(() => templates.find((t) => t.key === templateKey), [templates, templateKey]);
+  useEffect(() => { if (presetTemplate?.key) { setTemplateKey(presetTemplate.key); setAnswers({}); } }, [presetTemplate]);
   const hashQ = hashAt(body, caret);
   const suggestions = useTagSearch(hashQ, "activity");
 
@@ -147,10 +149,10 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
       fd.append("visibility", audience);
       photos.forEach((p) => fd.append("photos", p));
       if (useLocation) {
-        try {
-          const g = await locate();
-          fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m);
-        } catch { /* posting never waits on a location the browser won't give */ }
+        // a location that cannot be had is explained, and the person decides: try again, post without it, or cancel
+        const g = await gate({ skipLabel: "Post without location", subject: "You switched Location on for this post." });
+        if (g === null) { setBusy(false); return; }
+        if (g !== "skip") { fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m); }
       }
       const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd });
       if (r.queued) {
@@ -169,6 +171,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
   };
 
   return (
+    <>
     <form onSubmit={submit} data-tour="composer" className="rounded-[20px] bg-ink-800 p-4 sm:p-5" aria-label="Write a story">
       <div className="flex gap-3">
         <Avatar name={user?.name} userId={user?.id} />
@@ -259,5 +262,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
         </span>
       </div>
     </form>
+    {gateUi}
+    </>
   );
 }

@@ -2,7 +2,7 @@
  * Shared pieces for the business modules (P1+): section tabs, status badges, form dialogs,
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
 import { TAB_ROW, tabClass } from "@/lib/tabs";
 import { ArrowLeft, Check, ChevronsUpDown, Paperclip } from "lucide-react";
@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/shadcn/command";
 import { cn } from "@/lib/utils";
 import InfoTip from "@/components/ui/InfoTip";
+import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
+import { usePhone } from "@/components/feed/phone";
 
 // One tab: the shared pill from lib/tabs. No info tip on tabs; tips live on the page title.
 function SectionTab({ t }) {
@@ -111,6 +113,25 @@ function focusFirstField(e) {
 }
 
 export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled, cancelLabel = "Cancel" }) {
+  const phone = usePhone();
+  const formId = useId();
+  if (phone) {
+    // phone: a bottom sheet with the actions pinned above the keyboard and the home bar (P17B)
+    return (
+      <AdaptiveSheet open={open} onOpenChange={onOpenChange} title={title} description={description}
+        footer={(
+          <div className="flex flex-col gap-2">
+            <Button type="submit" form={formId} busy={busy} disabled={submitDisabled} className="h-12 w-full text-[16px]">{submitLabel}</Button>
+            <div className="flex items-center justify-between gap-2">
+              {secondaryAction ? <div>{secondaryAction}</div> : <span />}
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
+            </div>
+          </div>
+        )}>
+        <form id={formId} onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">{children}</form>
+      </AdaptiveSheet>
+    );
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent onOpenAutoFocus={focusFirstField} className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>

@@ -17,6 +17,8 @@ import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import { recall, remember } from "@/lib/offline";
 import PhoneHome from "@/pages/home/PhoneHome";
+import ClockFeedCard from "@/components/attendance/ClockFeedCard";
+import { useQuickActions } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
@@ -170,6 +172,9 @@ export default function Home() {
   useEffect(() => { localStorage.setItem("jb_home_scope", scope); }, [scope]);
   const first = (user?.name || "").split(" ")[0];
   const phone = usePhone();
+  const { data: tplData } = useApi("/activity/templates");
+  const [preset, setPreset] = useState(null);
+  const qa = useQuickActions({ templates: tplData?.items || [], onTemplate: (key) => { setPreset({ key, n: Date.now() }); document.getElementById("composer-body")?.focus(); }, onChanged: reload });
   if (phone) {
     return <PhoneHome ref={feed} user={user} data={data} reload={reload} can={can} scope={scope} setScope={setScope} params={feedParams(scope)} />;
   }
@@ -189,11 +194,19 @@ export default function Home() {
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
-          <Composer user={user} onPosted={(p) => feed.current?.prepend(p)} />
+          <ClockFeedCard />
+          <Composer user={user} presetTemplate={preset} onPosted={(p) => feed.current?.prepend(p)} />
+          <div role="group" aria-label="Shortcuts" className="-mt-2 flex flex-wrap gap-1">
+            {[can("comms") && ["Task", "task"], can("field") && ["Event", "event"], can("expenses") && ["Expenses", "expense"], ["Templates", "templates"]].filter(Boolean).map(([label, kind]) => (
+              <button key={kind} type="button" onClick={() => qa.open(kind)}
+                      className="rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-jb-soft transition hover:bg-white/[0.06] active:scale-[0.97]">{label}</button>
+            ))}
+          </div>
           <FeedFilter value={scope} onChange={setScope} />
           <Feed ref={feed} params={feedParams(scope)} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
         </div>
       </div>
+      {qa.ui}
     </div>
   );
 }

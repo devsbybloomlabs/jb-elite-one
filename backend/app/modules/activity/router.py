@@ -163,9 +163,15 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     attachments = [await files.save(p, user=user, module="activity", entity="activity", entity_id=pid, kind="story",
                                     company_id=company_id) for p in photos]
     near = (cust or {}).get("address") or ((cust or {}).get("name"))
+    geo = svc.geo_of(lat, lng, accuracy_m, near)
+    if geo and not near:  # a readable place line when the post was made at or near an office or site (P17B)
+        from app.modules.geo import router as geofence  # late import: geo imports activity
+        place = await geofence.describe(user, company_id, lat, lng, accuracy_m)
+        if place and (place["inside"] or place["distance_m"] <= 2000):
+            geo.update(near=place["name"], near_inside=place["inside"], near_m=place["distance_m"], fence=place["fence"])
     doc = await svc.post("story", user=user, module="activity", company_id=company_id, body=text,
                          customer={"code": cust["code"], "name": cust["name"]} if cust else None,
-                         geo=svc.geo_of(lat, lng, accuracy_m, near), tags=tag_list, mentions=people,
+                         geo=geo, tags=tag_list, mentions=people,
                          visibility=visibility, attachments=attachments, report=report, via=via, key=f"story:{pid}")
     if not doc:
         raise HTTPException(500, "The story could not be saved")

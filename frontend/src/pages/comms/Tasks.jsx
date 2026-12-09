@@ -85,7 +85,8 @@ function ScoreCard({ mine }) {
   );
 }
 
-function NewTask({ open, onOpenChange, onDone }) {
+/** `onSaved(task)` replaces the default "Task added" toast and `onDone` (Home shows its own toast with a link). */
+export function NewTask({ open, onOpenChange, onDone, onSaved }) {
   const [f, setF] = useState({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" });
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -93,14 +94,14 @@ function NewTask({ open, onOpenChange, onDone }) {
     const r = await run("save", () => api.post("/comms/tasks", {
       title: f.title, note: f.note || null, customer_code: f.customer_code || null, status: f.status,
       due_at: f.due ? new Date(f.due).toISOString() : null, start_at: f.start ? new Date(f.start).toISOString() : null,
-    }), "Task added");
-    if (r) { onOpenChange(false); setF({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" }); onDone(); }
+    }), onSaved ? undefined : "Task added");
+    if (r) { onOpenChange(false); setF({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" }); if (onSaved) onSaved(r.data); else onDone?.(); }
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New task" busy={busy === "save"} onSubmit={submit}>
       <Input label="Task" required value={f.title} onChange={set("title")} placeholder="e.g. Send the spares quote" />
       <Select label="Status" value={f.status} onChange={set("status")} options={STATUS_OPTS.slice(0, 2)} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Input label="Start (optional)" type="datetime-local" value={f.start} onChange={set("start")} />
         <Input label="Due (optional)" type="datetime-local" value={f.due} onChange={set("due")} />
       </div>

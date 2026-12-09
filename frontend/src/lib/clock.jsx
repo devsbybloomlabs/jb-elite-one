@@ -7,7 +7,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
-import { locate } from "@/lib/geo";
+import { geoPermission, locateChecked } from "@/lib/geo";
 import { sendOrQueue } from "@/lib/offline";
 import { useAuth } from "@/lib/auth";
 import ClockDialog from "@/components/attendance/ClockDialog";
@@ -60,14 +60,20 @@ export function ClockProvider({ children }) {
   const begin = useCallback(async (action) => {
     if (!state || busy) return;
     if (action === "in" && state.photo_required) { setDialog({ action }); return; }
+    const perm = await geoPermission();
+    const mustAsk = window.isSecureContext && !!navigator.geolocation && (perm === "prompt" || perm === "unknown");
+    // the first time, say why before the browser asks; or when the role needs a location that is blocked, show how to turn it on
+    if (action === "in" && ((mustAsk && !localStorage.getItem("jb_geo_explained")) || (state.location_required && perm !== "granted"))) { setDialog({ action }); return; }
     setBusy(true);
     try {
       let g = {};
-      try { g = await withTimeout(locate(), 6000); } catch { /* the one tap never waits long for a location */ }
+      if (perm !== "denied") {
+        try { g = await withTimeout(locateChecked(), 6000); } catch { /* the one tap never waits long for a location */ }
+      }
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
         form: { action, via: "web", captured_at: new Date().toISOString(), ...g } });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
-      else toast.success(action === "in" ? "Clocked in" : "Clocked out");
+      else toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined);
       await changed();
     } catch (e) {
       const code = e?.response?.status;
@@ -88,7 +94,7 @@ export function ClockProvider({ children }) {
     state?.has_employee && createElement(ClockDialog, {
       open: !!dialog, onOpenChange: (o) => !o && setDialog(null), action: dialog?.action || "in", user, note: dialog?.note,
       photoRequired: dialog?.action === "in" && state.photo_required, privacy: state.privacy,
-      fenceReasonRequired: state.fence_reason_required, onDone: changed,
+      fenceReasonRequired: state.fence_reason_required, locationRequired: !!state.location_required, onDone: changed,
     }));
 }
 

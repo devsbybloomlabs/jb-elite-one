@@ -2,7 +2,7 @@
  * A place line that opens the location inside the app (P14B): a Leaflet map with the pin, the GPS accuracy circle and
  * the office or site outline, beside the photo taken there. Replaces the old links out to openstreetmap.org.
  */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/shadcn/dialog";
 import { accuracyNote, fmtDistance, placeLine } from "@/lib/place";
@@ -62,6 +62,42 @@ export function LocationDialog({ open, onOpenChange, geo, photoUrl, title = "Whe
   );
 }
 
+/**
+ * A small picture of the place for a post (P17B): the pin and the accuracy circle on a map that does not move, rounded,
+ * and one tap opens the in-app map. The map is only built when the post scrolls into view, so a long feed stays light.
+ */
+export function PlacePreview({ geo, photoUrl, who, when, title, className = "" }) {
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return undefined;
+    if (!("IntersectionObserver" in window)) { setSeen(true); return undefined; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { rootMargin: "240px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  if (!geo || geo.lat == null) return null;
+  const circles = geo.accuracy_m ? [{ lat: geo.lat, lng: geo.lng, radius: geo.accuracy_m, color: "#F5A524", fill: 0.14 }] : [];
+  return (
+    <>
+      <button ref={ref} type="button" onClick={() => setOpen(true)} aria-label={`Open the map: ${placeLine(geo)}`} data-testid="place-preview"
+        className={`relative block h-[132px] w-full overflow-hidden rounded-2xl bg-inset text-left transition active:scale-[0.99] ${className}`}>
+        {seen && (
+          <Suspense fallback={null}>
+            <div className="pointer-events-none absolute inset-0" aria-hidden>
+              <MapView still label="Location preview" height={132} bounds={extent(geo)}
+                markers={[{ key: "pin", lat: geo.lat, lng: geo.lng, color: "#1F99DD", radius: 8, ring: "#ffffff" }]} circles={circles} />
+            </div>
+          </Suspense>
+        )}
+      </button>
+      {open && <LocationDialog open onOpenChange={setOpen} geo={geo} photoUrl={photoUrl} who={who} when={when} title={title} />}
+    </>
+  );
+}
+
 /** Button-styled place line. `photoUrl` shows the photo beside the map. */
 export default function PlaceButton({ geo, photoUrl, who, when, title, className = "", showAccuracy = true, variant }) {
   const [open, setOpen] = useState(false);
@@ -75,7 +111,7 @@ export default function PlaceButton({ geo, photoUrl, who, when, title, className
       <>
         <span className={`text-[13px] leading-snug text-white/70 ${className}`}>
           {m ? `${m[1]} ` : ""}
-          <button type="button" onClick={() => setOpen(true)} aria-label={`Show on map: ${line}`}
+          <button type="button" data-compact="" onClick={() => setOpen(true)} aria-label={`Show on map: ${line}`}
             className="inline-flex max-w-full items-baseline gap-1 text-left font-semibold text-jb-soft active:opacity-60">
             <MapPin size={13} className="relative top-[2px] shrink-0" aria-hidden /><span>{m ? m[2] : line}</span>
           </button>

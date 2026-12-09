@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Camera, FileUp } from "lucide-react";
 import { api } from "@/lib/api";
@@ -8,8 +8,11 @@ import { Card, TextArea, fromMinor, toMinor, useAction } from "@/components/biz"
 import { CURRENCIES, money, today, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 
-/** EXP-01: capture the receipt, let the AI read it, then confirm the figures. */
-export default function NewClaim() {
+/**
+ * EXP-01: capture the receipt, let the AI read it, then confirm the figures. `ClaimForm` is the whole form; the page
+ * wraps it, and Home opens it in a sheet (`onSaved(claim, submitted)` then replaces the redirect to the claim).
+ */
+export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
   const nav = useNavigate();
   const { user } = useRoles();
   const cats = useCategories();
@@ -51,17 +54,19 @@ export default function NewClaim() {
       created = (await api.post("/expenses/claims", body)).data;
       if (submit) await api.post(`/expenses/claims/${created.id}/submit`);
       return created;
-    }, submit ? "Claim sent for approval" : "Draft saved");
+    }, onSaved ? undefined : submit ? "Claim sent for approval" : "Draft saved");
     // the draft exists even when submitting it failed: open it there (fix and resubmit) instead of creating a second one
-    if (r || created) nav(`/expenses/claims/${(r || created).id}`);
+    if (r || created) {
+      if (onSaved) onSaved(r || created, submit && !!r);
+      else nav(`/expenses/claims/${(r || created).id}`);
+    }
   };
 
+  useEffect(() => { onBusy?.(busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const ocr = scan?.ocr;
   return (
     <>
-      <Link to="/expenses" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> My claims</Link>
-      <PageHeader title="New claim" sub="One claim per receipt. The AI reads the receipt and checks it before it goes for approval." />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+      <div className={stacked ? "grid gap-5" : "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"}>
         <Card title="1. Receipt">
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => camera.current?.click()} busy={busy === "scan"}><Camera size={16} /> Take photo</Button>
@@ -88,10 +93,10 @@ export default function NewClaim() {
         </Card>
 
         <Card title="2. Claim">
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(true); }}>
+          <form id={formId} className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(!e.nativeEvent.submitter?.dataset.draft); }}>
             {companies.length > 1 && <Select label="Company" value={f.company_id} onChange={set("company_id")} options={companies} />}
             <Input label="Merchant" value={f.merchant || ""} onChange={set("merchant")} placeholder="Where you paid" />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
               <Input label="Receipt date" type="date" required value={f.date} max={today()} onChange={set("date")} />
               <Select label="Currency" value={f.currency} onChange={set("currency")} options={CURRENCIES} />
             </div>
@@ -110,13 +115,23 @@ export default function NewClaim() {
               <Select label="Petty cash fund" value={fundId} onChange={set("fund_id")}
                 options={[{ value: "", label: funds?.items?.length ? "Choose" : "No fund for this company" }, ...(funds?.items || []).map((x) => ({ value: x.id, label: x.name }))]} />
             )}
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className={stacked ? "hidden" : "flex flex-wrap gap-2 pt-2"}>
               <Button info="Submit for approval" type="submit" busy={busy === "submit"}>Submit for approval</Button>
               <Button type="button" variant="ghost" busy={busy === "draft"} onClick={() => save(false)}>Save draft</Button>
             </div>
           </form>
         </Card>
       </div>
+    </>
+  );
+}
+
+export default function NewClaim() {
+  return (
+    <>
+      <Link to="/expenses" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> My claims</Link>
+      <PageHeader title="New claim" sub="One claim per receipt. The AI reads the receipt and checks it before it goes for approval." />
+      <ClaimForm />
     </>
   );
 }

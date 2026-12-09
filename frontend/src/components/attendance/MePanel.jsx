@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { api, presencePhotoUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { roleLabel } from "@/lib/format";
-import { useClock } from "@/lib/clock";
+import { fmtMinutes, useClock } from "@/lib/clock";
 import PlaceButton from "@/components/PlaceButton";
 import ItineraryRows from "@/components/feed/ItineraryRows";
 
@@ -39,7 +39,7 @@ export function BigPhoto({ user, hasPhoto, size = 112 }) {
 
 export default function MePanel({ open, onOpenChange, home, reload, canDone }) {
   const { user } = useAuth();
-  const { state: clock, busy, begin } = useClock();
+  const { state: clock, busy, begin, minutesIn } = useClock();
   const [lastGeo, setLastGeo] = useState(null);
   const clk = home?.clock;
   const inNow = !!(clock?.time_in && !clock?.time_out);
@@ -74,16 +74,51 @@ export default function MePanel({ open, onOpenChange, home, reload, canDone }) {
 
         <div className="px-6 pb-[calc(2rem+var(--bottom-bar-h,0px))]">
           <div className="mt-3 text-center">
-            {when ? (
-              <p className="text-[13px] leading-snug text-white/70">{when[0]}<br />
-                <span className="text-[15px] font-bold text-white">{fmtTime(when[1])}</span><br />
-                <span className="font-semibold text-white/85">{fmtDay(when[1])}</span></p>
-            ) : <p className="text-[13px] text-white/70">Not clocked in yet</p>}
-            <h2 className="mt-5 text-[24px] font-bold leading-tight tracking-tight text-white">{user?.name}</h2>
+            <h2 className="text-[24px] font-bold leading-tight tracking-tight text-white">{user?.name}</h2>
             {role && <p className="mt-0.5 text-[15px] text-white/70">{role}</p>}
             {user?.department && <p className="text-[14px] text-white/55">{user.department}</p>}
-            <Link to="/me" onClick={() => onOpenChange(false)} className="mt-3 inline-flex min-h-11 items-center text-[15px] font-semibold text-jb-soft active:opacity-60">View Your Profile</Link>
+            <Link to="/me" onClick={() => onOpenChange(false)} className="inline-flex min-h-11 items-center text-[15px] font-semibold text-jb-soft active:opacity-60">View Your Profile</Link>
           </div>
+
+          {clock?.has_employee && (
+            <div className="mt-2 text-center" data-testid="panel-clock-state">
+              <p className="flex items-center justify-center gap-2 text-[15px] font-semibold text-white">
+                {inNow && <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none" />}
+                {onLeave ? "You are on leave today" : inNow ? "You are clocked in" : clock.time_out ? "You clocked out" : "Not clocked in yet"}
+              </p>
+              {clock.time_in && !onLeave && (
+                <p className="mt-1.5 text-[34px] font-bold leading-none tracking-tight tabular-nums text-white" data-testid="panel-clock-timer"
+                   aria-label={inNow ? `Clocked in for ${fmtMinutes(minutesIn)}` : `Worked ${fmtMinutes(minutesIn)} today`}>{minutesIn < 1 ? "0m" : fmtMinutes(minutesIn)}</p>
+              )}
+              {when && !onLeave && (
+                <p className="mt-1.5 text-[13px] leading-snug text-white/60">
+                  {when[0]} <span className="font-semibold text-white/85">{fmtTime(when[1])}</span>, {fmtDay(when[1])}
+                </p>
+              )}
+            </div>
+          )}
+
+          {clock && (
+            <div className="mt-6">
+              {clock.has_employee ? (
+                <>
+                  {!onLeave && (!clock.time_in || inNow) && (
+                    <button type="button" disabled={busy} onClick={() => { onOpenChange(false); begin(inNow ? "out" : "in"); }} data-testid="panel-clock"
+                      className={`mx-auto flex h-[54px] w-full max-w-[320px] items-center justify-center gap-2.5 rounded-full text-[16px] font-bold transition active:scale-[0.97] disabled:opacity-50 ${inNow ? "bg-white/[0.1] text-white" : "bg-jb text-black"}`}>
+                      <Clock3 size={20} aria-hidden /> {busy ? "Working" : inNow ? "Clock out" : "Click to Clock-In"}
+                    </button>
+                  )}
+                  <p className="mt-3 text-center text-[13px]">
+                    <Link to="/me/attendance" onClick={() => onOpenChange(false)} className="inline-flex min-h-11 items-center font-semibold text-jb-soft active:opacity-60">View Attendance Log</Link>
+                  </p>
+                </>
+              ) : (
+                <p className="mx-auto max-w-[300px] rounded-2xl bg-inset p-3.5 text-center text-[13px] leading-snug text-white/65" data-testid="panel-no-employee">
+                  Clock-in is for staff with an employee record. Ask HR to add you, and your clock-in button appears here.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="mt-5">
             <p className="text-[13px] font-semibold text-white">Last Known Location:</p>
@@ -91,21 +126,6 @@ export default function MePanel({ open, onOpenChange, home, reload, canDone }) {
               ? <PlaceButton variant="link" geo={lastGeo.geo} who={user?.name} when={fmtTime(lastGeo.at)} className="mt-1 block" title="Last known location" />
               : <p className="mt-1 text-[13px] text-white/55">No location saved yet. It is added when you clock in or post.</p>}
           </div>
-
-          {clock?.has_employee && (
-            <>
-              <div className="mt-6 flex items-baseline justify-between gap-3 text-[13px]">
-                <p className="font-semibold text-white">{onLeave ? "You are on leave today" : inNow ? "You are Clocked-In" : "You are Clocked-Out"}</p>
-                <Link to="/me/attendance" onClick={() => onOpenChange(false)} className="font-semibold text-jb-soft active:opacity-60">View Attendance Log</Link>
-              </div>
-              {!onLeave && (!clock.time_in || inNow) && (
-                <button type="button" disabled={busy} onClick={() => { onOpenChange(false); begin(inNow ? "out" : "in"); }} data-testid="panel-clock"
-                  className={`mx-auto mt-4 flex h-[52px] w-full max-w-[300px] items-center justify-center gap-2.5 rounded-full text-[16px] font-bold transition active:scale-[0.97] disabled:opacity-50 ${inNow ? "bg-white/[0.1] text-white" : "bg-jb text-black"}`}>
-                  <Clock3 size={20} aria-hidden /> {busy ? "Working" : inNow ? "Click to Clock-Out" : "Click to Clock-In"}
-                </button>
-              )}
-            </>
-          )}
 
           {home && (
             <div className="mt-7">

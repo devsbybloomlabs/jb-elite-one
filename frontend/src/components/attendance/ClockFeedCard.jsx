@@ -1,0 +1,43 @@
+/**
+ * The clock card at the top of the Home feed (P17B). Not clocked in today: one clear card with one button. Clocked in:
+ * a compact row with the running time and "Clock out". Clocked out, on leave or no employee record: nothing, so the
+ * feed starts at the composer. Every tap goes through `useClock().begin`, so photo, location, privacy and office-area
+ * rules all apply.
+ */
+import { Clock3, LogOut } from "lucide-react";
+import { fmtMinutes, useClock } from "@/lib/clock";
+
+const hhmm = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+export default function ClockFeedCard({ className = "" }) {
+  const { state, busy, begin, minutesIn } = useClock();
+  if (!state?.has_employee || state.status === "leave" || state.time_out) return null;
+  if (state.time_in) {
+    return (
+      <section aria-label="Clocked in" data-testid="feed-clock-row"
+        className={`flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 py-2 pl-4 pr-2 ${className}`}>
+        <span aria-hidden className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none" />
+        <p className="min-w-0 flex-1 truncate text-[15px] text-white">
+          <span className="font-semibold">Clocked in</span>{" "}
+          <span className="tabular-nums text-white/70">{minutesIn < 1 ? "just now" : fmtMinutes(minutesIn)}<span className="hidden min-[400px]:inline"> · since {hhmm(state.time_in)}</span></span>
+        </p>
+        <button type="button" disabled={busy} onClick={() => begin("out")} data-testid="feed-clock-out"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.1] px-4 text-[14px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-50">
+          <LogOut size={15} aria-hidden /> {busy ? "Working" : "Clock out"}
+        </button>
+      </section>
+    );
+  }
+  return (
+    <section aria-label="Clock in" data-testid="feed-clock-card" className={`rounded-[20px] bg-ink-800 p-4 ${className}`}>
+      <p className="text-[17px] font-bold leading-tight tracking-tight text-white">You have not clocked in today</p>
+      <p className="mt-1 text-[14px] leading-snug text-white/65">
+        {state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}
+      </p>
+      <button type="button" disabled={busy} onClick={() => begin("in")} data-testid="feed-clock-in"
+        className="mt-3 flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:max-w-xs">
+        <Clock3 size={20} aria-hidden /> {busy ? "Working" : "Click to Clock-In"}
+      </button>
+    </section>
+  );
+}
