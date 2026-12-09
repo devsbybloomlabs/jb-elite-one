@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -14,10 +14,16 @@ export default function MfaSetup({ embedded = false }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // One secret per opening: every /auth/mfa/setup call replaces the pending secret, so a second call (React's dev
+  // double effect, or the user loading after mount) left the page showing a secret the server no longer accepts.
+  const asked = useRef(null);
   useEffect(() => {
-    if (user?.mfa_enabled) return;
-    api.post("/auth/mfa/setup").then((r) => setSetup(r.data)).catch((e) => setError(errorText(e)));
-  }, [user?.mfa_enabled]);
+    if (!user || user.mfa_enabled) return;
+    if (!asked.current) asked.current = api.post("/auth/mfa/setup");
+    let live = true;
+    asked.current.then((r) => live && setSetup(r.data)).catch((e) => live && setError(errorText(e)));
+    return () => { live = false; };
+  }, [user]);
 
   const enable = async (e) => {
     e.preventDefault();

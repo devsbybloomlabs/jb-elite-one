@@ -44,6 +44,8 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
 
   for (const [user, tabs] of Object.entries(EXPECTED)) {
     test(`${user} sees exactly its tabs`, async ({ page, request }) => {
+      // the tab list is the Normal menu; a saved Compact menu (P21 H1) groups the modules instead
+      await (await apiAs(request, user)).patch("/auth/me/prefs", { nav: "normal" });
       await loginAs(page, request, user);
       await expect.poll(() => tabNames(page)).toEqual([...tabs].sort());
     });
