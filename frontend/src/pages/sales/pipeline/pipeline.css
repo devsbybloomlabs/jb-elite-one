@@ -1,0 +1,78 @@
+/* Pipeline board motion and surfaces. Springy easing, 220ms: cards glide apart to open a slot, columns tint, drops settle. */
+.pl-board {
+  --pl-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pl-card-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  --pl-lift-shadow: 0 18px 38px -8px rgb(0 0 0 / 0.55), 0 6px 14px rgb(0 0 0 / 0.35);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+html.light .pl-board {
+  --pl-card-shadow: 0 1px 2px rgb(16 24 40 / 0.07), 0 1px 1px rgb(16 24 40 / 0.04);
+  --pl-lift-shadow: 0 20px 40px -10px rgb(16 24 40 / 0.28), 0 6px 14px rgb(16 24 40 / 0.12);
+}
+
+.pl-col {
+  transition: background-color 0.22s var(--pl-ease), box-shadow 0.22s var(--pl-ease), opacity 0.22s var(--pl-ease);
+}
+.pl-col.is-target { box-shadow: inset 0 0 0 1.5px rgb(31 153 221 / 0.55); background-color: rgb(31 153 221 / 0.07); }
+.pl-col.is-blocked { opacity: 0.55; }
+
+.pl-list { scrollbar-width: thin; overscroll-behavior: contain; scroll-padding: 8px; }
+
+/* a card's wrapper animates its own height to 0 while it is lifted, and its top margin to open a slot */
+.pl-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-bottom: 2px;
+  transition: grid-template-rows 0.22s var(--pl-ease), margin 0.22s var(--pl-ease), opacity 0.18s ease;
+}
+.pl-wrap.is-lifted { grid-template-rows: 0fr; margin-bottom: 0; opacity: 0; pointer-events: none; }
+.pl-wrap.is-settling .pl-card { visibility: hidden; }
+.pl-clip { min-height: 0; overflow: hidden; }
+.pl-tail { transition: height 0.22s var(--pl-ease); }
+.pl-board.is-instant .pl-wrap, .pl-board.is-instant .pl-tail, .pl-board.is-instant .pl-col { transition: none; }
+
+.pl-card {
+  margin: 3px 3px 3px;
+  border-radius: 16px;
+  background: rgb(var(--ink-700));
+  box-shadow: var(--pl-card-shadow);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--pl-ease);
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.light .pl-card { background: #fff; box-shadow: 0 0 0 1px #e4e6eb, var(--pl-card-shadow); }
+@media (hover: hover) {
+  .pl-card:hover { box-shadow: 0 0 0 1px rgb(31 153 221 / 0.35), var(--pl-card-shadow); }
+  html.light .pl-card:hover { box-shadow: 0 0 0 1px rgb(31 153 221 / 0.5), 0 4px 12px rgb(16 24 40 / 0.1); }
+  .pl-card .pl-actions { opacity: 0; }
+  .pl-card:hover .pl-actions, .pl-card:focus-within .pl-actions { opacity: 1; }
+}
+.pl-actions { transition: opacity 0.18s ease; }
+.pl-card.is-stale { box-shadow: inset 3px 0 0 #f5a524, var(--pl-card-shadow); }
+html.light .pl-card.is-stale { box-shadow: 0 0 0 1px #e4e6eb, inset 3px 0 0 #f5a524, var(--pl-card-shadow); }
+.pl-card.can-drag { cursor: grab; touch-action: manipulation; }
+
+/* the card in the pointer's hand */
+.pl-lifted {
+  margin: 0;
+  cursor: grabbing;
+  box-shadow: var(--pl-lift-shadow);
+  transform: scale(1.03);
+  animation: pl-lift 0.2s var(--pl-ease);
+}
+html.light .pl-lifted { box-shadow: 0 0 0 1px #e4e6eb, var(--pl-lift-shadow); }
+@keyframes pl-lift { from { transform: scale(1); box-shadow: var(--pl-card-shadow); } to { transform: scale(1.03); } }
+
+.pl-snap { scroll-snap-type: x mandatory; }
+@media (min-width: 768px) { .pl-snap { scroll-snap-type: none; } }
+.pl-col-snap { scroll-snap-align: center; }
+
+.pl-in { animation: pl-in 0.28s var(--pl-ease) both; }
+@keyframes pl-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-col, .pl-wrap, .pl-tail, .pl-card, .pl-actions { transition: none; }
+  .pl-lifted, .pl-in { animation: none; }
+}
