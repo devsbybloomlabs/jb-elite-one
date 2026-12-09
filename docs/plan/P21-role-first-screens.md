@@ -312,6 +312,15 @@ One control in Account > Settings > Appearance, a Rubber Segment labelled "Motio
 
 ### Making sure it works
 
+- **Sitewide, not a showcase** (user, 2026-12-10): every effect applies across the whole staff app.
+  - The glass is one shared class on all chrome in every shell: bars, sidebar, sheets, dialogs, popovers, selects
+    and toasts.
+  - Every animation, including CSS keyframes, reads `lib/effects.js` through a `data-effects` attribute on `<html>`.
+  - The admin background sits behind every page.
+  - A change in Appearance applies at once, with no reload.
+  - `e2e/tests/p21-effects.spec.js` walks five modules and checks the chrome and the attribute on each. With
+    effects Off, it checks that no animations run.
+
 - **Glass spike first** (half a day on a throwaway branch, before the rest of H1): Glass Surface on the TopBar,
   BottomBar and one sheet.
   - Run on: Chrome desktop, Mac Safari, iPhone Safari and the installed app, and Android Chrome (a real mid-range

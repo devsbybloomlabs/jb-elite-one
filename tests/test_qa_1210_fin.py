@@ -68,7 +68,7 @@ def test_fin6_overtime_approval_card_has_the_day_and_hours():
 
 # ---------- FIN-18 ----------
 
-def test_fin18_admin_requests_go_to_hr_but_leave_stays_with_the_department_head():
+def test_fin18_admin_requests_go_to_hr_and_leave_goes_to_the_department_head_then_hr():
     user, me = _new_staff()
     r = ok(requests.post(f"{BASE}/hr/me/requests", headers=me, json={"type": "coe", "details": "For a visa"}))
     apr = _approval_for(r["id"], "hr")
@@ -78,7 +78,8 @@ def test_fin18_admin_requests_go_to_hr_but_leave_stays_with_the_department_head(
     assert card["link"].startswith("/hr/assets") and card["document"]["facts"][0]["value"] == "Certificate of employment"
     d = _weekday(50)
     lv = ok(requests.post(f"{BASE}/hr/me/leave", headers=me, json={"type": "vacation", "start": d.isoformat(), "end": d.isoformat()}))
-    assert [s["role"] for s in _approval_for(lv["id"], "salesmgr")["steps"]] == ["sales_manager"]
+    # P21: leave is the department head first, then HR
+    assert [s["role"] for s in _approval_for(lv["id"], "salesmgr")["steps"]] == ["sales_manager", "hr_officer"]
     ok(requests.post(f"{BASE}/hr/me/leave/{lv['id']}/cancel", headers=me))
     ok(requests.post(f"{BASE}/hr/me/requests/{r['id']}/cancel", headers=me))
 

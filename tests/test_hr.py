@@ -236,17 +236,30 @@ def test_p21_leave_and_overtime_chain_is_department_head_then_hr():
     assert _chain(ot["id"]) == ["sales_manager", "hr_officer"]
 
 
+def _retire(emp):
+    """Manager-role test users would otherwise pile up and receive other tests' manager notifications."""
+    MONGO.users.update_one({"_id": emp["user_id"]}, {"$set": {"active": False}})
+
+
 def test_p21_department_head_leave_goes_to_hr_only():
-    _, me = new_person(roles=("sales_manager",))
-    assert _chain(_file_leave(me, 31)["id"]) == ["hr_officer"]
+    emp, me = new_person(roles=("sales_manager",))
+    try:
+        req = _file_leave(me, 31)
+        assert _chain(req["id"]) == ["hr_officer"]
+        ok(requests.post(f"{BASE}/hr/me/leave/{req['id']}/cancel", headers=me))
+    finally:
+        _retire(emp)
 
 
 def test_p21_hr_officer_leave_goes_to_the_ceo():
-    _, me = new_person(dept="HR", roles=("hr_officer",))
-    req = _file_leave(me, 32)
-    assert _chain(req["id"]) == ["ceo"]
-    approve_all(req["id"], ["ceo"])
-    assert MONGO.leave_requests.find_one({"_id": req["id"]})["status"] == "approved"
+    emp, me = new_person(dept="HR", roles=("hr_officer",))
+    try:
+        req = _file_leave(me, 32)
+        assert _chain(req["id"]) == ["ceo"]
+        approve_all(req["id"], ["ceo"])
+        assert MONGO.leave_requests.find_one({"_id": req["id"]})["status"] == "approved"
+    finally:
+        _retire(emp)
 
 
 def test_p21_migration_moves_only_untouched_leave_chains():
