@@ -85,7 +85,7 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
   await expect(log.getByText("Ready to ship").first()).toBeVisible();
   await log.getByRole("button", { name: "Dispatch" }).click();
   await log.getByLabel("Carrier / shipping line").fill("2GO Express");
-  await log.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await log.getByRole("dialog").getByRole("button", { name: "Dispatch" }).click();
   await expect(log.getByText("Dispatched; customer notified")).toBeVisible();
   await log.getByRole("button", { name: "Update status" }).click();
   await log.getByLabel("Note").fill("On the truck");
