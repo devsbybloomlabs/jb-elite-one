@@ -140,16 +140,21 @@ def _aware(t: datetime) -> datetime:
 async def _clock_conflict(emp: dict, action: str, t: datetime) -> dict | None:
     """P20: would this clock event, applied in the order it happened, no longer fit the day? Online writes keep the
     plain 409s in `tm.clock`; only a queued (offline) one is kept as a flagged record instead."""
-    cur = await db.attendance.find_one({"employee_id": emp["_id"], "date": t.astimezone(TZ).date().isoformat()}) or {}
+    day = t.astimezone(TZ).date()
+    cur = await db.attendance.find_one({"employee_id": emp["_id"], "date": day.isoformat()}) or {}
     t_in = _aware(cur["time_in"]) if cur.get("time_in") else None
     if action == "in":
         if cur.get("status") == "leave" and not t_in:
             return {"kind": "leave", "reason": "You were on approved leave that day, so HR will check this clock-in."}
         if t_in:
+            # never overwrite a recorded time in from self-service: an earlier one is kept for HR to apply (pay depends on it)
             if t < t_in:
-                return {"kind": "replace_in", "cur": cur,
-                        "reason": f"Your earlier clock-in ({_hhmm(t)}) replaced the later one ({_hhmm(t_in)}). HR will check it."}
+                return {"kind": "earlier_in", "reason": f"An earlier clock-in ({_hhmm(t)}) arrived after your clock-in at "
+                                                        f"{_hhmm(t_in)}. Your record keeps {_hhmm(t_in)} until HR changes it."}
             return {"kind": "dup_in", "reason": f"You were already clocked in at {_hhmm(t_in)}, so this one was kept for HR to check."}
+        if day < local_today():  # a past day (maybe already closed as absent) is never filled in without HR
+            return {"kind": "past_day", "reason": f"This clock-in is for {day.strftime('%d %b')}, an earlier day. "
+                                                  "It was kept for HR to add to your attendance."}
         return None
     if not t_in:
         return {"kind": "no_in", "reason": "There was no clock-in to close that day. HR will check your attendance."}
@@ -210,14 +215,20 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     at = occ.at if occ.offline else None
     t = at or now()
     conflict = await _clock_conflict(emp, body.action, t) if occ.offline else None
-    if conflict and conflict["kind"] != "replace_in":
+    if conflict:
         return await _keep_conflict(emp, user, body, occ, conflict["reason"], photo)
-    if conflict:  # an earlier clock-in arrived after a later one: the earlier time is the day's time in
-        att = await tm.upsert_attendance(emp, t.astimezone(TZ).date(), time_in=t, time_out=conflict["cur"].get("time_out"),
-                                         source=conflict["cur"].get("source") or "self_service")
-        await db.attendance.update_one({"_id": att["_id"]}, {"$set": {"clock_in_replaced": conflict["cur"].get("time_in")}})
-    else:
-        att = await tm.clock(emp, body.action, at=at)
+    # an accepted offline time that changes pay is kept but always goes to HR: a clock-in that is on time only
+    # because of its offline time, or a clock-out that closes an earlier day
+    check = None
+    if occ.offline and body.action == "in":
+        pol = await tm.attendance_policy()
+        d = t.astimezone(TZ).date()
+        if tm._late(pol, d, occ.received_at) and not tm._late(pol, d, t):
+            check = ("offline_on_time", f"Sent offline at {_hhmm(t)}, before the shift start, but it reached the server "
+                                        f"at {_hhmm(occ.received_at)}. HR will check it.")
+    elif occ.offline and t.astimezone(TZ).date() < local_today():
+        check = ("past_day", f"This clock-out closes {t.astimezone(TZ).strftime('%d %b')}, an earlier day. HR will check it.")
+    att = await tm.clock(emp, body.action, at=at)
     geo = activity.geo_of(body.lat, body.lng, body.accuracy_m)
     sets: dict = {}
     approx = activity.geo_of(body.approx_lat, body.approx_lng, body.approx_accuracy_m)
@@ -228,11 +239,12 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
         places.apply(geo, await places.resolve(user, company_id, geo["lat"], geo["lng"], geo.get("accuracy_m")))
         sets.update({f"clock_{body.action}_geo": geo, "clock_geo": geo})
     flags = [f for f, on in (("low_accuracy", bool(geo and geo.get("low_accuracy"))), ("mocked_location", body.mocked),
-                             *[(f, True) for f in occ.flags],
+                             *[(f, True) for f in occ.flags], *([(check[0], True)] if check else []),
                              ("outside_fence", fence.get("inside") is False and bool(fence.get("fenced"))),
                              ("approximate_only", bool(approx and not activity.geo_of(body.lat, body.lng))) ) if on]
-    if body.action == "out" and occ.flags:
-        sets.update({"clock_out_flags": occ.flags, "clock_out_status": "flagged"})
+    out_flags = [*occ.flags, *([check[0]] if check else [])]
+    if body.action == "out" and out_flags:
+        sets.update({"clock_out_flags": out_flags, "clock_out_status": "flagged"})
     if body.action == "in":
         sets.update({"clock_in_flags": flags, "clock_in_status": "flagged" if flags else "ok", "geofence": fence.get("fence"),
                      "inside_fence": fence.get("inside"), "out_of_fence_reason": (body.reason or "").strip() or None})
@@ -243,7 +255,7 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
                                kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES,
                                data=photo_bytes)
         sets[f"clock_{body.action}_photo"] = ref
-    stamp = occ.stamp("out_of_order" if conflict else "")
+    stamp = occ.stamp(check[0] if check else "")
     if stamp:  # kept on the row; clock_*_queued is the older name for the same facts
         sets[f"clock_{body.action}_offline"] = stamp
         sets[f"clock_{body.action}_queued"] = {k: stamp[k] for k in ("captured_at", "received_at", "age_s")}
@@ -264,12 +276,12 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if stamp:
         await offline.review(occ, user, module="hr", entity="attendance", entity_id=att["_id"],
                              summary=f"{emp.get('name')}'s clock-{body.action} on {att['date']} was sent offline",
-                             link="/hr/attendance", company_id=emp.get("company_id"))
+                             link="/hr/attendance", company_id=emp.get("company_id"), conflict=check[1] if check else None)
     res = tm.att_out(att)
     if stamp:
         res["offline"] = stamp
-    if conflict:
-        res["conflict"] = conflict["reason"]
+    if check:  # kept and counted, but HR will look: not a conflict, so the phone shows it as delivered
+        res["review"] = check[1]
     return res
 
 

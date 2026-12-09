@@ -128,7 +128,7 @@ async def _run(item: Item, user: dict) -> dict:
 def _result(server_id, res: dict) -> dict:
     """What the batch answers per item: the new record's id plus, when it applies, `conflict` (plain reason, the write
     was kept but did not fit) and `offline` ({captured_at, received_at, age_s, flags})."""
-    return {"server_id": server_id, **{k: res[k] for k in ("conflict", "offline") if res.get(k)}}
+    return {"server_id": server_id, **{k: res[k] for k in ("conflict", "offline", "review") if res.get(k)}}
 
 
 @router.post("/batch")
@@ -146,7 +146,7 @@ async def batch(body: BatchIn, user: dict = Depends(current_user)):
                 out.append({"client_uuid": it.client_uuid, "status": "failed", "error": "This item belongs to someone else"})
             else:
                 out.append({"client_uuid": it.client_uuid, "status": "duplicate", "server_id": prev.get("server_id"),
-                            **{k: prev[k] for k in ("conflict", "offline") if prev.get(k)}})
+                            **{k: prev[k] for k in ("conflict", "offline", "review") if prev.get(k)}})
             continue
         try:
             await db.outbox_receipts.insert_one({"_id": new_id("obr"), "client_uuid": it.client_uuid, "user_id": user["_id"],
