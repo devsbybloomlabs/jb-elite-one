@@ -5,11 +5,13 @@
  */
 import { toast } from "sonner";
 import { errorText } from "@/lib/api";
+import { cue as feel } from "@/lib/haptics";
 
 const waiting = new Set();
 
-/** deferWithUndo({ message, run, onUndo, onDone, onFail, ms }): `run` sends the request; `onUndo` puts the screen back. */
-export function deferWithUndo({ message, run, onUndo, onDone, onFail, ms = 6000 }) {
+/** deferWithUndo({ message, run, onUndo, onDone, onFail, ms, cue }): `run` sends the request; `onUndo` puts the screen back. */
+export function deferWithUndo({ message, run, onUndo, onDone, onFail, ms = 6000, cue }) {
+  if (cue) feel(cue);  // P18A: a tick and a soft blip when the decision is made ("approve", "reject")
   let settled = false;
   const entry = { send: null };
   const send = async () => {

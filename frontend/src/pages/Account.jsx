@@ -7,11 +7,12 @@ import { refreshAvatars } from "@/lib/avatars";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, Camera, ChevronDown, KeyRound, Laptop, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sun, UserRound } from "lucide-react";
+import { Bell, Camera, ChevronDown, KeyRound, Laptop, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sun, UserRound, Volume2 } from "lucide-react";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { roleLabel, timeAgo } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
+import { cue, feedbackOn, setFeedbackOn } from "@/lib/haptics";
 import MfaSetup from "@/pages/MfaSetup";
 import Avatar from "@/components/layout/Avatar";
 import { Alert, Button, Input } from "@/components/ui";
@@ -287,6 +288,7 @@ function Notifications() {
 
 function Appearance() {
   const { pref, setPref } = useTheme();
+  const [on, setOn] = useState(feedbackOn);
   const opts = [["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "Same as device", Monitor]];
   return (
     <Section title="Appearance">
@@ -299,6 +301,10 @@ function Appearance() {
             </button>
           ))}
         </div>
+      </Row>
+      <Row icon={Volume2} title="Sounds and haptics" value={on ? "On" : "Off"} tone={on ? "good" : undefined} defaultOpen>
+        <p className="mb-2 text-sm leading-relaxed text-white/65">A light tap and a soft blip when you clock in, approve something or send a post. Phones that cannot vibrate only play the blip. Haptics are skipped when your device asks for reduced motion.</p>
+        <Toggle label="Sounds and haptics" checked={on} onChange={(v) => { setOn(v); setFeedbackOn(v); if (v) cue("approve"); }} />
       </Row>
     </Section>
   );

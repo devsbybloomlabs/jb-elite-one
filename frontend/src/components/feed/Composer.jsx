@@ -10,6 +10,7 @@ import { useLocationGate } from "@/components/attendance/LocationHelp";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { Avatar } from "@/components/feed/StoryCard";
 import { sendOrQueue } from "@/lib/offline";
+import { cue } from "@/lib/haptics";
 import NativeSelect from "@/components/ui/NativeSelect";
 
 const AUDIENCE = [
@@ -161,6 +162,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
       } else {
         onPosted?.(r.data);
         reset();
+        cue("sent");
         toast.success("Posted");
       }
     } catch (err) {

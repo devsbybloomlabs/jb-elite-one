@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
 import { sendOrQueue, useOnline } from "@/lib/offline";
+import { cue } from "@/lib/haptics";
 import { Avatar } from "@/components/feed/StoryCard";
 import { hashAt, useTagSearch } from "@/components/feed/Composer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
@@ -157,7 +158,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
       }
       const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd });
       if (r.queued) toast.message("Saved offline. It will post when you are back online.");
-      else { onPosted?.(r.data); toast.success("Posted"); }
+      else { onPosted?.(r.data); cue("sent"); toast.success("Posted"); }
       reset();
       onClose();
     } catch (err) {

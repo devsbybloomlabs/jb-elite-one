@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { geoPermission, locateChecked } from "@/lib/geo";
 import { sendOrQueue } from "@/lib/offline";
+import { cue } from "@/lib/haptics";
 import { useAuth } from "@/lib/auth";
 import ClockDialog from "@/components/attendance/ClockDialog";
 
@@ -73,7 +74,7 @@ export function ClockProvider({ children }) {
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
         form: { action, via: "web", captured_at: new Date().toISOString(), ...g } });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
-      else toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined);
+      else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined); }
       await changed();
     } catch (e) {
       const code = e?.response?.status;

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { LocationHelpBody } from "@/components/attendance/LocationHelp";
 import { sendOrQueue } from "@/lib/offline";
+import { cue } from "@/lib/haptics";
 
 const LOW_ACCURACY_M = 150;
 
@@ -168,7 +169,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       if (reason.trim()) fd.append("reason", reason.trim());
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form: fd });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
-      else toast.success(action === "in" ? "Clocked in" : "Clocked out");
+      else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out"); }
       onOpenChange(false);
       onDone?.();
     } catch (e) {

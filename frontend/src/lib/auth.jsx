@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, getToken, setToken } from "@/lib/api";
+import { adoptFeedback } from "@/lib/haptics";
 
 const AuthCtx = createContext(null);
 
@@ -11,6 +12,7 @@ export function AuthProvider({ children }) {
     try {
       const me = (await api.get("/auth/me")).data;
       if (me.mfa_setup_required) return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
+      adoptFeedback(me.user?.prefs?.feedback);  // P18A: sounds and haptics follow the person across devices
       const nav = (await api.get("/meta/nav")).data;
       setState({ status: "ready", user: me.user, modules: nav.modules, permissions: nav.permissions });
     } catch (e) {
