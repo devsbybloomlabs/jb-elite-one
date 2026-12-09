@@ -17,7 +17,6 @@ export default function WhosIn({ department, refreshKey }) {
   const { data, reload } = useApi("/activity/presence", { department, refreshKey });
   usePresenceLive(reload);  // someone came online or clocked in: update at once (P18A)
   const [all, setAll] = useState(false);
-  const [broken, setBroken] = useState({});
   if (!data?.items?.length) return null;
   const items = all ? data.items : data.items.slice(0, SHOWN);
   const map = Object.fromEntries(data.items.map((p) => [p.id, p]));
@@ -31,10 +30,7 @@ export default function WhosIn({ department, refreshKey }) {
         <ul className="mt-3 grid gap-1">
           {items.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-1.5">
-              {p.photo && !broken[p.id] ? (
-                <img src={presencePhotoUrl(p.id)} alt={`${p.name} at clock-in`} loading="lazy" onError={() => setBroken((b) => ({ ...b, [p.id]: true }))}
-                     className="h-9 w-9 shrink-0 rounded-full bg-white/10 object-cover" />
-              ) : <Avatar name={p.name} size={36} userId={p.id} />}
+              <Avatar name={p.name} size={36} userId={p.id} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] text-white">{p.name}</span>
                 <span className="block text-[13px] text-white/55">

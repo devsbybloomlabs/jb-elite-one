@@ -12,7 +12,7 @@ export default function ClockButton() {
   if (!state?.has_employee || state.status === "leave") return null;
   if (state.time_in && state.time_out) {
     return (
-      <Link to="/me/attendance" data-testid="topbar-clock" title="You clocked out today. Open your attendance log."
+      <Link to="/account/work/attendance" data-testid="topbar-clock" title="You clocked out today. Open your attendance log."
         className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/60 transition hover:bg-white/10 hover:text-white sm:flex">
         <LogOut size={14} aria-hidden /> Done today · {fmtMinutes(minutesIn)}
       </Link>

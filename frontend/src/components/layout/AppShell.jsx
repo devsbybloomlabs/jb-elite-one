@@ -11,10 +11,9 @@ import ConnectModal from "@/components/connect/ConnectModal";
 import Breadcrumb from "@/components/layout/Breadcrumb";
 import AceLauncher from "@/components/layout/AceLauncher";
 import CommandPalette, { openSearch } from "@/components/layout/CommandPalette";
-import MyDayHost from "@/components/attendance/MyDayHost";
+import { MeHost, MeButton } from "@/components/layout/MeSheet";
 import TopBar from "@/components/layout/TopBar";
 import NotificationBell from "@/components/layout/NotificationBell";
-import { AccountMenu } from "@/components/layout/AccountMenu";
 import BottomBar from "@/components/layout/BottomBar";
 import InstallCard from "@/components/layout/InstallCard";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
@@ -81,7 +80,7 @@ function Shell() {
   // The signed-in user is passed so the widget never asks for a name.
   // the browser tab names the part of the app (brand name first)
   useEffect(() => {
-    const key = (modules || []).find((m) => isModuleActive(m.key, pathname))?.key || { me: "me", help: "help", home: "home" }[pathname.split("/")[1]];
+    const key = (modules || []).find((m) => isModuleActive(m.key, pathname))?.key || { account: "me", help: "help", home: "home" }[pathname.split("/")[1]];
     document.title = key ? `${brandName(key)} | JB Elite One` : "JB Elite One";
   }, [modules, pathname]);
   useEffect(() => { adopt(user?.prefs?.theme); }, [adopt, user?.prefs?.theme]);  // a saved choice from another device
@@ -95,7 +94,7 @@ function Shell() {
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
       <aside data-tour="sidebar" className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
         <div className="surface-raised h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
-          <Sidebar modules={modules} state={navState} onReportBug={reportBug} />
+          <Sidebar modules={modules} state={navState} />
         </div>
       </aside>
 
@@ -103,12 +102,12 @@ function Shell() {
         <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-panel p-4 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
-          <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onReportBug={reportBug} />
+          <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} />
         </SheetContent>
       </Sheet>
 
       <main className="min-w-0 flex-1 overflow-x-clip p-4 pb-[calc(1rem+var(--bottom-bar-h))] sm:p-6 sm:pb-[calc(1.5rem+var(--bottom-bar-h))]">
-        <TopBar onMenu={() => setDrawer(true)} onReportBug={reportBug} />
+        <TopBar onMenu={() => setDrawer(true)} />
         <header className="surface-raised mb-5 hidden items-center gap-3 rounded-2xl lg:flex light:px-3 light:py-2">
           <div className="flex min-w-0 flex-1 items-center"><Breadcrumb /></div>
           <button type="button" onClick={() => openSearch()} data-tour="search" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"
@@ -120,7 +119,7 @@ function Shell() {
           <span data-tour="clock" className="contents"><ClockButton /></span>
           <span data-tour="ace" className="contents"><AceLauncher /></span>
           <span data-tour="notifications" className="contents"><NotificationBell /></span>
-          <AccountMenu onReportBug={reportBug} />
+          <MeButton />
         </header>
         {pathname === "/home" && <InstallCard />}
         <OfflineBar />
@@ -128,7 +127,7 @@ function Shell() {
       </main>
       <BottomBar lastPaths={navState.lastPaths} />
       <CommandPalette lastPaths={navState.lastPaths} />
-      <MyDayHost />
+      <MeHost onReportBug={reportBug} />
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
       {reportBug && <ReportBugDialog open={reportOpen} onOpenChange={setReportOpen} user={user} />}
     </div>

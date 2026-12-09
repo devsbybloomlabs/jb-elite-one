@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Expand, Search, Sparkles, X } from "lucide-react";
+import { Expand, Sparkles, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import AceChat, { ACE_TIP } from "@/pages/assistant/AceChat";
-import InfoTip from "@/components/ui/InfoTip";
+import AceChat from "@/pages/assistant/AceChat";
 import Spotlight from "@/components/layout/Spotlight";
 
 /** Opens JB AI. Pass a question to have it asked straight away (Search hands over this way). */
@@ -46,30 +45,24 @@ export default function AceLauncher() {
   const hide = (v) => { setOpen(v); if (!v) setQuestion(""); };
 
   if (!can("ai")) return null;
+  const quiet = "grid h-8 w-8 place-items-center rounded-full text-white/55 transition hover:bg-white/[0.07] hover:text-white active:scale-90";
+  const actions = (
+    <>
+      <Link to={sid ? `/assistant?s=${sid}` : "/assistant"} onClick={() => setOpen(false)} data-testid="ace-open-full" aria-label="Open full page" title="Open full page" className={quiet}><Expand size={16} /></Link>
+      <button type="button" onClick={() => hide(false)} aria-label="Close" title="Close" className={quiet}><X size={17} /></button>
+    </>
+  );
   return (
     <>
       <button type="button" onClick={() => openAce()} aria-label="Ask JB AI" aria-keyshortcuts="Control+J Meta+J" data-testid="ace-launcher"
               className="hidden items-center gap-1.5 rounded-full bg-jb/15 px-3 py-1.5 text-xs font-semibold text-jb-soft transition hover:bg-jb/25 lg:flex">
         <Sparkles size={14} aria-hidden /> <span>JB AI</span>
       </button>
-      <Spotlight open={open} onOpenChange={hide} title="JB AI" description="Ask JB AI to look things up or prepare an action" testid="ace-modal" tall
-                 onOpenAutoFocus={(e) => { e.preventDefault(); document.getElementById("ace-input-modal")?.focus(); }}>
-        <div className="flex shrink-0 items-center gap-1 px-4 pb-0 pt-3 sm:px-5 sm:pt-4">
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/55">JB AI <InfoTip text={ACE_TIP} size={13} /></span>
-          <span className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("jb:open-search", { detail: { q: "" } })); }}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-white/60 transition hover:bg-white/[0.07] hover:text-white active:scale-95">
-              <Search size={14} aria-hidden /> Search
-            </button>
-            <Link to={sid ? `/assistant?s=${sid}` : "/assistant"} onClick={() => setOpen(false)} data-testid="ace-open-full"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-white/60 transition hover:bg-white/[0.07] hover:text-white active:scale-95">
-              <Expand size={14} aria-hidden /> Open full page
-            </Link>
-            <button type="button" onClick={() => hide(false)} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full text-white/60 transition hover:bg-white/[0.07] hover:text-white active:scale-90 sm:h-8 sm:w-8"><X size={18} /></button>
-          </span>
-        </div>
+      <Spotlight open={open} onOpenChange={hide} title="JB AI" description="Ask JB AI to look things up or prepare an action" testid="ace-modal" tall actions={actions}
+                 onOpenAutoFocus={(e) => { e.preventDefault(); document.getElementById("ace-input-modal")?.focus({ preventScroll: true }); }}>
         <AceChat layout="modal" sessionId={sid} onSession={onSession} initialQuestion={question} sessions={sessions}
-                 onPickSession={(id) => setSid(id)} onNavigate={() => setOpen(false)} />
+                 onPickSession={(id) => setSid(id)} onNavigate={() => setOpen(false)}
+                 onSearch={(q) => { setOpen(false); window.dispatchEvent(new CustomEvent("jb:open-search", { detail: { q } })); }} />
       </Spotlight>
     </>
   );

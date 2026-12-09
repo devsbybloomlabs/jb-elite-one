@@ -207,8 +207,8 @@ export default function CommandPalette({ lastPaths = {} }) {
 
   return (
     <Spotlight open={open} onOpenChange={setOpen} title="Search" description="Find any page, record or action in JB Elite One" testid="search-palette"
-      onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus(); }}>
-      <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-3 sm:px-5 sm:pt-4">
+      onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus({ preventScroll: true }); }}>
+      <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-0 sm:px-5 sm:pt-4">
         <Search size={22} className="shrink-0 text-white/45" aria-hidden />
         <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} type="text" role="combobox" aria-expanded="true"
           aria-controls="search-results" aria-activedescendant={items[active] ? `sr-${active}` : undefined} aria-label="Search JB Elite One" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"

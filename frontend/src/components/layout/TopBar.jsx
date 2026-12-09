@@ -8,10 +8,10 @@
 import { useEffect, useRef } from "react";
 import { Menu, Search } from "lucide-react";
 import ClockButton from "@/components/attendance/ClockButton";
-import { AccountSheet } from "@/components/layout/AccountMenu";
+import { PhoneMeButton } from "@/components/layout/MeSheet";
 import { openSearch } from "@/components/layout/CommandPalette";
 
-export default function TopBar({ onMenu, onReportBug }) {
+export default function TopBar({ onMenu }) {
   const bar = useRef(null);
   useEffect(() => {
     let frame = 0;
@@ -41,7 +41,7 @@ export default function TopBar({ onMenu, onReportBug }) {
           <span className="truncate">Search</span>
         </button>
         <span data-tour="clock" className="contents"><ClockButton /></span>
-        <AccountSheet onReportBug={onReportBug} />
+        <PhoneMeButton />
       </div>
     </header>
   );

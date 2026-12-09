@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUp, Check, Eye, ExternalLink, MessageSquare, Pencil, Plus, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Eye, ExternalLink, MessageSquare, Pencil, Plus, Search, Sparkles, X } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
@@ -90,11 +90,20 @@ function Turn({ turn, onSettled, ...handlers }) {
   );
 }
 
-const suggestionRow = "flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-[16px] text-white/85 transition-colors hover:bg-white/[0.06] active:bg-white/[0.08] sm:min-h-[44px] sm:text-[15px]";
+// rows share the look of Search's results: a small tinted tile, then the line
+const suggestionRow = "flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-white/[0.06] active:bg-white/[0.06] sm:min-h-[46px] sm:py-1.5";
+function SuggestionRow({ icon: Icon, onClick, children }) {
+  return (
+    <button type="button" onClick={onClick} className={suggestionRow}>
+      <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white/[0.07] text-jb-soft sm:h-8 sm:w-8"><Icon size={18} strokeWidth={2} /></span>
+      <span className="line-clamp-2 min-w-0 flex-1 text-[16px] font-semibold leading-snug text-white/90 sm:text-[15px]">{children}</span>
+    </button>
+  );
+}
 
 /** The chat itself. `layout` is "page" (the /assistant page, roomy), "drawer" (compact) or "modal" (the popup: a big input
  *  on top, suggestions and recent chats when empty, answers and confirm cards below). */
-export default function AceChat({ layout = "page", sessionId, onSession, onNavigate, autoFocus = true, initialQuestion, sessions = [], onPickSession }) {
+export default function AceChat({ layout = "page", sessionId, onSession, onNavigate, autoFocus = true, initialQuestion, sessions = [], onPickSession, onSearch }) {
   const modal = layout === "modal";
   const compact = layout === "drawer";
   const [turns, setTurns] = useState([]);
@@ -183,7 +192,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
     const empty = turns.length === 0 && !busy;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-1 sm:px-5">
+        <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-0 sm:px-5">
           <Sparkles size={22} className="shrink-0 text-jb" aria-hidden />
           <label htmlFor={inputId} className="sr-only">Message JB AI</label>
           <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000} autoComplete="off" enterKeyHint="send" data-testid="ace-input"
@@ -195,30 +204,25 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
         </form>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 pt-2 sm:px-5" aria-live="polite" data-testid="ace-thread">
           {empty ? (
-            <div>
-              <p className="pb-1 text-[13px] font-semibold text-white/45">Try asking</p>
+            <div className="-mx-2">
+              <p className="px-3 pb-2 text-[13px] leading-snug text-white/45">JB AI sees what your role allows and asks before changing anything.</p>
+              {onSearch && text.trim() && (
+                <ul><li><SuggestionRow icon={Search} onClick={() => onSearch(text.trim())}>Search pages for “{text.trim()}”</SuggestionRow></li></ul>
+              )}
+              <p className="px-3 pb-1 pt-2 text-[13px] font-semibold text-white/45">Try asking</p>
               <ul>
-                {EXAMPLES.map((q) => (
-                  <li key={q}>
-                    <button type="button" onClick={() => send(q)} className={suggestionRow}>
-                      <ArrowRight size={16} className="shrink-0 text-jb-soft" aria-hidden /><span className="min-w-0 flex-1">{q}</span>
-                    </button>
-                  </li>
-                ))}
+                {EXAMPLES.map((q) => <li key={q}><SuggestionRow icon={ArrowRight} onClick={() => send(q)}>{q}</SuggestionRow></li>)}
               </ul>
               {sessions.length > 0 && (
                 <>
-                  <p className="pb-1 pt-4 text-[13px] font-semibold text-white/45">Recent chats</p>
+                  <p className="px-3 pb-1 pt-4 text-[13px] font-semibold text-white/45">Recent chats</p>
                   <ul>
-                    {sessions.slice(0, 4).map((s) => (
-                      <li key={s.id}>
-                        <button type="button" onClick={() => onPickSession?.(s.id)} className={suggestionRow}>
-                          <MessageSquare size={16} className="shrink-0 text-white/40" aria-hidden /><span className="min-w-0 flex-1 truncate">{s.title}</span>
-                        </button>
-                      </li>
-                    ))}
+                    {sessions.slice(0, 4).map((s) => <li key={s.id}><SuggestionRow icon={MessageSquare} onClick={() => onPickSession?.(s.id)}>{s.title}</SuggestionRow></li>)}
                   </ul>
                 </>
+              )}
+              {onSearch && !text.trim() && (
+                <ul className="pt-3"><li><SuggestionRow icon={Search} onClick={() => onSearch("")}>Search pages</SuggestionRow></li></ul>
               )}
             </div>
           ) : thread}
