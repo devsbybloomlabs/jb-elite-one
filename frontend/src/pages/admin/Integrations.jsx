@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  Bell, Building2, Cpu, Database, Coins, Inbox, Info, Map as MapIcon, Mail, MessageSquare, Megaphone, Mic, Plug,
+  Bell, Building2, Cpu, Database, Coins, Inbox, Map as MapIcon, Mail, MessageSquare, Megaphone, Mic, Plug,
   Sparkles, TrendingUp, Truck, Wallet,
 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button } from "@/components/ui";
+import InfoTip from "@/components/ui/InfoTip";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 const ICONS = {
@@ -24,14 +25,7 @@ const HEALTH = {
   unknown: { label: "Not checked yet", tone: "neutral", dot: "bg-white/30" },
 };
 
-// Plain "i" tip with a native tooltip; swap for the shared InfoTip once the glossary work lands.
-function Tip({ text }) {
-  return (
-    <span title={text} aria-label={text} role="img" className="inline-flex cursor-help align-middle text-white/35">
-      <Info size={13} />
-    </span>
-  );
-}
+const Tip = (props) => <InfoTip size={13} {...props} />;
 
 function Spark({ points }) {
   if (!points || points.length < 2) return <span className="text-xs text-white/30">no history yet</span>;
