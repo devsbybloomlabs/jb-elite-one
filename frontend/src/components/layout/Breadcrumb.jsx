@@ -6,7 +6,13 @@ import { brandName, plainOf } from "@/lib/brand";
 
 const SPECIAL = { me: brandName("me"), help: brandName("help"), account: "Account and security", notifications: "Notifications", home: brandName("home"), tags: "Tag" };
 const SPECIAL_KEY = { me: "me", help: "help", home: "home" };
-const titleize = (s) => s.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+const SUB = {
+  pm: "Preventive maintenance", sla: "SLA", ai: "AI", kpis: "KPIs", rfq: "RFQs", rfqs: "RFQs", fx: "Exchange rates", po: "Purchase orders",
+  "cross-sell": "Cross-sell", "lead-times": "Lead times", "work-orders": "Work orders", "bank-accounts": "Bank accounts",
+  "bank-reconciliations": "Bank reconciliations", "fixed-assets": "Fixed assets", "journal-entries": "Journal entries",
+  "purchase-invoices": "Purchase invoices", "sales-invoices": "Sales invoices", "tax-forms": "Tax forms", map: "Map", my: "Mine",
+};
+const titleize = (s) => SUB[s] || s.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
 // A path segment that holds a record id or number (CUS-0001, a uuid) is not worth a crumb.
 const isRecordId = (s) => /\d/.test(s);
 
