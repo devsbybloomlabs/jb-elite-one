@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
+import NativeSelect from "@/components/ui/NativeSelect";
 
 const FinanceContext = createContext({ companyId: null, company: null, setCompanyId: () => {}, counts: {}, reloadCounts: () => {} });
 export const useFinance = () => useContext(FinanceContext);
@@ -94,12 +95,11 @@ export function FinanceNav() {
         ))}
       </nav>
       <aside className="hidden lg:block">
-        <div className="sticky top-4 space-y-5">
+        <div className="sticky top-4 max-h-[calc(100dvh-2rem)] space-y-5 overflow-y-auto overscroll-contain pb-4 pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
           {companies.length > 1 && (
-            <select aria-label="Business" value={companyId || ""} onChange={(e) => setCompanyId(e.target.value)}
-              className="w-full rounded-xl bg-ink-800 px-3 py-2.5 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-jb">
+            <NativeSelect aria-label="Business" value={companyId || ""} onChange={(e) => setCompanyId(e.target.value)} className="font-semibold">
               {companies.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
+            </NativeSelect>
           )}
           <nav aria-label="Finance sections" className="space-y-4">
             {groups.map((g) => (

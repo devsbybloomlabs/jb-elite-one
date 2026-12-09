@@ -12,6 +12,7 @@ import AtSite from "./AtSite";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
 import { locate } from "@/lib/geo";
+import NativeSelect from "@/components/ui/NativeSelect";
 
 const NATIVE_SELECT = "rounded-xl border border-white/10 bg-ink-900 px-2 py-2 text-sm text-white focus:border-jb focus:outline-none";
 
@@ -211,9 +212,9 @@ function Minutes({ visit, reload, editable }) {
               <li key={i} className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-900 p-2">
                 <input aria-label={`Action ${i + 1}`} className="min-w-0 flex-1 bg-transparent px-1 text-sm text-white focus:outline-none" value={a.text} readOnly={ro}
                   onChange={(e) => setAt("action_items", i, { text: e.target.value })} />
-                <select aria-label={`Action ${i + 1} owner`} className={NATIVE_SELECT} value={a.kind} disabled={ro} onChange={(e) => setAt("action_items", i, { kind: e.target.value })}>
+                <NativeSelect aria-label={`Action ${i + 1} owner`} wrapClassName="w-auto" value={a.kind} disabled={ro} onChange={(e) => setAt("action_items", i, { kind: e.target.value })}>
                   <option value="task">Me (task)</option><option value="logistics">Logistics</option>
-                </select>
+                </NativeSelect>
                 <label className="flex items-center gap-1 text-xs text-white/50">due in
                   <input aria-label={`Action ${i + 1} due days`} type="number" min="0" className={`${NATIVE_SELECT} w-16`} value={a.due_days} readOnly={ro}
                     onChange={(e) => setAt("action_items", i, { due_days: Math.max(0, parseInt(e.target.value, 10) || 0) })} /> d</label>
@@ -246,9 +247,9 @@ function Minutes({ visit, reload, editable }) {
             {m.forecast.map((f, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-900 p-2 text-sm">
                 <span className="flex-1 text-white/80">{itemsText(f.items)}</span>
-                <select aria-label={`Forecast ${i + 1} period`} className={NATIVE_SELECT} value={f.period} disabled={ro} onChange={(e) => setAt("forecast", i, { period: e.target.value })}>
+                <NativeSelect aria-label={`Forecast ${i + 1} period`} wrapClassName="w-auto" value={f.period} disabled={ro} onChange={(e) => setAt("forecast", i, { period: e.target.value })}>
                   {["this_quarter", "next_month", "next_quarter", "next_year"].map((p) => <option key={p} value={p}>{p.replace("_", " ")}</option>)}
-                </select>
+                </NativeSelect>
                 {!ro && <Button variant="ghost" aria-label={`Remove forecast ${i + 1}`} onClick={() => drop("forecast", i)}><Trash2 size={14} /></Button>}
               </li>
             ))}

@@ -43,6 +43,8 @@ async function download(path, params, filename) {
   }
 }
 
+const dueText = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+
 function StatusBadge({ status, overdue }) {
   const [label, tone] = STATUS[status] || STATUS.not_started;
   return <Badge tone={overdue ? "red" : tone}>{overdue ? "Overdue" : label}</Badge>;
@@ -67,16 +69,16 @@ function FormsList({ companyId, year, setYear }) {
       <DataTable rows={rows} loading={loading} error={error} onRowClick={open} empty="No forms for this year."
         columns={[
           { key: "form", label: "Form", render: (r) => (
-            <span className="inline-flex items-center gap-1 font-semibold text-white">{r.form}
+            <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-white">{r.form}
               {tips[r.form] && <InfoTip label={r.form} text={tipText(tips[r.form])} />}</span>) },
           { key: "title", label: "What it is", render: (r) => <span className="text-white/70">{r.title}{r.per ? ` (one per ${r.per})` : ""}</span> },
-          { key: "period_label", label: "Period" },
-          { key: "due_date", label: "Due" },
+          { key: "period_label", label: "Period", render: (r) => <span className="whitespace-nowrap">{r.period_label}</span> },
+          { key: "due_date", label: "Due", render: (r) => <span className="whitespace-nowrap tabular-nums">{dueText(r.due_date)}</span> },
           { key: "status", label: "Status", render: (r) => (
-            <span className="inline-flex items-center gap-2"><StatusBadge status={r.status} overdue={r.overdue} />
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge status={r.status} overdue={r.overdue} />
               {r.per && r.drafts > 0 && <span className="text-xs text-white/50">{r.filed} of {r.drafts} filed</span>}
               {r.filed_on && <span className="text-xs text-white/50">{r.filed_on} {r.reference_no}</span>}</span>) },
-          { key: "go", label: "", render: (r) => <span className="text-jb-soft">{r.status === "filed" ? "View" : "Open"}</span> },
+          { key: "go", label: "", render: (r) => <span className="whitespace-nowrap text-jb-soft">{r.status === "filed" ? "View" : "Open"}</span> },
         ]} />
       {data?.details_placeholder && (
         <p className="mt-3 text-sm text-white/50">Company details are still placeholders; fill them in under Company details.</p>

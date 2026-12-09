@@ -19,19 +19,19 @@ import {
 import { cn } from "@/lib/utils";
 import InfoTip from "@/components/ui/InfoTip";
 
-// One tab. Its "i" (what the tab is for) shows on hover and on the open tab, so a row of tabs stays calm.
+// One tab. Only the open tab carries its "i", inside its own pill, so inactive tabs keep even spacing and nothing
+// floats outside the highlight.
 function SectionTab({ t }) {
   const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end });
+  const tip = active && typeof t.label === "string";
   return (
-    <span className="group/tab flex shrink-0 items-center">
-      <NavLink to={t.to} end={t.end}
-        className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
-          isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
+    <span className={cn("flex shrink-0 items-center rounded-xl text-sm font-semibold transition",
+      active ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
+      <NavLink to={t.to} end={t.end} aria-current={active ? "page" : undefined}
+        className={cn("whitespace-nowrap rounded-xl py-2 pl-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb", tip ? "pr-1" : "pr-3.5")}>
         {t.label}
       </NavLink>
-      {typeof t.label === "string" && (
-        <InfoTip label={t.label} size={12} className={cn("-ml-2 mr-1 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100", active && "opacity-100")} />
-      )}
+      {tip && <InfoTip label={t.label} size={13} className="mr-2 text-current opacity-60 hover:opacity-100" />}
     </span>
   );
 }

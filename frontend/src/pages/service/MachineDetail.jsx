@@ -9,9 +9,10 @@ import { fmtDateTime } from "@/lib/format";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, KeyVals, useAction } from "@/components/biz";
-import { NATIVE_SELECT, listOf, num } from "./common";
+import { listOf, num } from "./common";
 import { Risk } from "./Machines";
 import { CHART_RESIZE_MS } from "@/lib/motion";
+import NativeSelect from "@/components/ui/NativeSelect";
 
 const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
 const TIP = { contentStyle: { background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12, fontSize: 12 } };
@@ -169,10 +170,10 @@ function DiagnosisCard({ serial, last, onDone }) {
       <div className="flex min-w-0 max-w-full flex-wrap items-end gap-2">
         <label className="min-w-0 max-w-full text-xs text-white/60">
           <span className="sr-only">Attach to ticket</span>
-          <select aria-label="Attach to ticket" className={`${NATIVE_SELECT} w-52 sm:w-64`} value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
+          <NativeSelect aria-label="Attach to ticket" wrapClassName="w-52 sm:w-64" value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
             <option value="">No ticket</option>
             {open.map((t) => <option key={t.id} value={t.id}>{t.number}: {t.subject}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <Button busy={busy === "dx"} onClick={go}><Stethoscope size={15} /> Run diagnosis</Button>
       </div>

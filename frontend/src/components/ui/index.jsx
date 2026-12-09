@@ -123,7 +123,7 @@ const TONE = {
 
 export function Badge({ tone = "neutral", children }) {
   return (
-    <UiBadge variant="outline" className={cn("rounded-full border-transparent px-2 py-0.5 text-[11px] font-semibold", TONE[tone])}>
+    <UiBadge variant="outline" className={cn("shrink-0 whitespace-nowrap rounded-full border-transparent px-2 py-0.5 text-[11px] font-semibold", TONE[tone])}>
       {/* status values arrive lowercase ("on site"); show them in sentence case without changing the text itself */}
       <span className="inline-block first-letter:uppercase">{children}</span>
     </UiBadge>

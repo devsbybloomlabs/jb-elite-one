@@ -10,6 +10,7 @@ import { locate } from "@/lib/geo";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { Avatar } from "@/components/feed/StoryCard";
 import { sendOrQueue } from "@/lib/offline";
+import NativeSelect from "@/components/ui/NativeSelect";
 
 const AUDIENCE = [
   { value: "everyone", label: "Everyone in my company" },
@@ -224,11 +225,11 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
         <label className="sr-only" htmlFor="composer-template">Report template</label>
         <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06]">
           <ClipboardList size={16} aria-hidden />
-          <select id="composer-template" value={templateKey} onChange={(e) => { setTemplateKey(e.target.value); setAnswers({}); }}
-                  className="cursor-pointer appearance-none bg-transparent text-[14px] text-white/80 [field-sizing:content] focus:outline-none [&>option]:bg-ink-800">
+          <NativeSelect variant="pill" id="composer-template" value={templateKey} onChange={(e) => { setTemplateKey(e.target.value); setAnswers({}); }}
+                  className="pl-0 hover:bg-transparent">
             <option value="">Report</option>
             {templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-          </select>
+          </NativeSelect>
         </span>
         {!fixedCustomer && (
           <button type="button" onClick={() => setShowCompany((s) => !s)} aria-pressed={showCompany || !!company}
@@ -248,10 +249,9 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
         </button>
         <span className="ml-auto flex items-center gap-2">
           <label className="sr-only" htmlFor="composer-audience">Who can see this</label>
-          <select id="composer-audience" value={audience} onChange={(e) => setAudience(e.target.value)}
-                  className="cursor-pointer appearance-none rounded-full bg-transparent [field-sizing:content] px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] focus:outline-none [&>option]:bg-ink-800">
+          <NativeSelect variant="pill" id="composer-audience" value={audience} onChange={(e) => setAudience(e.target.value)}>
             {AUDIENCE.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-          </select>
+          </NativeSelect>
           <button type="submit" disabled={busy || !hasContent}
                   className="rounded-full bg-jb px-5 py-2 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-40">
             {busy ? "Posting" : "Post"}

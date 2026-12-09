@@ -1,5 +1,6 @@
 /** Page controls under a list (P11.1): "1–50 of 1,234", previous and next, page size, and a page jump. */
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import NativeSelect from "@/components/ui/NativeSelect";
 
 export const PAGE_SIZES = [25, 50, 100];
 const fmt = (n) => new Intl.NumberFormat("en-PH").format(n);
@@ -16,10 +17,9 @@ export default function Pager({ page, size, total, onPage, onSize, label = "List
       <div className="flex items-center gap-2">
         <label className="flex items-center gap-2">
           <span>Rows</span>
-          <select value={size} onChange={(e) => onSize(Number(e.target.value))}
-                  className="cursor-pointer rounded-lg bg-white/[0.06] px-2 py-1.5 text-white focus:outline-none focus:ring-2 focus:ring-jb [&>option]:bg-ink-800">
+          <NativeSelect variant="compact" value={size} onChange={(e) => onSize(Number(e.target.value))}>
             {PAGE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <button type="button" className={btn} onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Previous page"><ChevronLeft size={16} /></button>
         <label className="flex items-center gap-1.5">
