@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Copy, Mail, Printer } from "lucide-react";
-import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
+import { Badge, Button, Input, PageHeader } from "@/components/ui";
+import { Card, FormDialog, KeyVals, Status, TextArea, useAction, LoadError } from "@/components/biz";
 import { money, today } from "./common";
 import { InvoicePaper, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
@@ -63,7 +62,7 @@ export default function InvoiceDetail() {
       <PageHeader title={inv.number ? <>Invoice <span className="whitespace-nowrap">{inv.number}</span></> : "Draft invoice"} sub={`${inv.customer_name}${inv.so_number ? ` · ${inv.so_number}` : ""}${inv.milestone ? ` · ${inv.milestone.label}` : ""}`}
         actions={<>
           {inv.status === "draft" && edit && <Button busy={busy === "issue"} onClick={() => act("issue", () => api.post(`/finance/invoices/${id}/issue`, {}), "Invoice issued and posted")}>Issue invoice</Button>}
-          {open && edit && <Button onClick={() => { setF({ amount: fromMinor(inv.balance_minor), date: today(), method: "bank_transfer", reference: "" }); setDialog("receipt"); }}>Record receipt</Button>}
+          {open && edit && <Button onClick={() => nav(`/finance/receipts/new?customer=${encodeURIComponent(inv.customer_code)}&name=${encodeURIComponent(inv.customer_name || "")}&invoice=${id}`)}>Record receipt</Button>}
           {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
@@ -120,19 +119,6 @@ export default function InvoiceDetail() {
         </div>
       </div>
 
-      <FormDialog open={dialog === "receipt"} onOpenChange={close} title="Record receipt" busy={busy === "rc"} submitLabel="Record"
-        onSubmit={() => {
-          if (!(toMinor(f.amount) > 0)) { toast.error("Enter an amount greater than zero"); return; }
-          act("rc", () => api.post(`/finance/invoices/${id}/receipts`, { amount_minor: toMinor(f.amount), date: f.date, method: f.method, reference: f.reference }), "Receipt recorded and posted");
-        }}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input label={`Amount (${inv.currency})`} required inputMode="decimal" value={f.amount || ""} onChange={(e) => setF({ ...f, amount: e.target.value })} />
-          <Input label="Received on" type="date" required max={today()} value={f.date || ""} onChange={(e) => setF({ ...f, date: e.target.value })} />
-          <Select label="Method" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}
-            options={[{ value: "bank_transfer", label: "Bank transfer" }, { value: "usd_wire", label: "USD wire" }, { value: "check", label: "Check" }, { value: "cash", label: "Cash" }, { value: "card", label: "Card" }]} />
-          <Input label="Reference" required value={f.reference || ""} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder="Bank or check reference" />
-        </div>
-      </FormDialog>
       <FormDialog open={dialog === "hold"} onOpenChange={close} title={inv.hold ? "Resume reminders" : "Pause reminders"} busy={busy === "h"}
         onSubmit={() => act("h", () => api.post(`/finance/invoices/${id}/hold`, { hold: !inv.hold, reason: f.reason }), inv.hold ? "Reminders resumed" : "Reminders paused")}>
         <Input label="Reason" required value={f.reason || ""} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Customer disputes the quantity" />

@@ -1,7 +1,7 @@
 /** Cash (P12, Manager's tabs): bank and cash accounts, receipts, payments, transfers and reconciliation records,
  * in the JB Elite look. Receipts allocate to invoices or accounts; every payment waits for the approval chain. */
 import { useEffect, useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { localToday } from "@/lib/format";
@@ -159,14 +159,32 @@ function ReceiptForm() {
   const nav = useNavigate();
   const cash = useCash();
   const accounts = useAccounts();
-  const [f, setF] = useState({ date: localToday(), reference: "", received_in: "", payer_type: "customer", customer: null, payer: "", description: "", rest: "" });
+  const [sp] = useSearchParams();  // from an invoice's "Record receipt": customer and invoice come prefilled
+  const preCustomer = sp.get("customer");
+  const [f, setF] = useState({ date: localToday(), reference: "", received_in: "", payer_type: "customer", customer: preCustomer ? { code: preCustomer, name: sp.get("name") || preCustomer } : null, payer: "", description: "", rest: "" });
   const [alloc, setAlloc] = useState({});
   const [lines, setLines] = useState([]);
   const open = useApi(f.customer ? `/accounting/customers/${f.customer.code}/open-invoices` : null, { company_id: companyId });
   const [run, busy] = useAction();
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const preInvoice = sp.get("invoice");
+  useEffect(() => {
+    const row = preInvoice && open.data?.items?.find((i) => i.id === preInvoice);
+    if (row) setAlloc((a) => (a[row.id] ? a : { ...a, [row.id]: (row.balance_minor / 100).toFixed(2) }));
+  }, [open.data, preInvoice]);
   useDefaultCash(cash, f.received_in, (v) => set("received_in", v), "received_in");
   const total = Object.values(alloc).reduce((s, v) => s + num(v), 0) + lines.reduce((s, l) => s + num(l.amount), 0) + num(f.rest);
+  // A receipt is in one currency: that of the invoices it pays (else the company's), so only matching accounts are offered
+  const invs = open.data?.items || [];
+  const chosen = invs.find((i) => num(alloc[i.id]) > 0) || (num(f.rest) > 0 ? invs[0] : null);
+  const cur = chosen?.currency || company?.currency;
+  const accts = cash.data?.items || [];
+  const fits = accts.filter((a) => (a.kind === "bank" ? a.currency : company?.currency) === cur);
+  const picked = accts.find((a) => a.id === f.received_in);
+  const mismatch = picked && cur && fits.every((a) => a.id !== picked.id);
+  useEffect(() => {
+    if (mismatch && fits[0]) set("received_in", fits[0].id);
+  }, [mismatch, cur]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     const body = {
@@ -190,8 +208,11 @@ function ReceiptForm() {
         <Panel>
           <div className="grid gap-4 md:grid-cols-3">
             <Input label="Date" type="date" max={localToday()} value={f.date} onChange={(e) => set("date", e.target.value)} />
-            <Select label="Received in" value={f.received_in} placeholder="Choose an account" options={cashOptions(cash.data?.items)}
-              onChange={(e) => set("received_in", e.target.value)} />
+            <div>
+              <Select label="Received in" value={f.received_in} placeholder="Choose an account" options={cashOptions(fits.length ? fits : accts)}
+                onChange={(e) => set("received_in", e.target.value)} />
+              {chosen && <p className="mt-1.5 text-xs text-white/55">{cur} receipt, so only {cur} accounts are listed.</p>}
+            </div>
             <Input label="Reference" value={f.reference} onChange={(e) => set("reference", e.target.value)} placeholder="Given automatically if left empty" />
             <Select label="Paid by" value={f.payer_type} options={[{ value: "customer", label: "A customer" }, { value: "other", label: "Someone else" }]}
               onChange={(e) => { set("payer_type", e.target.value); set("customer", null); setAlloc({}); }} />
@@ -215,9 +236,10 @@ function ReceiptForm() {
         )}
         <Panel title="Other money in"><AccountLines lines={lines} setLines={setLines} accounts={accounts} defaultType="income" /></Panel>
         <div className="flex flex-wrap items-center gap-4">
-          <Button type="submit" busy={busy === "save"} disabled={!f.received_in || total <= 0}>Create</Button>
+          <Button type="submit" busy={busy === "save"} disabled={!f.received_in || total <= 0 || (cur && fits.length === 0)}>Create</Button>
           <Button type="button" variant="ghost" onClick={() => nav("/finance/receipts")}>Cancel</Button>
-          <p className="text-sm text-white/60">Total <span className="ml-1 text-[17px] font-semibold tabular-nums text-white">{amt(total)}</span></p>
+          <p className="text-sm text-white/60">Total <span className="ml-1 text-[17px] font-semibold tabular-nums text-white">{cur} {amt(total)}</span></p>
+          {cur && fits.length === 0 && <p className="text-sm text-amber-300">There is no {cur} bank or cash account. Add one before recording this receipt.</p>}
           {(!f.received_in || total <= 0) && <p className="text-sm text-white/50">{!f.received_in ? "Choose the account the money went into." : "Pick the invoices it pays, or add an account line."}</p>}
         </div>
       </form>
