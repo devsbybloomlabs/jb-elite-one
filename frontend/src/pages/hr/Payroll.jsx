@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Download, Plus, Printer } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -14,6 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from "@/components/ui/shadcn/dialog";
 import { fmtDay } from "../dayText";
+import { downloadPayslipCsv, printPayslip } from "./payslipExport";
 
 export function PayslipDialog({ path, onClose }) {
   const { data, error } = useApi(path);
@@ -23,6 +24,12 @@ export function PayslipDialog({ path, onClose }) {
         <DialogTitle>Payslip</DialogTitle>
         <DialogDescription className="sr-only">Earnings, deductions and net pay</DialogDescription>
         {error ? <Alert>{error}</Alert> : <Payslip slip={data} />}
+        {data && (
+          <div className="flex flex-wrap justify-end gap-2 border-t border-white/10 pt-4">
+            <Button variant="ghost" onClick={() => downloadPayslipCsv(data)}><Download size={15} /> Download CSV</Button>
+            <Button onClick={() => printPayslip(data)}><Printer size={15} /> Print or save as PDF</Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
