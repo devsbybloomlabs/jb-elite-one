@@ -12,3 +12,7 @@ __pycache__/
 !.claude/agents/
 .taste-skill/
 .claude/settings.local.json
+
+# macOS Finder folder icons and Finder duplicate copies
+Icon?
+* 2.*
