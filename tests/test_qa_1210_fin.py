@@ -55,13 +55,14 @@ def test_fin6_leave_approval_card_has_dates_balance_and_a_link_the_viewer_can_op
 
 def test_fin6_overtime_approval_card_has_the_day_and_hours():
     user, me = _new_staff()
-    d = date.today() + timedelta(days=3)
+    d = _weekday(3)
     ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d.isoformat(), "hours": 2.5}))
     apr = _approval_for(ot["id"], "salesmgr")
     card = ok(requests.get(f"{BASE}/approvals/{apr['id']}", headers=h("salesmgr")))
     facts = {f["label"]: f for f in card["document"]["facts"]}
     assert facts["Date"]["value"] == d.isoformat() and facts["Hours"]["value"] == "2.5 h"
     assert facts["Day"]["value"] == "Regular day" and card["link"] is None
+    ok(requests.post(f"{BASE}/hr/me/overtime/{ot['id']}/cancel", headers=me))
 
 
 # ---------- FIN-18 ----------

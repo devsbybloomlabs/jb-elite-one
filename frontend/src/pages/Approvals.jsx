@@ -75,15 +75,17 @@ function Facts({ doc }) {
 function ExpenseFacts({ id }) {
   const { data: c } = useApi(`/expenses/claims/${id}`);
   const cats = useCategories();
+  const [broken, setBroken] = useState(false);
   if (!c) return null;
   const file = c.receipt?.file;
-  const image = file && /^image\//.test(file.content_type || "");
+  // A file that says it is an image but does not load (bad upload) falls back to the Receipt link below.
+  const image = file && !broken && /^image\//.test(file.content_type || "");
   return (
     <div className="space-y-3" data-testid="approval-claim">
       <div className="flex flex-col gap-3 rounded-xl bg-ink-900 p-3 text-sm sm:flex-row">
         {image && (
           <a href={fileUrl(file.id)} target="_blank" rel="noreferrer" className="shrink-0">
-            <img src={fileUrl(file.id)} alt={`Receipt for ${c.number}`} className="h-40 w-full rounded-lg object-cover sm:w-32" />
+            <img src={fileUrl(file.id)} alt={`Receipt for ${c.number}`} className="h-40 w-full rounded-lg object-cover sm:w-32" onError={() => setBroken(true)} />
           </a>
         )}
         <dl className="grid flex-1 grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1.5">

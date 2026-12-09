@@ -10,6 +10,7 @@ import { Card, Status, label } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { Figure as BizFigure } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { useCompanyName } from "../hr/common";
 
 export const money = (m, c) => fmtMoney(m, c);
 export const today = () => localToday();
@@ -125,14 +126,15 @@ function BudgetLine({ name, b }) {
 
 /** EXP-04: person, department and business unit, after this claim. */
 export function BudgetPanel({ budget }) {
+  const coName = useCompanyName();
   if (!budget) return null;
   return (
-    <Card title={`Budget check, ${budget.month}`}
+    <Card title={`Budget check, ${fmtDay(budget.month)}`}
       actions={budget.over ? <Badge tone="red">over budget</Badge> : <Badge tone="green">within budget</Badge>}>
       <div className="space-y-4">
         <BudgetLine name="This person (monthly cap)" b={budget.person} />
         <BudgetLine name={`Department${budget.department?.name ? `: ${budget.department.name}` : ""}`} b={budget.department} />
-        <BudgetLine name={`Business unit: ${budget.company?.name}`} b={budget.company} />
+        <BudgetLine name={`Business unit: ${coName(budget.company?.name)}`} b={budget.company} />
       </div>
       <p className="mt-3 text-xs text-white/40">Account {budget.account}. Amounts include this claim and other claims waiting for approval.</p>
     </Card>
