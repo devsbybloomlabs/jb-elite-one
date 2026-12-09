@@ -7,6 +7,7 @@ import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import StatefulButton from "@/components/ui/motion/StatefulButton";
 import { FormDialog } from "@/components/biz";
 import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
@@ -35,11 +36,13 @@ function Detail({ id, onDecide }) {
   const [comment, setComment] = useState("");
   const [err, setErr] = useState("");
   const box = useRef(null);
-  const decide = (approve) => {
-    if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); box.current?.focus(); return; }
+  // the button shows its tick first (StatefulButton), then the decision goes behind the Undo toast
+  const check = (approve) => {
+    if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); box.current?.focus(); return false; }
     setErr("");
-    onDecide(a, approve, comment.trim() || null);
+    return true;
   };
+  const decide = (approve) => onDecide(a, approve, comment.trim() || null);
   if (error) return <Alert>{error}</Alert>;
   if (!a) return null;
   return (
@@ -84,8 +87,8 @@ function Detail({ id, onDecide }) {
           <Input ref={box} label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Alert kind="warning">{err}</Alert>
           <div className="flex flex-wrap gap-2">
-            <Button info="Approve" onClick={() => decide(true)}>Approve</Button>
-            <Button info="Reject" variant="danger" onClick={() => decide(false)}>Reject</Button>
+            <StatefulButton info="Approve" onClick={() => check(true)} onSuccess={() => decide(true)}>Approve</StatefulButton>
+            <StatefulButton info="Reject" variant="danger" onClick={() => check(false)} onSuccess={() => decide(false)}>Reject</StatefulButton>
           </div>
         </div>
       )}

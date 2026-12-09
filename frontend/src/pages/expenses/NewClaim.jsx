@@ -9,6 +9,7 @@ import { Card, TextArea, fromMinor, toMinor, useAction } from "@/components/biz"
 import { CURRENCIES, money, today, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 import { enqueue, isNetworkError } from "@/lib/offline";
+import { useTick } from "@/components/ui/motion/StatefulButton";
 
 /**
  * EXP-01: capture the receipt, let the AI read it, then confirm the figures. `ClaimForm` is the whole form; the page
@@ -19,6 +20,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
   const { user } = useRoles();
   const cats = useCategories();
   const [run, busy] = useAction();
+  const [ticked, flash] = useTick();  // the Submit button's success tick, shown before the page moves on
   const camera = useRef(null);
   const upload = useRef(null);
   const companies = (user?.company_ids || []).filter((c) => c !== "*");
@@ -95,6 +97,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
       return created;
     });
     if (r?.offline) { if (onSaved) onSaved(null, submit); else nav("/expenses"); return; }
+    if (r && submit) await flash("submit");
     if (r && !onSaved) toast.success(submit ? "Claim sent for approval" : "Draft saved");
     // the draft exists even when submitting it failed: open it there (fix and resubmit) instead of creating a second one
     if (r || created) {
@@ -166,7 +169,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
                 options={[{ value: "", label: funds?.items?.length ? "Choose" : "No fund for this company" }, ...(funds?.items || []).map((x) => ({ value: x.id, label: x.name }))]} />
             )}
             <div className={stacked ? "hidden" : "flex flex-wrap gap-2 pt-2"}>
-              <Button info="Submit for approval" type="submit" busy={busy === "submit"}>Submit for approval</Button>
+              <Button info="Submit for approval" type="submit" state={busy === "submit" ? "busy" : ticked === "submit" ? "done" : undefined}>Submit for approval</Button>
               <Button type="button" variant="ghost" busy={busy === "draft"} onClick={() => save(false)}>Save draft</Button>
             </div>
           </form>

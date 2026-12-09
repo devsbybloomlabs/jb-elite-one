@@ -22,19 +22,31 @@ const BUTTON_VARIANT = {
   danger: { variant: "destructive", className: "bg-red-500/15 text-red-300 hover:bg-red-500/25" },
 };
 
-/** `info`: an explanation shown by an "i" after the button, for the key actions ({ text, how, action } or a glossary label). */
-export function Button({ variant = "primary", className = "", busy, children, info, ...props }) {
+/** `info`: an explanation shown by an "i" after the button, for the key actions ({ text, how, action } or a glossary label).
+ *  `state` (opt-in, the Stateful Button): "busy" fades the label and spins in its place, "done" draws a tick there. The
+ *  label stays in the DOM (only faded), so the button keeps its width and its accessible name. See motion/StatefulButton. */
+export function Button({ variant = "primary", className = "", busy, state, children, info, ...props }) {
   const v = BUTTON_VARIANT[variant] || BUTTON_VARIANT.primary;
+  const staged = state === "busy" || state === "done";
   const btn = (
     <UiButton
       {...props}
       variant={v.variant}
-      disabled={busy || props.disabled}
-      aria-busy={busy || undefined}
-      className={cn("h-auto rounded-xl px-4 py-2 font-semibold shadow-none transition active:scale-[0.97]", info && "pr-9", v.className, className)}
+      disabled={busy || staged || props.disabled}
+      aria-busy={busy || state === "busy" || undefined}
+      data-state-btn={state || undefined}
+      className={cn("h-auto rounded-xl px-4 py-2 font-semibold shadow-none transition active:scale-[0.97]", staged && "relative disabled:opacity-100", info && "pr-9", v.className, className)}
     >
-      {busy && <Loader2 className="animate-spin" />}
-      {children}
+      {busy && !staged && <Loader2 className="animate-spin" />}
+      {staged ? (
+        <>
+          <span className="jb-state-label inline-flex items-center gap-2 opacity-0">{children}</span>
+          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+            {state === "busy" ? <Loader2 className="animate-spin" /> : <StateTick />}
+          </span>
+          {state === "done" && <span className="sr-only" role="status">Done</span>}
+        </>
+      ) : children}
     </UiButton>
   );
   if (!info) return btn;
@@ -46,6 +58,15 @@ export function Button({ variant = "primary", className = "", busy, children, in
       {btn}
       <InfoTip size={13} ariaLabel="More about this action" {...tip} className={cn("absolute right-2 top-1/2 -translate-y-1/2", tone)} />
     </span>
+  );
+}
+
+/** The success tick of the Stateful Button: the stroke draws in (CSS .jb-tick in index.css; still under reduced motion). */
+export function StateTick({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="jb-tick">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
   );
 }
 
