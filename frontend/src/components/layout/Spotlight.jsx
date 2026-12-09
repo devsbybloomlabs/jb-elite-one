@@ -12,8 +12,9 @@
  *
  * `actions` are small icon buttons at the right of the handle row (JB AI puts "Open full page" and Close there).
  */
-import { useEffect, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { useScrollLock } from "@/lib/scrollLock";
 import { mergeRefs, useSwipeDismiss } from "@/lib/useSwipeDismiss";
 
 const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 639.98px)").matches;
@@ -41,18 +42,8 @@ function useVisualViewport(active) {
     };
   }, [active]);
 
-  // freeze the page: iOS scrolls the layout viewport to reveal a focused input, which would drag the page (and the sheet)
-  useEffect(() => {
-    if (!active || !isPhone()) return undefined;
-    const { body } = document;
-    const y = window.scrollY;
-    const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width };
-    Object.assign(body.style, { position: "fixed", top: `-${y}px`, left: "0", right: "0", width: "100%" });
-    return () => {
-      Object.assign(body.style, prev);
-      window.scrollTo(0, y);
-    };
-  }, [active]);
+  // the page is frozen by the shared lock (lib/scrollLock): iOS scrolls the layout viewport to reveal a focused input
+  useScrollLock(active);
 }
 
 // the strip of page left above the sheet: 64px with room to spare, easing down to 12px as the keyboard takes the screen

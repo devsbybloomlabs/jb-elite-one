@@ -77,6 +77,7 @@ export default function BottomBar({ lastPaths }) {
     lastY.current = window.scrollY;
     const run = () => {
       frame.current = 0;
+      if (document.body.hasAttribute("data-scroll-locked")) return;   // a modal froze the page: leave the bar as it is
       const y = window.scrollY;
       const dy = y - lastY.current;
       if (y < 24) setHidden(false);

@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ChevronRight, FilePlus2, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { api } from "@/lib/api";
+import { ScrollLock } from "@/lib/scrollLock";
 import { fmtMoney, timeAgo } from "@/lib/format";
 import { Status } from "@/components/biz";
 import { Button } from "@/components/ui";
@@ -65,6 +66,7 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, onClo
   return (
     <DialogPrimitive.Root open={!!deal} onOpenChange={(o) => !o && onClose()}>
       <DialogPrimitive.Portal>
+        <ScrollLock />
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content aria-describedby={undefined}
           className={`fixed z-50 flex flex-col bg-ink-800 text-white shadow-2xl outline-none duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out ${side}`}>
