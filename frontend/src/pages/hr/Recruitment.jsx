@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { CompanySelect, todayIso } from "./common";
+import { fmtDay } from "../dayText";
 
 const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected"];
 const NEXT = { applied: "screening", screening: "interview", interview: "offer" };
@@ -83,7 +84,7 @@ function Onboarding({ version }) {
           const done = o.items.filter((i) => i.done).length;
           return (
             <div key={o.id} className="rounded-xl border border-white/[0.06] p-3">
-              <p className="font-medium text-white">{o.employee.name} <span className="text-xs text-white/50">starts {o.start}</span></p>
+              <p className="font-medium text-white">{o.employee.name} <span className="text-xs text-white/50">starts {fmtDay(o.start)}</span></p>
               <p className="mb-2 text-xs text-white/50">{done} of {o.items.length} done</p>
               <ul className="space-y-1.5">
                 {o.items.map((i) => (

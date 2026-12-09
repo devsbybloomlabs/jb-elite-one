@@ -40,7 +40,7 @@ export default function Statutory() {
     a.click();
     URL.revokeObjectURL(url);
   };
-  const cols = (data?.columns || []).map((c) => ({ key: c.key, label: c.label, className: c.key.endsWith("_minor") ? "text-right" : "",
+  const cols = (data?.columns || []).map((c) => ({ key: c.key, label: c.label, className: c.key.endsWith("_minor") ? "whitespace-nowrap text-right tabular-nums" : /date|_on$|^period|^employee_no$/.test(c.key) ? "whitespace-nowrap" : "",
     render: (row) => (c.key.endsWith("_minor") ? money(row[c.key]) : row[c.key] ?? "") }));
   return (
     <>

@@ -22,18 +22,18 @@ function BudgetVsActual({ company, period }) {
   const t = data.totals;
   return (
     <>
-      <section className="card mb-5 grid grid-cols-2 gap-6 p-6 lg:grid-cols-4">
-        <div><p className="text-3xl font-bold tabular-nums">{whole(t.income_actual_minor, cur)}</p><p className="text-sm text-white/70">Income, budget {whole(t.income_budget_minor, cur)}</p></div>
-        <div><p className="text-3xl font-bold tabular-nums">{whole(t.expense_actual_minor, cur)}</p><p className="text-sm text-white/70">Spending, budget {whole(t.expense_budget_minor, cur)}</p></div>
-        <div><p className={cn("text-3xl font-bold tabular-nums", data.flagged ? "text-amber-300" : "text-emerald-300")}>{data.flagged}</p><p className="text-sm text-white/70">Lines over the {data.threshold_pct}% threshold</p></div>
+      <section className="card mb-5 grid grid-cols-1 gap-6 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 [&>div]:min-w-0">
+        <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{whole(t.income_actual_minor, cur)}</p><p className="text-sm text-white/70">Income, budget {whole(t.income_budget_minor, cur)}</p></div>
+        <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{whole(t.expense_actual_minor, cur)}</p><p className="text-sm text-white/70">Spending, budget {whole(t.expense_budget_minor, cur)}</p></div>
+        <div><p className={cn("text-2xl font-bold tabular-nums sm:text-3xl", data.flagged ? "text-amber-300" : "text-emerald-300")}>{data.flagged}</p><p className="text-sm text-white/70">Lines over the {data.threshold_pct}% threshold</p></div>
       </section>
       <DataTable rows={data.items.map((r) => ({ ...r, id: `${r.account}:${r.department || "-"}` }))} empty="No budget or actuals in this period."
         columns={[
           { key: "acct", label: "Account", render: (r) => `${r.account} ${r.name}` },
           { key: "department", label: "Department", render: (r) => r.department || "" },
-          { key: "b", label: "Budget", className: "text-right", render: (r) => whole(r.budget_minor, cur) },
-          { key: "a", label: "Actual", className: "text-right", render: (r) => whole(r.actual_minor, cur) },
-          { key: "v", label: "Variance", className: "text-right", render: (r) => (
+          { key: "b", label: "Budget", className: "whitespace-nowrap text-right tabular-nums", render: (r) => whole(r.budget_minor, cur) },
+          { key: "a", label: "Actual", className: "whitespace-nowrap text-right tabular-nums", render: (r) => whole(r.actual_minor, cur) },
+          { key: "v", label: "Variance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className={r.favourable ? "text-emerald-300" : "text-amber-300"}>{whole(r.variance_minor, cur)}{r.variance_pct != null ? ` (${r.variance_pct > 0 ? "+" : ""}${r.variance_pct}%)` : r.budget_minor ? "" : " (no budget)"}</span>) },
           { key: "f", label: "", render: (r) => (r.flag ? <Status value="watch" /> : "") },
         ]} />
@@ -109,12 +109,12 @@ function Segments({ company, period }) {
       <DataTable rows={data?.items?.map((s) => ({ ...s, id: s.segment }))} empty="Nothing posted for this period."
         columns={[
           { key: "name", label: DIMS.find(([v]) => v === by)[1], render: (s) => { const n = s.name.replace(/_/g, " "); return n.charAt(0).toUpperCase() + n.slice(1); } },
-          { key: "r", label: "Revenue", className: "text-right", render: (s) => php(s.revenue_minor) },
-          { key: "c", label: "Cost of sales", className: "text-right", render: (s) => php(s.cost_of_sales_minor) },
-          { key: "g", label: "Gross margin", className: "text-right", render: (s) => (s.margin_pct != null ? `${s.margin_pct}%` : "") },
-          { key: "e", label: "Expenses", className: "text-right", render: (s) => php(s.expenses_minor) },
-          ...(by === "supplier" ? [{ key: "p", label: "Purchases", className: "text-right", render: (s) => php(s.purchases_minor) }] : []),
-          { key: "n", label: "Net", className: "text-right", render: (s) => php(s.net_minor) },
+          { key: "r", label: "Revenue", className: "whitespace-nowrap text-right tabular-nums", render: (s) => php(s.revenue_minor) },
+          { key: "c", label: "Cost of sales", className: "whitespace-nowrap text-right tabular-nums", render: (s) => php(s.cost_of_sales_minor) },
+          { key: "g", label: "Gross margin", className: "whitespace-nowrap text-right tabular-nums", render: (s) => (s.margin_pct != null ? `${s.margin_pct}%` : "") },
+          { key: "e", label: "Expenses", className: "whitespace-nowrap text-right tabular-nums", render: (s) => php(s.expenses_minor) },
+          ...(by === "supplier" ? [{ key: "p", label: "Purchases", className: "whitespace-nowrap text-right tabular-nums", render: (s) => php(s.purchases_minor) }] : []),
+          { key: "n", label: "Net", className: "whitespace-nowrap text-right tabular-nums", render: (s) => php(s.net_minor) },
         ]} />
     </section>
   );

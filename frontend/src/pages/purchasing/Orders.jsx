@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
+import { fmtDay } from "../dayText";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
 
@@ -27,11 +28,11 @@ export function Orders() {
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="purchase_orders" onRowClick={(p) => nav(`/purchasing/orders/${p.id}`)}
         columns={[
-          { key: "number", label: "No.", className: "font-mono text-xs" },
+          { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
           { key: "supplier_name", label: "Supplier" },
           { key: "status", label: "Status", render: (p) => <Status value={p.status} /> },
-          { key: "total", label: "Total", className: "text-right", render: (p) => fmtMoney(p.total_minor, p.currency) },
-          { key: "committed_date", label: "Committed delivery" },
+          { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (p) => fmtMoney(p.total_minor, p.currency) },
+          { key: "committed_date", label: "Committed delivery", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) },
           { key: "late", label: "", render: (p) => lateBadge(p.days_late) },
         ]} />
     </>
@@ -69,7 +70,7 @@ export function OrderDetail() {
   const canInvoice = !["draft", "pending_approval", "cancelled"].includes(po.status);
   return (
     <>
-      <PageHeader title={`Purchase order ${po.number}`} sub={po.supplier_name}
+      <PageHeader title={<>Purchase order <span className="whitespace-nowrap">{po.number}</span></>} sub={po.supplier_name}
         actions={edit && <>
           {po.status === "draft" && <Button busy={busy === "sub"} onClick={() => post("sub", `orders/${id}/submit`, {}, "Submitted for approval")}>Submit for approval</Button>}
           {po.status === "approved" && <Button busy={busy === "send"} onClick={() => post("send", `orders/${id}/send`, {}, "PO emailed to supplier")}>Send to supplier</Button>}
@@ -82,18 +83,18 @@ export function OrderDetail() {
       <div className="mb-4 flex gap-2"><Status value={po.status} />{lateBadge(po.days_late)}</div>
       {po.rejected_note && po.status === "draft" && <div className="mb-4"><Alert>Approval was rejected: {po.rejected_note}</Alert></div>}
       <Card className="mb-4">
-        <KeyVals items={[["Total", fmtMoney(po.total_minor, po.currency)], ["Committed delivery", po.committed_date],
-          ["Originally committed", po.original_committed_date], ["Received", po.received_date], ["Created by", po.created_by?.name],
+        <KeyVals items={[["Total", fmtMoney(po.total_minor, po.currency)], ["Committed delivery", fmtDay(po.committed_date)],
+          ["Originally committed", fmtDay(po.original_committed_date)], ["Received", fmtDay(po.received_date)], ["Created by", po.created_by?.name],
           ["Created", fmtDateTime(po.created_at)]]} />
         {po.approval && <p className="mt-3 text-sm">Approval: <Link className="text-jb-soft hover:underline" to={`/approvals/${po.approval.id}`}>{po.approval.status}</Link></p>}
         {po.purchase_request_id && <p className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/requests/${po.purchase_request_id}`}>Purchase request</Link></p>}
         {po.sales_order_ids?.map((s) => can("logistics") && <p key={s} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/logistics/orders/${s}`}>Customer order waiting on this PO</Link></p>)}
       </Card>
       <DataTable rows={po.lines} rowKey="sku" columns={[
-        { key: "sku", label: "SKU", className: "font-mono text-xs" }, { key: "description", label: "Description" },
-        { key: "qty", label: "Ordered", className: "text-right" }, { key: "received_qty", label: "Received", className: "text-right" },
-        { key: "price", label: "Unit price", className: "text-right", render: (l) => fmtMoney(l.unit_price_minor, po.currency) },
-        { key: "committed_date", label: "Committed" }, { key: "revised_date", label: "Supplier's new date" }, { key: "actual_date", label: "Actual" },
+        { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> }, { key: "description", label: "Description" },
+        { key: "qty", label: "Ordered", className: "whitespace-nowrap text-right tabular-nums" }, { key: "received_qty", label: "Received", className: "whitespace-nowrap text-right tabular-nums" },
+        { key: "price", label: "Unit price", className: "whitespace-nowrap text-right tabular-nums", render: (l) => fmtMoney(l.unit_price_minor, po.currency) },
+        { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) }, { key: "revised_date", label: "Supplier's new date", className: "whitespace-nowrap", render: (r) => fmtDay(r.revised_date) }, { key: "actual_date", label: "Actual", className: "whitespace-nowrap", render: (r) => fmtDay(r.actual_date) },
         { key: "late", label: "", render: (l) => lateBadge(l.days_late) },
       ]} />
       {po.invoices.length > 0 && (
@@ -113,7 +114,7 @@ export function OrderDetail() {
       {po.supplier_updates.length > 0 && (
         <Card title="Supplier updates" className="mt-4">
           <ul className="space-y-1.5 text-sm text-white/70">
-            {po.supplier_updates.map((u, i) => <li key={i}>{fmtDateTime(u.at)}: {u.note}{u.committed_date !== u.old_committed_date && ` (date ${u.old_committed_date} → ${u.committed_date})`}</li>)}
+            {po.supplier_updates.map((u, i) => <li key={i}>{fmtDateTime(u.at)}: {u.note}{u.committed_date !== u.old_committed_date && ` (date ${fmtDay(u.old_committed_date)} to ${fmtDay(u.committed_date)})`}</li>)}
           </ul>
         </Card>
       )}

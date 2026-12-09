@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 import { Card, FormDialog, Status, fromMinor, toMinor, useAction } from "@/components/biz";
+import { fmtDay } from "../dayText";
 
 export function Rfqs() {
   const nav = useNavigate();
@@ -17,12 +18,12 @@ export function Rfqs() {
     <>
       <PageHeader title="Supplier RFQs" sub="Quotes from several suppliers compared side by side." />
       <DataTable rows={data?.items} loading={loading} error={error} onRowClick={(r) => nav(`/purchasing/rfqs/${r.id}`)} columns={[
-        { key: "number", label: "No.", className: "font-mono text-xs" },
+        { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
         { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
-        { key: "items", label: "Items", render: (r) => r.lines.map((l) => `${l.qty} x ${l.sku}`).join(", ") },
+        { key: "items", label: "Items", className: "min-w-[11rem]", render: (r) => r.lines.map((l, i) => <span key={l.sku + i}>{i > 0 && ", "}<span className="whitespace-nowrap">{l.qty} x {l.sku}</span></span>) },
         { key: "suppliers", label: "Replies", render: (r) => `${r.suppliers.filter((s) => s.status === "quoted").length} of ${r.suppliers.length}` },
-        { key: "due_date", label: "Due" },
-        { key: "created_at", label: "Sent", render: (r) => fmtDateTime(r.created_at) },
+        { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (r) => fmtDay(r.due_date) },
+        { key: "created_at", label: "Sent", className: "whitespace-nowrap", render: (r) => fmtDateTime(r.created_at) },
       ]} />
     </>
   );
@@ -73,7 +74,7 @@ export function RfqDetail() {
   };
   return (
     <>
-      <PageHeader title={`Supplier ${rfq.number}`} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link> · replies due {rfq.due_date}</>} />
+      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link> · replies due {fmtDay(rfq.due_date)}</>} />
       <div className="mb-4"><Status value={rfq.status} /></div>
       <Card title="Suppliers" className="mb-4">
         <ul className="divide-y divide-white/[0.06]">

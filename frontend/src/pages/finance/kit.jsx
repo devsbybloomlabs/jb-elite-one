@@ -1,11 +1,12 @@
 /** Finance shell pieces (P12): the company in focus, the Manager-shaped side list with counts, amounts and badges.
  * Manager.io's structure and flows, in the JB Elite look (P11 taste rules: tone steps, no outlines, one accent). */
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
+import { fmtDay } from "../dayText";
 import NativeSelect from "@/components/ui/NativeSelect";
 
 const FinanceContext = createContext({ companyId: null, company: null, setCompanyId: () => {}, counts: {}, reloadCounts: () => {} });
@@ -83,9 +84,16 @@ const shown = (item, counts) => !item.soon && (!item.key || !counts[item.key] ||
 export function FinanceNav() {
   const { companyId, setCompanyId, companies, counts } = useFinance();
   const groups = FINANCE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => shown(i, counts)) })).filter((g) => g.items.length);
+  const strip = useRef(null);
+  const { pathname } = useLocation();
+  // on a phone the current tab may sit past the edge of the strip: bring it into view
+  useEffect(() => {
+    const el = strip.current?.querySelector("[aria-current=page]");
+    if (el && strip.current.offsetParent) strip.current.scrollTo({ left: el.offsetLeft - 16, behavior: "smooth" });
+  }, [pathname]);
   return (
     <>
-      <nav aria-label="Finance" className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1 lg:hidden">
+      <nav ref={strip} aria-label="Finance" className="relative -mx-1 mb-5 flex gap-1 overflow-x-auto pb-1 lg:hidden">
         {groups.flatMap((g) => g.items).map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end}
             className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
@@ -167,7 +175,7 @@ export function Panel({ title, aside, children, className, bodyClassName }) {
 /** The printed page of a document (invoice, receipt, report): white on the dark app, the only white surface. */
 export function PaperSheet({ children, label }) {
   return (
-    <article aria-label={label} className="paper rounded-[6px] bg-[#fff] px-6 py-8 text-[14px] text-neutral-800 sm:px-10 sm:py-10">
+    <article aria-label={label} className="paper rounded-[6px] bg-[#fff] px-5 py-8 text-[14px] text-neutral-800 sm:px-8 sm:py-10">
       {children}
     </article>
   );
@@ -189,14 +197,15 @@ export function InvoicePaper({ inv, companyName }) {
         </div>
         <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-start text-right">
           <dt className="col-span-2 mb-2 font-semibold text-neutral-900">{companyName}</dt>
-          <dt className="text-neutral-500">Invoice number</dt><dd>{inv.number || "Not issued"}</dd>
-          <dt className="text-neutral-500">Issue date</dt><dd>{inv.issue_date || "-"}</dd>
-          <dt className="text-neutral-500">Due date</dt><dd>{inv.due_date || `${inv.terms_days} days after issue`}</dd>
-          {inv.so_number && <><dt className="text-neutral-500">Order</dt><dd>{inv.so_number}</dd></>}
+          <dt className="text-neutral-500">Invoice number</dt><dd className="whitespace-nowrap">{inv.number || "Not issued"}</dd>
+          <dt className="text-neutral-500">Issue date</dt><dd className="whitespace-nowrap">{fmtDay(inv.issue_date) || "-"}</dd>
+          <dt className="text-neutral-500">Due date</dt><dd className="whitespace-nowrap">{fmtDay(inv.due_date) || `${inv.terms_days} days after issue`}</dd>
+          {inv.so_number && <><dt className="text-neutral-500">Order</dt><dd className="whitespace-nowrap">{inv.so_number}</dd></>}
         </dl>
       </header>
       {(inv.description || inv.milestone) && <p className="mt-6 text-neutral-700">{inv.description || inv.milestone.label}</p>}
-      <table className="mt-8 w-full text-left">
+      <div className="mt-8 overflow-x-auto">
+      <table className="w-full min-w-[340px] text-left">
         <thead className="text-[13px] text-neutral-500">
           <tr><th className="pb-2 font-semibold">Description</th><th className="pb-2 text-right font-semibold">Qty</th>
             <th className="pb-2 text-right font-semibold">Unit price</th>{disc && <th className="pb-2 text-right font-semibold">Discount</th>}
@@ -223,6 +232,7 @@ export function InvoicePaper({ inv, companyName }) {
           </>}
         </tfoot>
       </table>
+      </div>
     </PaperSheet>
   );
 }

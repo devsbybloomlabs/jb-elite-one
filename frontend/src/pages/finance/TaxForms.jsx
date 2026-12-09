@@ -18,6 +18,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import { FormDialog, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { PaperSheet, Panel, amt, useFinance } from "./kit";
+import { fmtDay } from "../dayText";
 import "./document.css";
 
 const BASE = "/accounting/bir";
@@ -43,7 +44,7 @@ async function download(path, params, filename) {
   }
 }
 
-const dueText = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+const dueText = fmtDay;
 
 function StatusBadge({ status, overdue }) {
   const [label, tone] = STATUS[status] || STATUS.not_started;
@@ -71,13 +72,13 @@ function FormsList({ companyId, year, setYear }) {
           { key: "form", label: "Form", render: (r) => (
             <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-white">{r.form}
               {tips[r.form] && <InfoTip label={r.form} text={tipText(tips[r.form])} />}</span>) },
-          { key: "title", label: "What it is", render: (r) => <span className="text-white/70">{r.title}{r.per ? ` (one per ${r.per})` : ""}</span> },
+          { key: "title", label: "What it is", className: "min-w-[15rem]", render: (r) => <span className="text-white/70">{r.title}{r.per ? ` (one per ${r.per})` : ""}</span> },
           { key: "period_label", label: "Period", render: (r) => <span className="whitespace-nowrap">{r.period_label}</span> },
           { key: "due_date", label: "Due", render: (r) => <span className="whitespace-nowrap tabular-nums">{dueText(r.due_date)}</span> },
           { key: "status", label: "Status", render: (r) => (
             <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge status={r.status} overdue={r.overdue} />
               {r.per && r.drafts > 0 && <span className="text-xs text-white/50">{r.filed} of {r.drafts} filed</span>}
-              {r.filed_on && <span className="text-xs text-white/50">{r.filed_on} {r.reference_no}</span>}</span>) },
+              {r.filed_on && <span className="text-xs text-white/50">{fmtDay(r.filed_on)} {r.reference_no}</span>}</span>) },
           { key: "go", label: "", render: (r) => <span className="whitespace-nowrap text-jb-soft">{r.status === "filed" ? "View" : "Open"}</span> },
         ]} />
       {data?.details_placeholder && (
@@ -156,11 +157,11 @@ function Register({ companyId }) {
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} empty="No withholding entries yet."
         columns={[
-          { key: "date", label: "Date" }, { key: "payee_name", label: "Payee", render: (r) => <span className="text-white">{r.payee_name}</span> },
-          { key: "tin", label: "TIN", render: (r) => r.tin || <span className="text-amber-300">Missing</span> }, { key: "atc", label: "ATC" },
-          { key: "income_payment_minor", label: "Income payment", className: "text-right", render: (r) => amt(r.income_payment_minor) },
-          { key: "rate_pct", label: "Rate", className: "text-right", render: (r) => `${r.rate_pct}%` },
-          { key: "tax_withheld_minor", label: "Tax withheld", className: "text-right", render: (r) => amt(r.tax_withheld_minor) },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "payee_name", label: "Payee", render: (r) => <span className="text-white">{r.payee_name}</span> },
+          { key: "tin", label: "TIN", className: "whitespace-nowrap", render: (r) => r.tin || <span className="text-amber-300">Missing</span> }, { key: "atc", label: "ATC", className: "whitespace-nowrap" },
+          { key: "income_payment_minor", label: "Income payment", className: "whitespace-nowrap text-right tabular-nums", render: (r) => amt(r.income_payment_minor) },
+          { key: "rate_pct", label: "Rate", className: "whitespace-nowrap text-right tabular-nums", render: (r) => `${r.rate_pct}%` },
+          { key: "tax_withheld_minor", label: "Tax withheld", className: "whitespace-nowrap text-right tabular-nums", render: (r) => amt(r.tax_withheld_minor) },
           { key: "reference", label: "Reference" },
           { key: "x", label: "", render: (r) => can("finance", "edit") && (
             <button type="button" aria-label={`Remove entry for ${r.payee_name}`} disabled={busy === `del-${r.id}`} onClick={() => remove(r.id)} className="text-white/40 hover:text-red-300"><Trash2 size={15} /></button>) },
@@ -198,10 +199,10 @@ export function TaxForms() {
     <>
       <PageHeader title="Tax forms (BIR)" sub={`Filled from payroll and the books for ${company?.label || "this company"}. Check each one, fix the gaps, then file it with BIR.`}
         actions={<Link to="/hr/statutory" className="rounded-xl bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10">HR statutory reports</Link>} />
-      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit gap-1">
+      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setSp(k === "forms" ? {} : { tab: k })}
-            className={cn("rounded-xl px-3.5 py-2 text-sm font-semibold transition", tab === k ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>{label}</button>
+            className={cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition", tab === k ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>{label}</button>
         ))}
       </div>
       {tab === "forms" && <FormsList companyId={companyId} year={year} setYear={setYear} />}
@@ -220,8 +221,8 @@ function Subjects({ form, period, companyId }) {
     <DataTable rows={data?.items} loading={loading} error={error} rowKey="subject" onRowClick={(r) => nav(`/finance/tax-forms/${form}/${period}?subject=${encodeURIComponent(r.subject)}`)}
       empty={form === "2307" ? "No withholding entries in this quarter. Add them in the withholding register." : "No paid payslips in this year."}
       columns={[{ key: "name", label: form === "2316" ? "Employee" : "Payee", render: (r) => <span className="text-white">{r.name}</span> },
-        { key: "tin", label: "TIN", render: (r) => r.tin || <span className="text-amber-300">Missing</span> },
-        { key: "amount_minor", label: "Tax withheld", className: "text-right", render: (r) => amt(r.amount_minor) },
+        { key: "tin", label: "TIN", className: "whitespace-nowrap", render: (r) => r.tin || <span className="text-amber-300">Missing</span> },
+        { key: "amount_minor", label: "Tax withheld", className: "whitespace-nowrap text-right tabular-nums", render: (r) => amt(r.amount_minor) },
         { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> }]} />
   );
 }
@@ -289,7 +290,7 @@ function FormPage({ form, period, subject, companyId }) {
     <>
       <div className="mb-3 print:hidden"><Link to={subject ? `/finance/tax-forms/${form}/${period}` : "/finance/tax-forms"} className="inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> {subject ? "Back to the list" : "All tax forms"}</Link></div>
       <PageHeader title={<span className="inline-flex items-center gap-2">BIR {form}<InfoTip label={form} text={tipText(v.info)} size={16} /></span>}
-        sub={`${v.title}. ${v.period_label}${v.subject_label ? `, ${v.subject_label}` : ""}. Due ${v.due_date}.`}
+        sub={`${v.title}. ${v.period_label}${v.subject_label ? `, ${v.subject_label}` : ""}. Due ${fmtDay(v.due_date)}.`}
         actions={<>
           <Button variant="ghost" onClick={() => ex("pdf")}><Download size={15} /> Export PDF</Button>
           <Button variant="ghost" onClick={() => ex("xlsx")}><FileSpreadsheet size={15} /> Export Excel</Button>
@@ -297,7 +298,7 @@ function FormPage({ form, period, subject, companyId }) {
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         <StatusBadge status={v.status} />
-        {v.filing && <span className="text-sm text-white/60">Filed {v.filing.filed_on}, reference {v.filing.reference_no}</span>}
+        {v.filing && <span className="text-sm text-white/60">Filed {fmtDay(v.filing.filed_on)}, reference {v.filing.reference_no}</span>}
         {v.placeholder_layout && <Badge tone="amber">Layout is a placeholder</Badge>}
         <span className="flex-1" />
         {canEdit && <>
@@ -325,8 +326,8 @@ function FormPage({ form, period, subject, companyId }) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><p className="text-[22px] font-bold text-neutral-900">BIR Form No. {form}</p><p className="max-w-md text-[13px] text-neutral-600">{v.title}</p></div>
             <dl className="grid grid-cols-[auto_auto] gap-x-5 text-right text-[13px]">
-              <dt className="text-neutral-500">Period</dt><dd className="font-semibold">{v.period_label}</dd>
-              <dt className="text-neutral-500">Due</dt><dd>{v.due_date}</dd>
+              <dt className="text-neutral-500">Period</dt><dd className="whitespace-nowrap font-semibold">{v.period_label}</dd>
+              <dt className="text-neutral-500">Due</dt><dd className="whitespace-nowrap">{fmtDay(v.due_date)}</dd>
               <dt className="text-neutral-500">Status</dt><dd>{(STATUS[v.status] || STATUS.not_started)[0]}</dd>
             </dl>
           </div>
@@ -354,7 +355,7 @@ function FormPage({ form, period, subject, companyId }) {
           <section key={s.key} className="mt-7 break-inside-avoid-page">
             <div className="flex items-baseline justify-between"><h3 className="text-[14px] font-semibold text-neutral-900">{s.title}</h3>
               <button type="button" onClick={() => ex("csv", s.key)} className="text-[12px] text-[#0a6aa5] hover:underline print:hidden">Download CSV</button></div>
-            <table className="mt-1.5 w-full border-collapse text-[12px]">
+            <div className="overflow-x-auto"><table className="mt-1.5 w-full min-w-[480px] border-collapse text-[12px]">
               <thead><tr className="bg-[#1F99DD] text-white">{s.columns.map((c) => <th key={c.key} className={cn("px-2 py-1 font-semibold", c.kind === "money" ? "text-right" : "text-left")}>{c.label}</th>)}</tr></thead>
               <tbody>
                 {s.rows.length === 0 && <tr><td colSpan={s.columns.length} className="border border-neutral-600 px-2 py-2 text-center text-neutral-500">Nothing to list.</td></tr>}
@@ -369,13 +370,13 @@ function FormPage({ form, period, subject, companyId }) {
                       {i === 0 ? "Total" : c.kind === "money" && s.totals[c.key] !== undefined ? amt(s.totals[c.key]) : ""}</td>))}</tr>
                 )}
               </tbody>
-            </table>
+            </table></div>
           </section>
         ))}
         <footer className="mt-8 grid grid-cols-2 gap-6 border border-neutral-700 p-3 text-[12px]">
           <p className="col-span-2 text-neutral-600">I declare, under the penalties of perjury, that this return has been made in good faith, verified by me, and to the best of my knowledge and belief is true and correct.</p>
           <div className="pt-8"><div className="border-t border-neutral-700 pt-1">Signature over printed name</div></div>
-          <div className="pt-8"><div className="border-t border-neutral-700 pt-1">Date filed {v.filing ? `${v.filing.filed_on}, reference ${v.filing.reference_no}` : ""}</div></div>
+          <div className="pt-8"><div className="border-t border-neutral-700 pt-1">Date filed {v.filing ? `${fmtDay(v.filing.filed_on)}, reference ${v.filing.reference_no}` : ""}</div></div>
         </footer>
         <p className="mt-3 text-[11px] text-neutral-500">Sources: {v.sources.map((s) => s.label).join("; ")}. Layout and item numbers are a placeholder until confirmed against the current BIR form.</p>
       </PaperSheet>

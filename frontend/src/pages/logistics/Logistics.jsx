@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction } from "@/components/biz";
 import Tracking from "./Tracking";
+import { fmtDay } from "../dayText";
 
 const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
 
@@ -35,13 +36,13 @@ function Orders() {
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="sales_orders" onRowClick={(o) => nav(`/logistics/orders/${o.id}`)}
         columns={[
-          { key: "number", label: "Order", className: "font-mono text-xs" },
-          { key: "customer_name", label: "Customer" },
-          { key: "customer_po", label: "Customer PO" },
-          { key: "status", label: "Status", render: (o) => <Status value={o.status} /> },
-          { key: "committed_date", label: "Committed" },
+          { key: "number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
+          { key: "customer_name", label: "Customer", className: "min-w-[9rem]" },
+          { key: "customer_po", label: "Customer PO", className: "whitespace-nowrap" },
+          { key: "status", label: "Status", className: "whitespace-nowrap", render: (o) => <Status value={o.status} /> },
+          { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) },
           { key: "flag", label: "", render: dateBadge },
-          { key: "total", label: "Total", className: "text-right", render: (o) => fmtMoney(o.total_minor, o.currency) },
+          { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (o) => fmtMoney(o.total_minor, o.currency) },
         ]} />
     </>
   );
@@ -163,7 +164,7 @@ function OrderDetail() {
   const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !["delivered", "closed"].includes(o.status);
   return (
     <>
-      <PageHeader title={`Order ${o.number}`} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
+      <PageHeader title={<>Order <span className="whitespace-nowrap">{o.number}</span></>} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
         actions={<>
           {canShip && <Button info="Dispatch" onClick={() => setDlg({ kind: "ship" })}>Dispatch</Button>}
           {edit && !["delivered", "closed"].includes(o.status) && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
@@ -179,21 +180,21 @@ function OrderDetail() {
             <li key={m.key} className="flex items-center gap-2 text-sm">
               {m.done ? <CheckCircle2 size={18} className="text-emerald-400" aria-hidden /> : <Circle size={18} className="text-white/25" aria-hidden />}
               <span className={m.done ? "text-white" : "text-white/45"}>{m.label}</span>
-              {m.date && <span className="text-xs text-white/40">{m.date}</span>}
+              {m.date && <span className="text-xs text-white/40">{fmtDay(m.date)}</span>}
               <span className="sr-only">{m.done ? "done" : "not yet"}</span>
             </li>
           ))}
         </ol>
       </Card>
       <Card className="mb-4">
-        <KeyVals items={[["Committed delivery", o.committed_date], ["Originally committed", o.original_committed_date],
-          ["Supplier ETA", o.predicted_date ? `${o.predicted_date}${o.eta_buffer?.days ? ` (incl. ${o.eta_buffer.days}-day supplier delay buffer)` : ""}` : null], ["Delivered", o.delivered_date], ["Total", fmtMoney(o.total_minor, o.currency)],
+        <KeyVals items={[["Committed delivery", fmtDay(o.committed_date)], ["Originally committed", fmtDay(o.original_committed_date)],
+          ["Supplier ETA", o.predicted_date ? `${fmtDay(o.predicted_date)}${o.eta_buffer?.days ? ` (incl. ${o.eta_buffer.days}-day supplier delay buffer)` : ""}` : null], ["Delivered", fmtDay(o.delivered_date)], ["Total", fmtMoney(o.total_minor, o.currency)],
           ["Paid", fmtMoney(o.paid_minor, o.currency)], ["Quotation", o.quotation_number], ["Last customer update", o.last_customer_update_at ? fmtDateTime(o.last_customer_update_at) : "never"]]} />
       </Card>
       <DataTable rows={o.lines} rowKey="sku" columns={[
-        { key: "sku", label: "SKU", className: "font-mono text-xs" }, { key: "description", label: "Description" },
-        { key: "qty", label: "Ordered", className: "text-right" }, { key: "reserved_qty", label: "Reserved", className: "text-right" },
-        { key: "shipped_qty", label: "Shipped", className: "text-right" },
+        { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> }, { key: "description", label: "Description" },
+        { key: "qty", label: "Ordered", className: "whitespace-nowrap text-right tabular-nums" }, { key: "reserved_qty", label: "Reserved", className: "whitespace-nowrap text-right tabular-nums" },
+        { key: "shipped_qty", label: "Shipped", className: "whitespace-nowrap text-right tabular-nums" },
         { key: "shortfall", label: "", render: (l) => (l.shortfall ? <Badge tone="amber">{l.shortfall} waiting for stock</Badge> : "") },
       ]} />
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -228,7 +229,7 @@ function OrderDetail() {
           {o.payments.length === 0 && <p className="text-sm text-white/40">No payments recorded.</p>}
           {o.payments.map((p) => (
             <div key={p.id} className="border-b border-white/[0.06] py-2.5 text-sm last:border-0">
-              <div className="flex flex-wrap justify-between gap-2"><span>{p.received_date} · {PAY_METHODS.find((m) => m.value === p.method)?.label || label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
+              <div className="flex flex-wrap justify-between gap-2"><span>{fmtDay(p.received_date)} · {PAY_METHODS.find((m) => m.value === p.method)?.label || label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
               <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at BSP ${p.fx_rate_date || ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
             </div>
           ))}
@@ -273,10 +274,10 @@ function Shipments() {
     <>
       <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment." />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
-        { key: "number", label: "Shipment", className: "font-mono text-xs" }, { key: "so_number", label: "Order", className: "font-mono text-xs" },
-        { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier" },
-        { key: "status", label: "Status", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
-        { key: "committed_date", label: "Committed" }, { key: "delivered_date", label: "Delivered" },
+        { key: "number", label: "Shipment", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
+        { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier", className: "whitespace-nowrap" },
+        { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
+        { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) }, { key: "delivered_date", label: "Delivered", className: "whitespace-nowrap", render: (r) => fmtDay(r.delivered_date) },
       ]} />
     </>
   );
@@ -289,9 +290,9 @@ function Payments() {
     <>
       <PageHeader title="Payments received" sub="Customer payments recorded with the invoice number and proof of payment." />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="payments" onRowClick={(p) => nav(`/logistics/orders/${p.so_id}`)} columns={[
-        { key: "received_date", label: "Received" }, { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order", className: "font-mono text-xs" },
-        { key: "invoice_no", label: "Invoice" }, { key: "bank_reference", label: "Bank ref." },
-        { key: "amount", label: "Amount", className: "text-right", render: (p) => fmtMoney(p.amount_minor, p.currency) },
+        { key: "received_date", label: "Received", className: "whitespace-nowrap", render: (r) => fmtDay(r.received_date) }, { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
+        { key: "invoice_no", label: "Invoice", className: "whitespace-nowrap" }, { key: "bank_reference", label: "Bank ref.", className: "whitespace-nowrap" },
+        { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (p) => fmtMoney(p.amount_minor, p.currency) },
         { key: "proof", label: "Proof", render: (p) => (p.proof ? <FileLink file={p.proof} /> : <span className="text-white/30">history</span>) },
       ]} />
     </>

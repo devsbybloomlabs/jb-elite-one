@@ -120,6 +120,7 @@ function Stock() {
   const [dlg, setDlg] = useState(null);
   const [preset, setPreset] = useState(null); // { sku, location } when opened from a part's panel
   const [sku, setSku] = useState(null);
+  const [allLocs, setAllLocs] = useState(false);
   const openDlg = (kind, p = null) => { setPreset(p); setDlg(kind); };
   const locations = locs?.items || [];
   return (
@@ -130,15 +131,20 @@ function Stock() {
           <Button onClick={() => openDlg("adjust")}><SlidersHorizontal size={15} /> Adjust</Button>
         </>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {sum?.locations.map((l) => (
+        {(allLocs || (sum?.locations.length || 0) <= 8 ? sum?.locations : sum?.locations.slice(0, 8))?.map((l) => (
           <button key={l.location} type="button" onClick={() => setF({ ...f, location: f.location === l.location ? "" : l.location })}
             className={`card p-4 text-left transition ${f.location === l.location ? "ring-1 ring-jb" : ""}`}>
-            <p className="text-sm font-semibold">{l.location} <span className="text-white/40">{l.country}</span></p>
-            <p className="mt-1 text-xs text-white/50">{l.skus} SKUs · {l.units} units · {l.reserved} reserved</p>
+            <p className="truncate text-sm font-semibold" title={l.location}>{l.location} <span className="text-white/40">{l.country}</span></p>
+            <p className="mt-1 text-xs text-white/50">{l.skus} {l.skus === 1 ? "SKU" : "SKUs"} · {l.units} units · {l.reserved} reserved</p>
             {l.low > 0 && <div className="mt-2"><Badge tone="amber">{l.low} low</Badge></div>}
           </button>
         ))}
       </div>
+      {(sum?.locations.length || 0) > 8 && (
+        <button type="button" onClick={() => setAllLocs((v) => !v)} className="-mt-1 mb-4 text-sm text-jb-soft hover:underline">
+          {allLocs ? "Show fewer locations" : `Show all ${sum.locations.length} locations`}
+        </button>
+      )}
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search stock" placeholder="Search SKU or description" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} className="w-64" />
         <Select aria-label="Country" className="w-40" value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })}
@@ -147,15 +153,15 @@ function Stock() {
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="inventory" onRowClick={(r) => setSku(r.sku)}
         columns={[
-          { key: "sku", label: "SKU", className: "font-mono text-xs" },
+          { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
           { key: "description", label: "Description" },
           { key: "location", label: "Location" },
-          { key: "qty_on_hand", label: "On hand", className: "text-right tabular-nums" },
-          { key: "qty_reserved", label: "Reserved", className: "text-right tabular-nums" },
-          { key: "available", label: "Free", className: "text-right font-semibold tabular-nums" },
-          { key: "reorder_point", label: "Reorder at", className: "text-right tabular-nums" },
+          { key: "qty_on_hand", label: "On hand", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "qty_reserved", label: "Reserved", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "available", label: "Free", className: "whitespace-nowrap text-right font-semibold tabular-nums" },
+          { key: "reorder_point", label: "Reorder at", className: "whitespace-nowrap text-right tabular-nums" },
           { key: "alert", label: "", render: (r) => (r.alert ? <Status value={r.alert} /> : "") },
-          { key: "cost", label: "Unit cost", className: "text-right", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
+          { key: "cost", label: "Unit cost", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
         ]} />
       {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} preset={preset} />}
       {dlg === "transfer" && <TransferDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} preset={preset} />}
@@ -178,11 +184,11 @@ function Movements() {
           options={[{ value: "", label: "All types" }, ...["receipt", "issue", "transfer_in", "transfer_out", "adjustment", "reserve", "release"].map((k) => ({ value: k, label: label(k) }))]} />
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="stock_movements" columns={[
-        { key: "at", label: "When", render: (m) => fmtDateTime(m.at) },
+        { key: "at", label: "When", className: "whitespace-nowrap", render: (m) => fmtDateTime(m.at) },
         { key: "kind", label: "Type", render: (m) => label(m.kind) },
-        { key: "sku", label: "SKU", className: "font-mono text-xs" },
+        { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
         { key: "location", label: "Location" },
-        { key: "qty", label: "Qty", className: "text-right tabular-nums", render: (m) => `${m.qty > 0 ? "+" : ""}${m.qty}` },
+        { key: "qty", label: "Qty", className: "whitespace-nowrap text-right tabular-nums", render: (m) => `${m.qty > 0 ? "+" : ""}${m.qty}` },
         { key: "ref", label: "Reference", render: (m) => (m.ref_type ? label(m.ref_type) : m.note || "") },
         { key: "by", label: "By", render: (m) => m.by?.name },
       ]} />
@@ -197,12 +203,12 @@ function Alerts() {
       <PageHeader title="Reorder alerts" sub={data ? `${data.urgent} urgent, ${data.standard} standard. Purchase requests are raised automatically twice a day.` : ""} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="Nothing is low." columns={[
         { key: "alert", label: "Tier", render: (r) => <Status value={r.alert} /> },
-        { key: "sku", label: "SKU", className: "font-mono text-xs" },
+        { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
         { key: "description", label: "Description" },
         { key: "location", label: "Location" },
-        { key: "available", label: "Free", className: "text-right tabular-nums" },
-        { key: "reorder_point", label: "Reorder at", className: "text-right tabular-nums" },
-        { key: "safety_stock", label: "Safety", className: "text-right tabular-nums" },
+        { key: "available", label: "Free", className: "whitespace-nowrap text-right tabular-nums" },
+        { key: "reorder_point", label: "Reorder at", className: "whitespace-nowrap text-right tabular-nums" },
+        { key: "safety_stock", label: "Safety", className: "whitespace-nowrap text-right tabular-nums" },
       ]} />
     </>
   );

@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { FormDialog, SectionTabs, useAction } from "@/components/biz";
 import { Route, Routes } from "react-router-dom";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
+import { fmtDay } from "../dayText";
 
 /** P11.1: the geo-tagged clock-in photo and where it was taken. The place opens an in-app map with the photo (P14B). */
 export function ClockProof({ rec, name }) {
@@ -23,7 +24,7 @@ export function ClockProof({ rec, name }) {
           <img src={url} alt="" className="h-10 w-14 rounded-md object-cover" loading="lazy" />
         </a>
       )}
-      {geo && <PlaceButton geo={geo} photoUrl={url} who={name || rec.employee_name} when={`Clock-in ${timeOf(rec.time_in)}, ${rec.date}`} title="Where they clocked in" />}
+      {geo && <PlaceButton geo={geo} photoUrl={url} who={name || rec.employee_name} when={`Clock-in ${timeOf(rec.time_in)}, ${fmtDay(rec.date)}`} title="Where they clocked in" />}
     </span>
   );
 }
@@ -78,16 +79,16 @@ function Board() {
           time_out: r.record?.time_out ? new Date(r.record.time_out).toTimeString().slice(0, 5) : "" }) : undefined}
         columns={[
           { key: "name", label: "Employee", render: (r) => <><span className="text-white">{r.name}</span><span className="block text-xs text-white/45">{r.department} · {r.company_id}</span></> },
-          { key: "status", label: "Status", render: (r) => <ST v={r.status} /> },
-          { key: "in", label: "In", render: (r) => timeOf(r.record?.time_in) },
-          { key: "out", label: "Out", render: (r) => timeOf(r.record?.time_out) },
+          { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <ST v={r.status} /> },
+          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => timeOf(r.record?.time_in) },
+          { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => timeOf(r.record?.time_out) },
           { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r.record} name={r.name} /> },
-          { key: "late", label: "Late", className: "text-right", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
-          { key: "hours", label: "Hours", className: "text-right", render: (r) => r.record?.hours || "-" },
+          { key: "late", label: "Late", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
+          { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.record?.hours || "-" },
         ]} />
       <p className="mt-3 text-xs text-white/45">CSV columns: employee_no, date (YYYY-MM-DD), time_in, time_out (HH:MM), status (optional). Clock-ins later than the shift start plus grace count as late (the grace minutes come from the attendance policy).</p>
       {f && (
-        <FormDialog open onOpenChange={() => setF(null)} title={`Correct ${f.name}, ${day}`} busy={busy === "s"} onSubmit={save}>
+        <FormDialog open onOpenChange={() => setF(null)} title={`Correct ${f.name}, ${fmtDay(day)}`} busy={busy === "s"} onSubmit={save}>
           <div className="grid gap-3 sm:grid-cols-3">
             <Input label="Time in" type="time" value={f.time_in} onChange={(e) => setF({ ...f, time_in: e.target.value })} />
             <Input label="Time out" type="time" value={f.time_out} onChange={(e) => setF({ ...f, time_out: e.target.value })} />
@@ -114,13 +115,13 @@ function Summary() {
       <DataTable rows={data?.items} rowKey="employee_id" loading={loading} error={error}
         columns={[
           { key: "name", label: "Employee", render: (r) => <><span className="text-white">{r.name}</span><span className="block text-xs text-white/45">{r.department}</span></> },
-          { key: "present", label: "Present", className: "text-right" },
-          { key: "late", label: "Late", className: "text-right", render: (r) => <span className={r.late ? "text-amber-300" : ""}>{r.late}</span> },
-          { key: "late_minutes", label: "Late min", className: "text-right" },
-          { key: "absent", label: "Absent", className: "text-right", render: (r) => <span className={r.absent ? "text-red-300" : ""}>{r.absent}</span> },
-          { key: "leave", label: "Leave", className: "text-right" },
-          { key: "hours", label: "Hours", className: "text-right" },
-          { key: "ot_hours", label: "OT h", className: "text-right" },
+          { key: "present", label: "Present", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "late", label: "Late", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className={r.late ? "text-amber-300" : ""}>{r.late}</span> },
+          { key: "late_minutes", label: "Late min", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "absent", label: "Absent", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className={r.absent ? "text-red-300" : ""}>{r.absent}</span> },
+          { key: "leave", label: "Leave", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "ot_hours", label: "OT h", className: "whitespace-nowrap text-right tabular-nums" },
         ]} />
     </>
   );

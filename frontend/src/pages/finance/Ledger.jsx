@@ -10,6 +10,7 @@ import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { useSearchParams } from "react-router-dom";
 import { money, today } from "./common";
+import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
 
 const VIEWS = [["journal", "Journal"], ["tb", "Trial balance"], ["coa", "Chart of accounts"], ["adjust", "Adjustments"], ["periods", "Periods"]];
@@ -23,7 +24,7 @@ function EntryDialog({ entry, onClose, onReversed }) {
   if (!entry) return null;
   const reversible = entry.source?.type === "manual" && !entry.reversed_by && !entry.reversal_of && can("finance", "approve") && can("finance", "edit");
   return (
-    <FormDialog open onOpenChange={(o) => !o && onClose()} wide title={`${entry.number} · ${entry.date}`} description={entry.memo}
+    <FormDialog open onOpenChange={(o) => !o && onClose()} wide title={`${entry.number} · ${fmtDay(entry.date)}`} description={entry.memo}
       submitLabel={reversible ? "Post reversal" : "Close"} busy={busy === "r"}
       onSubmit={async () => { if (!reversible) { onClose(); return; } if (await run("r", () => api.post(`/finance/journals/${entry.id}/reverse`, { reason }), "Reversal posted")) onReversed(); }}>
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Entry lines">
@@ -34,11 +35,11 @@ function EntryDialog({ entry, onClose, onReversed }) {
               <tr key={i} className="text-white/85">
                 <td className="py-1.5 pr-3">{l.account} {l.account_name}</td>
                 <td className="py-1.5 pr-3 text-white/55">{Object.entries(l.dims || {}).filter(([k]) => k !== "country").map(([, v]) => v).join(" · ")}</td>
-                <td className="py-1.5 text-right tabular-nums">{l.debit_minor ? money(l.debit_minor, entry.currency) : ""}</td>
-                <td className="py-1.5 pl-3 text-right tabular-nums">{l.credit_minor ? money(l.credit_minor, entry.currency) : ""}</td>
+                <td className="whitespace-nowrap py-1.5 text-right tabular-nums">{l.debit_minor ? money(l.debit_minor, entry.currency) : ""}</td>
+                <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{l.credit_minor ? money(l.credit_minor, entry.currency) : ""}</td>
               </tr>
             ))}
-            <tr className="font-semibold text-white"><td className="pt-2">Total</td><td /><td className="pt-2 text-right tabular-nums">{money(entry.total_minor, entry.currency)}</td><td className="pt-2 text-right tabular-nums">{money(entry.total_minor, entry.currency)}</td></tr>
+            <tr className="font-semibold text-white"><td className="pt-2">Total</td><td /><td className="whitespace-nowrap pt-2 text-right tabular-nums">{money(entry.total_minor, entry.currency)}</td><td className="whitespace-nowrap pt-2 pl-3 text-right tabular-nums">{money(entry.total_minor, entry.currency)}</td></tr>
           </tbody>
         </table>
       </div>
@@ -66,10 +67,10 @@ function Journal({ company }) {
       <DataTable rows={data?.items} loading={loading} exportDataset="journal_entries" onRowClick={setOpen}
         columns={[
           { key: "number", label: "Entry", render: (e) => <span className="whitespace-nowrap">{e.number}</span> },
-          { key: "date", label: "Date", render: (e) => <span className="whitespace-nowrap">{e.date}</span> }, { key: "memo", label: "Memo" },
-          { key: "src", label: "Source", render: (e) => `${(e.source?.type || "").replace(/_/g, " ")}${e.source?.number ? ` ${e.source.number}` : ""}` },
+          { key: "date", label: "Date", render: (e) => <span className="whitespace-nowrap">{fmtDay(e.date)}</span> }, { key: "memo", label: "Memo" },
+          { key: "src", label: "Source", className: "min-w-[10rem]", render: (e) => `${(e.source?.type || "").replace(/_/g, " ")}${e.source?.number ? ` ${e.source.number}` : ""}` },
           { key: "status", label: "", render: (e) => e.status === "reversed" ? <Status value="reversed" /> : e.reversal_of ? "reversal" : "" },
-          { key: "total", label: "Amount", className: "text-right", render: (e) => money(e.total_minor, e.currency) },
+          { key: "total", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (e) => money(e.total_minor, e.currency) },
         ]} />
       <EntryDialog entry={open} onClose={() => setOpen(null)} onReversed={() => { setOpen(null); reload(); }} />
     </>
@@ -90,8 +91,8 @@ function TrialBalance({ company }) {
           </p>
           <DataTable rows={data.items} rowKey="account" columns={[
             { key: "account", label: "Account", render: (r) => `${r.account} ${r.name}` }, { key: "type", label: "Type" },
-            { key: "dr", label: "Debit", className: "text-right", render: (r) => r.debit_minor ? money(r.debit_minor, data.currency) : "" },
-            { key: "cr", label: "Credit", className: "text-right", render: (r) => r.credit_minor ? money(r.credit_minor, data.currency) : "" },
+            { key: "dr", label: "Debit", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.debit_minor ? money(r.debit_minor, data.currency) : "" },
+            { key: "cr", label: "Credit", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.credit_minor ? money(r.credit_minor, data.currency) : "" },
           ]} />
         </>
       )}
@@ -117,10 +118,10 @@ function Accounts({ company }) {
       </div>
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} columns={[
-        { key: "code", label: "Code" }, { key: "name", label: "Name" }, { key: "type", label: "Type" },
+        { key: "code", label: "Code", className: "whitespace-nowrap tabular-nums" }, { key: "name", label: "Name" }, { key: "type", label: "Type" },
         { key: "cf", label: "Cash flow", render: (a) => a.cf || "" },
         { key: "flags", label: "", render: (a) => [a.intercompany && "intercompany", a.control && "control", !a.active && "inactive"].filter(Boolean).join(", ") },
-        { key: "bal", label: "Balance", className: "text-right", render: (a) => money(a.balance_minor, data.currency) },
+        { key: "bal", label: "Balance", className: "whitespace-nowrap text-right tabular-nums", render: (a) => money(a.balance_minor, data.currency) },
       ]} />
       <FormDialog open={open} onOpenChange={setOpen} title="Add account" busy={busy === "a"} onSubmit={save}>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -163,10 +164,10 @@ function Adjustments({ company }) {
         {can("finance", "create") && <Button onClick={() => setOpen(true)}><Plus size={14} /> New journal</Button>}
       </div>
       <DataTable rows={data?.items} empty="No manual journals yet." columns={[
-        { key: "date", label: "Date" }, { key: "company_id", label: "Company" }, { key: "memo", label: "Memo" },
+        { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "company_id", label: "Company", className: "whitespace-nowrap" }, { key: "memo", label: "Memo" },
         { key: "by", label: "Requested by", render: (r) => r.requested_by?.name },
-        { key: "status", label: "Status", render: (r) => <><Status value={r.status} />{r.entry_number ? ` ${r.entry_number}` : ""}{r.error ? ` ${r.error}` : ""}</> },
-        { key: "total", label: "Amount", className: "text-right", render: (r) => money(r.total_minor, r.currency) },
+        { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <><Status value={r.status} />{r.entry_number ? ` ${r.entry_number}` : ""}{r.error ? ` ${r.error}` : ""}</> },
+        { key: "total", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.total_minor, r.currency) },
       ]} />
       <FormDialog open={open} onOpenChange={setOpen} wide title="New manual journal" busy={busy === "j"} onSubmit={save} submitLabel="Send for approval"
         description={`${company} · amounts in the company's currency`}>
@@ -218,7 +219,7 @@ function Periods({ company }) {
         </div>
       )}
       <DataTable rows={data?.items} empty="Every month is open." columns={[
-        { key: "period", label: "Month" }, { key: "status", label: "Status", render: (p) => <Status value={p.status === "closed" ? "closed" : "open"} /> },
+        { key: "period", label: "Month", render: (p) => fmtDay(p.period) }, { key: "status", label: "Status", render: (p) => <Status value={p.status === "closed" ? "closed" : "open"} /> },
         { key: "by", label: "By", render: (p) => (p.status === "closed" ? p.closed_by?.name : p.reopened_by?.name) },
       ]} />
     </>

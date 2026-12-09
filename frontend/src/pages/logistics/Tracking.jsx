@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { Badge, Button, Input } from "@/components/ui";
 import { FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
+import { fmtDay } from "../dayText";
 
 /**
  * INT-07: carrier tracking for one shipment, rendered inside the shipment card on the order page.
@@ -47,7 +48,7 @@ export default function Tracking({ shipment, onChange }) {
           <span className="font-semibold text-white/80">Carrier tracking</span>
           {t.tracking_status && <Status value={t.tracking_status} />}
           {t.eta && <span className="text-white/70">ETA {t.eta}</span>}
-          {t.delayed && t.eta && t.committed_date && t.eta > t.committed_date && <Badge tone="amber">Later than committed {t.committed_date}</Badge>}
+          {t.delayed && t.eta && t.committed_date && t.eta > t.committed_date && <Badge tone="amber">Later than committed {fmtDay(t.committed_date)}</Badge>}
           {t.refreshed_at && <span className="text-white/50">checked {fmtDateTime(t.refreshed_at)}</span>}
         </div>
         {edit && (

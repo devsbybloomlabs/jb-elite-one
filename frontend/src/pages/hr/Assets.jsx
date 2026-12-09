@@ -39,11 +39,11 @@ export default function Assets() {
       </div>
       <DataTable rows={assets.data?.items} loading={assets.loading} error={assets.error} exportDataset="company_assets" empty="No assets."
         columns={[
-          { key: "tag", label: "Tag", render: (a) => <><span className="text-white">{a.tag}</span><span className="block text-xs text-white/45">{a.serial_no}</span></> },
+          { key: "tag", label: "Tag", className: "whitespace-nowrap", render: (a) => <><span className="text-white">{a.tag}</span><span className="block text-xs text-white/45">{a.serial_no}</span></> },
           { key: "name", label: "Asset", render: (a) => <>{a.name}<span className="block text-xs text-white/45">{a.category}</span></> },
           { key: "who", label: "Assigned to", render: (a) => a.assigned_to?.name || "-" },
           { key: "status", label: "Status", render: (a) => <Badge tone={{ available: "green", assigned: "blue", repair: "amber", retired: "neutral" }[a.status]}>{a.status}</Badge> },
-          { key: "act", label: "", className: "text-right", render: (a) => edit && (
+          { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (a) => edit && (
             a.status === "available" ? <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setDlg({ kind: "assign", a })}>Assign</Button>
               : a.status === "assigned" ? <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setDlg({ kind: "return", a, condition: "good" })}>Return</Button> : null) },
         ]} />
@@ -57,7 +57,7 @@ export default function Assets() {
           { key: "who", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.number}</span></> },
           { key: "type", label: "Request", render: (r) => <>{r.type_label}<span className="block text-xs text-white/50">{r.details}</span></> },
           { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
-          { key: "act", label: "", className: "text-right", render: (r) => (
+          { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2">
               {r.approval_id && <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${r.approval_id}`}>Approval</Link>}
               {edit && r.status === "approved" && <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setDlg({ kind: "done", r })}>Mark done</Button>}

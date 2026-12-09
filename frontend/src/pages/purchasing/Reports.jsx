@@ -30,7 +30,7 @@ export function Invoices() {
           { key: "po_number", label: "PO", render: (i) => <button type="button" className="text-jb-soft hover:underline" onClick={() => nav(`/purchasing/orders/${i.po_id}`)}>{i.po_number}</button> },
           { key: "status", label: "Match", render: (i) => <Status value={i.status} /> },
           { key: "issues", label: "Issues", render: (i) => i.match.issues.join("; ") },
-          { key: "total", label: "Total", className: "text-right", render: (i) => fmtMoney(i.total_minor, i.currency) },
+          { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (i) => fmtMoney(i.total_minor, i.currency) },
           { key: "act", label: "", render: (i) => (i.status === "discrepancy" && can("purchasing", "approve") ? <Button variant="ghost" onClick={() => setResolving(i)}>Accept variance</Button> : "") },
         ]} />
       <FormDialog open={!!resolving} onOpenChange={(o) => !o && setResolving(null)} title="Accept invoice variance" busy={busy === "s"} onSubmit={accept}>
@@ -47,10 +47,10 @@ export function LeadTimes() {
       <PageHeader title="Supplier lead times" sub="Committed vs actual delivery per supplier, from goods receipts." />
       <DataTable rows={data?.items} rowKey="supplier_code" loading={loading} error={error} exportDataset="suppliers" columns={[
         { key: "name", label: "Supplier" },
-        { key: "standard_lead_days", label: "Standard lead time", className: "text-right", render: (s) => (s.standard_lead_days ? `${s.standard_lead_days} days` : "") },
-        { key: "deliveries", label: "Deliveries", className: "text-right" },
-        { key: "on_time_pct", label: "On time", className: "text-right", render: (s) => (s.on_time_pct == null ? "-" : <Badge tone={s.on_time_pct >= 80 ? "green" : s.on_time_pct >= 60 ? "amber" : "red"}>{s.on_time_pct}%</Badge>) },
-        { key: "avg_days_late", label: "Avg days late", className: "text-right", render: (s) => s.avg_days_late ?? "-" },
+        { key: "standard_lead_days", label: "Standard lead time", className: "whitespace-nowrap text-right tabular-nums", render: (s) => (s.standard_lead_days ? `${s.standard_lead_days} days` : "") },
+        { key: "deliveries", label: "Deliveries", className: "whitespace-nowrap text-right tabular-nums" },
+        { key: "on_time_pct", label: "On time", className: "whitespace-nowrap text-right tabular-nums", render: (s) => (s.on_time_pct == null ? "-" : <Badge tone={s.on_time_pct >= 80 ? "green" : s.on_time_pct >= 60 ? "amber" : "red"}>{s.on_time_pct}%</Badge>) },
+        { key: "avg_days_late", label: "Avg days late", className: "whitespace-nowrap text-right tabular-nums", render: (s) => s.avg_days_late ?? "-" },
       ]} />
     </>
   );

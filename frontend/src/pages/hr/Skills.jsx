@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -5,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, useAction } from "@/components/biz";
 import { CompanySelect, LEVEL_TONE, todayIso } from "./common";
+import { fmtDay } from "../dayText";
 
 const CERT_TONE = { expired: "red", expiring: "amber", valid: "green", no_expiry: "neutral" };
 
@@ -92,7 +94,7 @@ export default function Skills() {
           <>
             <Button variant="ghost" onClick={() => setDlg({ kind: "skill", level: "3" })}>Set a skill</Button>
             <Button variant="ghost" onClick={() => setDlg({ kind: "cert" })}>Add certification</Button>
-            <Button onClick={() => setDlg({ kind: "training", company_id: company || "JBE-PH", date: todayIso(), hours: "8", skill_level: "2" })}>Add training</Button>
+            <Button onClick={() => setDlg({ kind: "training", company_id: company || "JBE-PH", date: todayIso(), hours: "8", skill_level: "2" })}><Plus size={15} /> Add training</Button>
           </>
         )} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
@@ -116,7 +118,7 @@ export default function Skills() {
             {(trainings.data?.items || []).map((t) => (
               <li key={t.id} className="rounded-xl border border-white/[0.06] p-3 text-sm">
                 <p className="font-medium text-white">{t.title}</p>
-                <p className="text-xs text-white/50">{t.date} · {t.hours} h · {t.provider || "In-house"}{t.skill ? ` · raises ${t.skill} to ${t.skill_level}` : ""}</p>
+                <p className="text-xs text-white/50">{fmtDay(t.date)} · {t.hours} h · {t.provider || "In-house"}{t.skill ? ` · raises ${t.skill} to ${t.skill_level}` : ""}</p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {t.attendees.map((a) => (
                     <li key={a.id} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-1 text-xs">

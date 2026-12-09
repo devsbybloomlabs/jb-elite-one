@@ -5,6 +5,7 @@ import { Alert, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { useApi } from "@/lib/useApi";
 import { amt, useFinance } from "./kit";
+import { fmtDay } from "../dayText";
 
 const SOURCE_LABEL = {
   invoice: "Sales invoice", receipt: "Receipt", supplier_invoice: "Purchase invoice", ap_payment: "Payment",
@@ -36,14 +37,14 @@ export default function AccountTransactions() {
   return (
     <>
       <PageHeader title={d ? `${d.account} ${d.name}` : "Account"}
-        sub={d && `${d.start ? `${d.start} to ${d.end}` : `Everything to ${d.end}`}, ${d.currency}. Closing balance ${amt(d.closing_minor)}.`}
+        sub={d && `${d.start ? `${fmtDay(d.start)} to ${fmtDay(d.end)}` : `Everything to ${fmtDay(d.end)}`}, ${d.currency}. Closing balance ${amt(d.closing_minor)}.`}
         actions={<Link to="/finance" className="text-sm text-white/60 hover:text-white">Back to Summary</Link>} />
       {error && <Alert>{error}</Alert>}
       {d?.truncated && <Alert kind="warning">Showing the first 5,000 lines. Narrow the dates.</Alert>}
       <DataTable rows={rows} loading={loading} empty="No transactions in this period."
         totals={d && { balance: amt(d.closing_minor) }} totalsLabel="Closing balance"
         columns={[
-          { key: "date", label: "Date", className: "whitespace-nowrap" },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (t) => fmtDay(t.date) },
           { key: "number", label: "Entry", className: "whitespace-nowrap", render: (t) => t.number || "" },
           { key: "source", label: "From", className: "whitespace-nowrap", render: (t) => {
             if (t.opening) return "";
@@ -52,9 +53,9 @@ export default function AccountTransactions() {
             return to ? <Link to={to} className="text-jb-soft hover:underline">{label}</Link> : label;
           } },
           { key: "memo", label: "Description", render: (t) => <span className={t.opening ? "text-white/55" : ""}>{t.memo}</span> },
-          { key: "debit", label: "Debit", className: "text-right tabular-nums", render: (t) => (t.debit_minor ? amt(t.debit_minor) : "") },
-          { key: "credit", label: "Credit", className: "text-right tabular-nums", render: (t) => (t.credit_minor ? amt(t.credit_minor) : "") },
-          { key: "balance", label: "Balance", className: "text-right tabular-nums", render: (t) => amt(t.balance_minor) },
+          { key: "debit", label: "Debit", className: "whitespace-nowrap text-right tabular-nums", render: (t) => (t.debit_minor ? amt(t.debit_minor) : "") },
+          { key: "credit", label: "Credit", className: "whitespace-nowrap text-right tabular-nums", render: (t) => (t.credit_minor ? amt(t.credit_minor) : "") },
+          { key: "balance", label: "Balance", className: "whitespace-nowrap text-right tabular-nums", render: (t) => amt(t.balance_minor) },
         ]} />
     </>
   );

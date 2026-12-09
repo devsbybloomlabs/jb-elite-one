@@ -7,6 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
+import { fmtDay } from "../dayText";
 
 /** Approve or reject the step this person holds (the approval engine checks the role). */
 export function DecideButtons({ approval, onDone }) {
@@ -41,7 +42,7 @@ function LedgerEntry({ journal }) {
   const cur = je?.currency;
   return (
     <Card title="In the ledger" actions={fin && <Link className="text-sm text-jb-soft hover:underline" to={`/finance/journal-entries?q=${encodeURIComponent(journal.number)}`}>Open the ledger</Link>}>
-      <p className="text-sm text-white/70" data-testid="claim-journal">Journal entry <span className="font-semibold text-white">{journal.number}</span>, posted {journal.date}</p>
+      <p className="text-sm text-white/70" data-testid="claim-journal">Journal entry <span className="font-semibold text-white">{journal.number}</span>, posted {fmtDay(journal.date)}</p>
       {je?.lines?.length > 0 && (
         <table className="mt-3 w-full text-sm">
           <thead><tr className="text-left text-xs text-white/50"><th className="py-1 font-medium">Account</th><th className="py-1 text-right font-medium">Debit</th><th className="py-1 text-right font-medium">Credit</th></tr></thead>
@@ -78,7 +79,7 @@ export default function ClaimDetail() {
   return (
     <>
       <Link to={mine ? "/expenses" : "/expenses/approvals"} className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> {mine ? "My claims" : "Approvals"}</Link>
-      <PageHeader title={`${c.merchant || "Claim"} · ${c.number}`} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${c.company_id}`}
+      <PageHeader title={<>{c.merchant || "Claim"} · <span className="whitespace-nowrap">{c.number}</span></>} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${c.company_id}`}
         actions={<>
           {mine && c.status === "draft" && <Button busy={busy === "submit"} onClick={() => act("submit", () => api.post(`/expenses/claims/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
           {mine && c.status === "draft" && <Button variant="ghost" busy={busy === "del"} onClick={async () => { if (await run("del", () => api.delete(`/expenses/claims/${id}`), "Draft deleted")) nav("/expenses"); }}>Delete draft</Button>}
@@ -87,11 +88,11 @@ export default function ClaimDetail() {
           <DecideButtons approval={c.approval} onDone={reload} />
         </>} />
       <section className="card mb-5 p-6">
-        <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(c.original?.amount_minor, c.original?.currency)}</p>
+        <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(c.original?.amount_minor, c.original?.currency)}</p>
         <p className="mt-1 text-sm text-white/70">
           {cats.label(c.category)}{foreign ? ` · booked as ${money(c.amount_minor, c.currency)} (rate ${c.fx_rate})` : ""}
         </p>
-        <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", c.date], ["Paid with", settleLabel(c.settle_via)],
+        <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", fmtDay(c.date)], ["Paid with", settleLabel(c.settle_via)],
           c.advance_number && ["Advance", <Link className="text-jb-soft" to={`/expenses/advances/${c.advance_id}`}>{c.advance_number}</Link>],
           ["Receipt", c.receipt?.file ? <FileLink file={c.receipt.file} /> : "None attached"], c.approved_on && ["Approved on", c.approved_on],
           c.journal && ["Journal entry", can("finance")

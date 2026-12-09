@@ -9,6 +9,7 @@ import { FormDialog, Status, useAction } from "@/components/biz";
 import SearchPicker from "@/components/SearchPicker";
 import { useSearchParams } from "react-router-dom";
 import { money } from "./common";
+import { fmtDay } from "../dayText";
 import { ReconciliationRecords } from "./Cash";
 
 function Summary({ accountId, version }) {
@@ -23,7 +24,7 @@ function Summary({ accountId, version }) {
       <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl text-jb-soft">{data.matched.lines}</p><p className="text-sm text-white/70">Matched</p></div>
       <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{data.statement_balance_minor != null ? money(data.statement_balance_minor, cur) : "–"}</p>
         <p className="text-sm text-white/70">{data.statement_balance_minor != null ? "Statement closing balance" : "No balance on the last statement"}</p>
-        {data.statement_end && <p className="text-xs text-white/45">Statement to {data.statement_end}</p>}</div>
+        {data.statement_end && <p className="text-xs text-white/45">Statement to {fmtDay(data.statement_end)}</p>}</div>
       <div><p className="break-words text-2xl font-bold tabular-nums sm:text-3xl">{data.book_receipts_not_on_statement}</p><p className="text-sm text-white/70">Receipts in the books, not yet on a statement</p></div>
     </section>
   );
@@ -104,9 +105,9 @@ export default function Bank() {
           {error && <Alert>{error}</Alert>}
           <DataTable rows={data?.items} loading={loading} empty={status === "unmatched" ? "Everything on the statements is matched." : "No lines."}
             columns={[
-              { key: "date", label: "Date" },
+              { key: "date", label: "Date", className: "whitespace-nowrap", render: (l) => fmtDay(l.date) },
               { key: "description", label: "Description", render: (l) => <><p className="text-white/90">{l.description}</p><p className="text-xs text-white/50">{l.reference}</p></> },
-              { key: "amount", label: "Amount", className: "text-right", render: (l) => <span className={l.amount_minor > 0 ? "text-emerald-300" : ""}>{money(l.amount_minor, l.currency)}</span> },
+              { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (l) => <span className={l.amount_minor > 0 ? "text-emerald-300" : ""}>{money(l.amount_minor, l.currency)}</span> },
               { key: "match", label: "Match", render: (l) => l.status !== "unmatched" ? (
                 <span className="text-sm text-white/75"><Status value={l.status} /> {l.match?.label || l.ignore_reason}{l.match?.auto ? " (automatic)" : ""}</span>
               ) : (
@@ -118,7 +119,7 @@ export default function Bank() {
                       <span className="text-xs text-white/45">{money(s.amount_minor, l.currency)} · {Math.round(s.score * 100)}% sure</span>
                     </div>
                   )) : <p className="text-sm text-white/50">No match in the books.</p>}
-                  {edit && <div className="flex gap-2 pt-1">
+                  {edit && <div className="flex flex-wrap gap-2 pt-1">
                     <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ account: l.amount_minor < 0 ? "6600" : "4100", accountName: l.amount_minor < 0 ? "Bank charges" : "Service revenue", memo: l.description }); setDialog({ line: l, kind: "post" }); }}>Post to account</Button>
                     <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ reason: "" }); setDialog({ line: l, kind: "ignore" }); }}>Set aside</Button>
                   </div>}

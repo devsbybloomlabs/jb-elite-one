@@ -10,6 +10,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { money, today } from "./common";
 import { InvoicePaper, useFinance } from "./kit";
+import { fmtDay } from "../dayText";
 import "./document.css";
 
 function Entries({ entries }) {
@@ -18,15 +19,15 @@ function Entries({ entries }) {
     <div className="space-y-4">
       {entries.map((e) => (
         <div key={e.id}>
-          <p className="mb-1 text-sm text-white/85"><span className="font-semibold">{e.number}</span> · {e.date} · {e.memo} {e.status === "reversed" && <Status value="reversed" />}</p>
+          <p className="mb-1 text-sm text-white/85"><span className="font-semibold">{e.number}</span> · {fmtDay(e.date)} · {e.memo} {e.status === "reversed" && <Status value="reversed" />}</p>
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`Entry ${e.number}`}>
             <table className="w-full min-w-[420px] text-sm">
               <tbody>
                 {e.lines.map((l, i) => (
                   <tr key={i} className="text-white/75">
                     <td className="py-1 pr-3">{l.account} {l.account_name}</td>
-                    <td className="py-1 text-right tabular-nums">{l.debit_minor ? money(l.debit_minor, e.currency) : ""}</td>
-                    <td className="py-1 pl-3 text-right tabular-nums">{l.credit_minor ? money(l.credit_minor, e.currency) : ""}</td>
+                    <td className="whitespace-nowrap py-1 text-right tabular-nums">{l.debit_minor ? money(l.debit_minor, e.currency) : ""}</td>
+                    <td className="whitespace-nowrap py-1 pl-3 text-right tabular-nums">{l.credit_minor ? money(l.credit_minor, e.currency) : ""}</td>
                   </tr>
                 ))}
               </tbody>
@@ -54,12 +55,12 @@ export default function InvoiceDetail() {
   const open = ["issued", "partially_paid"].includes(inv.status);
   const companyName = companies.find((c) => c.value === inv.company_id)?.label || inv.company_id;
   const mailto = `mailto:${inv.customer_email || ""}?subject=${encodeURIComponent(`Sales invoice ${inv.number} from ${companyName}`)}&body=${encodeURIComponent(
-    `Hello,\n\nSales invoice ${inv.number} for ${money(inv.total_minor, inv.currency)} is due on ${inv.due_date}.\n\nThank you.`)}`;
+    `Hello,\n\nSales invoice ${inv.number} for ${money(inv.total_minor, inv.currency)} is due on ${fmtDay(inv.due_date)}.\n\nThank you.`)}`;
   const edit = can("finance", "edit");
   return (
     <>
       <Link to="/finance/sales-invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Sales invoices</Link>
-      <PageHeader title={inv.number ? `Invoice ${inv.number}` : "Draft invoice"} sub={`${inv.customer_name}${inv.so_number ? ` · ${inv.so_number}` : ""}${inv.milestone ? ` · ${inv.milestone.label}` : ""}`}
+      <PageHeader title={inv.number ? <>Invoice <span className="whitespace-nowrap">{inv.number}</span></> : "Draft invoice"} sub={`${inv.customer_name}${inv.so_number ? ` · ${inv.so_number}` : ""}${inv.milestone ? ` · ${inv.milestone.label}` : ""}`}
         actions={<>
           {inv.status === "draft" && edit && <Button busy={busy === "issue"} onClick={() => act("issue", () => api.post(`/finance/invoices/${id}/issue`, {}), "Invoice issued and posted")}>Issue invoice</Button>}
           {open && edit && <Button onClick={() => { setF({ amount: fromMinor(inv.balance_minor), date: today(), method: "bank_transfer", reference: "" }); setDialog("receipt"); }}>Record receipt</Button>}
@@ -79,11 +80,11 @@ export default function InvoiceDetail() {
                 <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(inv.balance_minor, inv.currency)}</p>
                 <p className="mt-1 text-sm text-white/70">{inv.status === "paid" ? "Paid in full" : inv.status === "void" ? "Voided" : `Owed of ${money(inv.total_minor, inv.currency)}`}</p>
               </div>
-              <div className="flex items-center gap-2"><Status value={inv.status} />{inv.overdue && <Status value="overdue" />}{inv.hold && <Badge tone="amber">reminders paused</Badge>}</div>
+              <div className="flex flex-wrap items-center gap-2"><Status value={inv.status} />{inv.overdue && <Badge tone="red">Overdue {inv.days_overdue} {inv.days_overdue === 1 ? "day" : "days"}</Badge>}{inv.hold && <Badge tone="amber">reminders paused</Badge>}</div>
             </div>
             <div className="mt-6">
-              <KeyVals items={[["Issued", inv.issue_date], ["Due", inv.due_date ? `${inv.due_date}${inv.overdue ? ` (${inv.days_overdue} days late)` : ""}` : `${inv.terms_days} days after issue`],
-                ["Terms", `${inv.terms_days} days`], ["Send to", inv.customer_email], inv.promise_date && ["Promised to pay", inv.promise_date],
+              <KeyVals narrow items={[["Issued", fmtDay(inv.issue_date)], ["Due", inv.due_date ? fmtDay(inv.due_date) : `${inv.terms_days} days after issue`],
+                ["Terms", `${inv.terms_days} days`], ["Send to", inv.customer_email], inv.promise_date && ["Promised to pay", fmtDay(inv.promise_date)],
                 inv.functional && inv.functional.currency !== inv.currency && ["Booked at", `${money(inv.functional.total_minor, inv.functional.currency)} (rate ${inv.functional.rate})`],
                 inv.credit_note && ["Credit note", inv.credit_note.number]]} />
             </div>
@@ -97,8 +98,8 @@ export default function InvoiceDetail() {
               <ul className="space-y-2 text-sm">
                 {inv.receipts.map((r) => (
                   <li key={r.id} className="flex justify-between gap-2">
-                    <span className="text-white/75">{r.date} · {r.reference || r.method}{r.reconciled ? " · reconciled" : ""}</span>
-                    <span className="tabular-nums text-emerald-300">{money(r.amount_minor, r.currency)}</span>
+                    <span className="min-w-0 break-words text-white/75">{fmtDay(r.date)} · {r.reference || r.method}{r.reconciled ? " · reconciled" : ""}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-emerald-300">{money(r.amount_minor, r.currency)}</span>
                   </li>
                 ))}
               </ul>
@@ -110,7 +111,7 @@ export default function InvoiceDetail() {
                 <div key={i} className="mb-3 text-sm">
                   <div className="text-white/50">{fmtDateTime(x.at)} · {x.k === "r" ? <>Reminder <Status value={x.status} /></> : (x.by?.name || "")}</div>
                   {x.k === "r" ? <details className="text-white/80"><summary className="cursor-pointer">{x.subject}</summary><p className="mt-1 whitespace-pre-line text-white/70">{x.body}</p></details>
-                    : <p className="text-white/80">{x.kind === "promise" ? `Promise to pay by ${x.promise_date}: ` : x.kind === "hold" ? "Reminders paused: " : x.kind === "resume" ? "Reminders resumed: " : ""}{x.text}</p>}
+                    : <p className="text-white/80">{x.kind === "promise" ? `Promise to pay by ${fmtDay(x.promise_date)}: ` : x.kind === "hold" ? "Reminders paused: " : x.kind === "resume" ? "Reminders resumed: " : ""}{x.text}</p>}
                 </div>
               ))}
             {!inv.reminders?.length && !inv.notes?.length && <p className="text-sm text-white/50">Reminders go out automatically from 3 days before the due date.</p>}

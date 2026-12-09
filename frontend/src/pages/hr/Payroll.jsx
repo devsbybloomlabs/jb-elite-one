@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -13,6 +13,7 @@ import { CompanySelect, Figure, Figures, Payslip, cycleLabel, money, thisMonth, 
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from "@/components/ui/shadcn/dialog";
+import { fmtDay } from "../dayText";
 
 export function PayslipDialog({ path, onClose }) {
   const { data, error } = useApi(path);
@@ -43,7 +44,7 @@ function RunDetail({ id }) {
   return (
     <>
       <Link to="/hr/payroll" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Payroll runs</Link>
-      <PageHeader title={`${r.number} · ${r.period}`} sub={`${r.company_id} · ${cycleLabel(r)} (${r.start} to ${r.end}) · pay date ${r.pay_date}${r.kind === "partial" ? " · selected employees" : ""}`}
+      <PageHeader title={<><span className="whitespace-nowrap">{r.number}</span> · {fmtDay(r.period)}</>} sub={`${r.company_id} · ${cycleLabel(r)} (${fmtDay(r.start)} to ${fmtDay(r.end)}) · pay date ${fmtDay(r.pay_date)}${r.kind === "partial" ? " · selected employees" : ""}`}
         actions={edit && (
           <>
             {["draft", "computed", "rejected"].includes(r.status) && <Button variant={r.status === "draft" ? "primary" : "ghost"} busy={busy === "c"} onClick={() => act("c", "compute", "Computed")}>{r.status === "draft" ? "Compute" : "Recompute"}</Button>}
@@ -60,7 +61,7 @@ function RunDetail({ id }) {
       </div>
       {r.warnings?.length > 0 && <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}</Alert></div>}
       <Figures label="Run totals">
-        <Figure label="Net pay" value={whole(t.net_minor, cur)} tone="blue" note={`${r.employee_count} employees`} />
+        <Figure label="Net pay" value={whole(t.net_minor, cur)} tone="blue" note={`${r.employee_count} ${r.employee_count === 1 ? "employee" : "employees"}`} />
         <Figure label="Gross pay" value={whole(t.gross_minor, cur)} note="Basic, allowances, overtime" />
         <Figure label="Commissions and reimbursements" value={whole(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued inputs`} />
         <Figure label="Statutory and tax" value={whole(t.employee_contrib_minor + t.employer_contrib_minor + t.withholding_minor, cur)} note="Employee + employer + withholding" />
@@ -71,10 +72,10 @@ function RunDetail({ id }) {
             exportDataset="payslips"
             columns={[
               { key: "name", label: "Employee", render: (s) => <><span className="text-white">{s.employee.name}</span><span className="block text-xs text-white/45">{s.department}</span></> },
-              { key: "gross", label: "Gross", className: "text-right", render: (s) => money(s.gross_minor, cur) },
-              { key: "extra", label: "Comm. + reimb.", className: "text-right", render: (s) => money(s.commission_minor + s.reimbursement_minor, cur) },
-              { key: "ded", label: "Deductions", className: "text-right", render: (s) => money(s.employee_contrib_minor + s.withholding_minor + s.other_deductions_minor + s.advance_deductions_minor, cur) },
-              { key: "net", label: "Net", className: "text-right", render: (s) => <span className={s.net_minor < 0 ? "text-red-300" : "text-white"}>{money(s.net_minor, cur)}</span> },
+              { key: "gross", label: "Gross", className: "whitespace-nowrap text-right tabular-nums", render: (s) => money(s.gross_minor, cur) },
+              { key: "extra", label: "Comm. + reimb.", className: "whitespace-nowrap text-right tabular-nums", render: (s) => money(s.commission_minor + s.reimbursement_minor, cur) },
+              { key: "ded", label: "Deductions", className: "whitespace-nowrap text-right tabular-nums", render: (s) => money(s.employee_contrib_minor + s.withholding_minor + s.other_deductions_minor + s.advance_deductions_minor, cur) },
+              { key: "net", label: "Net", className: "whitespace-nowrap text-right tabular-nums", render: (s) => <span className={s.net_minor < 0 ? "text-red-300" : "text-white"}>{money(s.net_minor, cur)}</span> },
             ]} />
         </div>
         <div className="space-y-5">
@@ -180,7 +181,7 @@ export default function Payroll() {
   return (
     <>
       <PageHeader title="Payroll" sub="Runs per company and period: attendance, leave, overtime, reimbursements and commissions, then approval and the ledger."
-        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}>New payroll run</Button>} />
+        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}><Plus size={15} /> New payroll run</Button>} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
       {queued.length > 0 && (
         <p className="mb-3 text-sm text-white/70">{queued.length} payroll input{queued.length > 1 ? "s" : ""} waiting for the next run
@@ -189,11 +190,11 @@ export default function Payroll() {
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} loading={loading} exportDataset="payroll_runs" onRowClick={(r) => nav(`/hr/payroll/${r.id}`)} empty="No payroll runs yet."
         columns={[
-          { key: "number", label: "Run", render: (r) => <><span className="text-white">{r.number}</span><span className="block text-xs text-white/45">{r.company_id}</span></> },
-          { key: "period", label: "Period", render: (r) => <>{r.period}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
-          { key: "employee_count", label: "People", className: "text-right" },
-          { key: "gross", label: "Gross", className: "text-right", render: (r) => money(r.totals.gross_minor, r.currency) },
-          { key: "net", label: "Net", className: "text-right", render: (r) => money(r.totals.net_minor, r.currency) },
+          { key: "number", label: "Run", className: "whitespace-nowrap", render: (r) => <><span className="text-white">{r.number}</span><span className="block text-xs text-white/45">{r.company_id}</span></> },
+          { key: "period", label: "Period", className: "whitespace-nowrap", render: (r) => <>{fmtDay(r.period)}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
+          { key: "employee_count", label: "People", className: "whitespace-nowrap text-right tabular-nums" },
+          { key: "gross", label: "Gross", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.totals.gross_minor, r.currency) },
+          { key: "net", label: "Net", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.totals.net_minor, r.currency) },
           { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
         ]} />
       {f && (

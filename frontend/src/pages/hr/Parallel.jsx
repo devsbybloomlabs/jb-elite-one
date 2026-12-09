@@ -56,9 +56,9 @@ export default function Parallel() {
       <DataTable rows={data?.items} rowKey="employee_no" empty="Nothing to compare for this period."
         columns={[
           { key: "name", label: "Employee", render: (r) => <><span className="text-white">{r.name || "-"}</span><span className="block text-xs text-white/45">{r.employee_no}</span></> },
-          { key: "legacy", label: "Current tool net", className: "text-right", render: (r) => (r.legacy_net_minor == null ? "-" : money(r.legacy_net_minor, cur)) },
-          { key: "platform", label: "Platform net", className: "text-right", render: (r) => (r.platform_net_minor == null ? "-" : money(r.platform_net_minor, cur)) },
-          { key: "diff", label: "Difference", className: "text-right", render: (r) => <span className={r.flagged ? "text-red-300" : "text-white/60"}>{money(r.diff_minor, cur)}</span> },
+          { key: "legacy", label: "Current tool net", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.legacy_net_minor == null ? "-" : money(r.legacy_net_minor, cur)) },
+          { key: "platform", label: "Platform net", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.platform_net_minor == null ? "-" : money(r.platform_net_minor, cur)) },
+          { key: "diff", label: "Difference", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className={r.flagged ? "text-red-300" : "text-white/60"}>{money(r.diff_minor, cur)}</span> },
           { key: "status", label: "Result", render: (r) => <Badge tone={TONE[r.status]}>{r.status.replace(/_/g, " ")}</Badge> },
         ]} />
     </>

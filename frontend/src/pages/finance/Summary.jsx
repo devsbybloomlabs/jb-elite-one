@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/
 import { useApi } from "@/lib/useApi";
 import { fmtCompact } from "@/lib/format";
 import { amt, useFinance } from "./kit";
+import { fmtDay } from "../dayText";
 
 const sumOf = (rows, pred) => rows.filter(pred).reduce((s, r) => s + r.amount_minor, 0);
 
@@ -19,7 +20,7 @@ function Figures({ d }) {
     { n: sumOf(assets, (r) => /^10/.test(r.account)), label: "Cash in bank and on hand", to: "/finance/bank-accounts" },
     { n: sumOf(assets, (r) => r.account === "1100"), label: "Owed to us by customers", to: "/finance/sales-invoices" },
     { n: sumOf(liab, (r) => r.account === "2000"), label: "We owe suppliers", to: "/finance/purchase-invoices" },
-    { n: d.profit_and_loss.net_profit_minor, label: `Net profit since ${d.start}`, to: "/finance/statements" },
+    { n: d.profit_and_loss.net_profit_minor, label: `Net profit since ${fmtDay(d.start)}`, to: "/finance/statements" },
   ];
   return (
     <ul className="grid grid-cols-2 gap-x-8 gap-y-6 md:grid-cols-4">
@@ -81,7 +82,7 @@ function Period({ value, onApply }) {
       <PopoverContent align="end" className="w-72 space-y-3 border-white/10 bg-ink-800 text-white">
         <Input label="From" type="date" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} />
         <Input label="To" type="date" value={v.end} onChange={(e) => setV({ ...v, end: e.target.value })} />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={() => { onApply(v); setOpen(false); }}>Apply</Button>
           <Button variant="ghost" onClick={() => { onApply({ start: "", end: "" }); setOpen(false); }}>This financial year</Button>
         </div>
@@ -119,7 +120,7 @@ export default function Summary() {
   return (
     <>
       <PageHeader title="Summary"
-        sub={d ? `${company?.label || ""}, ${d.currency}. Balance sheet at ${d.end}; profit and loss from ${d.start}.` : company?.label}
+        sub={d ? `${company?.label || ""}, ${d.currency}. Balance sheet at ${fmtDay(d.end)}; profit and loss from ${fmtDay(d.start)}.` : company?.label}
         actions={<Period value={range} onApply={setRange} />} />
       {error && <Alert>{error}</Alert>}
       {d && (

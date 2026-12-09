@@ -2,6 +2,7 @@
 import { fmtMoney, fmtWhole, localToday } from "@/lib/format";
 import { Status } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { fmtDay } from "../dayText";
 import { Figure as BizFigure } from "@/components/biz";
 
 export const money = (m, c) => fmtMoney(m, c || "PHP");
@@ -35,7 +36,7 @@ function Lines({ title, lines, cur }) {
       {lines.map((ln, i) => (
         <div key={ln.code + i} className="flex items-baseline justify-between gap-4 py-1 text-sm text-white/85">
           <span className="min-w-0 break-words">{ln.label}</span>
-          <span className={cn("shrink-0 tabular-nums", ln.amount_minor < 0 && "text-red-300")}>{money(ln.amount_minor, cur)}</span>
+          <span className={cn("shrink-0 whitespace-nowrap tabular-nums", ln.amount_minor < 0 && "text-red-300")}>{money(ln.amount_minor, cur)}</span>
         </div>
       ))}
     </div>
@@ -52,12 +53,12 @@ export function Payslip({ slip }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <p className="text-lg font-semibold text-white">{slip.employee?.name}</p>
-          <p className="text-xs text-white/50">{slip.employee?.employee_no} · {slip.department} · {slip.start} to {slip.end} · paid {slip.paid_on || slip.pay_date}</p>
+          <p className="text-xs text-white/50">{slip.employee?.employee_no} · {slip.department} · {fmtDay(slip.start)} to {fmtDay(slip.end)} · paid {fmtDay(slip.paid_on || slip.pay_date)}</p>
         </div>
         <Status value={slip.status} />
       </div>
       <div className="rounded-xl bg-white/[0.04] p-4">
-        <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(slip.net_minor, cur)}</p>
+        <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(slip.net_minor, cur)}</p>
         <p className="mt-1 text-sm text-white/70">Net pay</p>
       </div>
       <Lines title="Earnings" lines={L("earning")} cur={cur} />
