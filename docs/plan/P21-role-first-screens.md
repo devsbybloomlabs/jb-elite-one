@@ -126,7 +126,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       - Validity shows the date it was sent, or "30 days from issue" on drafts.
 
       A print view on `QuoteDetail.jsx` uses the invoice `document.css` pattern. Fixes SALES-4.
-- [ ] **H1 Effects foundation** (`p21-effects`, before G): the "Motion and effects" setting (Auto, Full, Light,
+- [x] **H1 Effects foundation** (`p21-effects`, before G): the "Motion and effects" setting (Auto, Full, Light,
       Off) and the one reader every animation goes through, the glass surface on the app's chrome, the React Bits
       ports, the compact branch menu and the admin background. Starts with a half-day glass spike with a go/no-go.
       Detail below.

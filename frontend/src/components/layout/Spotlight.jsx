@@ -59,7 +59,7 @@ export default function Spotlight({ open, onOpenChange, title, description, chil
         <Dialog.Overlay ref={swipe.setOverlay} className="data-[swiped=true]:!animate-none fixed inset-0 z-[60] bg-black/55 data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-150 sm:bg-black/45" />
         <Dialog.Content ref={mergeRefs(swipe.setNode)} data-testid={testid} onOpenAutoFocus={onOpenAutoFocus}
           style={{ "--sgap": GAP }}
-          className={`data-[swiped=true]:!animate-none overscroll-contain fixed inset-x-0 z-[61] flex flex-col overflow-hidden bg-ink-800 text-white outline-none
+          className={`data-[swiped=true]:!animate-none overscroll-contain fixed inset-x-0 z-[61] flex flex-col overflow-hidden glass text-white outline-none
             max-sm:top-[calc(var(--vvt,0px)+var(--sgap))] max-sm:h-[calc(var(--vvh,100dvh)-var(--sgap))] max-sm:rounded-t-[28px] max-sm:border-t max-sm:border-white/[0.06]
             max-sm:pb-[calc(env(safe-area-inset-bottom,0px)*(1-var(--kb,0)))] max-sm:[transition:top_260ms_cubic-bezier(0.32,0.72,0,1),height_260ms_cubic-bezier(0.32,0.72,0,1)]
             data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-200 max-sm:data-[state=open]:slide-in-from-bottom-6 max-sm:data-[state=closed]:slide-out-to-bottom-6

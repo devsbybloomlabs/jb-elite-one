@@ -14,13 +14,14 @@
  * - The element is marked `data-swiped` when it leaves this way so its CSS exit animation is skipped (it is already gone).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reducedMotion } from "@/lib/effects";
 
 const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const LOCK = 8;            // px before we decide which way a gesture goes
 const FLING = 0.45;        // px per ms that counts as a flick
 const FRACTION = 0.35;     // of the sheet's size
 
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
 const SKIP = "input[type=range], [data-no-swipe]";
 
 export function useSwipeDismiss({ side = "bottom", onDismiss, enabled = true, shouldDismiss, onBlocked }) {

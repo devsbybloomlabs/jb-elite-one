@@ -24,6 +24,7 @@ import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { useRouteEnter } from "@/lib/motion";
 import { bugsmashEnabled, startBugSmash } from "@/lib/bugsmash";
 import ReportBugDialog from "@/components/layout/ReportBugDialog";
+import AppBackground from "@/components/layout/AppBackground";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
@@ -89,17 +90,18 @@ function Shell() {
   const reportBug = useMemo(() => (bugsmashEnabled() ? () => { setDrawer(false); setReportOpen(true); } : null), []);
 
   return (
-    <div className="board-glow flex min-h-screen overflow-x-clip">
+    <div className="board-glow relative isolate flex min-h-screen overflow-x-clip">
+      <AppBackground />{/* P21 H1: admin background (Dot grid / Ghost fibers), behind every staff page */}
       {/* One in-flow sidebar whose width is a CSS transition (compositor-friendly easing, no JS per frame). Its contents have fixed
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
       <aside data-tour="sidebar" className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
-        <div className="surface-raised h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
+        <div className="glass h-full overflow-hidden rounded-[28px] p-3">{/* P21 H1: glass (frosted; Light and Off solid) */}
           <Sidebar modules={modules} state={navState} />
         </div>
       </aside>
 
       <Sheet open={drawer} onOpenChange={setDrawer}>
-        <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-panel p-4 text-white">
+        <SheetContent side="left" className="glass flex w-72 flex-col border-white/[0.06] p-4 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
           <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} />

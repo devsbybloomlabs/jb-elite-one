@@ -10,6 +10,7 @@ import { PresenceCtx, usePresence } from "@/lib/presence";
 import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { haptic } from "@/lib/haptics";
+import { reducedMotion } from "@/lib/effects";
 import PendingPost from "@/components/feed/PendingPost";
 import { isNetworkError, recall, remember, usePending, useSentRefresh } from "@/lib/offline";
 import useArrivals from "@/components/ui/motion/useArrivals";
@@ -73,7 +74,7 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
     haptic("light");
     setItems((xs) => [...fresh, ...xs.filter((x) => !fresh.some((f) => f.id === x.id))]);
     setFresh([]);
-    window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
   };
 
   const presence = usePresence(items.map((p) => p.actor?.id));

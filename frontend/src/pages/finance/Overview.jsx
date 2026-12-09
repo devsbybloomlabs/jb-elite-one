@@ -10,6 +10,7 @@ import { useChartColors } from "@/lib/theme";
 import { fmtDateTime } from "@/lib/format";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
+import { reducedMotion } from "@/lib/effects";
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -119,8 +120,8 @@ export default function Overview() {
                   <YAxis tickFormatter={(v) => compact(v).replace("PHP ", "")} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} width={52} />
                   <Tooltip content={<Tip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
                   <ReferenceLine y={0} stroke="rgba(255,255,255,0.25)" />
-                  <Bar dataKey="in_minor" stackId="a" fill="#1F99DD" radius={[4, 4, 0, 0]} name="In" />
-                  <Bar dataKey="out_neg" stackId="a" fill={cc.muted} radius={[0, 0, 4, 4]} name="Out" />
+                  <Bar isAnimationActive={!reducedMotion()} dataKey="in_minor" stackId="a" fill="#1F99DD" radius={[4, 4, 0, 0]} name="In" />
+                  <Bar isAnimationActive={!reducedMotion()} dataKey="out_neg" stackId="a" fill={cc.muted} radius={[0, 0, 4, 4]} name="Out" />
                 </BarChart>
               </ResponsiveContainer></div>
             </div>

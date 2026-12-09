@@ -14,6 +14,7 @@ import { Risk } from "./Machines";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import NativeSelect from "@/components/ui/NativeSelect";
 import FileDrop from "@/components/ui/motion/FileDrop";
+import { reducedMotion } from "@/lib/effects";
 
 const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
 const TIP = { contentStyle: { background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12, fontSize: 12 } };
@@ -93,7 +94,7 @@ function AnalysisCard({ serial }) {
                     <YAxis width={44} {...AXIS} />
                     <Tooltip {...TIP} />
                     <ReferenceLine y={a.thresholds.ppj_min} stroke="#f87171" strokeDasharray="4 4" />
-                    <Line type="monotone" dataKey="ppj" name="PPJ" stroke="#1F99DD" strokeWidth={2} dot={false} />
+                    <Line isAnimationActive={!reducedMotion()} type="monotone" dataKey="ppj" name="PPJ" stroke="#1F99DD" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer></div>
               </div>
@@ -107,7 +108,7 @@ function AnalysisCard({ serial }) {
                     <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} {...AXIS} />
                     <YAxis width={36} {...AXIS} />
                     <Tooltip {...TIP} />
-                    <Bar dataKey="jam_rate_per_10k" name="Jams per 10k" fill="rgba(31,153,221,0.6)" radius={[3, 3, 0, 0]} />
+                    <Bar isAnimationActive={!reducedMotion()} dataKey="jam_rate_per_10k" name="Jams per 10k" fill="rgba(31,153,221,0.6)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer></div>
               </div>

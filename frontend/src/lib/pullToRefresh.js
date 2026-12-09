@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef } from "react";
 import { haptic } from "@/lib/haptics";
+import { reducedMotion } from "@/lib/effects";
 
 const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const LOCK = 8;          // px before we decide which way a drag goes
@@ -28,7 +29,7 @@ let installed = false;
 let ring = null;
 let busy = false;
 
-const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
 const best = () => stack.reduce((b, h) => (!b || h.priority >= b.priority ? h : b), null);
 
 /** Resistance: one half of the finger's travel until the arming point, then it gets heavy. */

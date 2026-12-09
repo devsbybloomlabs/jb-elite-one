@@ -200,7 +200,7 @@ function Body({ open, onDone, onReportBug, phone }) {
         )}
       </Group>
 
-      <div className="sticky bottom-0 z-10 -mx-3.5 mt-auto flex flex-col gap-2 bg-ink-800 px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 lg:gap-1.5">
+      <div className="sticky bottom-0 z-10 -mx-3.5 mt-auto flex flex-col gap-2 bg-[rgb(var(--glass-tint))] px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 lg:gap-1.5">
         <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
           {THEMES.map(({ value, label, icon: I }) => (
             <button key={value} type="button" role="radio" aria-checked={pref === value} onClick={() => setPref(value)}
@@ -233,14 +233,14 @@ export function MeHost({ onReportBug }) {
     <Sheet open={open} onOpenChange={setOpen}>
       {phone ? (
         <SheetContent side="bottom" handle aria-describedby={undefined} data-testid="me-sheet"
-                      className="max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] overflow-y-auto rounded-t-[28px] border-white/[0.06] bg-ink-800 px-3.5 pb-0 pt-1.5 text-white">
+                      className="max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] overflow-y-auto rounded-t-[28px] border-white/[0.06] glass px-3.5 pb-0 pt-1.5 text-white">
           <SheetTitle className="sr-only">Me</SheetTitle>
           <SheetDescription className="sr-only">Your clock, today, shortcuts, appearance and sign out</SheetDescription>
           <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} />
         </SheetContent>
       ) : (
         <SheetContent side="right" aria-describedby={undefined} data-testid="me-sheet" overlayClassName="bg-black/30"
-                      className="inset-y-3 right-3 h-auto w-[400px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-3xl border border-white/[0.08] bg-ink-800 p-3.5 text-white shadow-2xl sm:max-w-[400px] [&>button.absolute]:hidden">
+                      className="inset-y-3 right-3 h-auto w-[400px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-3xl border border-white/[0.08] glass p-3.5 text-white shadow-2xl sm:max-w-[400px] [&>button.absolute]:hidden">
           <SheetTitle className="sr-only">Me</SheetTitle>
           <SheetDescription className="sr-only">Your clock, today, shortcuts, appearance and sign out</SheetDescription>
           <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} />

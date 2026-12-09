@@ -17,6 +17,7 @@ import { php } from "./dashboard/util";
 import InfoTip from "@/components/ui/InfoTip";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import { useChartColors } from "@/lib/theme";
+import { reducedMotion } from "@/lib/effects";
 
 const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
 const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations?status=draft,pending_approval,approved,sent", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
@@ -152,7 +153,7 @@ function FullView() {
                 <XAxis dataKey="month" tickFormatter={monthLabel} axisLine={false} tickLine={false} tick={{ fill: "rgba(255,255,255,0.45)", fontSize: 11 }} />
                 <YAxis axisLine={false} tickLine={false} width={64} tickFormatter={php} tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 11 }} />
                 <Tooltip cursor={false} content={<Tip />} />
-                <Bar dataKey="php_minor" radius={[6, 6, 6, 6]}>
+                <Bar isAnimationActive={!reducedMotion()} dataKey="php_minor" radius={[6, 6, 6, 6]}>
                   {d.sales_by_month.map((m) => <Cell key={m.month} fill={m.month === cur ? "#1F99DD" : cc.muted} />)}
                 </Bar>
               </BarChart>

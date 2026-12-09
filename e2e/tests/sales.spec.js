@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, pick } = require("../support/helpers");
 
 const SKU = "SPR-BELT-TH";
 
@@ -133,7 +133,7 @@ test.describe("Sales & CRM", () => {
     expect(q.lines[0].reserved_qty).toBe(1);
 
     await loginAs(page, request, "usr_salesmgr", "/sales");
-    await page.getByLabel(`Move ${title} to another stage`).selectOption({ label: "Lost" });
+    await pick(page, page.getByLabel(`Move ${title} to another stage`), { label: "Lost" });
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Why was it lost?").fill("e2e lost on price");
     await dlg.getByRole("button", { name: "Mark lost" }).click();
@@ -178,7 +178,7 @@ test.describe("Sales & CRM", () => {
 
     // stage moves from the pipeline card
     await page.goto("/sales");
-    await page.getByLabel(`Move ${title} B to another stage`).selectOption({ label: "Quoted" });
+    await pick(page, page.getByLabel(`Move ${title} B to another stage`), { label: "Quoted" });
     await expect(page.getByText(`${title} B moved to Quoted`)).toBeVisible();
     expect((await mgr.get(`/opportunities/${other.id}`)).body.stage).toBe("quoted");
   });

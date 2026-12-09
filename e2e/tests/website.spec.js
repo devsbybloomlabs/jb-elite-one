@@ -5,7 +5,7 @@
 // X-Forwarded-For and uses unique names and emails.
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { apiAs, uid } = require("../support/helpers");
+const { apiAs, uid, pick } = require("../support/helpers");
 
 const SITE = process.env.E2E_SITE_URL || "http://localhost:3012";
 const API = process.env.E2E_API_URL || "http://localhost:8011";
@@ -82,7 +82,7 @@ test.describe("Contact and RFQ form (WEB-05)", () => {
     await page.getByLabel("Full name").fill(name);
     await page.getByLabel("Work email").fill(email);
     await page.getByLabel("Company").fill("E2E Test Co");
-    await page.getByLabel("Country").selectOption("PH");
+    await pick(page, page.getByLabel("Country"), "PH");
     await page.getByLabel("Part or product 1").fill("E2E handler kit A");
     await page.getByLabel("Quantity").first().fill("3");
     await page.getByRole("button", { name: "Add another part" }).click();

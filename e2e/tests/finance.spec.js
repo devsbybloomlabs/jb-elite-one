@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, pick } = require("../support/helpers");
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
 // local calendar day (the app and server run on Manila time); toISOString would give yesterday before 8 am
@@ -200,12 +200,12 @@ test.describe("Finance: ledger, statements, budgets", () => {
     await page.getByRole("tab", { name: "Trial balance" }).click();
     await expect(page.getByText("Debits equal credits.")).toBeVisible();
     // the business in focus is chosen once, in the Finance side list (P12)
-    await page.getByLabel("Business").selectOption("JBE-TH");
+    await pick(page, page.getByLabel("Business"), "JBE-TH");
     await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("tab", { name: "Chart of accounts" }).click();
     await expect(page.getByRole("cell", { name: "Accounts receivable" })).toBeVisible();
     await expect(page.getByText(/THB/).first()).toBeVisible();
-    await page.getByLabel("Business").selectOption("JBE-PH");
+    await pick(page, page.getByLabel("Business"), "JBE-PH");
   });
 
   test("FIN-06 FIN-09 PLT-04 statements per company and consolidated in PHP", async ({ page, request }) => {

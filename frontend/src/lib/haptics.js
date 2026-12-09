@@ -10,6 +10,7 @@
  *   works before the profile loads, and follows the person across devices through the profile.
  */
 import { api, getToken } from "@/lib/api";
+import { osReducedMotion } from "@/lib/effects";
 
 const KEY = "jb_feedback";
 const PATTERNS = { tick: 8, light: 10, success: [10, 40, 16], warn: [18, 50, 18], error: [30, 40, 30, 40, 30] };
@@ -26,7 +27,8 @@ export const feedbackOn = () => {
   try { return localStorage.getItem(KEY) !== "off"; } catch { return true; }
 };
 
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+// haptics are their own pref (P21 H1: Motion and effects Off does not mute them), so only the OS setting skips them
+const reducedMotion = osReducedMotion;
 
 /** Take the saved choice after sign-in (a profile saved on another device wins over this browser's default). */
 export function adoptFeedback(serverValue) {

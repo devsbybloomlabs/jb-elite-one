@@ -7,7 +7,7 @@ import { refreshAvatars } from "@/lib/avatars";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, Camera, ChevronDown, KeyRound, Laptop, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sun, UserRound, Volume2 } from "lucide-react";
+import { Bell, Camera, ChevronDown, GitBranch, Grip, KeyRound, Laptop, List, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sparkles, Sun, UserRound, Volume2, Waves } from "lucide-react";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { roleLabel, timeAgo } from "@/lib/format";
@@ -18,6 +18,8 @@ import Avatar from "@/components/layout/Avatar";
 import { Alert, Button, Input } from "@/components/ui";
 import { Switch } from "@/components/ui/shadcn/switch";
 import CodeSlots from "@/components/ui/motion/CodeSlots";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
+import { useEffects } from "@/lib/effects";
 
 /* ---------- building blocks ---------- */
 
@@ -287,22 +289,48 @@ function Notifications() {
 
 /* ---------- appearance, privacy ---------- */
 
+const EFFECT_WORDS = {
+  auto: "Auto: full on this device unless it asks for reduced motion or runs slowly, then light.",
+  full: "Full: glass bars and sheets, every animation.",
+  light: "Light: frosted bars, short fades, no moving backgrounds.",
+  off: "Off: solid surfaces and no animation at all.",
+};
+const EFFECT_LABEL = { auto: "Auto", full: "Full", light: "Light", off: "Off" };
+const BACKGROUND_WORDS = { none: "None", dots: "Dot grid", fibers: "Ghost fibers" };
+
 function Appearance() {
   const { pref, setPref } = useTheme();
+  const { appearance } = useAuth();
+  const fx = useEffects();
   const [on, setOn] = useState(feedbackOn);
   const opts = [["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "Auto", Monitor]];  // FIN-21: the Me sheet's word
+  const pickBackground = async (v) => {
+    try { await fx.setBackground(v); } catch (e) { toast.error(errorText(e)); }
+  };
   return (
     <Section title="Appearance">
       <Row icon={Palette} title="Theme" value="Auto follows your device's light or dark setting. JB Elite One remembers your choice on every device you sign in on.">
-        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
-          {opts.map(([v, label, I]) => (
-            <button key={v} type="button" role="radio" aria-checked={pref === v} onClick={() => setPref(v)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-[13px] font-semibold transition-colors active:scale-[0.97] ${pref === v ? "bg-white/[0.14] text-white" : "text-white/55 hover:text-white"}`}>
-              <I size={15} aria-hidden /> <span className="truncate">{label}</span>
-            </button>
-          ))}
-        </div>
+        <RubberSegment aria-label="Theme" value={pref} onChange={(v) => setPref(v)} className="w-full"
+                       items={opts.map(([v, label, I]) => ({ value: v, label, icon: I }))} />
       </Row>
+      <Row id="motion-effects" icon={Sparkles} title="Motion and effects"
+           value={fx.pref === "auto" ? `Auto (${EFFECT_LABEL[fx.level]} on this device)` : EFFECT_LABEL[fx.pref]} defaultOpen>
+        <RubberSegment aria-label="Motion and effects" name="effects" value={fx.pref} onChange={(v) => fx.setPref(v)} className="w-full"
+                       items={["auto", "full", "light", "off"].map((v) => ({ value: v, label: EFFECT_LABEL[v] }))} />
+        <p className="mt-2 text-sm leading-relaxed text-white/65">{EFFECT_WORDS[fx.pref]} It applies at once and follows you to every device you sign in on.</p>
+      </Row>
+      <Row id="menu-mode" icon={fx.nav === "compact" ? GitBranch : List} title="Menu" value={fx.nav === "compact" ? "Compact" : "Normal"}>
+        <RubberSegment aria-label="Menu" name="nav" value={fx.nav} onChange={(v) => fx.setNav(v)} className="w-full"
+                       items={[{ value: "normal", label: "Normal", icon: List }, { value: "compact", label: "Compact", icon: GitBranch }]} />
+        <p className="mt-2 text-sm leading-relaxed text-white/65">Compact shows one group of the side menu at a time, with a line to the page you are on.</p>
+      </Row>
+      {appearance?.backgrounds && (
+        <Row id="background" icon={Waves} title="Background" value={BACKGROUND_WORDS[fx.background]}>
+          <RubberSegment aria-label="Background" name="background" value={fx.background} onChange={pickBackground} className="w-full"
+                         items={[{ value: "none", label: "None" }, { value: "dots", label: "Dot grid", icon: Grip }, { value: "fibers", label: "Ghost fibers", icon: Waves }]} />
+          <p className="mt-2 text-sm leading-relaxed text-white/65">A moving background behind every page, on large screens only, when Motion and effects is Full.</p>
+        </Row>
+      )}
       <Row icon={Volume2} title="Sounds and haptics" value={on ? "On" : "Off"} tone={on ? "good" : undefined} defaultOpen>
         <p className="mb-2 text-sm leading-relaxed text-white/65">A light tap and a soft blip when you clock in, approve something or send a post. Phones that cannot vibrate only play the blip. Haptics are skipped when your device asks for reduced motion.</p>
         <Toggle label="Sounds and haptics" checked={on} onChange={(v) => { setOn(v); setFeedbackOn(v); if (v) cue("approve"); }} />

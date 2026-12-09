@@ -78,4 +78,27 @@ const rx = (s) => new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx };
+/**
+ * Choose an option in a select, native or Glide Select (P21 H1: `NativeSelect` renders a Glide Select menu for short
+ * lists on a desktop, the native <select> on phones). `target` is a locator or a label text; `value` is an option value,
+ * its label, or `{ label }` / `{ value }` like Playwright's selectOption.
+ */
+async function pick(page, target, value) {
+  const field = typeof target === "string" ? page.getByLabel(target, { exact: true }) : target;
+  await field.waitFor();
+  const tag = await field.evaluate((el) => el.tagName.toLowerCase());
+  if (tag === "select") return field.selectOption(value);
+  await field.click();
+  const listbox = page.locator("[data-glide-menu]");
+  await listbox.waitFor();
+  const want = typeof value === "object" ? value : { value };
+  const byValue = want.value !== undefined ? listbox.locator(`[role="option"][data-value="${String(want.value).replace(/"/g, '\\"')}"]`) : null;
+  const option = byValue && (await byValue.count())
+    ? byValue
+    : listbox.getByRole("option", { name: String(want.label ?? want.value), exact: true });
+  await option.click();
+  await listbox.waitFor({ state: "detached" });
+  return [String(await field.getAttribute("data-value"))];
+}
+
+module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx, pick };

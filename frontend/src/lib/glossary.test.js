@@ -14,7 +14,7 @@ function sources() {
   const walk = (d) => {
     for (const f of fs.readdirSync(d)) {
       const p = path.join(d, f);
-      if (fs.statSync(p).isDirectory()) { if (f !== "glossary-data") walk(p); } else if (/\.jsx$/.test(f)) out.push(p);
+      if (fs.statSync(p).isDirectory()) { if (f !== "glossary-data" && f !== "__tests__") walk(p); } else if (/\.jsx$/.test(f)) out.push(p);
     }
   };
   walk(SRC);
