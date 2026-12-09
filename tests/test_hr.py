@@ -388,7 +388,7 @@ def test_hr07_asset_assign_return_and_admin_request_flow():
     r = ok(requests.post(f"{BASE}/hr/me/requests", headers=me, json={"type": "coe", "details": "For a bank loan"}))
     assert r["status"] == "pending"
     assert requests.post(f"{BASE}/hr/admin-requests/{r['id']}/done", headers=h("hr"), json={}).status_code == 409
-    approve_all(r["id"], ["salesmgr"])
+    approve_all(r["id"], ["hr"])  # FIN-18: HR decides admin requests, not the department head
     done = ok(requests.post(f"{BASE}/hr/admin-requests/{r['id']}/done", headers=h("hr"), json={"note": "Released"}))
     assert done["status"] == "done"
     mine = ok(requests.get(f"{BASE}/hr/me/requests", headers=me))["items"]
