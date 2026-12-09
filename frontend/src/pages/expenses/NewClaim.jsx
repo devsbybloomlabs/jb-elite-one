@@ -67,6 +67,7 @@ export default function NewClaim() {
             <Button type="button" onClick={() => camera.current?.click()} busy={busy === "scan"}><Camera size={16} /> Take photo</Button>
             <Button type="button" variant="ghost" onClick={() => upload.current?.click()}><FileUp size={16} /> Upload photo or PDF</Button>
           </div>
+          {busy === "scan" && <p role="status" className="mt-3 text-sm text-white/60">Reading the receipt. This takes a few seconds.</p>}
           {/* camera on phones; the second input allows PDFs and gallery picks */}
           <input ref={camera} type="file" accept="image/*,application/pdf" capture="environment" className="hidden" aria-label="Take receipt photo"
             onChange={(e) => onFile(e.target.files?.[0])} />
@@ -77,9 +78,9 @@ export default function NewClaim() {
               {ocr.readable && ocr.outcome === "auto" ? (
                 <Alert kind="info">Read {ocr.merchant || "the receipt"}: {ocr.total_minor ? money(ocr.total_minor, ocr.currency || f.currency) : "no total"}{ocr.date ? ` on ${fmtDay(ocr.date)}` : ""} ({Math.round(ocr.confidence * 100)}% sure). Check the figures below.</Alert>
               ) : (
-                <Alert>We couldn't read this receipt clearly. Type the merchant, date and amount from the receipt.</Alert>
+                <Alert kind="warning">The photo is saved, but it wasn't clear enough to read. Type the merchant, date and amount from the receipt, or retake the photo in better light.</Alert>
               )}
-              {scan.duplicate_of && <Alert>This receipt is already on claim {scan.duplicate_of}.</Alert>}
+              {scan.duplicate_of && <Alert kind="warning">This receipt is already on claim {scan.duplicate_of}.</Alert>}
               <p className="text-xs text-white/50">{scan.file?.name}</p>
             </div>
           )}
