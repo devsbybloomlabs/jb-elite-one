@@ -4,6 +4,7 @@ JB Elite's accountants already work in Manager.io, so this area copies its tabs,
 the books only through the finance ledger (`finance/ledger.balances`) and posts only through `finance/ledger.post`;
 it never edits journal entries. RBAC uses the existing `finance` module."""
 
+import logging
 import datetime as dt
 from datetime import date, timedelta
 
@@ -20,6 +21,7 @@ from app.modules.finance import invoices, ledger
 from app.modules.finance.common import ACC, company, convert
 from app.modules.finance.ledger import finance_manager
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/accounting", tags=["accounting"])
 
 # Manager's finance tabs, in Manager's order (quotes, orders, inventory and people live in their own modules).
@@ -585,6 +587,9 @@ async def list_receipts(company_id: str, q: str | None = None, limit: int = 300,
     banks = {b["_id"]: b["name"] async for b in db.bank_accounts.find({"company_id": company_id}, {"name": 1})}
     items = []
     for rows in groups.values():
+        if not all(r.get("date") and r.get("currency") and r.get("amount_minor") is not None for r in rows):
+            log.warning("receipts list: skipped incomplete receipt %s", [r["_id"] for r in rows])
+            continue  # one malformed row must not take the whole list down
         v = _group_view(rows)
         v["received_in_name"] = banks.get(v["received_in"]) or {"gl:1020": "Cash on hand", "gl:1030": "Petty cash fund"}.get(
             v["received_in"] or "", "Bank")

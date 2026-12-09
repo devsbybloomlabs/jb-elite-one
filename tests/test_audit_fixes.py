@@ -160,9 +160,12 @@ def test_fin04_parallel_matches_take_a_receipt_once(run):
     async def both():
         return await asyncio.gather(*(bank._apply_match({"_id": uniq("bl")}, acct, "receipt", rid, by={"id": "t"})
                                       for _ in range(2)), return_exceptions=True)
-    res = run(both())
-    assert sum(isinstance(r, dict) for r in res) == 1
-    assert sum(isinstance(r, HTTPException) and r.status_code == 409 for r in res) == 1
+    try:
+        res = run(both())
+        assert sum(isinstance(r, dict) for r in res) == 1
+        assert sum(isinstance(r, HTTPException) and r.status_code == 409 for r in res) == 1
+    finally:  # a bare row with no date or amount; left behind it broke the Receipts list
+        run(db.receipts.delete_one({"_id": rid}))
 
 
 # ---------- KPI-03: a recompute never rewrites a run that left draft meanwhile ----------
