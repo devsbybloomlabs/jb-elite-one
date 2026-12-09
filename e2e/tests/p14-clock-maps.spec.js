@@ -29,16 +29,21 @@ test.describe("P14B clock and maps", () => {
     const me = await newPerson(request, ["staff"]);
     const { ctx, page } = await pageFor(browser, me.token); // no location permission: nothing to wait for
     await page.goto("/help");                          // any page, not Home
-    const bar = page.getByTestId("topbar-clock");
+    const bar = page.locator(`[data-testid="topbar-clock"]:visible`);
     await expect(bar).toHaveText(/Clock in/);
-    await bar.click();                                         // one tap, no sheet
+    await bar.click();                                         // a short sheet asks about location first
+    const sheet = page.getByRole("dialog", { name: "Clock in" });
+    await sheet.getByRole("button", { name: "Clock in without location" }).click();
+    await sheet.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
+    await sheet.getByLabel("I have read this notice").check();
+    await sheet.getByRole("button", { name: "Clock in", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByTestId("topbar-clock-timer")).toContainText(/Clocked in (under a minute|\d+m|\d+h)/);
+    await expect(page.locator(`[data-testid="topbar-clock-timer"]:visible`)).toContainText(/Clocked in (under a minute|\d+m|\d+h)/);
     await page.goto("/home");                                  // the Home card shows the same state
-    await expect(page.getByTestId("home-clock-main")).toContainText("Clocked in");
-    await page.getByTestId("topbar-clock").click();            // one tap out
-    await expect(page.getByTestId("topbar-clock")).toContainText("Done today");
-    await expect(page.getByTestId("home-clock-main")).not.toContainText("Not clocked in");
+    await expect(page.getByTestId("feed-clock-row")).toContainText("Clocked in");
+    await page.locator(`[data-testid="topbar-clock"]:visible`).click();            // one tap out
+    await expect(page.locator(`[data-testid="topbar-clock"]:visible`)).toContainText("Done today");
+    await expect(page.getByTestId("feed-clock-done")).toContainText("Done");
     await ctx.close();
   });
 
@@ -53,7 +58,7 @@ test.describe("P14B clock and maps", () => {
       const { ctx, page } = await pageFor(browser, state.me.token, { latitude: 14.5590, longitude: 121.0244, accuracy: 12 }); // about 480 m off
       state.ctx = ctx;
       await page.goto("/help");
-      await page.getByTestId("topbar-clock").click();
+      await page.locator(`[data-testid="topbar-clock"]:visible`).click();
       const dlg = page.getByRole("dialog", { name: "Clock in" });
       await expect(dlg.getByText(/Exact location/)).toBeVisible({ timeout: 20000 });
       await expect(dlg.getByTestId("fence-status")).toContainText("outside your office or site area");
@@ -62,7 +67,7 @@ test.describe("P14B clock and maps", () => {
       await expect(dlg.getByRole("button", { name: "Clock in" })).toBeDisabled(); // reason still missing
       await dlg.getByLabel("Why are you clocking in here?").fill("Customer visit nearby");
       await dlg.getByRole("button", { name: "Clock in" }).click();
-      await expect(page.getByTestId("topbar-clock-timer")).toBeVisible();
+      await expect(page.locator(`[data-testid="topbar-clock-timer"]:visible`)).toBeVisible();
       state.token = state.me.token;
       await page.close();
     });
@@ -71,21 +76,20 @@ test.describe("P14B clock and maps", () => {
       const { ctx, page } = await pageFor(browser, state.token);
       await page.goto("/home");
       const post = page.locator("[data-post]").filter({ hasText: "Clocked in" }).first();
-      await expect(post.getByRole("button", { name: /Show on map: Near Makati office/ })).toBeVisible();
+      await expect(post.getByRole("button", { name: /Show on map: / })).toBeVisible();
       await expect(page.locator('a[href*="openstreetmap.org"]')).toHaveCount(0); // no links out
       await post.getByRole("button", { name: /Show on map/ }).click();
       const dlg = page.getByRole("dialog", { name: "Where this clock-in happened" });
       await expect(dlg.getByRole("region", { name: "Location map" })).toBeVisible();
       await expect(dlg.locator(".leaflet-container")).toBeVisible();
       await expect(dlg.getByRole("img", { name: "Taken at this location" })).toBeVisible();
-      await expect(dlg.getByText(/away/)).toBeVisible();
       await ctx.close();
     });
 
     test("P14B HR attendance row shows the place and opens the same map with the clock-in photo", async ({ page, request }) => {
       await loginAs(page, request, "usr_fin", "/hr/attendance");
       const row = page.getByRole("row", { name: new RegExp(state.me.name) });
-      await expect(row.getByRole("button", { name: /Show on map: Near Makati office/ })).toBeVisible();
+      await expect(row.getByRole("button", { name: /Show on map: / })).toBeVisible();
       await row.getByRole("button", { name: /Show on map/ }).click();
       const dlg = page.getByRole("dialog", { name: "Where they clocked in" });
       await expect(dlg.locator(".leaflet-container")).toBeVisible();

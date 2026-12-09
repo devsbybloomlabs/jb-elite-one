@@ -37,7 +37,7 @@ test.describe("PLT-08 sign-in and security", () => {
     await page.getByTestId("account-settings-link").click();
     await expect(page).toHaveURL(/\/account\/settings/);
     await page.getByRole("button", { name: /Two-factor sign-in/ }).click();
-    const secret = (await page.locator("code").first().innerText()).trim();
+    const secret = (await page.locator("code").filter({ hasText: /^[A-Z2-7]{16,}$/ }).first().innerText()).trim();
     await page.getByLabel("Code", { exact: true }).fill(authenticator.generate(secret));
     await page.getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByRole("button", { name: /Two-factor sign-in/ })).toContainText("On");

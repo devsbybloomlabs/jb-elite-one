@@ -88,6 +88,7 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
       await page.goto(p);
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
+      await page.waitForTimeout(1200);  // let the shell's fade-in finish, or axe reads half-faded text
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, `${p}\n${describe(v)}`).toEqual([]);
     }
