@@ -51,9 +51,12 @@ export function PlanVisit({ open, onOpenChange, onDone, onCreated, startNow }) {
 
 function TodayCards({ items, onOpen }) {
   if (!items.length) return <Empty>No visits planned for today.</Empty>;
+  // SALES-19: by planned time, and a planned visit whose time has passed says so
+  const sorted = [...items].sort((a, b) => String(a.planned_at).localeCompare(String(b.planned_at)));
+  const now = Date.now();
   return (
     <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {items.map((v) => (
+      {sorted.map((v) => (
         <li key={v.id}>
           <button type="button" onClick={() => onOpen(v)}
             className="card flex w-full flex-col gap-2 p-4 text-left transition hover:bg-white/[0.04]">
@@ -61,7 +64,8 @@ function TodayCards({ items, onOpen }) {
               <p className="font-semibold leading-snug">{v.customer_name}</p>
               <Status value={v.status} />
             </div>
-            <p className="text-xs text-white/50">{fmtDateTime(v.planned_at)} · {v.rep.name}</p>
+            <p className="text-xs text-white/50">{fmtDateTime(v.planned_at)} · {v.rep.name}
+              {v.status === "planned" && new Date(v.planned_at).getTime() < now && <span className="ml-1.5 font-semibold text-amber-300">Overdue</span>}</p>
             {v.purpose && <p className="text-sm text-white/70">{v.purpose}</p>}
             <div className="flex items-center gap-2 text-xs text-jb-soft">
               {v.status === "planned" ? <><MapPin size={14} /> Tap to check in</> : <AtSite checkin={v.checkin} />}
