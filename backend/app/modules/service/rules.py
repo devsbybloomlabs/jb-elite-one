@@ -9,6 +9,7 @@ DEFAULT_SLA = {  # SVC-08: hours from ticket creation, per priority; warn when t
     "response_hours": {"low": 24, "normal": 8, "high": 4, "critical": 2},
     "resolution_hours": {"low": 120, "normal": 72, "high": 48, "critical": 24},
     "warn_at_pct": 75,
+    "warn_minutes_before": 60,  # OPS-14: also at risk this close to a deadline (a critical 2 h window warns at 60 min)
     "contract_tiers": {"standard": 1.0, "premium": 0.5},  # multiplier on the windows for contract customers
 }
 DEFAULT_PM = {  # SVC-09 / SVC-11
@@ -38,6 +39,9 @@ async def seed_rules(db):
     await seed(db, "service_sla", DEFAULT_SLA, category="service", label="Service SLAs",
                description="Response and resolution hours per ticket priority, the warning point and contract tier "
                            "multipliers (SVC-08)", placeholder=True)
+    # OPS-14: a stored SLA rule from before warn_minutes_before gets the default added (nothing else changes)
+    await db.rules.update_one({"_id": "service_sla", "value.warn_minutes_before": {"$exists": False}},
+                              {"$set": {"value.warn_minutes_before": DEFAULT_SLA["warn_minutes_before"]}})
     await seed(db, "pm_policy", DEFAULT_PM, category="service", label="Preventive maintenance",
                description="PM interval (days, with per-model overrides), reminders, when PM work orders open and "
                            "when the parts quotation is prepared (SVC-09/11)", placeholder=True)
@@ -82,6 +86,9 @@ def _v_sla(v):
     w = v.get("warn_at_pct")
     if not _pos(w) or w >= 100:
         raise ValueError("warn_at_pct must be between 0 and 100")
+    m = v.get("warn_minutes_before")
+    if m is not None and (isinstance(m, bool) or not isinstance(m, (int, float)) or m < 0 or m > 24 * 60):
+        raise ValueError("warn_minutes_before must be 0-1440 minutes (0 turns it off)")
     tiers = v.get("contract_tiers") or {}
     if not isinstance(tiers, dict) or not all(_pos(m) and m <= 1 for m in tiers.values()):
         raise ValueError("contract_tiers multipliers must be between 0 and 1")

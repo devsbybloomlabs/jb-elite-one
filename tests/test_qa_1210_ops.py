@@ -96,3 +96,17 @@ def test_ops13_busy_engineer_is_still_available():
         assert not top["at_limit"] or all(c["at_limit"] for c in present)
         ok(requests.post(f"{BASE}/service/tickets/{t['id']}/assign", headers=h("service"), json={"engineer_id": top["user_id"]}))
     status(t["id"], "cancelled")
+
+
+# OPS-14: a critical ticket 40 minutes from its response deadline is at risk, not green
+def test_ops14_sla_at_risk_within_the_minutes_before():
+    from datetime import datetime, timedelta, timezone
+    from app.modules.service.sla import clock, warn_of
+    at = datetime(2026, 12, 10, 8, 0, tzinfo=timezone.utc)
+    t = {"created_at": at - timedelta(minutes=80), "status": "assigned"}
+    sla = {"response_due_at": at + timedelta(minutes=40), "resolution_due_at": at + timedelta(hours=22)}
+    assert clock(t, sla, at, 75, 0)["windows"]["response"]["state"] == "ok"  # 67% used, minutes check off
+    assert clock(t, sla, at, *warn_of({"warn_at_pct": 75}))["windows"]["response"]["state"] == "at_risk"
+    assert clock(t, sla, at, 75, 30)["windows"]["response"]["state"] == "ok"
+    rule = ok(requests.get(f"{BASE}/admin/rules/service_sla", headers=h("admin")))
+    assert rule["value"]["warn_minutes_before"] >= 0

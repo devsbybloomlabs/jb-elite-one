@@ -36,8 +36,9 @@ async def sla_of(t: dict) -> dict:
     return await common.sla_due(t["created_at"], t.get("priority") or "normal", None)
 
 
-def sla_state(t: dict, sla: dict, warn_pct: float) -> dict:
-    """ok | at_risk | breached on the clocks still running, with minutes left on the nearest one."""
+def sla_state(t: dict, sla: dict, warn_pct) -> dict:
+    """ok | at_risk | breached on the clocks still running, with minutes left on the nearest one.
+    `warn_pct` is the warning share, or (share, minutes before) from sla.warn_of."""
     n = now()
     base = {"response_due_at": sla.get("response_due_at"), "resolution_due_at": sla.get("resolution_due_at")}
     created = t.get("created_at")
@@ -49,14 +50,15 @@ def sla_state(t: dict, sla: dict, warn_pct: float) -> dict:
         return {**base, "state": "breached" if late else "ok", "minutes_left": None, "clock": None}
     # SVC-01/05: the one SLA clock (sla.clock) that Command Deck, the SLA list and the metrics also use
     from app.modules.service.sla import clock
-    c = clock(t, sla, n, warn_pct)
+    c = clock(t, sla, n, *(warn_pct if isinstance(warn_pct, tuple) else (warn_pct,)))
     running = [(w["minutes_left"], k) for k, w in c["windows"].items() if w["running"]]
     return {**base, "state": c["state"], "minutes_left": c["minutes_left"], "clock": min(running)[1] if running else None}
 
 
-async def with_sla(t: dict, warn_pct: float | None = None) -> dict:
+async def with_sla(t: dict, warn_pct=None) -> dict:
     if warn_pct is None:
-        warn_pct = (await get("service_sla", DEFAULT_SLA) or DEFAULT_SLA).get("warn_at_pct", 75)
+        from app.modules.service.sla import warn_of
+        warn_pct = warn_of(await get("service_sla", DEFAULT_SLA))
     d = out(t)
     sla = await sla_of(t)
     d["sla"] = sla
@@ -94,7 +96,8 @@ async def list_tickets(user: dict = Depends(require("service")), status: str | N
     if q:
         conds.append(search(q, "number", "subject", "customer_name", "serial_no"))
     query = {"$and": conds}
-    warn = (await get("service_sla", DEFAULT_SLA) or DEFAULT_SLA).get("warn_at_pct", 75)
+    from app.modules.service.sla import warn_of
+    warn = warn_of(await get("service_sla", DEFAULT_SLA))
     if open is True or sla:
         # SVC-13: open tickets come most urgent first (SLA minutes left, breached first); `sla` filters by the same
         # clock that Command Deck counts (SVC-02)
