@@ -11,7 +11,7 @@ import SearchPicker from "@/components/SearchPicker";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 
-const secs = (s) => (s == null ? "-" : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+const secs = (s) => (s == null ? "-" : s < 1 ? "under 1 s" : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
 function Metrics({ data }) {
   if (!data) return null;
@@ -85,10 +85,10 @@ function Conversations() {
           { key: "client", label: "Client", render: (c) => (
             <div className="min-w-0"><p className="truncate">{c.client?.customer_name || <span className="text-amber-300">Unverified sender</span>}</p>
               <p className="truncate text-xs text-white/40">{c.client?.name || c.sender_name}</p></div>) },
-          { key: "last_text", label: "Last message", render: (c) => <p className="max-w-sm truncate text-sm text-white/70">{c.last_text}</p> },
+          { key: "last_text", label: "Last message", className: "max-w-[14rem]", render: (c) => <p className="max-w-[14rem] truncate text-sm text-white/70" title={c.last_text}>{c.last_text}</p> },
           { key: "status", label: "Status", render: (c) => <Status value={c.status} /> },
           { key: "ai", label: "AI", render: (c) => (c.ai_paused ? <Badge tone="amber">paused</Badge> : <Badge tone="blue">on</Badge>) },
-          { key: "owner", label: "Owner", className: "min-w-[120px]", render: (c) => <span className="whitespace-nowrap text-xs">{c.owner?.name || "-"}</span> },
+          { key: "owner", label: "Owner", className: "min-w-[100px]", render: (c) => <span className="whitespace-nowrap text-xs">{c.owner?.name || "-"}</span> },
           { key: "sla", label: "Waiting", className: "min-w-[96px]", render: (c) => (c.waiting_seconds != null ? <Badge tone={c.sla_breached ? "red" : "amber"}>{secs(c.waiting_seconds)}</Badge> : "") },
           { key: "last_message_at", label: "Updated", className: "min-w-[96px]", render: (c) => <span className="whitespace-nowrap text-xs text-white/50">{timeAgo(c.last_message_at)}</span> },
         ]} />
@@ -163,7 +163,7 @@ function ConversationDetail() {
   const sla = c.sla?.[0];
   return (
     <>
-      <PageHeader title={c.client?.customer_name || "Unverified Teams sender"} sub={`${c.client?.name || c.sender_name} · Teams chat ${c.chat_id}`}
+      <PageHeader title={c.client?.customer_code ? <Link className="hover:underline" to={`/sales/customers/${c.client.customer_code}`}>{c.client.customer_name}</Link> : "Unverified Teams sender"} sub={`${c.client?.name || c.sender_name} · Teams chat ${c.chat_id}`}
         actions={<>
           <Link to="/support"><Button variant="ghost">Back</Button></Link>
           {can("support", "edit") && (c.ai_paused
@@ -190,9 +190,9 @@ function ConversationDetail() {
           )}
         </Card>
         <div className="space-y-5">
-          <Card title="Status">
+          <Card title="Conversation status">
             <KeyVals narrow items={[
-              ["Status", <Status value={c.status} />],
+              ["State", <Status value={c.status} />],
               ["AI", c.ai_paused ? "Paused (staff)" : "Answering"],
               ["Owner", c.owner?.name],
               ["First reply", sla ? secs(sla.first_reply_seconds) : "-"],
@@ -200,7 +200,7 @@ function ConversationDetail() {
               ["Within target", sla?.within_target == null ? "-" : sla.within_target ? "Yes" : "No"],
             ]} />
             {c.escalation_reason && <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{c.escalation_reason}</p>}
-            {c.client && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" />Verified client: {c.client.name} ({c.client.customer_code})</p>}
+            {c.client && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" />Verified client: {c.client.name} (<Link className="underline" to={`/sales/customers/${c.client.customer_code}`}>{c.client.customer_code}</Link>)</p>}
             {c.client && can("support", "approve") && (
               <Button variant="ghost" className="mt-3" onClick={() => setUnlinking(true)}>Unlink Teams account</Button>
             )}

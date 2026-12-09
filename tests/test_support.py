@@ -120,7 +120,7 @@ def test_tms06_staff_approval_reschedule():
     res = ok(requests.post(f"{BASE}/ai/reviews/{rv['id']}/resolve", headers=h("service"), json={"approve": True}))
     assert res["result"]["outcome"] == "done"
     c = conv(r["conversation_id"])
-    assert "2027-02-01" in last_out(c) and c["status"] == "resolved"
+    assert "Feb 1, 2027" in last_out(c) and c["status"] == "resolved"
     so = ok(requests.get(f"{BASE}/logistics/orders/{order['id']}", headers=h("logistics")))
     assert any(e["type"] == "reschedule" for e in so["events"])
     assert so["committed_date"] == "2027-02-01"  # QA: the order itself moves, not just a request row

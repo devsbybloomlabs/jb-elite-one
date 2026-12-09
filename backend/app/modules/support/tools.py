@@ -67,6 +67,15 @@ def _r(ok: bool, summary: str, *, done: bool = False, verified: bool = False, da
     return {"ok": ok, "done": done, "verified": verified, "summary": summary, "data": data}
 
 
+def _d(v) -> str:
+    """A date as people read it elsewhere in the app: "Dec 12, 2026" (OPS-13)."""
+    try:
+        d = v if isinstance(v, date) else date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return str(v)
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
+
+
 async def order_status(client: dict, reference: str = "", **_) -> dict:
     f = {"customer_code": client["customer_code"]}
     ref = (reference or "").strip().upper()
@@ -82,7 +91,7 @@ async def order_status(client: dict, reference: str = "", **_) -> dict:
     for so in orders:
         ship = await db.shipments.find_one({"so_id": so["_id"]}, sort=[("created_at", -1)])
         s = (f"{so['number']} (your PO {so.get('customer_po')}): {so['status'].replace('_', ' ')}, "
-             f"committed delivery {so.get('committed_date')}")
+             f"committed delivery {_d(so.get('committed_date'))}")
         if ship:
             s += f"; shipment {ship['number']} {ship['status'].replace('_', ' ')}"
             if ship.get("tracking_no"):
@@ -209,14 +218,14 @@ async def request_reschedule(client: dict, reference: str = "", requested_date: 
     await change_committed_date(so, new_date, reason="Client reschedule via Teams", by=by,
                                 audit_by=approved_by and {"type": "user", **approved_by} or AI_USER,
                                 event_kind="reschedule",
-                                event_text=f"Client asked to move delivery {old} -> {new_date.isoformat()} "
+                                event_text=f"Client asked to move delivery {_d(old)} -> {_d(new_date)} "
                                            f"(approved by {by.get('name')}): {reason[:200]}")
-    await notify(title=f"Delivery moved for {so['number']}", body=f"{old} -> {new_date.isoformat()} at the client's request",
+    await notify(title=f"Delivery moved for {so['number']}", body=f"{_d(old)} -> {_d(new_date)} at the client's request",
                  roles=["logistics_manager"], link=f"/logistics/orders/{so['_id']}", entity="sales_order",
                  entity_id=so["_id"])
     saved = await db.sales_orders.find_one({"_id": so["_id"]}, {"committed_date": 1})
     ok = bool(saved) and saved["committed_date"] == new_date.isoformat()
-    return _r(ok, f"Done: the committed delivery for {so['number']} is now {new_date.isoformat()} (was {old}).",
+    return _r(ok, f"Done: the committed delivery for {so['number']} is now {_d(new_date)} (was {_d(old)}).",
               done=ok, verified=ok, data={"request_id": rid})
 
 
