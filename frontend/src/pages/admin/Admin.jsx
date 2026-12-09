@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
-import { TAB_ROW, tabClass } from "@/lib/tabs";
+import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import Users from "./Users";
 import Roles from "./Roles";
 import Rules from "./Rules";
@@ -29,14 +30,14 @@ export default function Admin() {
   return (
     <>
       <PageHeader title="Control Room" plain="Super admin" sub="JB Elite manages users, permissions, workflows and approval rules here." />
-      <nav className={TAB_ROW} aria-label="Admin sections">
+      <TabRow aria-label="Admin sections">
         {TABS.map(([path, label]) => (
           <NavLink key={path} to={`/admin/${path}`} data-tour={path === "integrations" ? "admin-integrations" : undefined}
                    className={({ isActive }) => tabClass(isActive)}>
             {label}
           </NavLink>
         ))}
-      </nav>
+      </TabRow>
       <Routes>
         <Route index element={<Navigate to="users" replace />} />
         <Route path="users" element={<Users />} />

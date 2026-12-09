@@ -244,3 +244,44 @@ html body[data-jb-lock="hard"] {
 }
 html:has(body[data-jb-lock]) { overscroll-behavior: none; }
 body[data-jb-lock] :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) { overscroll-behavior: contain; }
+
+/* Tab rows (components/ui/motion/TabRow.jsx): one pill slides to the open tab; the open tab drops its own background
+   once the pill has measured. Edges fade only on the side that still has tabs past it. */
+[data-tab-row] > :not([data-tab-pill]) { position: relative; z-index: 1; }
+.jb-tab-pill {
+  position: absolute; left: 0; top: 0; z-index: 0; opacity: 0; pointer-events: none;
+  border-radius: 0.75rem; background-color: rgb(31 153 221 / 0.15);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s;
+}
+[data-tab-slide="ready"] > .jb-tab-on, [data-tab-slide="ready"] > [data-state="active"] { background-color: transparent !important; }
+[data-fade="right"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+[data-fade="left"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px); mask-image: linear-gradient(90deg, transparent, #000 32px); }
+[data-fade="both"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+@media (prefers-reduced-motion: reduce) { .jb-tab-pill { transition: none; } }
+
+/* Stateful Button (components/ui/index.jsx Button `state`): the tick draws in and pops; the label fades back afterwards. */
+@keyframes jb-tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes jb-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.jb-tick { stroke-dasharray: 24; animation: jb-tick-draw 0.32s cubic-bezier(0.65, 0, 0.35, 1) both, jb-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.jb-state-label { transition: opacity 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .jb-tick { animation: none; stroke-dasharray: none; } }
+
+/* Text Generate Effect (components/ui/motion/TextGenerate.jsx): each word fades up out of a light blur. */
+@keyframes jb-word-in { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+.jb-word { display: inline; animation: jb-word-in 0.38s ease-out both; }
+/* Shiny Text (components/ui/motion/ShinyText.jsx): a light sweep across a status line */
+@keyframes jb-shine { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+.jb-shiny {
+  color: rgb(var(--fg) / 0.55);
+  background: linear-gradient(100deg, rgb(var(--fg) / 0.5) 40%, rgb(var(--fg) / 0.95) 50%, rgb(var(--fg) / 0.5) 60%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: jb-shine 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jb-word { animation: none; }
+  .jb-shiny { animation: none; -webkit-text-fill-color: currentColor; background: none; }
+}
+/* Cycling placeholder (components/ui/motion/VanishInput.jsx): each example rises in */
+@keyframes jb-ph-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.jb-ph-in { animation: jb-ph-in 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .jb-ph-in { animation: none; } }

@@ -1,5 +1,6 @@
 // CSX-03 pricing for purchasing and top management: quotations and requests for quotation.
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { useState } from "react";
 import { NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
@@ -14,10 +15,10 @@ const LIMIT = 20;
 function Tabs() {
   const cls = ({ isActive }) => tabClass(isActive);
   return (
-    <nav aria-label="Pricing" className="mb-4 flex gap-1 overflow-x-auto">
+    <TabRow plain aria-label="Pricing" className="mb-4">
       <NavLink to="/portal/quotes" end className={cls}>Quotations</NavLink>
       <NavLink to="/portal/quotes/rfqs" className={cls}>My RFQs</NavLink>
-    </nav>
+    </TabRow>
   );
 }
 

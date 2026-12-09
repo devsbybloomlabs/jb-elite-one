@@ -18,6 +18,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import { FormDialog, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { Panel, amt, useFinance } from "./kit";
 import BirSheet, { BirPrint } from "./BirSheet";
 import { fmtDay } from "../dayText";
@@ -195,12 +196,12 @@ export function TaxForms() {
     <>
       <PageHeader title="Tax forms (BIR)" sub={`Filled from payroll and the books for ${company?.label || "this company"}. Check each one, fix the gaps, then file it with BIR.`}
         actions={<Link to="/hr/statutory" className="rounded-xl bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10">HR statutory reports</Link>} />
-      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto">
+      <TabRow as="div" plain role="tablist" data-tour="tax-forms" className="mb-5 w-fit max-w-full">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setSp(k === "forms" ? {} : { tab: k })}
             className={tabClass(tab === k)}>{label}</button>
         ))}
-      </div>
+      </TabRow>
       {tab === "forms" && <FormsList companyId={companyId} year={year} setYear={setYear} />}
       {tab === "register" && <Register companyId={companyId} />}
       {tab === "details" && <CompanyDetails companyId={companyId} />}

@@ -2,9 +2,10 @@
  * Shared pieces for the business modules (P1+): section tabs, status badges, form dialogs,
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
-import { TAB_ROW, tabClass } from "@/lib/tabs";
+import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { ArrowLeft, Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
@@ -20,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import InfoTip from "@/components/ui/InfoTip";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
+import CountUp from "@/components/ui/motion/CountUp";
 import { usePhone } from "@/components/feed/phone";
 
 // One tab: the shared pill from lib/tabs. No info tip on tabs; tips live on the page title.
@@ -27,11 +29,9 @@ function SectionTab({ t }) {
   const here = useLocation().pathname;
   // `also`: other path prefixes that belong to this tab (a request's detail page keeps "Requests" lit)
   const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end }) || !!t.also?.some((p) => here === p || here.startsWith(`${p}/`));
-  const ref = useRef(null);
-  // a tab row that scrolls sideways (phones) brings the open tab into view
-  useEffect(() => { if (active) ref.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" }); }, [active]);
+  // TabRow scrolls the open tab into view and slides the highlight to it
   return (
-    <NavLink ref={ref} to={t.to} end={t.end} aria-current={active ? "page" : undefined} className={() => tabClass(active)}>
+    <NavLink to={t.to} end={t.end} aria-current={active ? "page" : undefined} className={() => tabClass(active)}>
       {t.label}
     </NavLink>
   );
@@ -49,9 +49,9 @@ export function LoadError({ error, to, back }) {
 
 export function SectionTabs({ tabs }) {
   return (
-    <nav aria-label="Section" className={TAB_ROW}>
+    <TabRow aria-label="Section">
       {tabs.map((t) => <SectionTab key={t.to} t={t} />)}
-    </nav>
+    </TabRow>
   );
 }
 
@@ -219,7 +219,7 @@ const FIGURE_SIZE = {
 export function Figure({ label, value, note, tone, title, size = "lg", info }) {
   return (
     <div className="min-w-0" title={title} data-metric="">
-      <p className={cn("font-bold leading-tight tracking-tight tabular-nums", FIGURE_SIZE[size], FIGURE_TONE[tone] || "text-white")}>{value}</p>
+      <p className={cn("font-bold leading-tight tracking-tight tabular-nums", FIGURE_SIZE[size], FIGURE_TONE[tone] || "text-white")}><CountUp value={value} /></p>
       <p className="mt-1 flex items-center gap-1 text-sm text-white/70">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} />}</p>
       {note && <p className="text-xs text-white/45">{note}</p>}
     </div>
@@ -232,7 +232,7 @@ export function Tile({ label, value, sub, tone, info }) {
   return (
     <div className="card p-4" data-metric="">
       <p className="flex items-center gap-1 text-xs text-white/50">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} size={13} />}</p>
-      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{value}</p>
+      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}><CountUp value={value} /></p>
       {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
     </div>
   );

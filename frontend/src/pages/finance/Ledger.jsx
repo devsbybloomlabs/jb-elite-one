@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { useSearchParams } from "react-router-dom";
 import { money, today } from "./common";
 import { fmtDay } from "../dayText";
@@ -243,12 +244,12 @@ export default function Ledger({ title = "General ledger", sub = "Every posting 
       <PageHeader title={title} sub={sub} />
       {children}
       <div className="mb-5 flex flex-wrap items-end gap-3">
-        <div role="tablist" aria-label="Ledger views" className="flex flex-wrap gap-1">
+        <TabRow as="div" plain role="tablist" aria-label="Ledger views" className="flex-wrap">
           {shownViews.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => { setStartNew(false); setView(k); }}
               className={tabClass(view === k)}>{l}</button>
           ))}
-        </div>
+        </TabRow>
       </div>
       {co && view === "journal" && <Journal company={co} onNew={views.includes("adjust") ? () => { setStartNew(true); setView("adjust"); } : null} />}
       {co && view === "tb" && <TrialBalance company={co} />}
