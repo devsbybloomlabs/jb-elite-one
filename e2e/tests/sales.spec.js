@@ -25,8 +25,8 @@ test.describe("Sales & CRM", () => {
     await page.getByRole("button", { name: "Record equipment" }).click();
     const serial = `SN-${uid()}`;
     await page.getByLabel("Serial number").fill(serial);
-    await page.getByLabel("Model").fill("Test handler TH-3200");
-    await page.getByLabel("Installer").fill("JB Elite field team");
+    await page.getByLabel("Model", { exact: true }).fill("Test handler TH-3200");
+    await page.getByLabel("Installer", { exact: true }).fill("JB Elite field team");
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("cell", { name: serial, exact: true })).toBeVisible();
   });
@@ -133,8 +133,7 @@ test.describe("Sales & CRM", () => {
     expect(q.lines[0].reserved_qty).toBe(1);
 
     await loginAs(page, request, "usr_salesmgr", "/sales");
-    await page.getByLabel(`Stage of ${title}`).click();
-    await page.getByRole("option", { name: "Lost" }).click();
+    await page.getByLabel(`Move ${title} to another stage`).selectOption({ label: "Lost" });
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Why was it lost?").fill("e2e lost on price");
     await dlg.getByRole("button", { name: "Mark lost" }).click();
@@ -179,9 +178,8 @@ test.describe("Sales & CRM", () => {
 
     // stage moves from the pipeline card
     await page.goto("/sales");
-    await page.getByLabel(`Stage of ${title} B`).click();
-    await page.getByRole("option", { name: "Quoted" }).click();
-    await expect(page.getByText("Moved to Quoted")).toBeVisible();
+    await page.getByLabel(`Move ${title} B to another stage`).selectOption({ label: "Quoted" });
+    await expect(page.getByText(`${title} B moved to Quoted`)).toBeVisible();
     expect((await mgr.get(`/opportunities/${other.id}`)).body.stage).toBe("quoted");
   });
 

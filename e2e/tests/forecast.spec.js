@@ -65,8 +65,9 @@ test.describe("Sales forecast", () => {
     await loginAs(page, request, "usr_salesmgr", `/intel/deals?opp=${opp.id}`);
     await expect(page.getByText("Showing one deal.")).toBeVisible();
     await expect(page.getByText(title)).toBeVisible();
-    await expect(page.getByText(/Stage rfq: 30% base probability/)).toBeVisible();
-    await expect(page.getByText(`Expected close set to ${opp.expected_close}`)).toBeVisible();
+    await expect(page.getByText(/Stage rfq: 30% base probability/).first()).toBeVisible();
+    await page.getByRole("row").filter({ hasText: title }).locator("summary").click();  // the full list of reasons opens from the first one
+    await expect(page.getByText(`Expected close set to ${opp.expected_close}`).locator("visible=true").first()).toBeVisible();
     await expect(page.getByText(/^(History model|Weighted pipeline)$/)).toBeVisible();
     expect(nesting, "no invalid HTML nesting on the deals page").toEqual([]);
   });

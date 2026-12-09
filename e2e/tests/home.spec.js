@@ -25,6 +25,8 @@ test.describe("P11 Home feed", () => {
     await loginAs(page, request, "usr_rep_ph", "/home");
     await page.getByLabel("What's happening?").fill(`Called the plant about spares #${word}`);
     await page.getByLabel("Report template").selectOption("sales_activity");
+    await page.getByPlaceholder("Search a company").fill("Visayas");   // the report needs a company
+    await page.getByRole("option", { name: /Visayas Circuit Works/ }).click();
     await page.getByRole("button", { name: "Phone call" }).click();
     await page.getByRole("button", { name: "Location" }).click(); // no GPS prompt in the test browser
     await page.getByRole("button", { name: "Post", exact: true }).click();
@@ -77,7 +79,7 @@ test.describe("P11 Home feed", () => {
   test("P11 SAL-03 pipeline shows Won, Lost, Active and the pass-through rate", async ({ page, request }) => {
     await loginAs(page, request, "usr_rep_ph", "/sales");
     const s = page.getByRole("region", { name: "Pipeline summary" });
-    for (const t of ["Won", "Lost", "Active", "Total pass-through rate"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
+    for (const t of ["Won", "Lost", "Active", "Passed"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
     await expect(s.getByRole("list", { name: "Pass-through by stage" })).toContainText("RFQ received", { timeout: 20000 });
     await expect(s.getByRole("link", { name: "Export to XLS" })).toHaveAttribute("href", /export\/opportunities\?format=xlsx/);
   });
@@ -109,7 +111,7 @@ test.describe("P11 Home feed", () => {
     const page = await ctx.newPage();
     await page.addInitScript((t) => localStorage.setItem("jb_token", t), token);
     await page.goto("/home");
-    await page.getByRole("button", { name: "Clock in with photo" }).click();
+    await page.getByTestId("feed-clock-in").click();
     const dlg = page.getByRole("dialog", { name: "Clock in" });
     await expect(dlg.getByText(/Exact location · accuracy 18 m/)).toBeVisible({ timeout: 20000 });
     await expect(dlg.getByRole("button", { name: "Clock in" })).toBeDisabled();  // photo required for reps
@@ -142,7 +144,9 @@ test.describe("P11 Home feed", () => {
       await settle(page);
       await card.scrollIntoViewIfNeeded();
       const box = await card.boundingBox();
-      const target = await page.getByRole("region", { name: stage, exact: true }).boundingBox();
+      const region = page.getByRole("region", { name: stage, exact: true });
+      await region.scrollIntoViewIfNeeded();
+      const target = await region.boundingBox();
       await page.mouse.move(box.x + 20, box.y + 20);
       await page.mouse.down();
       await page.mouse.move(box.x + 40, box.y + 40, { steps: 5 });
@@ -150,13 +154,22 @@ test.describe("P11 Home feed", () => {
       await page.mouse.up();
     };
     await drag("Quoted");
-    await expect(page.getByText(`Moved "${title}" to Quoted`)).toBeVisible();
+    await expect(page.getByText(`${title} moved to Quoted`)).toBeVisible();
     await expect.poll(async () => (await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("quoted");
     await expect(page.getByRole("region", { name: "Quoted", exact: true }).getByText(title)).toBeVisible();
-    await drag("PO received");
+    // the board scrolls sideways, so the later moves use the keyboard handle instead of a long mouse drag
+    const lift = async (columns) => {
+      const handle = card.getByRole("button", { name: /Press Space to lift/ });
+      await handle.focus();
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(250);
+      for (let i = 0; i < columns; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(250); }
+      await page.keyboard.press("Space");
+    };
+    await lift(1);  // Quoted -> PO received
     await expect(page.getByText(/moves to PO received when the customer's PO is recorded/)).toBeVisible();
     expect((await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("quoted");
-    await drag("Lost");
+    await lift(2);  // Quoted -> PO received -> Lost
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Why was it lost?").fill("Budget cut");
     await dlg.getByRole("button", { name: "Mark lost" }).click();
