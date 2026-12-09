@@ -1,7 +1,7 @@
 // P6 Service & Field Engineering through the UI: tickets, AI troubleshooting, dispatch, map, work orders with GPS
 // check-in, after-work reports, KPIs, SLA, PM, contracts, PM parts quotes and the engineers' assistant.
 const { test, expect } = require("@playwright/test");
-const { API, apiAs, loginAs, tokenFor, uid } = require("../support/helpers");
+const { API, apiAs, loginAs, loginFullDashboard, tokenFor, uid } = require("../support/helpers");
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
 // Laguna Microdevices (CUS-0002, JBE-PH) and its seeded test handler; the fake GPS is on its site pin
@@ -150,9 +150,11 @@ test.describe("P6 service", () => {
       const t = (await mgr.get(`/service/tickets/${ticket.id}`)).body;
       expect(t.status).toBe("resolved");
       expect(t.reports.length).toBeGreaterThan(0);
-      // the CEO dashboard digest lists today's reports
-      await loginAs(page, request, "usr_ceo", "/dashboard");
-      await expect(page.getByRole("heading", { name: "After-work reports today" })).toBeVisible();
+      // the CEO dashboard digest lists today's reports (P21 D: the separate "After-work reports today" block repeated the
+      // digest's engineer reports, SVC-6, so the digest is the one place now)
+      await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
+      const dig = page.getByRole("region", { name: "Daily digest" });
+      await expect(dig.getByRole("heading", { name: /^Engineer reports \([1-9]\d*\)$/ })).toBeVisible();
     });
   });
 

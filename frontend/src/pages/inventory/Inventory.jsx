@@ -9,6 +9,7 @@ import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/shadcn/sheet";
 import { FormDialog, SectionTabs, Status, label, useAction } from "@/components/biz";
+import LinkedFilter, { useCompanyName } from "@/components/ui/LinkedFilter";
 
 /** SKU with suggestions as you type, and what is on hand at the chosen location, so nobody adjusts blind. */
 function SkuInput({ value, onChange, location, delta }) {
@@ -137,10 +138,18 @@ function ItemSheet({ sku, onClose, onAction, canEdit }) {
 
 function Stock() {
   const { can } = useAuth();
-  const [params] = useSearchParams();
+  // Command Deck links here with ?alert=urgent (below safety stock), ?in_stock=1 (what the inventory value adds up),
+  // ?category= (product line) and ?company_id= (P21 D)
+  const [params, setParams] = useSearchParams();
   const [f, setF] = useState({ q: params.get("q") || "", location: "", country: "", low: params.get("low") === "1" });
+  const alert = ["urgent", "standard"].includes(params.get("alert")) ? params.get("alert") : "";
+  const inStock = params.get("in_stock") === "1", category = params.get("category") || "", company = params.get("company_id") || "";
+  const coName = useCompanyName();
   const dq = useDebounced(f.q);
-  const { data, loading, error, reload } = useApi("/inventory/items", { q: dq || undefined, location: f.location || undefined, country: f.country || undefined, low: f.low || undefined });
+  const { data, loading, error, reload } = useApi("/inventory/items", { q: dq || undefined, location: f.location || undefined, country: f.country || undefined,
+    low: f.low || undefined, alert: alert || undefined, in_stock: inStock || undefined, category: category || undefined, company_id: company || undefined });
+  const linked = [alert === "urgent" ? "At or below safety stock" : alert === "standard" ? "At the reorder point" : null, inStock && "Units on hand",
+    category && label(category), company && coName(company)];
   const { data: locs } = useApi("/inventory/locations");
   const { data: sum, reload: reloadSum } = useApi("/inventory/summary");
   const refresh = () => { reload(); reloadSum(); };
@@ -178,6 +187,7 @@ function Stock() {
           options={[{ value: "", label: "All countries" }, "PH", "TH", "SG", "US"]} />
         <Button variant={f.low ? "primary" : "ghost"} onClick={() => setF({ ...f, low: !f.low })}>Low stock only</Button>
       </div>
+      <LinkedFilter parts={linked} count={data?.total} noun="stock line" onClear={() => setParams({}, { replace: true })} />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="inventory" onRowClick={(r) => setSku(r.sku)}
         columns={[
           { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },

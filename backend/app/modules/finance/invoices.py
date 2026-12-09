@@ -24,7 +24,7 @@ from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, get_scoped, out, search
 from app.modules.finance import ledger, queries
-from app.modules.finance.common import (ACC, DEFAULT_COGS_PCT, DEFAULT_MILESTONES, REVENUE_BY_CATEGORY, company,
+from app.modules.finance.common import (ACC, AP_UNPAID, INVOICE_OPEN, DEFAULT_COGS_PCT, DEFAULT_MILESTONES, REVENUE_BY_CATEGORY, company,
                                         convert, due_date, split_pct)
 from app.rules import get
 
@@ -41,7 +41,7 @@ register(Dataset("payables", "Supplier invoices (payables)", "supplier_invoices"
 
 router = APIRouter(prefix="/finance", tags=["finance"])
 SYSTEM = {"id": "system", "name": "System"}
-OPEN = ("issued", "partially_paid")
+OPEN = INVOICE_OPEN
 AP_READY = ("matched", "accepted_with_variance")
 
 
@@ -761,7 +761,7 @@ async def list_payables(user: dict = Depends(require("finance")), status: str | 
         ensure_company(user, company_id)
         f["company_id"] = company_id
     if status == "open":
-        f["ap.status"] = {"$in": ["open", "partially_paid"]}
+        f["ap.status"] = {"$in": list(AP_UNPAID)}
     elif status:
         f["ap.status"] = status
     if q:

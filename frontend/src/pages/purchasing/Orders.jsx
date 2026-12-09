@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import LinkedFilter, { useCompanyName } from "@/components/ui/LinkedFilter";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -13,20 +14,29 @@ import { badPrice, priceMinor } from "./price";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
 
+const PO_STATUS = [{ value: "draft,pending_approval,approved,sent,partially_received", label: "Open" }, { value: "pending_approval", label: "Waiting for approval" },
+  { value: "sent,partially_received", label: "With supplier" }, { value: "received", label: "Received" }, { value: "", label: "All" }];
+
 export function Orders() {
   const nav = useNavigate();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("draft,pending_approval,approved,sent,partially_received");
-  const { data, loading, error } = useApi("/purchasing/orders", { q: q || undefined, status: status || undefined });
+  // Command Deck links here with ?status=, ?late=1, ?supplier_code= and ?company_id= (P21 D)
+  const [sp, setSp] = useSearchParams();
+  const [status, setStatus] = useState(sp.has("status") ? sp.get("status") : "draft,pending_approval,approved,sent,partially_received");
+  const late = sp.get("late") === "1", supplier = sp.get("supplier_code") || "", company = sp.get("company_id") || "";
+  const coName = useCompanyName();
+  const { data, loading, error } = useApi("/purchasing/orders", { q: q || undefined, status: status || undefined,
+    late: late || undefined, supplier_code: supplier || undefined, company_id: company || undefined });
   return (
     <>
       <PageHeader title="Purchase orders" sub="Approvals follow the authority matrix; each step can be automatic or manual." />
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search POs" placeholder="Search number or supplier" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
-        <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: "draft,pending_approval,approved,sent,partially_received", label: "Open" }, { value: "pending_approval", label: "Waiting for approval" },
-            { value: "sent,partially_received", label: "With supplier" }, { value: "received", label: "Received" }, { value: "", label: "All" }]} />
+        <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={PO_STATUS} />
       </div>
+      <LinkedFilter parts={sp.toString() ? [PO_STATUS.find((o) => o.value === status)?.label || status, late && "Past the supplier's committed date",
+        supplier && `Supplier ${supplier}`, company && coName(company)] : []}
+        count={data?.total} noun="purchase order" onClear={() => { setSp({}, { replace: true }); setStatus(PO_STATUS[0].value); }} />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="purchase_orders" onRowClick={(p) => nav(`/purchasing/orders/${p.id}`)}
         columns={[
           { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },

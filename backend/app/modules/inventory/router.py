@@ -46,7 +46,11 @@ async def locations(user: dict = Depends(require("inventory"))):
 @router.get("/items")
 async def items(user: dict = Depends(require("inventory")), q: str | None = None, location: str | None = None,
                 country: str | None = None, company_id: str | None = None, category: str | None = None,
-                low: bool = False, limit: int = Query(500, le=2000)):
+                low: bool = False, alert: str | None = Query(None, pattern="^(urgent|standard)$"),
+                in_stock: bool = False, limit: int = Query(500, le=2000)):
+    """`low` keeps rows with any reorder alert, `alert` one tier (stock.tier: urgent = at or below safety stock),
+    `in_stock` the rows with units on hand (what the inventory value adds up). Command Deck tiles link here with
+    them (P21 D). Alert filters run over every matching row before the limit, so `total` is the true count."""
     f = {**scope_filter(user), **search(q, "sku", "description")}
     for k, v in (("location", location), ("country", country), ("category", category)):
         if v:
@@ -54,10 +58,13 @@ async def items(user: dict = Depends(require("inventory")), q: str | None = None
     if company_id:
         allowed = f.get("company_id", {}).get("$in")
         f["company_id"] = company_id if allowed is None or company_id in allowed else "__none__"
-    rows = [_row(r) async for r in db.inventory_items.find(f).sort([("sku", 1), ("location", 1)]).limit(limit)]
-    if low:
-        rows = [r for r in rows if r["alert"]]
-    return {"items": rows, "total": len(rows)}
+    if in_stock:
+        f["qty_on_hand"] = {"$gt": 0}
+    cur = db.inventory_items.find(f).sort([("sku", 1), ("location", 1)])
+    rows = [_row(r) async for r in (cur if (low or alert) else cur.limit(limit))]
+    if low or alert:
+        rows = [r for r in rows if (r["alert"] == alert if alert else r["alert"])]
+    return {"items": rows[:limit], "total": len(rows) if (low or alert) else await db.inventory_items.count_documents(f)}
 
 
 @router.get("/parts")

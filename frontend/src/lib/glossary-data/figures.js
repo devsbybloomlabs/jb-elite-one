@@ -203,6 +203,16 @@ const DATA = {
   "credits left": ["BloomEngage and BloomConnect usage credits remaining.", "Credits bought minus credits used.", "Reload before they run out so campaigns do not pause."],
   "used this month": ["Credits used since the start of the month.", "Counts sends and syncs since the 1st.", "Compare with last month to see the trend."],
   "projected run-out": ["When credits run out at the current rate of use.", "Credits left divided by the average daily use.", "Reload before this date."],
+  // ---- Command Deck Full view slides (P21 D); each opens the list filtered to what it counts ----
+  "quotations waiting for approval": ["Open quotations whose price needs a manager's sign-off before they can go to the customer.", "Counts quotations in the pending approval status for the period's companies.", "Open the list and approve or send back the oldest first. Customers are waiting on these prices."],
+  "open orders": ["Customer orders not yet delivered: waiting for stock, ready to ship or on the way.", "Counts orders in those statuses; delivered, closed and cancelled orders are left out.", "Open the list to see what ships next and what is still waiting for stock."],
+  "late orders": ["Open customer orders past the delivery date promised to the customer.", "Counts open orders whose committed date is before today.", "Open each one, see what holds it (stock, supplier, shipping) and tell the customer the new date."],
+  "open purchase orders": ["Orders to suppliers not yet fully received, from draft to partly received, with their value in PHP.", "Counts POs in draft, waiting for approval, approved, sent or partly received.", "Approve the waiting ones and chase the suppliers of the oldest."],
+  "late purchase orders": ["Open supplier orders past the date the supplier committed to.", "Counts open POs whose committed date is before today.", "Chase the supplier before the delay reaches a customer order."],
+  "stock below safety level": ["Stock lines at or below their safety stock, or with nothing free to sell.", "Free stock (on hand minus reserved) at or below the safety stock. Lines with no reorder point or safety stock are not counted.", "Reorder these first. The list also shows the lines at the reorder point."],
+  "inventory value": ["What the stock on hand is worth at cost, in PHP.", "Units on hand times unit cost, converted at the latest BSP rate.", "Open the list of stock lines that make it up; a high value with low sales ties up cash."],
+  "open service tickets": ["Machine problems not yet resolved, with their SLA clock running.", "Counts tickets in an open status; imported history tickets are left out.", "Open the list, most urgent first, and check every ticket has an engineer."],
+  "tickets past the sla": ["Open service tickets that have already missed the response or resolution time promised to the customer.", "Compares each open ticket's SLA clock with now.", "Ask the service manager who is on each one and when the customer will hear back."],
   "reload pack": ["Credits added by one reload, and its price.", "Pack size and price from the credits rule.", "Order a reload when the run-out date is near."],
 
   // ---- P21 first screens (Today, "Your department today") ----

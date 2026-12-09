@@ -106,18 +106,18 @@ test.describe("P14B clock and maps", () => {
   test("P14B CEO dashboard Simplified and Full toggle is remembered", async ({ page, request }) => {
     await loginAs(page, request, "usr_ceo", "/dashboard");
     await page.getByTestId("ceo-view-full").click();
-    await expect(page.getByRole("heading", { name: "Live today" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Command Deck slides" })).toBeVisible();
     await page.getByTestId("ceo-view-simplified").click();
     const simple = page.getByTestId("ceo-simple");
     await expect(simple.getByRole("heading", { name: "What is going on" })).toBeVisible();
     await expect(simple.getByRole("heading", { name: "What needs you" })).toBeVisible();
     expect(await simple.locator("ol > li").count()).toBeLessThanOrEqual(3);
-    await expect(page.getByRole("heading", { name: "Live today" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Command Deck slides" })).toHaveCount(0);
     await page.reload();                                       // remembered
     await expect(page.getByTestId("ceo-simple")).toBeVisible();
     await expect(page.getByTestId("ceo-view-simplified")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("ceo-view-full").click();
-    await expect(page.getByRole("heading", { name: "Live today" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Command Deck slides" })).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("ceo-view-full")).toHaveAttribute("aria-pressed", "true");
   });

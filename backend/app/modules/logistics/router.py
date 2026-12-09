@@ -15,7 +15,7 @@ from app.core.money import CURRENCIES, from_minor, to_minor
 from app.core.notifications import notify
 from app.core.rbac import can, require, scope_filter
 from app.core.auth import current_user
-from app.modules.common import actor, get_scoped, out, search
+from app.modules.common import actor, get_scoped, narrow_company, out, search
 from app.modules.inventory import stock
 from app.modules.logistics.orders import (add_event, assess_risk, change_committed_date, customer_update,
                                           refresh_allocation, set_status)
@@ -59,17 +59,28 @@ def _iso_date(v: str | None, field: str) -> str:
 
 @router.get("/orders")
 async def list_orders(user: dict = Depends(require("logistics")), q: str | None = None, status: str | None = None,
-                      delayed: bool | None = None, created_from: date | None = None, limit: int = Query(300, le=1000)):
-    f = {**scope_filter(user), **search(q, "number", "customer_name", "customer_po")}
+                      delayed: bool | None = None, created_from: date | None = None, late: bool = False,
+                      booked: bool = False, po_from: date | None = None, po_to: date | None = None,
+                      company_id: str | None = None, limit: int = Query(300, le=1000)):
+    """Command Deck tiles open this list filtered to exactly what they count (SVC-02, P21 D): `created_from` (bookings
+    this month by entry date), `late` (committed date passed), `booked` with `po_from`/`po_to` (bookings: customer POs
+    dated in the period, cancelled left out) and `company_id`. `total` counts every match, not just the rows returned."""
+    f = narrow_company(user, {**scope_filter(user), **search(q, "number", "customer_name", "customer_po")}, company_id)
     if created_from:  # Command Deck's "Sales this month" opens the orders it counted (SVC-02)
         from app.core.dates import utc_midnight
         f["created_at"] = {"$gte": utc_midnight(created_from)}
     if status:
         f["status"] = {"$in": status.split(",")}
+    if booked:
+        f.setdefault("status", {})["$ne"] = "cancelled"
+    if po_from or po_to:
+        f["po_date"] = {**({"$gte": po_from.isoformat()} if po_from else {}), **({"$lte": po_to.isoformat()} if po_to else {})}
     if delayed is not None:
         f["delayed"] = delayed
+    if late:
+        f["committed_date"] = {"$lt": local_today().isoformat()}
     items = [out(d) async for d in db.sales_orders.find(f, {"events": 0}).sort("created_at", -1).limit(limit)]
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": await db.sales_orders.count_documents(f)}
 
 
 @router.get("/orders/{sid}")

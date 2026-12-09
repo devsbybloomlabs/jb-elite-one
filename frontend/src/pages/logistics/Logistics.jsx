@@ -9,6 +9,7 @@ import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction, LoadError } from "@/components/biz";
 import Tracking from "./Tracking";
+import LinkedFilter, { useCompanyName } from "@/components/ui/LinkedFilter";
 import { daysInText, fmtDay } from "../dayText";
 
 const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
@@ -22,23 +23,34 @@ function dateBadge(o) {
   return "";
 }
 
+const ORDER_STATUS = [{ value: "awaiting_stock,ready,partially_shipped,shipped", label: "Open" }, { value: "awaiting_stock", label: "Waiting for stock" },
+  { value: "ready", label: "Ready to ship" }, { value: "shipped,partially_shipped", label: "In transit" }, { value: "delivered", label: "Delivered" }, { value: "", label: "All" }];
+
 function Orders() {
   const nav = useNavigate();
   const [q, setQ] = useState("");
-  const [sp, setSp] = useSearchParams();  // Command Deck links here with ?status= and ?from= (SVC-02)
-  const [status, setStatus] = useState(sp.has("status") ? sp.get("status") : "awaiting_stock,ready,partially_shipped,shipped");
+  // Command Deck links here with the filters its figure counts (SVC-02, P21 D): status, from (created since), late,
+  // booked with po_from/po_to (customer POs dated in a period, cancelled left out) and company_id
+  const [sp, setSp] = useSearchParams();
+  const booked = sp.get("booked") === "1";
+  const [status, setStatus] = useState(sp.has("status") ? sp.get("status") : booked ? "" : "awaiting_stock,ready,partially_shipped,shipped");
   const from = sp.get("from") || "";
-  const { data, loading, error } = useApi("/logistics/orders", { q: q || undefined, status: status || undefined, created_from: from || undefined });
+  const late = sp.get("late") === "1";
+  const poFrom = sp.get("po_from") || "", poTo = sp.get("po_to") || "", company = sp.get("company_id") || "";
+  const coName = useCompanyName();
+  const { data, loading, error } = useApi("/logistics/orders", { q: q || undefined, status: status || undefined, created_from: from || undefined,
+    late: late || undefined, booked: booked || undefined, po_from: poFrom || undefined, po_to: poTo || undefined, company_id: company || undefined });
+  const linked = sp.toString() ? [ORDER_STATUS.find((o) => o.value === status)?.label || status, late && "Past the committed date",
+    booked && "Not cancelled", (poFrom || poTo) && `Customer PO dated ${fmtDay(poFrom)} to ${fmtDay(poTo)}`,
+    from && `Created since ${fmtDay(from)}`, company && coName(company)] : [];
   return (
     <>
       <PageHeader title="Customer orders" sub="Every order tracked from customer PO to delivery and payment." />
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search orders" placeholder="Search order, customer or PO" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
-        <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: "awaiting_stock,ready,partially_shipped,shipped", label: "Open" }, { value: "awaiting_stock", label: "Waiting for stock" },
-            { value: "ready", label: "Ready to ship" }, { value: "shipped,partially_shipped", label: "In transit" }, { value: "delivered", label: "Delivered" }, { value: "", label: "All" }]} />
-        {from && <Button variant="ghost" onClick={() => setSp({}, { replace: true })}>Created since {fmtDay(from)} (clear)</Button>}
+        <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={ORDER_STATUS} />
       </div>
+      <LinkedFilter parts={linked} count={data?.total} noun="order" onClear={() => { setSp({}, { replace: true }); setStatus(ORDER_STATUS[0].value); }} />
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="sales_orders" onRowClick={(o) => nav(`/logistics/orders/${o.id}`)}
         columns={[
           { key: "number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },

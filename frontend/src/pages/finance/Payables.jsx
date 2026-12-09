@@ -74,7 +74,8 @@ export default function Payables() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const { companyId } = useFinance();
-  const [status, setStatus] = useState("open");
+  // Command Deck's payables figure links here with ?company=&status=open (P21 D); "Unpaid" includes scheduled payments
+  const [status, setStatus] = useState(["open", "scheduled", "paid", "all"].includes(sp.get("status")) ? sp.get("status") : "open");
   const [q, setQ] = useState(sp.get("q") || "");
   const dq = useDebounced(q);
   const { data, loading, error } = useApi(id || !companyId ? null : "/finance/payables",

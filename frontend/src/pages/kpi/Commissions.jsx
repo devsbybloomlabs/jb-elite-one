@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import LinkedFilter from "@/components/ui/LinkedFilter";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -51,11 +52,17 @@ export default function Commissions() {
   const nav = useNavigate();
   const { can } = useAuth();
   const coName = useCompanyName();
-  const [status, setStatus] = useState("");
-  const [company, setCompany] = useState("");
+  // Command Deck's commission figures link here with ?status= (several, comma separated), ?period_from=, ?period_to=
+  // and ?company_id= (P21 D)
+  const [sp, setSp] = useSearchParams();
+  const [status, setStatus] = useState(sp.get("status") || "");
+  const [company, setCompany] = useState(sp.get("company_id") || "");
+  const pFrom = sp.get("period_from") || "", pTo = sp.get("period_to") || "";
   const { data: meta } = useApi("/kpi/meta");
   const [creating, setCreating] = useState(false);
-  const { data, error, loading } = useApi("/kpi/commissions/runs", { company_id: company || undefined, status: status || undefined });
+  const { data, error, loading } = useApi("/kpi/commissions/runs", { company_id: company || undefined, status: status || undefined,
+    period_from: pFrom || undefined, period_to: pTo || undefined });
+  const linked = sp.toString() ? [status && status.split(",").map((s) => human(s)).join(", "), (pFrom || pTo) && (pFrom === pTo ? fmtDay(pFrom) : `${fmtDay(pFrom)} to ${fmtDay(pTo)}`), company && coName(company)] : [];
   const { data: pol } = useApi("/kpi/commissions/policy");
   return (
     <>
@@ -76,8 +83,10 @@ export default function Commissions() {
             options={[{ value: "", label: "All companies" }, ...meta.companies.map((c) => ({ value: c.id, label: c.name }))]} />
         )}
         <Select label="Status" className="sm:w-48" value={status} onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: "", label: "All" }, ...["draft", "submitted", "approved", "in_payroll", "paid", "rejected", "cancelled"].map((s) => ({ value: s, label: human(s) }))]} />
+          options={[{ value: "", label: "All" }, { value: "approved,in_payroll,paid", label: "Earned" }, { value: "draft,submitted", label: "Waiting for approval" },
+            ...["draft", "submitted", "approved", "in_payroll", "paid", "rejected", "cancelled"].map((s) => ({ value: s, label: human(s) }))]} />
       </div>
+      <LinkedFilter parts={linked} count={data?.items?.length} noun="run" onClear={() => { setSp({}, { replace: true }); setStatus(""); setCompany(""); }} />
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} loading={loading} exportDataset={can("kpi", "export") ? "commission_runs" : undefined} onRowClick={(r) => nav(`/kpi/commissions/${r.id}`)}
         empty="No commission runs yet."

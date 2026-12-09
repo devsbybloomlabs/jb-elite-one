@@ -377,15 +377,20 @@ async def get_policy(user: dict = Depends(require("kpi"))):
 
 @router.get("/runs")
 async def list_runs(user: dict = Depends(require("kpi")), company_id: str | None = None, period: str | None = None,
-                    status: str | None = None, limit: int = Query(100, ge=1, le=500)):
+                    status: str | None = None, period_from: str | None = None, period_to: str | None = None,
+                    limit: int = Query(100, ge=1, le=500)):
+    """`status` may list several (comma separated); `period_from`/`period_to` (YYYY-MM, inclusive) let Command Deck's
+    "Commissions earned" open the runs it adds up (P21 D)."""
     f = scope_filter(user)
     if company_id:
         ensure_company(user, company_id)
         f["company_id"] = company_id
     if period:
         f["period"] = period
+    elif period_from or period_to:
+        f["period"] = {**({"$gte": period_from} if period_from else {}), **({"$lte": period_to} if period_to else {})}
     if status:
-        f["status"] = status
+        f["status"] = {"$in": status.split(",")}
     items = [_summary(r) async for r in db.commission_runs.find(f).sort([("period", -1), ("created_at", -1)]).limit(limit)]
     return {"items": items}
 

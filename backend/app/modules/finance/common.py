@@ -100,6 +100,11 @@ DEFAULT_MILESTONES = {
 DEFAULT_REMINDERS = {"days": [-3, 1, 7, 15, 30], "escalate_after_days": 30, "escalate_to_role": "sales_manager",
                      "enabled": True}
 DEFAULT_BANK_MATCH = {"amount_tolerance_minor": 100, "date_window_days": 10}
+# P21 D: one definition of an unpaid supplier invoice (a scheduled payment is still unpaid). The Purchase invoices
+# "Unpaid" filter and Command Deck's payables and cash forecast all read it.
+AP_UNPAID = ("open", "scheduled", "partially_paid")
+# ...and of an unpaid sales invoice (Sales invoices "Unpaid", receivables, Command Deck)
+INVOICE_OPEN = ("issued", "partially_paid")
 DEFAULT_FINANCE_ALERTS = {"budget_variance_pct": 10.0, "cash_floor_php_minor": 500_000_000, "overdue_days": 30}
 DEFAULT_COGS_PCT = 65.0  # cost estimate when an item has no unit cost
 

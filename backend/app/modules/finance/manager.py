@@ -582,10 +582,14 @@ def _group_view(rows: list[dict]) -> dict:
 
 
 @router.get("/receipts")
-async def list_receipts(company_id: str, q: str | None = None, limit: int = 300, user: dict = Depends(require("finance"))):
-    """Receipts tab: one row per receipt (a P12 receipt groups its lines; older receipts are one invoice each)."""
+async def list_receipts(company_id: str, q: str | None = None, limit: int = 300, date_from: date | None = None,
+                        date_to: date | None = None, user: dict = Depends(require("finance"))):
+    """Receipts tab: one row per receipt (a P12 receipt groups its lines; older receipts are one invoice each).
+    `date_from`/`date_to` (inclusive) let Command Deck's collections figure open the receipts it adds up (P21 D)."""
     ensure_company(user, company_id)
     f = {"company_id": company_id, **search(q, "reference", "customer_name", "invoice_number", "group_number", "payer")}
+    if date_from or date_to:
+        f["date"] = {**({"$gte": date_from.isoformat()} if date_from else {}), **({"$lte": date_to.isoformat()} if date_to else {})}
     groups: dict[str, list] = {}
     async for r in db.receipts.find(f).sort([("date", -1), ("created_at", -1)]).limit(min(max(limit, 1), 1000)):
         # older receipts are one invoice each; one bank payment split over invoices shares reference, date and payer
