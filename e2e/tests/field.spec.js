@@ -167,7 +167,7 @@ test.describe("Field sales insight", () => {
     await loginAs(page, request, "usr_salesmgr", "/field/matching");
     await page.getByRole("group", { name: "Filter by deal type" }).getByRole("button", { name: "Windfall" }).click();
     const row = page.getByRole("row").filter({ hasText: so.number });
-    await expect(row.getByText("windfall", { exact: true })).toBeVisible();
+    await expect(row.getByText(/^windfall$/i)).toBeVisible();
     await expect(row.getByText("No visit or forecast")).toBeVisible();
     await row.getByRole("button", { name: "Correct" }).click();
     const dlg = page.getByRole("dialog");

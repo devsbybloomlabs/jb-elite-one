@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { api, errorText } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, withoutFeatureIds } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import { label } from "@/components/biz";
 
 // "minute */5" -> "every 5 minutes"; "hour 1, minute 45" -> "daily at 1:45 AM"
 const clock = (h, m) => {
@@ -21,7 +22,8 @@ const cron = (t) => {
   const hours = String(hour).split(",");
   return `daily at ${hours.map((h) => clock(h, minute)).join(" and ")}`;
 };
-const plain = (d) => (d || "").replace(/\s*\((?:[A-Z]+-\d+(?:\/\d+)?|P\d+[A-Z]?)\)\s*$/, ""); // drop feature and phase codes
+// drop feature and phase codes ("(CMI-05, INT-09)", "(P7)"): they belong to the build, not to the people running it
+const plain = (d) => withoutFeatureIds(d).replace(/\s*\(P\d+[A-Z]?\)\s*$/, "");
 
 export default function Jobs() {
   const { data, loading, error, reload } = useApi("/admin/jobs");
@@ -36,9 +38,9 @@ export default function Jobs() {
       <Alert>{err}</Alert>
       <DataTable loading={loading} error={error} rows={data?.items} rowKey="name"
         columns={[
-          { key: "description", label: "Job", render: (j) => <><p className="font-medium text-white">{plain(j.description)}</p><p className="font-mono text-xs text-white/40">{j.name}</p></> },
+          { key: "description", label: "Job", render: (j) => <p className="font-medium text-white" title={j.name}>{plain(j.description)}</p> },
           { key: "trigger", label: "Schedule", render: (j) => <span className="text-xs">{cron(j.trigger)}</span> },
-          { key: "last", label: "Last run", render: (j) => j.last_run ? <><Badge tone={j.last_run.status === "ok" ? "green" : "red"}>{j.last_run.status}</Badge> <span className="text-xs">{fmtDateTime(j.last_run.started_at)}</span></> : "never" },
+          { key: "last", label: "Last run", render: (j) => j.last_run ? <><Badge tone={j.last_run.status === "ok" ? "green" : "red"}>{j.last_run.status === "ok" ? "Done" : label(j.last_run.status)}</Badge> <span className="text-xs">{fmtDateTime(j.last_run.started_at)}</span></> : "Never" },
           { key: "run", label: "", render: (j) => <Button variant="ghost" busy={running === j.name} onClick={() => run(j.name)}>Run now</Button> },
         ]} />
     </div>

@@ -139,7 +139,7 @@ test.describe("Sales & CRM", () => {
     await dlg.getByRole("button", { name: "Mark lost" }).click();
     await expect.poll(async () => (await mgr.get(`/quotations/${q.id}`)).body.status).toBe("lost");
     await page.goto(`/sales/quotations/${q.id}`);
-    await expect(page.getByText("released", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^released$/i)).toBeVisible();
   });
 
   test("SAL-03 SAL-04 deal: create quotation prefills its RFQ items, losing the quote loses the deal", async ({ page, request }) => {
@@ -172,7 +172,7 @@ test.describe("Sales & CRM", () => {
     await page.getByLabel("Reason").fill("e2e lost on price");
     await page.getByRole("dialog").getByRole("button", { name: "Mark lost" }).click();
     await expect(page.getByText("Marked lost, stock released")).toBeVisible();
-    await expect(page.getByText("released", { exact: true })).toBeVisible(); // SAL-05: no stale "2 reserved"
+    await expect(page.getByText(/^released$/i)).toBeVisible(); // SAL-05: no stale "2 reserved"
     await expect(page.getByText(/\d+ reserved/)).toHaveCount(0);
     expect((await mgr.get(`/opportunities/${opp.id}`)).body.stage).toBe("lost");
 

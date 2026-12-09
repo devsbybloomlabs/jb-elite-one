@@ -29,7 +29,7 @@ def _source(s: lib.Section) -> dict:
 
 
 def _guide_row(g: lib.Guide) -> dict:
-    return {"slug": g.slug, "title": g.title, "summary": g.summary, "roles": g.roles}
+    return {"slug": g.slug, "title": g.title, "summary": g.summary, "roles": g.roles, "primary": g.primary}
 
 
 @router.get("/guides")

@@ -1,7 +1,8 @@
 ---
-title: Sales & CRM
+title: Deal Room (Sales & CRM)
 summary: How to manage customers and contacts, track deals in the pipeline, build and send quotations, get discount approvals and turn a customer PO into a sales order.
 roles: sales_manager, sales_rep, ceo, super_admin
+primary: sales_manager, sales_rep
 ---
 The **Deal Room** tab holds your customers, the sales pipeline and quotations. Its sections are **Pipeline**, **Quotations**, **Customers** and **Equipment due**.
 

@@ -125,7 +125,7 @@ function ClockCard({ onDone }) {
       {canAct && (
         <button type="button" disabled={busy} data-testid="panel-clock" onClick={() => { onDone(); begin(inNow ? "out" : "in"); }}
                 className={`mt-4 flex h-[52px] lg:h-12 w-full items-center justify-center gap-2.5 rounded-full text-[16px] font-bold transition active:scale-[0.97] disabled:opacity-50 ${inNow ? "bg-white/[0.1] text-white" : "bg-jb text-black"}`}>
-          <Clock3 size={20} aria-hidden /> {busy ? "Working" : inNow ? "Clock out" : "Click to Clock-In"}
+          <Clock3 size={20} aria-hidden /> {busy ? "Working" : inNow ? "Clock out" : "Clock in"}
         </button>
       )}
     </section>

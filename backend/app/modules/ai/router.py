@@ -7,7 +7,7 @@ from app.ai import gateway, review_view
 from app.core import audit
 from app.core.db import db
 from app.core.ids import now
-from app.core.rbac import require
+from app.core.rbac import can, require
 from app.core.auth import current_user
 from app.modules.common import out
 
@@ -28,6 +28,10 @@ async def reviews(user: dict = Depends(current_user), status: str = "open", mine
     q: dict = {"status": status}
     if action:
         q["action"] = action
+    # A role that only views JB AI (hr_officer, staff) sees the items sent to it and nothing a colleague holds (PLAT-28)
+    team = "super_admin" in user.get("role_ids", []) or await can(user, "ai", "create")
+    if not team:
+        mine = True
     if "super_admin" not in user.get("role_ids", []):
         q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}},
                     {"route_to_role": {"$in": user.get("role_ids", [])}}] if not mine else \
@@ -37,7 +41,8 @@ async def reviews(user: dict = Depends(current_user), status: str = "open", mine
             q["company_id"] = {"$in": companies + [None]}
     elif mine:
         q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}}]
-    return {"items": [await _shape(r) async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)]}
+    return {"items": [await _shape(r) async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)],
+            "team": team, "all": "super_admin" in user.get("role_ids", [])}
 
 
 async def _shape(r: dict) -> dict:

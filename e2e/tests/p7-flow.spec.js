@@ -46,7 +46,7 @@ test("P7 flow FCT-05 FCT-07 MAI-01 MAI-03 MAI-06 CEO-02 CEO-06 CEO-07: forecast 
     for (const box of await card.getByRole("checkbox").all()) await box.uncheck();
     await action.getByRole("checkbox").check();
     await card.getByRole("button", { name: "Create tasks" }).click();
-    await expect(page.getByText(/1 task\(s\) created for Paolo Garcia|already open|Sent for review/)).toBeVisible();
+    await expect(page.getByText(/1 task created for Paolo Garcia|already open|already created for this period|Sent for review/)).toBeVisible();
   } finally {
     await mgr.patch(`/opportunities/${opp.body.id}`, { stage: "lost", lost_reason: "E2E cleanup" });
   }

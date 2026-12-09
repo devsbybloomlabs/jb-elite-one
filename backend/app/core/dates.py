@@ -67,3 +67,23 @@ def period_range(period: str | None) -> tuple[str, str, int, str]:
     m_end = start.month - 1 + months
     end = date(start.year + m_end // 12, m_end % 12 + 1, 1)
     return start.isoformat(), end.isoformat(), months, p
+
+
+def day_words(v) -> str:
+    """A date or ISO date string in words, the way the app shows dates: "2026-12-15" -> "Dec 15, 2026". Unknown text is
+    returned as it is."""
+    if v is None or v == "":
+        return ""
+    if isinstance(v, datetime):
+        v = v.date()
+    if isinstance(v, str):
+        try:
+            v = date.fromisoformat(v[:10])
+        except ValueError:
+            return v
+    return f"{v.strftime('%b')} {v.day}, {v.year}"
+
+
+def plural(n: int, word: str, many: str | None = None) -> str:
+    """ "1 deal", "3 deals"; `many` for irregular plurals ("1 machine", "2 machines")."""
+    return f"{n} {word if n == 1 else (many or word + 's')}"

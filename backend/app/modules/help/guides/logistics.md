@@ -1,7 +1,8 @@
 ---
-title: Logistics
+title: Freight Hub (Logistics)
 summary: How to follow a customer order from PO to delivery, dispatch shipments, track carriers, upload proof of delivery and record customer payments.
 roles: logistics_manager, logistics_officer, sales_manager, sales_rep, purchasing_manager, finance_manager, ceo
+primary: logistics_manager, logistics_officer
 ---
 Logistics follows every customer order from the customer's PO through stock, shipping, delivery and payment. Open **Logistics** in the sidebar. It has three tabs: **Orders**, **Shipments** and **Payments**.
 

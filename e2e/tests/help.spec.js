@@ -23,7 +23,7 @@ test.describe("SUP-04 help center: guides, search and Ask how to", () => {
     await expect(results.first()).toContainText("How to record a customer receipt");
     await results.first().click();
     await expect(page).toHaveURL(/\/help\/finance#how-to-record-a-customer-receipt$/);
-    await expect(page.getByRole("heading", { name: "Finance", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Treasury (Finance)", level: 1 })).toBeVisible();
     await expect(page.locator("#how-to-record-a-customer-receipt")).toBeInViewport();
     await page.getByRole("link", { name: "All guides" }).click();
     await expect(page).toHaveURL(/\/help$/);
@@ -34,7 +34,7 @@ test.describe("SUP-04 help center: guides, search and Ask how to", () => {
     await page.getByLabel("Ask how to do something").fill("How do I record a receipt?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByRole("status", { name: "Answer" })).toContainText("How to record a customer receipt");
-    const cite = page.getByRole("group", { name: "Sources" }).getByRole("link", { name: /Finance: How to record a customer receipt/ });
+    const cite = page.getByRole("group", { name: "Sources" }).getByRole("link", { name: /Treasury \(Finance\): How to record a customer receipt/ });
     await expect(cite).toBeVisible();
     await cite.click();
     await expect(page).toHaveURL(/\/help\/finance#how-to-record-a-customer-receipt$/);

@@ -10,7 +10,11 @@ import { Alert, Button, PageHeader } from "@/components/ui";
 import { TextArea } from "@/components/biz";
 
 const TABS = [{ key: "open", label: "Waiting" }, { key: "approved", label: "Approved" }, { key: "rejected", label: "Rejected" }];
-const EMPTY = { open: "Nothing is waiting for you.", approved: "Nothing approved yet.", rejected: "Nothing rejected yet." };
+const EMPTY = { open: "Nothing here is yours to review. Reviews for other people's work go to them, not to this list.", approved: "Nothing approved yet.", rejected: "Nothing rejected yet." };
+
+/** True when the AI attached nothing to look at: approving it would be approving blind (PLAT-27). */
+const emptyProposal = (p) => !p || (p.kind === "fields" && !p.rows?.length) || (p.kind === "list" && !p.items?.length)
+  || (p.kind === "text" && !p.text) || (!["fields", "list", "text", "photos", "json"].includes(p.kind) && !p.label);
 
 function Block({ title, children, className = "" }) {
   return (
@@ -125,6 +129,7 @@ function Detail({ r, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const check = v.framing === "check"; // a person's check (e.g. something done offline), not an AI proposal
+  const blind = emptyProposal(v.proposal) && !v.changes?.length && !(editing && ed);
 
   const resolve = async (approve) => {
     setErr("");
@@ -146,7 +151,7 @@ function Detail({ r, onDone }) {
   };
 
   const keys = (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && open && !busy) { e.preventDefault(); resolve(!rejecting); }
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && open && !busy && (rejecting || !blind)) { e.preventDefault(); resolve(!rejecting); }
     else if (e.key === "Escape" && rejecting) { e.stopPropagation(); setRejecting(false); setErr(""); }
   };
 
@@ -244,7 +249,8 @@ function Detail({ r, onDone }) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button busy={busy} onClick={() => resolve(true)}><Check size={15} /> {editing ? "Approve with my edit" : "Approve"}</Button>
+              {blind && <p className="basis-full pb-1 text-[13px] text-amber-300">There is nothing to approve: no amount, payee or record came with this request. Reject it and say what is missing.</p>}
+              <Button busy={busy} disabled={blind} onClick={() => resolve(true)}><Check size={15} /> {editing ? "Approve with my edit" : "Approve"}</Button>
               <Button variant="ghost" disabled={busy} onClick={() => { setRejecting(true); setErr(""); }}>Reject</Button>
               <span className="ml-auto hidden text-[12px] text-white/35 md:inline">Cmd+Enter to confirm</span>
             </div>
@@ -264,7 +270,7 @@ function Row({ r, expanded, onToggle, rowRef, onArrow }) {
           onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); onArrow(e.key === "ArrowDown" ? 1 : -1); } }}
           className="flex w-full items-start gap-3 px-5 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-jb md:px-6">
           <span className="min-w-0 flex-1">
-            <span className="block text-[12px] font-medium text-white/50">{v.label}</span>
+            {v.label !== v.title && <span className="block text-[12px] font-medium text-white/50">{v.label}</span>}
             <span className="mt-0.5 block text-[15px] font-medium leading-snug">{v.title}</span>
             <span className="mt-1 block text-[13px] leading-snug text-white/55">{v.rule.kind === "confidence" || v.rule.kind === "flagged" ? v.rule.text : v.rule.text.split(". ")[0].replace(/\.$/, "")}</span>
           </span>
@@ -300,9 +306,11 @@ export default function AiReviews() {
     api.get(`/ai/reviews/${id}`).then((r) => { if (r.data.status !== status) setStatus(r.data.status); }).catch(() => {});
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // nothing assigned to me: show everything open for my roles instead of an empty page, and say so
+  // (only for people who may see the team's queue: a view-only role never sees other people's items, PLAT-28)
+  const team = data?.team !== false;
   useEffect(() => {
-    if (data && mine && !picked.current && status === "open" && !id && data.items.length === 0) setMine(false);
-  }, [data, mine, status, id]);
+    if (data && team && mine && !picked.current && status === "open" && !id && data.items.length === 0) setMine(false);
+  }, [data, team, mine, status, id]);
   useEffect(() => {
     if (id && data && refs.current[id]) refs.current[id].scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [id, data]);
@@ -332,16 +340,16 @@ export default function AiReviews() {
             className={tabClass(status === t.key)}>{t.label}</button>
         ))}
       </div>
-      <div role="group" aria-label="Whose reviews" className="flex gap-1">
+      {team && <div role="group" aria-label="Whose reviews" className="flex gap-1">
         {[[true, "Assigned to me"], [false, "Everyone's"]].map(([v, label]) => (
           <button key={label} type="button" aria-pressed={mine === v} onClick={() => { picked.current = true; setMine(v); setOpenId(null); }}
             className={tabClass(mine === v)}>{label}</button>
         ))}
-      </div>
+      </div>}
       </div>
       <Alert>{error}</Alert>
       {!data && !error && <div className="h-24 animate-pulse rounded-[20px] bg-white/[0.04]" aria-busy="true" />}
-      {data && items.length === 0 && <p className="rounded-[20px] bg-white/[0.04] px-4 py-14 text-center text-[14px] text-white/45">{mine ? EMPTY[status] : `Nothing ${status === "open" ? "is waiting" : status} for anyone.`}{mine && status === "open" && " Switch to Everyone's to see what the team has queued."}</p>}
+      {data && items.length === 0 && <p className="rounded-[20px] bg-white/[0.04] px-4 py-14 text-center text-[14px] text-white/45">{mine || !team ? EMPTY[status] : `Nothing ${status === "open" ? "is waiting" : status} for ${data.all ? "anyone" : "your team"}.`}{mine && team && status === "open" && " Switch to Everyone's to see what your team has queued."}</p>}
       <ul className="space-y-2.5">
         {items.map((r) => (
           <Row key={r.id} r={r} expanded={openId === r.id} rowRef={(el) => { refs.current[r.id] = el; }} onArrow={(d) => arrow(r.id, d)}

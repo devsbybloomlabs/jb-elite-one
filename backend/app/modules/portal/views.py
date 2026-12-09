@@ -96,12 +96,16 @@ async def order(oid: str, user: dict = Depends(portal_user)):
     shipped_all = bool(so.get("lines")) and all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"])
     d = _order(so, prices)
     d["shipments"] = ships
+    shipped = shipped_all or so.get("status") in ("shipped", "delivered", "closed")
+    sent = [s for s in ships if s.get("dispatched_date")]
+    # a step carries a date only when it happened; a part shipment reads "Partly shipped" with a half mark (PLAT-32)
+    partly = not shipped and (so.get("status") == "partially_shipped" or bool(sent))
     d["milestones"] = [
         {"key": "po", "label": "Order received", "done": True, "date": so.get("po_date")},
         {"key": "ready", "label": "Packed", "done": so.get("status") in ("ready", "partially_shipped", "shipped", "delivered", "closed"),
          "date": None},
-        {"key": "shipped", "label": "Shipped", "done": shipped_all or so.get("status") in ("shipped", "delivered", "closed"),
-         "date": ships[-1].get("dispatched_date") if ships else None},
+        {"key": "shipped", "label": "Partly shipped" if partly else "Shipped", "done": shipped, "partial": partly,
+         "date": (sent[-1]["dispatched_date"] if sent else None) if (shipped or partly) else None},
         {"key": "delivered", "label": "Delivered", "done": so.get("status") in ("delivered", "closed"),
          "date": so.get("delivered_date")},
     ]

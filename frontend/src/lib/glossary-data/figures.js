@@ -141,6 +141,7 @@ const DATA = {
   "days present": ["Days with a clock-in this month, including late days.", "Counts distinct dates with a clock-in.", "Compare with working days to spot gaps."],
   "times late": ["Clock-ins after the shift start plus the grace minutes in the attendance policy.", "Counts late clock-ins in the period.", "Talk to people with repeated lateness. Check the shift start is right."],
   "hours worked": ["Hours between clock-in and clock-out, added up for the period.", "Clock-out time minus clock-in time per day.", "Missing clock-outs undercount. Correct them before payroll."],
+  "bookings this month": ["Customer orders booked since the 1st of the month, at their order value. Revenue (invoiced sales) is a different, usually smaller number; the Full view shows both.", "Adds the order value of every customer order dated this month, converted to PHP at the latest BSP rate.", "Compare with last month's total; open the orders to see what was booked."],
   "this month": ["The figures so far this calendar month.", "Counts from the first day of the month to today.", "Compare with last month."],
   "latest payslip": ["Your most recent payslip.", "Pulled from the latest approved payroll run.", "Open it to see each earning and deduction. Report mistakes to HR."],
   "gross pay": ["Pay before deductions: basic pay, allowances, overtime, commissions and reimbursements.", "Sum of every earning line in the run.", "Check overtime and commission lines are right before approving."],

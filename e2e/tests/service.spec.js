@@ -83,7 +83,7 @@ test.describe("P6 service", () => {
     }
     // the ticket's own line (the toast says the same words, so match the line that stays)
     await expect(page.getByText(/Pick someone else below to reassign/)).toContainText(`Assigned to ${pick.name}`);
-    await expect(page.getByText("assigned", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^assigned$/i).first()).toBeVisible();
     expect((await mgr.get(`/service/tickets/${t.id}`)).body.assigned_to.id).toBe(pick.user_id);
   });
 
@@ -130,7 +130,7 @@ test.describe("P6 service", () => {
       await page.locator("#wo-photo").setInputFiles({ name: "arrival.png", mimeType: "image/png", buffer: PNG });
       await page.getByRole("button", { name: "Check in", exact: true }).click();
       await expect(page.getByText("Checked in, repair clock started")).toBeVisible();
-      await expect(page.getByText("on site", { exact: true }).first()).toBeVisible();
+      await expect(page.getByText(/^on site$/i).first()).toBeVisible();
       await expect(page.getByRole("img", { name: /Arrival at/ })).toBeVisible();
       expect((await mgr.get(`/service/tickets/${ticket.id}`)).body.status).toBe("in_progress");
     });
@@ -145,7 +145,7 @@ test.describe("P6 service", () => {
       await page.getByLabel("Customer sign-off name").fill("Ramon Cruz");
       await page.getByRole("button", { name: "File report" }).click();
       await expect(page.getByRole("heading", { name: /After-work report SR/ })).toBeVisible();
-      await expect(page.getByText("completed", { exact: true }).first()).toBeVisible();
+      await expect(page.getByText(/^completed$/i).first()).toBeVisible();
       const mgr = await apiAs(request, "usr_svcmgr");
       const t = (await mgr.get(`/service/tickets/${ticket.id}`)).body;
       expect(t.status).toBe("resolved");

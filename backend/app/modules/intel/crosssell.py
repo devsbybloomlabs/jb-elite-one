@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo.errors import DuplicateKeyError
 
 from app.core import audit
-from app.core.dates import local_today
+from app.core.dates import day_words, local_today, plural
 from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import can, require, scope_filter
@@ -140,7 +140,7 @@ async def candidates(user: dict, type_: str | None = None, company_id: str | Non
                 sku = catalog.model_sku(e.get("model"))
                 when = "was due" if e["replacement_date"] < today.isoformat() else "is due"
                 add(f"replacement:{e['serial_no']}", "replacement", cust,
-                    f"{e.get('model') or 'Machine'} {e['serial_no']} {when} for replacement on {e['replacement_date']}",
+                    f"{e.get('model') or 'Machine'} {e['serial_no']} {when} for replacement on {day_words(e['replacement_date'])}",
                     await catalog.price_php(sku) if sku else 0, [e["serial_no"]],
                     [{"sku": sku, "qty": 1}] if sku else [])
         cats = bought.get(code, {})
@@ -148,13 +148,13 @@ async def candidates(user: dict, type_: str | None = None, company_id: str | Non
         last_kit = max([v for k, v in cats.items() if k in (pol.get("kit_categories") or ["kit"])], default=None)
         if not last_kit or last_kit < since_kit:
             add(f"kit:{code}", "kit", cust,
-                f"{n} handler(s) installed and no conversion kit bought in 12 months",
+                f"{plural(n, 'handler')} installed and no conversion kit bought in 12 months",
                 kit_price * n * int(pol["kits_per_machine"]), [e["serial_no"] for e in eqs][:5],
                 [{"sku": kit_skus[0], "qty": n}] if kit_skus else [])
         last_spare = max([v for k, v in cats.items() if k in ("part", "consumable", "spare")], default=None)
         if not last_spare or last_spare < since_spare:
             add(f"spares:{code}", "spares", cust,
-                f"{n} machine(s) and no spare parts ordered since {last_spare or 'ever'} "
+                f"{plural(n, 'machine')} and " + (f"no spare parts ordered since {day_words(last_spare)} " if last_spare else "no spare parts ever ordered ") +
                 f"(gap rule {pol['spares_gap_days']} days)",
                 spares_basket * n, [e["serial_no"] for e in eqs][:5],
                 [{"sku": s, "qty": q * n} for s, q in (pol["spares_basket"] or {}).items()])
@@ -163,7 +163,7 @@ async def candidates(user: dict, type_: str | None = None, company_id: str | Non
                      and e.get("warranty_end") and e["warranty_end"] < today.isoformat()]
         if uncovered:
             add(f"contract:{code}", "contract", cust,
-                f"{len(uncovered)} machine(s) out of warranty with no active service contract",
+                f"{plural(len(uncovered), 'machine')} out of warranty with no active service contract",
                 int(pol["contract_value_per_machine_php_minor"]) * len(uncovered), uncovered[:5])
     items.sort(key=lambda c: (c["opportunity"] is not None, -c["est_value_minor"]))
     return {"items": items, "total": len(items), "policy": {k: pol[k] for k in ("replacement_within_days",
@@ -241,7 +241,7 @@ async def to_opportunity(key: str, user: dict = Depends(require("intel"))):
                                                    "opportunity_id": old.get("opportunity_id")})
     cust = await db.customers.find_one({"code": c["customer_code"]})
     titles = {"replacement": f"Replacement for {', '.join(c['serials'])}", "kit": "Conversion kits for installed handlers",
-              "spares": "Spare parts restock", "contract": f"Service contract for {len(c['serials'])} machine(s)"}
+              "spares": "Spare parts restock", "contract": f"Service contract for {plural(len(c['serials']), 'machine')}"}
     try:
         opp = await new_opportunity(user, cust, title=titles[typ], value_minor=c["est_value_minor"], currency="PHP",
                                     source="cross_sell", owner=c.get("rep"),

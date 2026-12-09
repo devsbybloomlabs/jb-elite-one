@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useRiseSelf } from "@/lib/motion";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -166,7 +166,7 @@ function FullView() {
           <ul className="mt-3 divide-y divide-white/[0.05] text-sm">
             {d.deliveries.items.map((o) => {
               const row = <><span className="w-full truncate sm:w-auto sm:min-w-0 sm:flex-1">{o.customer}</span><Status value={o.status} />
-                <span className={`ml-auto text-xs sm:w-24 sm:text-right ${o.late ? "text-rose-300" : "text-white/50"}`}>{o.committed_date}</span></>;
+                <span className={`ml-auto text-xs sm:w-24 sm:text-right ${o.late ? "text-rose-300" : "text-white/50"}`}>{fmtDate(o.committed_date)}</span></>;
               return <li key={o.id}>{can("logistics") ? <Link to={`/logistics/orders/${o.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 hover:text-white sm:flex-nowrap">{row}</Link> : <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 sm:flex-nowrap">{row}</div>}</li>;
             })}
             {!d.deliveries.items.length && <li className="py-4 text-white/40">No open deliveries.</li>}
@@ -187,18 +187,25 @@ function FullView() {
         <section className="card p-5" aria-label="Inventory">
           <h2 className="card-title">Inventory and purchasing</h2>
           <p className="card-sub">{php(d.inventory.value_minor)} at cost · {d.purchase_orders.open} open POs ({php(d.purchase_orders.value_minor)}), {d.purchase_orders.late} overdue</p>
+          {/* only places that hold stock, biggest first, eight at most (a long tail of empty test locations made this 1,500 px tall) */}
+          {(() => { const locs = d.inventory.locations.filter((l) => l.value_php_minor > 0 || l.low > 0).sort((a, b) => b.value_php_minor - a.value_php_minor);
+            const shown = locs.slice(0, 8);
+            return (<>
           <ul className="mt-3 space-y-2 text-sm">
-            {d.inventory.locations.map((l) => (
+            {shown.map((l) => (
               <li key={l.location} className="flex items-center gap-3">
                 <span className="w-20 text-white/70">{l.location}</span>
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
-                  <div className="h-full rounded-full bg-jb" style={{ width: `${Math.max(3, (l.value_php_minor / Math.max(...d.inventory.locations.map((x) => x.value_php_minor), 1)) * 100)}%` }} />
+                  <div className="h-full rounded-full bg-jb" style={{ width: `${Math.max(3, (l.value_php_minor / Math.max(...shown.map((x) => x.value_php_minor), 1)) * 100)}%` }} />
                 </div>
                 <span className="w-24 text-right tabular-nums text-white/70">{php(l.value_php_minor)}</span>
                 {l.low > 0 ? <Badge tone="amber">{l.low} low</Badge> : <span className="w-12" />}
               </li>
             ))}
+            {!locs.length && <li className="text-white/40">No stock on hand.</li>}
           </ul>
+          {locs.length > shown.length && can("inventory") && <Link to="/inventory" className="mt-3 inline-flex min-h-11 items-center text-[13px] font-semibold text-jb-soft hover:underline">See all {locs.length} locations</Link>}
+            </>); })()}
         </section>
       </div>
       <Digest />

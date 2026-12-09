@@ -35,7 +35,8 @@ function greeting() {
 function Tiles({ tiles, can }) {
   const list = [
     { n: tiles.open_tasks, label: tiles.open_tasks === 1 ? "Unfinished task" : "Unfinished tasks", to: can("comms") ? "/comms" : null },
-    can("sales") && {
+    // "0 of 0 deals" says nothing to someone who owns no deals (the CEO): the tile shows only when there are deals
+    can("sales") && tiles.deals > 0 && {
       n: tiles.stale_deals, of: tiles.deals, label: `Deals not updated in ${tiles.stale_deal_days} days`, to: "/sales",
     },
     { n: tiles.approvals, label: tiles.approvals === 1 ? "Approval waiting on you" : "Approvals waiting on you", to: "/approvals" },

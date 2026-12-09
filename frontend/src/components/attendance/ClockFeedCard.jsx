@@ -54,7 +54,7 @@ export default function ClockFeedCard({ className = "" }) {
       </p>
       <button type="button" disabled={busy} onClick={() => begin("in")} data-testid="feed-clock-in"
         className="mt-3 flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:max-w-xs">
-        <Clock3 size={20} aria-hidden /> {busy ? "Working" : "Click to Clock-In"}
+        <Clock3 size={20} aria-hidden /> {busy ? "Working" : "Clock in"}
       </button>
     </section>
   );

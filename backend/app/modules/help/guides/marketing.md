@@ -1,7 +1,8 @@
 ---
-title: Marketing
+title: Spotlight (Marketing)
 summary: Using BloomEngage and BloomConnect inside JB Elite, working the leads queue, website inquiries and watching usage credits.
 roles: sales_manager, sales_rep, ceo
+primary: sales_manager
 ---
 The **Marketing** tab brings JB Elite's outreach tools into one place. BloomEngage runs outbound campaigns (including LinkedIn auto-messaging) and BloomConnect captures inbound leads and messages (WhatsApp, web forms). Leads from both tools, and from the JB Elite website, flow into Sales. The tab has four sections: **Campaigns**, **Inbound**, **Leads** and **Credits & licence**.
 

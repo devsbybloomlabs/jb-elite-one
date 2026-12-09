@@ -4,9 +4,9 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Status, useAction } from "@/components/biz";
+import { useAction } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
-import { companyOptions, php } from "./Forecast";
+import { STAGE_WORDS, companyOptions, php } from "./Forecast";
 
 /** Cross-sell candidates from installed equipment, purchase history and contracts (FCT-06). */
 
@@ -54,7 +54,7 @@ export default function CrossSell() {
           { key: "value", label: "Est. value", className: "text-right", render: (c) => <span className="tabular-nums">{php(c.est_value_minor)}</span> },
           { key: "rep", label: "Account owner", render: (c) => c.rep?.name || "-" },
           { key: "act", label: "", render: (c) => (c.opportunity
-            ? <span className="flex items-center gap-1 text-xs"><Status value={c.opportunity.stage} /> <Link className="text-jb-soft hover:underline" to={`/intel/deals?opp=${c.opportunity.id}`}>{c.opportunity.number}</Link></span>
+            ? <span className="flex items-center gap-1 text-xs"><Badge tone="blue">{STAGE_WORDS[c.opportunity.stage] || c.opportunity.stage}</Badge> <Link className="text-jb-soft hover:underline" to={`/intel/deals?opp=${c.opportunity.id}`}>{c.opportunity.number}</Link></span>
             : can("intel", "create") && <Button variant="ghost" busy={busy === c.key} onClick={() => create(c)}>Create opportunity</Button>) },
         ]} />
       {data && <p className="mt-3 text-xs text-white/40">Replacement within {data.policy.replacement_within_days} days; spares gap {data.policy.spares_gap_days} days. Values are list-price estimates and placeholders until JB Elite's rules are confirmed.</p>}

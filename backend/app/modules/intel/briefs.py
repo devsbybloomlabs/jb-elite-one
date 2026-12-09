@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway, llm
 from app.core import audit
+from app.core.dates import day_words, plural
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -83,8 +84,8 @@ async def _competitor_facts(cid: str | None, user: dict) -> Facts:
     f = Facts("competitor", c["name"])
     tag = f.cite({"type": "competitor", "id": c["id"], "label": c["name"], "link": f"/intel/competitors/{c['id']}"})
     inst = a["installed"]
-    lines = [f"{c['name']} (brands {', '.join(c.get('brands') or [])}) has {inst['units']} installed unit(s) at "
-             f"{inst['accounts']} account(s) we can see [{tag}]."]
+    lines = [f"{c['name']} (brands {', '.join(c.get('brands') or [])}) has {plural(inst['units'], 'installed unit')} at "
+             f"{plural(inst['accounts'], 'account')} we can see [{tag}]."]
     for e in inst["items"][:6]:
         t = f.cite({"type": "competitor_equipment", "id": e["id"],
                     "label": f"{e['customer_name']}: {e['qty']} x {e['brand']} {e['model']}",
@@ -100,8 +101,9 @@ async def _competitor_facts(cid: str | None, user: dict) -> Facts:
     if a["performance"]["notes"]:
         perf.append(f"Performance: {a['performance']['notes']} [{tag}].")
     if a["performance"]["replaced_units"]:
-        perf.append(f"{a['performance']['replaced_units']} of their unit(s) were removed or replaced at "
-                    f"{a['performance']['replaced_accounts']} account(s) [{tag}].")
+        perf.append(f"{plural(a['performance']['replaced_units'], 'of their units', 'of their units')} "
+                    f"{'was' if a['performance']['replaced_units'] == 1 else 'were'} removed or replaced at "
+                    f"{plural(a['performance']['replaced_accounts'], 'account')} [{tag}].")
     for tk in a["performance"]["tickets"][:3]:
         t = f.cite({"type": "ticket", "id": tk["id"], "label": f"{tk['number']} {tk['subject']}",
                     "link": f"/service/tickets/{tk['id']}"})
@@ -121,7 +123,7 @@ async def _competitor_facts(cid: str | None, user: dict) -> Facts:
                     "label": f"{e['customer_name']}: {e['kind'].replace('_', ' ')} {e['brand']} {e['model']}",
                     "link": competitors.account_link(e)})
         moves.append(f"{e['customer_name']}: {e['kind'].replace('_', ' ')} {e['brand']} {e['model']} "
-                     f"({e['qty_before']} to {e['qty_after']}) on {e['at'].date().isoformat()} [{t}].")
+                     f"({e['qty_before']} to {e['qty_after']}) on {day_words(e['at'])} [{t}].")
     f.section("Recent changes", moves)
     return f
 
@@ -138,8 +140,8 @@ async def _market_facts(country: str | None, user: dict) -> Facts:
     for r in rows[:8]:
         tags = [f.cite(s) for s in r["sources"][:2]]
         cite = f" [{', '.join(tags)}]" if tags else ""
-        lines.append(f"{r['name']}: {r['customers']} customer(s), {r['prospects']} prospect(s), "
-                     f"{r['competitor_units']} competitor unit(s), our units {r['our_units']}, estimated potential "
+        lines.append(f"{r['name']}: {plural(r['customers'], 'customer')}, {plural(r['prospects'], 'prospect')}, "
+                     f"{plural(r['competitor_units'], 'competitor unit')}, our units {r['our_units']}, estimated potential "
                      f"{_money(r['est_potential_php_minor'])}{' (untapped)' if r['untapped'] else ''}{cite}.")
     f.section("Market potential", lines + [f"Potential is a placeholder estimate: {data['formula']}."])
     sig_lines = []
@@ -150,8 +152,8 @@ async def _market_facts(country: str | None, user: dict) -> Facts:
         sig_lines.append(f"{s['kind'].title()}: {s['title']} ({s.get('company')}, {s.get('country')}{val}) [{t}].")
     f.section("Expansions, investments and technology", sig_lines)
     untapped = [r for r in rows if r["untapped"]]
-    f.section("Untapped markets", [f"{r['name']} has no JB Elite customer yet but {r['prospects']} prospect(s) and "
-                                   f"{r['signals']} market signal(s)"
+    f.section("Untapped markets", [f"{r['name']} has no JB Elite customer yet but {plural(r['prospects'], 'prospect')} and "
+                                   f"{plural(r['signals'], 'market signal')}"
                                    + (f" [{', '.join(f.cite(s) for s in r['sources'][:2])}]" if r["sources"] else "")
                                    + "." for r in untapped[:5]])
     return f
@@ -164,7 +166,7 @@ async def _targets_facts(country: str | None, user: dict) -> Facts:
     lines, plans = [], []
     for r in ranked:
         tags = [f.cite(s) for s in r["sources"][:3]]
-        lines.append(f"#{r['rank']} {r['customer_name']} ({r['country']}): {r['units']} unit(s) of "
+        lines.append(f"#{r['rank']} {r['customer_name']} ({r['country']}): {plural(r['units'], 'unit')} of "
                      f"{', '.join(r['models'][:3])}, score {r['score']}, est. value {_money(r['est_value_php_minor'])}; "
                      f"{'; '.join(r['reasons'][:3])} [{', '.join(tags)}].")
         plans.append(f"{r['customer_name']}: {' Then '.join(p.rstrip('.') + '.' for p in r['plan'][:3])} [{tags[0]}]")

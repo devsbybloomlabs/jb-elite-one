@@ -218,7 +218,7 @@ function Devices() {
             <Icon size={18} aria-hidden className="shrink-0 text-white/40" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-semibold">{s.device}{s.current && <span className="ml-2 rounded-full bg-jb/15 px-2 py-0.5 text-[11px] font-bold text-jb-soft">This device</span>}</p>
-              <p className="text-xs text-white/45">{s.current ? "Active now" : `Last active ${timeAgo(s.last_seen)}`}{s.ip ? ` · ${s.ip}` : ""}</p>
+              <p className="text-xs text-white/45">{s.current ? "Active now" : `Last active ${timeAgo(s.last_seen)}`}{(s.where || s.ip) ? ` · ${s.where || s.ip}` : ""}</p>
             </div>
             {!s.current && <button type="button" onClick={() => end(s.id)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/10 active:scale-95">Sign out</button>}
           </div>

@@ -53,11 +53,13 @@ function Milestones({ items }) {
     <ol aria-label="Order progress" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {items.map((m) => (
         <li key={m.key} className="flex items-start gap-2">
-          <span className={cn("mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full", m.done ? "bg-jb text-black" : "border border-white/30")}>
+          <span className={cn("mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full",
+            m.done ? "bg-jb text-black" : m.partial ? "border-2 border-jb" : "border border-white/30")}>
             {m.done && <Check size={12} aria-hidden="true" />}
+            {!m.done && m.partial && <span className="h-2 w-2 rounded-full bg-jb" aria-hidden="true" />}
           </span>
           <span>
-            <span className="block text-sm font-semibold text-white">{m.label}<span className="sr-only">{m.done ? " (done)" : " (not yet)"}</span></span>
+            <span className="block text-sm font-semibold text-white">{m.label}<span className="sr-only">{m.done ? " (done)" : m.partial ? " (in part)" : " (not yet)"}</span></span>
             {m.date && <span className="block text-xs text-white/65">{fmtDate(m.date)}</span>}
           </span>
         </li>

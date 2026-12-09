@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ExternalLink, RefreshCw, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtCompact, fmtMoney } from "@/lib/format";
+import { fmtCompact, fmtDate, fmtMoney, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, useAction } from "@/components/biz";
+import { Card, label, useAction } from "@/components/biz";
 import { COUNTRIES, useWriteBrief } from "./Briefs";
 
 const KINDS = [
@@ -31,7 +31,7 @@ export default function Markets() {
     if (highlight && t.data) document.getElementById(`signal-${highlight}`)?.scrollIntoView({ block: "center" });
   }, [highlight, t.data]);
   const refresh = async () => {
-    const r = await run("feed", () => api.post("/intel/market-trends/refresh"), (res) => `Feed checked: ${res.data.new} new signal(s)`);
+    const r = await run("feed", () => api.post("/intel/market-trends/refresh"), (res) => `Feed checked: ${plural(res.data.new, "new signal")}`);
     if (r) { t.reload(); m.reload(); }
   };
   const sources = t.data?.sources || [];
@@ -63,12 +63,12 @@ export default function Markets() {
             {t.data.items.map((s) => (
               <li key={s.id} id={`signal-${s.id}`} className={`py-3 ${s.id === highlight ? "-mx-2 rounded-lg bg-jb/10 px-2" : ""}`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={TONE[s.kind]}>{s.kind}</Badge>
+                  <Badge tone={TONE[s.kind]}>{label(s.kind)}</Badge>
                   <span className="font-medium text-white">{s.title}</span>
                 </div>
                 <p className="mt-1 text-sm text-white/70">{s.summary}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-white/45">
-                  <span>{s.company} · {s.country}</span><span>{s.at?.slice(0, 10)}</span>
+                  <span>{s.company} · {s.country}</span><span>{fmtDate(s.at)}</span>
                   {s.est_value_minor ? <span>Est. {fmtMoney(s.est_value_minor, s.currency)}</span> : null}
                   {s.url && <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-jb-soft hover:underline">Source <ExternalLink size={11} /></a>}
                 </p>

@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
-import { NAV_SECTIONS, isModuleActive, modulePath } from "@/components/layout/nav";
+import { MODULE_META, isModuleActive, modulePath } from "@/components/layout/nav";
+import { pageTitle } from "@/components/layout/routeIndex";
 import { useAuth } from "@/lib/auth";
 import { brandName, plainOf } from "@/lib/brand";
 
@@ -17,7 +18,8 @@ const titleize = (s) => SUB[s] || s.replace(/[-_]/g, " ").replace(/^./, (c) => c
 // A path segment that holds a record id or number (CUS-0001, a uuid) is not worth a crumb.
 const isRecordId = (s) => /\d/.test(s);
 
-// Section > module > sub-page, from the URL. Sections come from the same table the sidebar uses.
+// Module > sub-page, from the URL. The sub-page goes by the same title as its section tab (from the search index), so
+// the crumb and the tab never disagree. No section crumb: it repeated the module's plain name ("Finance > Treasury (Finance)").
 export default function Breadcrumb() {
   const { pathname } = useLocation();
   const { modules } = useAuth();
@@ -25,16 +27,18 @@ export default function Breadcrumb() {
   const crumbs = [];
 
   const mod = (modules || []).find((m) => isModuleActive(m.key, pathname));
+  // a module path the person cannot open (the no-access page) still reads by its brand name, never "Hr"
+  const lockedKey = !mod && Object.keys(MODULE_META).find((k) => MODULE_META[k].path === `/${segs[0]}`);
   if (mod) {
-    const section = NAV_SECTIONS.find((s) => s.modules.includes(mod.key));
-    if (section) crumbs.push({ label: section.label });
     const base = modulePath(mod.key);
     crumbs.push({ label: brandName(mod.key, mod.label), plain: plainOf(mod.key), to: base });
     if (segs[0] === "ai") crumbs.push({ label: "Review queue" });  // lives under JB AI but at its own path
     else {
       const sub = pathname.slice(base.length).split("/").filter(Boolean)[0];
-      if (sub && !isRecordId(sub)) crumbs.push({ label: titleize(sub) });
+      if (sub && !isRecordId(sub)) crumbs.push({ label: pageTitle(`${base}/${sub}`) || titleize(sub) });
     }
+  } else if (lockedKey) {
+    crumbs.push({ label: brandName(lockedKey), plain: plainOf(lockedKey) });
   } else if (segs[0]) {
     crumbs.push({ label: SPECIAL[segs[0]] || titleize(segs[0]), plain: plainOf(SPECIAL_KEY[segs[0]]) });
     // Account > My work or Settings > the part of My work you are in

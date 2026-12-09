@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FileText, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
@@ -67,13 +67,24 @@ function BriefView({ id }) {
         {b.sections.map((s) => (
           <section key={s.heading}>
             <h3 className="mb-1 text-sm font-semibold text-white">{s.heading}</h3>
-            <p className="text-sm leading-relaxed text-white/75">{s.body}</p>
+            <BriefBody text={s.body} />
             <Sources items={s.sources} title={`Sources for ${s.heading}`} />
           </section>
         ))}
       </div>
-      <p className="mt-5 text-xs text-white/40">By {b.created_by?.name} on {fmtDateTime(b.at)}. {b.sources.length} source record(s). Figures come from JB Elite data and the market feed; the AI only writes the wording.</p>
+      <p className="mt-5 text-xs text-white/40">By {b.created_by?.name} on {fmtDateTime(b.at)}. {plural(b.sources.length, "source record")}. Figures come from JB Elite data and the market feed; the AI only writes the wording.</p>
     </article>
+  );
+}
+
+/** A section's text as a list when it is a run of cited facts ("... [S1]. #2 ... [S2]."), else one paragraph. */
+function BriefBody({ text }) {
+  const parts = String(text || "").split(/\n+|(?<=\]\.)\s+/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2) return <p className="text-sm leading-relaxed text-white/75">{text}</p>;
+  return (
+    <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-white/75">
+      {parts.map((x, i) => <li key={i}>{x.replace(/^[-•]\s*/, "")}</li>)}
+    </ul>
   );
 }
 

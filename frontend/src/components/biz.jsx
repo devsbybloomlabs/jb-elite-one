@@ -88,24 +88,48 @@ const TONES = {
   major: "amber", critical: "red", low: "neutral", repair: "neutral", pm: "blue", install: "neutral",
 };
 
-export const label = (s) => (s || "").replace(/_/g, " ");
+// Short words that are acronyms or names when they stand alone in a stored key ("ai_paused" -> "AI paused").
+const UPPER = {
+  ai: "AI", rfq: "RFQ", rfqs: "RFQs", po: "PO", pos: "POs", so: "SO", pr: "PR", pm: "PM", sla: "SLA", kpi: "KPI", kpis: "KPIs",
+  fx: "FX", ocr: "OCR", gps: "GPS", sku: "SKU", skus: "SKUs", bir: "BIR", vat: "VAT", ewt: "EWT", hr: "HR", ceo: "CEO", id: "ID",
+  sms: "SMS", pdf: "PDF", csv: "CSV", url: "URL", api: "API", tin: "TIN", sss: "SSS", fse: "FSE", ot: "OT", it: "IT", qa: "QA",
+  teams: "Teams", bloom: "Bloom", whatsapp: "WhatsApp", linkedin: "LinkedIn", viber: "Viber",
+};
 
-/** Friendly badge text, matching the wording of the list filters. Values not listed show as plain words. */
+/** A stored key in plain words, sentence case: "checked_in" -> "Checked in", "ai_paused" -> "AI paused", "rfq" -> "RFQ".
+ * Text that already has capitals or spaces (a name, a sentence) is left as it is. */
+export const label = (s) => {
+  const v = s == null ? "" : String(s);
+  if (!v || /[A-Z ]/.test(v)) return v;
+  const out = v.split(/_+/).filter(Boolean).map((w) => UPPER[w] || w).join(" ");
+  return out.charAt(0).toUpperCase() + out.slice(1);
+};
+
+/** Friendly badge text, matching the wording of the list filters. Values not listed show as plain words.
+ * "ready" is used by orders (ready to ship) and by AI draft replies (ready to send), so it is just "Ready" here; pass
+ * `context` to Status for the longer wording. */
 export const STATUS_LABELS = {
   // customer orders and shipments
-  awaiting_stock: "Waiting for stock", ready: "Ready to ship", partially_shipped: "Partly shipped",
+  awaiting_stock: "Waiting for stock", ready: "Ready", partially_shipped: "Partly shipped",
   in_transit: "In transit", at_port: "At port", out_for_delivery: "Out for delivery",
   // purchasing
   partially_received: "Partly received", accepted_with_variance: "Accepted with variance",
   // client support conversations
   waiting_staff: "Waiting on staff", waiting_client: "Waiting on client",
-  // inbox categories and short forms that must stay capitalised
-  rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", po: "PO", sla: "SLA", bir: "BIR", vat: "VAT",
+  // field visits, tasks and messages
+  checked_in: "Checked in", in_review: "In review", ai_paused: "AI paused", pending_approval: "Pending approval",
+  order_status: "Order status", supplier_update: "Supplier update", rfq: "RFQ", lost_order: "Lost order",
+  po: "PO", sla: "SLA", bir: "BIR", vat: "VAT",
 };
-export const statusLabel = (s) => STATUS_LABELS[s] || label(s);
+// Wording that depends on what the status belongs to: <Status value="ready" context="order" /> reads "Ready to ship".
+const CONTEXT_LABELS = {
+  order: { ready: "Ready to ship" },
+  reply: { ready: "Ready to send" }, draft_reply: { ready: "Ready to send" },
+};
+export const statusLabel = (s, context) => CONTEXT_LABELS[context]?.[s] || STATUS_LABELS[s] || label(s);
 
-export function Status({ value }) {
-  return <Badge tone={TONES[value] || "neutral"}>{statusLabel(value)}</Badge>;
+export function Status({ value, context }) {
+  return <Badge tone={TONES[value] || "neutral"}>{statusLabel(value, context)}</Badge>;
 }
 
 /** Focus the first field (not the first info tip) when a form opens, so you can type at once. On a touch screen nothing is
@@ -231,10 +255,12 @@ export function Figure({ label, value, note, tone, title, size = "lg", info }) {
 /** A small stat card. `tone` is a figure tone ("warn" means amber) or a text class. */
 export function Tile({ label, value, sub, tone, info }) {
   const cls = tone === "warn" ? FIGURE_TONE.amber : FIGURE_TONE[tone] || tone || "";
+  // "PHP 207,500,000": the currency code goes small and the number never breaks between digits (PLAT-18)
+  const money = typeof value === "string" ? value.match(/^([A-Z]{3}) (-?[\d,.]+[KMB]?)$/) : null;
   return (
     <div className="card p-4" data-metric="">
       <p className="flex items-center gap-1 text-xs text-white/50">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} size={13} />}</p>
-      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{value}</p>
+      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{money ? <><span className="text-[0.62em] font-semibold opacity-60">{money[1]}</span> <span className="whitespace-nowrap">{money[2]}</span></> : value}</p>
       {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
     </div>
   );

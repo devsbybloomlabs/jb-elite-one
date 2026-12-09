@@ -162,7 +162,7 @@ function ActionLog({ actions }) {
         <li key={i} className="flex flex-wrap items-center gap-2">
           <span className="w-28 shrink-0 text-xs text-white/40">{fmtDateTime(a.at)}</span>
           <span className="font-medium">{label(a.kind)}</span>
-          <Status value={a.outcome} />
+          <Status value={a.outcome} context={a.kind} />
           {a.quotation_number && <span className="font-mono text-xs">{a.quotation_number}</span>}
           {a.po_number && <span className="font-mono text-xs">{a.po_number}{a.committed_date ? ` → ${fmtDay(a.committed_date)}` : ""}</span>}
           {a.reason && <span className="text-xs text-white/50">{a.reason}</span>}

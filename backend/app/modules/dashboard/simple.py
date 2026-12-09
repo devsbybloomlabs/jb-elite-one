@@ -52,7 +52,7 @@ def build_actions(m: dict, s: dict, approvals: int) -> list[dict]:
 def build_summary(m: dict, s: dict, dig: dict) -> list[str]:
     sales = m["sales"]
     php = base._php
-    lines = [f"Sales this month are {php(sales['mtd_minor'])}, against {php(sales['last_month_minor'])} for all of last month."]
+    lines = [f"Bookings (customer orders) this month are {php(sales['mtd_minor'])}, against {php(sales['last_month_minor'])} for all of last month."]
     d = m["deliveries"]
     lines.append(f"{_n(d['open'], 'customer order')} {'is' if d['open'] == 1 else 'are'} open"
                  + (f", {d['late']} of them late." if d["late"] else " and none are late."))
@@ -79,7 +79,7 @@ async def simple(user: dict = Depends(require("dashboard"))):
     pending_all = await db.approvals.count_documents({"status": "pending", **scope})
     d, qt = m["deliveries"], m["quotations"]
     numbers = [
-        {"key": "sales_mtd", "label": "Sales this month", "value_minor": m["sales"]["mtd_minor"], "sub": "so far this month",
+        {"key": "sales_mtd", "label": "Bookings this month", "value_minor": m["sales"]["mtd_minor"], "sub": "customer orders so far",
          "link": f"/logistics?status=&from={month_start(local_today()).isoformat()}"},
         {"key": "open_deliveries", "label": "Open orders", "count": d["open"], "sub": f"{d['late']} late", "tone": "red" if d["late"] else None,
          "link": "/logistics"},

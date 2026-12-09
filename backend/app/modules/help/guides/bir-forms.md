@@ -2,6 +2,7 @@
 title: BIR tax forms
 summary: How to fill, check, edit, print, export and mark as filed the BIR forms (1601-C, 1604-C, 2316, 0619-E, 1601-EQ, 2307, 2550Q, 1702Q) from payroll and the books.
 roles: finance_manager, accountant, ceo
+primary: finance_manager, accountant
 ---
 **Finance** > **Tax forms (BIR)** fills the BIR forms for you from paid payslips, the books and a list of the tax you withheld from suppliers. You check each form, fix what is flagged, then file it with BIR and record the reference number here. Each form is drawn on its own paper with the official item numbers and boxes, and prints or exports to PDF on 8.5 x 13 inch paper. Still compare it with the official form before you file.
 

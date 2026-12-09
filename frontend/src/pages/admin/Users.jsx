@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime, roleLabel } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
@@ -113,7 +114,8 @@ function UserForm({ user, roles, companies, departments, onDone }) {
 }
 
 export default function Users() {
-  const [q, setQ] = useState("");
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(() => params.get("q") || "");  // Search links a person here by email
   const debounced = useDebounced(q);
   const users = useApi("/admin/users", { q: debounced || undefined });
   const roles = useApi("/admin/roles");

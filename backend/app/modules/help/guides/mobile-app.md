@@ -2,6 +2,7 @@
 title: Mobile App
 summary: Using the JB Elite One phone app in the field: sign in, visits and check-in, service jobs and reports, working offline, location sharing and alerts.
 roles: sales_rep, sales_manager, service_engineer, service_manager
+primary: sales_rep, service_engineer
 ---
 The JB Elite One phone app is for field staff. Sales reps and managers use it for customer visits; service engineers use it for their jobs and after-work reports. Everyone can see approvals, expenses and alerts. The app works with no signal and sends your changes when you are back online. Your super admin tells you where to install it.
 

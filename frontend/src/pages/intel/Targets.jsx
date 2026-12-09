@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
-import { fmtCompact, fmtMoney } from "@/lib/format";
+import { fmtCompact, fmtMoney, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
@@ -25,7 +25,7 @@ export default function Targets() {
         <Select aria-label="Country" className="w-full sm:w-44" value={country} onChange={(e) => setCountry(e.target.value)} options={COUNTRIES} />
         <Select aria-label="Competitor" className="w-full sm:w-60" value={competitor} onChange={(e) => setCompetitor(e.target.value)}
           options={[{ value: "", label: "All competitors" }, ...(comps.data?.items || []).map((c) => ({ value: c.id, label: c.name }))]} />
-        {data && <p className="pb-2 text-xs text-white/55" role="status">{data.items.length} account(s). Ranking weights are placeholders.</p>}
+        {data && <p className="pb-2 text-xs text-white/55" role="status">{plural(data.items.length, "account")}. Ranking weights are placeholders.</p>}
       </div>
       {loading && !data ? <Empty>Loading...</Empty> : !data?.items?.length ? <Card><Empty>No competitor accounts match.</Empty></Card> : (
         <ol className="space-y-3" aria-label="Ranked target accounts">
@@ -39,7 +39,7 @@ export default function Targets() {
                     {r.prospect && <Badge tone="blue">Prospect</Badge>}
                     <span className="text-xs font-normal text-white/45">{r.country}</span>
                   </div>
-                  <p className="mt-0.5 text-sm text-white/70">{r.units} unit(s): {r.models.join(", ")}{r.our_model ? ` · offer ${r.our_model}` : ""}</p>
+                  <p className="mt-0.5 text-sm text-white/70">{plural(r.units, "unit")}: {r.models.join(", ")}{r.our_model ? ` · offer ${r.our_model}` : ""}</p>
                 </div>
                 <div className="text-right text-sm">
                   <p className="text-white">Score <span className="tabular-nums font-semibold">{r.score}</span></p>

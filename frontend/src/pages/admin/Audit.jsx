@@ -1,19 +1,35 @@
 import { useState } from "react";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { label } from "@/components/biz";
 import { useApi } from "@/lib/useApi";
 import { Badge, Button, Input, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** One changed value in words: times and dates as the app writes them, yes/no, "empty", short text. */
+function shown(v) {
+  if (v == null || v === "") return "empty";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "string") return ISO_TIME.test(v) ? fmtDateTime(v) : ISO_DAY.test(v) ? fmtDate(v) : v.length > 40 ? `${v.slice(0, 40)}…` : v;
+  if (typeof v === "number") return v.toLocaleString();
+  if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === "object" ? "…" : shown(x))).join(", ").slice(0, 40) : "none";
+  if (typeof v === "object") return v.name || v.label || v.number || `${Object.keys(v).length} fields`;
+  return String(v);
+}
 
 function Changes({ c }) {
   if (!c || !Object.keys(c).length) return null;
   return (
     <ul className="space-y-0.5 text-xs text-white/50">
       {Object.entries(c).slice(0, 4).map(([k, v]) => (
-        <li key={k}><span className="text-white/70">{k}</span>: {JSON.stringify(v.from)?.slice(0, 40)} → {JSON.stringify(v.to)?.slice(0, 40)}</li>
+        <li key={k}><span className="text-white/70">{label(k.replace(/\./g, "_"))}</span>: {shown(v?.from)} → {shown(v?.to)}</li>
       ))}
     </ul>
   );
 }
+
+const ACTOR = { user: "Person", ai: "AI", system: "System" };
 
 export default function Audit() {
   const [f, setF] = useState({ action: "", actor_type: "", entity: "" });
@@ -33,8 +49,8 @@ export default function Audit() {
       <DataTable loading={loading} error={error} rows={data?.items} exportDataset="audit_log"
         columns={[
           { key: "at", label: "When", render: (e) => <span className="whitespace-nowrap">{fmtDateTime(e.at)}</span> },
-          { key: "actor", label: "Who", render: (e) => <><Badge tone={e.actor.type === "ai" ? "blue" : "neutral"}>{e.actor.type}</Badge> <span>{e.actor.name}</span></> },
-          { key: "action", label: "What", render: (e) => <><p className="font-mono text-xs text-white">{e.action}</p><p className="text-xs text-white/40">{e.entity} {e.entity_id}</p></> },
+          { key: "actor", label: "Who", render: (e) => <><Badge tone={e.actor.type === "ai" ? "blue" : "neutral"}>{ACTOR[e.actor.type] || label(e.actor.type)}</Badge> <span>{e.actor.name}</span></> },
+          { key: "action", label: "What", render: (e) => <><p className="text-sm text-white" title={e.action}>{label(String(e.action || "").replace(/\./g, "_"))}</p><p className="text-xs text-white/40" title={e.entity_id || undefined}>{label(e.entity)}{e.entity_number ? ` ${e.entity_number}` : ""}</p></> },
           { key: "reason", label: "Why", render: (e) => e.reason || "" },
           { key: "changes", label: "Changes", render: (e) => <Changes c={e.changes} /> },
         ]} />

@@ -18,11 +18,21 @@ import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
 
 // What each role reaches for first. A role's own place wins; otherwise the first of these the person can open.
-const ROLE_FIRST = [["ceo", "dashboard"], ["super_admin", "dashboard"], ["service_engineer", "service"], ["sales_rep", "field"], ["field_rep", "field"]];
-const FIRST_PICKS = ["sales", "field", "dashboard", "service", "approvals", "comms", "hr", "finance"];
+const ROLE_FIRST = [
+  ["ceo", "dashboard"], ["super_admin", "dashboard"],
+  ["finance_manager", "finance"], ["accountant", "finance"],
+  ["hr_officer", "hr"], ["hr_manager", "hr"],
+  ["purchasing_manager", "purchasing"], ["purchasing_officer", "purchasing"],
+  ["logistics_manager", "logistics"], ["logistics_officer", "logistics"],
+  ["service_manager", "service"], ["service_engineer", "service"],
+  ["sales_manager", "sales"], ["sales_rep", "field"], ["field_rep", "field"],
+];
+// No role match: the first working module the person can open. Sign-off and The Desk come last because nearly
+// everyone can open them, so they would otherwise hide the module the person actually works in.
+const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
 
 // Names that fit a tab; the full brand name shows everywhere else.
-const SHORT = { dashboard: "Deck", approvals: "Sign-off", service: "Service", hr: "People", comms: "The Desk" };
+const SHORT = { dashboard: "Deck", approvals: "Sign-off", service: "Service", hr: "People", comms: "The Desk", logistics: "Freight", purchasing: "Sourcing", finance: "Treasury", inventory: "Stock" };
 
 function usePrimary(modules, user, can) {
   return useMemo(() => {
