@@ -2,12 +2,12 @@
 and action it needs, and every list is the caller's own (or their departments'), so a role never sees a number it
 could not open."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.auth import current_user
 from app.core.dates import local_today
 from app.core.rbac import can
-from app.modules.today import registry
+from app.modules.today import registry, team
 
 router = APIRouter(prefix="/today", tags=["today"])
 NEEDS_MAX = 3
@@ -24,6 +24,12 @@ async def assemble(user: dict, screen: dict) -> dict:
                 seen.add(it["key"])
                 needs.append({**it, "section": s["key"]})
     needs.sort(key=lambda it: it.get("urgency", 5))
+    # "N more" opens the list behind the first item left off (a section names it with more_link; sign-offs by default)
+    cut = needs[NEEDS_MAX:]
+    more_link = None
+    if cut:
+        src = next((s for s in needs_sections if s["key"] == cut[0]["section"]), {})
+        more_link = src.get("more_link") or ("/approvals" if src.get("module") == "approvals" else None)
     lists = await registry.build(user, screen.get("lists", []), day)
     shortcuts = []
     for sc in screen.get("shortcuts", []):
@@ -37,7 +43,7 @@ async def assemble(user: dict, screen: dict) -> dict:
                 continue
         shortcuts.append(out)
     return {"date": day.isoformat(), "title": screen.get("title", "Today"), "intro": screen.get("intro"),
-            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "lists": lists,
+            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "needs_more_link": more_link, "lists": lists,
             "shortcuts": shortcuts}
 
 
@@ -45,6 +51,17 @@ async def assemble(user: dict, screen: dict) -> dict:
 async def today(user: dict = Depends(current_user)):
     role, screen = registry.screen_for(user)
     return {"role": role, **await assemble(user, screen)}
+
+
+@router.get("/team/workload")
+async def team_workload(user: dict = Depends(current_user)):
+    """P21 B: open tasks, jobs and deals per member of the departments the caller heads (department_heads rule).
+    Anyone who heads no department gets 403, so a rep never sees colleagues' counts."""
+    depts = await team.managed_departments(user)
+    if not depts:
+        raise HTTPException(403, "Only department heads can see their team's workload")
+    rows = await team.workload(user, depts)
+    return {"departments": depts, "items": rows, "total": len(rows)}
 
 
 @router.get("/sections")

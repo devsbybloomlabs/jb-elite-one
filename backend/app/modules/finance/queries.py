@@ -62,3 +62,19 @@ async def cash_balance(company_id: str, end: str | None = None) -> int:
     """Cash and bank balance (accounts flagged cf=cash) from entries dated before `end`, in the company currency."""
     rows = await ledger.balances(company_id, end=end)
     return sum(ledger.natural(r) for r in rows if r.get("cf") == "cash")
+
+
+def overdue_filter(scope: dict, as_of: str) -> dict:
+    """Sales invoices still owed (issued or part paid) whose due date is before `as_of`: the one filter behind
+    `GET /finance/invoices?overdue=1` (Treasury > Sales invoices, Overdue) and the first screens (P21)."""
+    from app.modules.finance.invoices import OPEN
+    return {**scope, "status": {"$in": list(OPEN)}, "due_date": {"$lt": as_of}}
+
+
+async def overdue_invoices(scope: dict, as_of: str, limit: int = 3) -> tuple[int, list[dict]]:
+    """(how many are overdue, the oldest `limit` of them)."""
+    f = overdue_filter(scope, as_of)
+    n = await db.invoices.count_documents(f)
+    rows = [i async for i in db.invoices.find(f, {"number": 1, "customer_name": 1, "due_date": 1, "balance_minor": 1,
+                                                  "currency": 1}).sort("due_date", 1).limit(limit)]
+    return n, rows

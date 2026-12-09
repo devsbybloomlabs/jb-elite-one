@@ -508,9 +508,9 @@ async def list_invoices(user: dict = Depends(require("finance")), status: str | 
         f["customer_code"] = customer
     if so_id:
         f["so_id"] = so_id
-    if overdue:
-        f["status"] = {"$in": list(OPEN)}
-        f["due_date"] = {"$lt": today()}
+    if overdue:  # one definition with the first screens (P21)
+        from app.modules.finance.queries import overdue_filter
+        f = overdue_filter(f, today())
     if q:
         f.update(search(q, "number", "customer_name", "so_number"))
     items = [_view(i) async for i in db.invoices.find(f).sort([("created_at", -1)]).limit(limit)]
