@@ -203,7 +203,7 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
 /* Touch: every control is at least 44 px tall on a finger-first device (Apple's minimum), without changing how it
    looks with a mouse. Icon-only buttons get a 44 px square; the small "i" tips keep their look but gain a bigger hit area. */
 @media (pointer: coarse) {
-  button:not(p button):not([role="switch"]):not([data-compact]),
+  button:not(p button):not([role="switch"]):not([data-compact]):not([data-infotip]),
   [role="tab"], select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   nav[aria-label="Section"] a, a[role="button"] { min-height: 44px; }
   button:has(> svg:only-child):not([data-infotip]):not([role="switch"]) { min-width: 44px; }

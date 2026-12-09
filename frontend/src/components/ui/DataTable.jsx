@@ -38,7 +38,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           {toolbar && <div className="mr-auto flex flex-wrap items-center gap-2">{toolbar}</div>}
           {exportDataset && ["csv", "xlsx"].map((f) => (
             <a key={f} href={exportUrl(exportDataset, f)} target="_blank" rel="noreferrer"
-               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white/60 transition hover:bg-white/5 hover:text-white">
+               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 [@media(pointer:coarse)]:min-h-11 text-xs font-semibold text-white/60 transition hover:bg-white/5 hover:text-white">
               <Download size={13} /> {f === "csv" ? "CSV" : "Excel"}
             </a>
           ))}

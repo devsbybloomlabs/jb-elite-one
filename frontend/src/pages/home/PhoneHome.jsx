@@ -44,7 +44,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
     can("expenses") && { label: "Expenses", to: "/expenses/new" },
     { label: "Templates", onClick: () => setPicker(true) },
   ].filter(Boolean);
-  const link = "rounded-full px-3 py-2 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
+  const link = "inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
 
   return (
     <ItineraryCtx.Provider value={itinerary}>
