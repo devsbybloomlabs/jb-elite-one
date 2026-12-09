@@ -24,6 +24,8 @@ const BankAccounts = cash("BankAccounts");
 const Receipts = cash("Receipts");
 const Payments = cash("Payments");
 const Transfers = cash("Transfers");
+const TaxForms = lazy(() => import("./TaxForms").then((m) => ({ default: m.TaxForms })));
+const TaxForm = lazy(() => import("./TaxForms").then((m) => ({ default: m.TaxForm })));
 const Reports = lazy(() => import("./Reports"));
 const Settings = lazy(() => import("./Reports").then((m) => ({ default: m.Settings })));
 
@@ -61,6 +63,8 @@ export default function Finance() {
                 sub="Every posting from invoices, receipts, deliveries, purchases and the bank. Adjustments go to an approver first." />} />
               <Route path="fixed-assets" element={<FixedAssets />} />
               <Route path="notes" element={<Notes />} />
+              <Route path="tax-forms" element={<TaxForms />} />
+              <Route path="tax-forms/:form/:period" element={<TaxForm />} />
               <Route path="reports" element={<Reports />} />
               <Route path="settings" element={<Settings />} />
               <Route path="statements" element={<Statements />} />

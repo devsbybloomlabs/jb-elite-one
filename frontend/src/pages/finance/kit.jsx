@@ -67,6 +67,9 @@ export const FINANCE_NAV = [
     { to: "/finance/statements", label: "Financial statements" },
     { to: "/finance/budget", label: "Budget and segments" },
   ] },
+  { group: "Tax", items: [
+    { to: "/finance/tax-forms", label: "Tax forms (BIR)" },
+  ] },
   { group: "Settings", items: [
     { to: "/finance/settings", label: "Settings", key: "settings" },
   ] },

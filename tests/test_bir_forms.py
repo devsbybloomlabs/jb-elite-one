@@ -33,8 +33,13 @@ def val(view, key):
 
 
 def new_year():
-    """A far-off year no other run uses, so the register and drafts start empty."""
-    return random.randint(2040, 2099)
+    """A far-off year with no withholding entries and no drafts, so earlier runs can't leak into this one."""
+    while True:
+        y = random.randint(2040, 2099)
+        reg = ok(requests.get(f"{URL}/ewt", headers=fin(), params={"company_id": CO, "start": f"{y}-01-01", "end": f"{y}-12-31"}))["items"]
+        cat = ok(requests.get(f"{URL}/catalog", headers=fin(), params={"company_id": CO, "year": y}))["items"]
+        if not reg and all(r["status"] == "not_started" for r in cat):
+            return y
 
 
 def ewt(year, month, payee, income, rate=1.0, **kw):

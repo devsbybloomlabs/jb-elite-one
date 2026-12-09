@@ -3,6 +3,7 @@
  * alphalist with 2316 figures, and 13th month pay. Every figure comes from paid payslips. Download as CSV.
  */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { API, getToken } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
@@ -43,7 +44,7 @@ export default function Statutory() {
     render: (row) => (c.key.endsWith("_minor") ? money(row[c.key]) : row[c.key] ?? "") }));
   return (
     <>
-      <PageHeader title="Statutory reports" sub="Philippine contribution and tax reports from paid payslips. Check them against the agency forms before you file."
+      <PageHeader title="Statutory reports" sub={<>Philippine contribution and tax reports from paid payslips. The filled BIR forms (1601-C, 1604-C, 2316 and more) are under <Link to="/finance/tax-forms" className="text-jb-soft hover:underline">Finance, Tax forms</Link>.</>}
         actions={<button type="button" onClick={download} className="inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-4 py-2 text-[14px] font-semibold text-white hover:bg-white/[0.1]"><Download size={15} /> Download CSV</button>} />
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <Select label="Report" className="w-80" value={report} onChange={(e) => setReport(e.target.value)} options={REPORTS} />
