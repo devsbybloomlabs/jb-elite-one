@@ -209,4 +209,7 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
   button:has(> svg:only-child):not([data-infotip]):not([role="switch"]) { min-width: 44px; }
   button[data-infotip]:not(.absolute) { position: relative; }
   button[data-infotip]::after { content: ""; position: absolute; inset: -12px; }
+  /* Links inside table cells are one line of small text: give them a taller tap area, vertically only. */
+  td a:not([role="button"]) { position: relative; }
+  td a:not([role="button"])::after { content: ""; position: absolute; inset: -14px 0; }
 }
