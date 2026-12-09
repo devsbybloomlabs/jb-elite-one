@@ -1,7 +1,7 @@
 """HR-08 employee self-service (/api/hr/me/*). Every route needs only a signed-in user and is always scoped to that
 user's own employee record: profile, attendance clock, leave, overtime, payslips, requests and their approvals."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, ValidationError
@@ -26,26 +26,42 @@ LOW_ACCURACY_M = 150
 router = APIRouter(prefix="/me")
 
 
+async def _maybe_employee(user: dict) -> dict | None:
+    """Super admin, CEO and other accounts may have no employee record: the read routes answer empty, not 404."""
+    return await db.employees.find_one({"user_id": user["_id"]})
+
+
 @router.get("")
 async def profile(user: dict = Depends(current_user)):
-    emp = await my_employee(user)
+    emp = await _maybe_employee(user)
+    if not emp:  # a friendly state for the page: who they are and what they can still do
+        return {"has_employee": False, "name": user.get("name"), "email": user.get("email"),
+                "roles": user.get("role_ids") or [], "company_id": None, "department": None, "position": None}
     d = await employee_out(emp, user, full=False)
     mgr = emp.get("manager_id") and await db.employees.find_one({"_id": emp["manager_id"]}, {"name": 1, "position": 1})
+    d["has_employee"] = True
     d["manager"] = {"name": mgr["name"], "position": mgr.get("position")} if mgr else None
     d["assets"] = [{"tag": a["tag"], "name": a["name"], "category": a.get("category"), "serial_no": a.get("serial_no")}
                    async for a in db.company_assets.find({"assigned_to.id": emp["_id"], "status": "assigned"})]
     d["certifications"] = [out(c) async for c in db.certifications.find({"employee_id": emp["_id"]}).sort("expires_on", 1)]
     d["skills"] = [{"skill": s["skill"], "level": s["level"]}
                    async for s in db.employee_skills.find({"employee_id": emp["_id"]}).sort("level", -1)]
+    d["trainings"] = [{"id": t["_id"], "title": t["title"], "date": t.get("date"), "hours": t.get("hours"),
+                       "provider": t.get("provider"), "status": a.get("status")}
+                      async for t in db.trainings.find({"attendees.id": emp["_id"]}).sort("date", -1).limit(20)
+                      for a in t["attendees"] if a["id"] == emp["_id"]]
     d.pop("pay", None)  # pay detail is on the payslips
     return d
 
 
 @router.get("/attendance")
 async def my_attendance(user: dict = Depends(current_user), month: str | None = None):
-    emp = await my_employee(user)
+    emp = await _maybe_employee(user)
     m = month or local_today().isoformat()[:7]
     start, end = month_bounds(m)
+    if not emp:
+        return {"month": m, "today": None, "date": local_today().isoformat(), "items": [], "has_employee": False,
+                "summary": {"present": 0, "late": 0, "absent": 0, "leave": 0, "holiday": 0, "late_minutes": 0, "hours": 0, "ot_hours": 0}}
     items = [tm.att_out(a) async for a in db.attendance.find({"employee_id": emp["_id"], "date": {
         "$gte": start.isoformat(), "$lte": end.isoformat()}}).sort("date", -1)]
     today = tm.att_out(await db.attendance.find_one({"employee_id": emp["_id"], "date": local_today().isoformat()}))
@@ -185,10 +201,12 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
 
 @router.get("/leave")
 async def my_leave(user: dict = Depends(current_user)):
-    emp = await my_employee(user)
+    emp = await _maybe_employee(user)
+    if not emp:
+        return {"balances": [], "types": [], "items": [], "has_employee": False}
     return {"balances": await tm.leave_balances(emp),
             "types": [{"type": k, **v} for k, v in (await leave_types(emp.get("country", "PH"))).items()],
-            "items": [out(r) async for r in db.leave_requests.find({"employee_id": emp["_id"]}).sort("start", -1)]}
+            "items": [out(r) async for r in db.leave_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)]}
 
 
 @router.post("/leave")
@@ -203,8 +221,10 @@ async def cancel_my_leave(rid: str, user: dict = Depends(current_user)):
 
 @router.get("/overtime")
 async def my_overtime(user: dict = Depends(current_user)):
-    emp = await my_employee(user)
-    return {"items": [out(r) async for r in db.overtime_requests.find({"employee_id": emp["_id"]}).sort("date", -1)]}
+    emp = await _maybe_employee(user)
+    if not emp:
+        return {"items": [], "has_employee": False}
+    return {"items": [out(r) async for r in db.overtime_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)]}
 
 
 @router.post("/overtime")
@@ -222,8 +242,12 @@ VISIBLE = ["approved", "paid"]
 
 @router.get("/payslips")
 async def my_payslips(user: dict = Depends(current_user)):
-    emp = await my_employee(user)
-    return {"items": [out(s) async for s in db.payslips.find({"employee_id": emp["_id"], "status": {"$in": VISIBLE}},
+    emp = await _maybe_employee(user)
+    if not emp:
+        return {"items": [], "has_employee": False}
+    horizon = local_today().replace(day=1) + timedelta(days=400)  # payroll periods are bounded to a year ahead
+    return {"items": [out(s) async for s in db.payslips.find({"employee_id": emp["_id"], "status": {"$in": VISIBLE},
+                                                                "period": {"$lte": horizon.isoformat()[:7]}},
                                                              {"lines": 0}).sort([("period", -1), ("cycle", -1)])]}
 
 
@@ -234,6 +258,14 @@ async def my_payslip(slip_id: str, user: dict = Depends(current_user)):
     if not s:
         raise HTTPException(404, "Payslip not found")
     return out(s)
+
+
+def _day(iso: str) -> str:
+    try:
+        d = datetime.strptime(iso, "%Y-%m-%d")
+        return f"{d.strftime('%b')} {d.day}, {d.year}"
+    except (TypeError, ValueError):
+        return iso
 
 
 async def _approval_state(aid: str | None) -> dict | None:
@@ -249,15 +281,17 @@ async def _approval_state(aid: str | None) -> dict | None:
 @router.get("/requests")
 async def my_requests(user: dict = Depends(current_user)):
     """Everything this person filed in HR, newest first, with where each approval stands."""
-    emp = await my_employee(user)
+    emp = await _maybe_employee(user)
+    if not emp:
+        return {"items": [], "types": await adm.request_types(), "has_employee": False}
     items = []
     async for r in db.leave_requests.find({"employee_id": emp["_id"]}):
         items.append({"id": r["_id"], "kind": "leave", "number": r.get("number"), "status": r["status"],
-                      "title": f"{r.get('type_label', r['type'])}: {r['start']} to {r['end']} ({r['days']} d)",
+                      "title": f"{r.get('type_label', r['type'])}, {_day(r['start'])}" + (f" to {_day(r['end'])}" if r["end"] != r["start"] else "") + f" ({r['days']:g} d)",
                       "created_at": r["created_at"], "approval": await _approval_state(r.get("approval_id"))})
     async for r in db.overtime_requests.find({"employee_id": emp["_id"]}):
         items.append({"id": r["_id"], "kind": "overtime", "number": r.get("number"), "status": r["status"],
-                      "title": f"Overtime {r['hours']:g} h on {r['date']}", "created_at": r["created_at"],
+                      "title": f"Overtime {r['hours']:g} h on {_day(r['date'])}", "created_at": r["created_at"],
                       "approval": await _approval_state(r.get("approval_id"))})
     async for r in db.admin_requests.find({"employee_id": emp["_id"]}):
         items.append({"id": r["_id"], "kind": "admin_request", "number": r.get("number"), "status": r["status"],
