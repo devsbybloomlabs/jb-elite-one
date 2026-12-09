@@ -7,6 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
+import { fmtDay } from "../dayText";
 
 /** Approve or reject the step this person holds (the approval engine checks the role). */
 export function DecideButtons({ approval, onDone }) {
@@ -41,7 +42,7 @@ function LedgerEntry({ journal }) {
   const cur = je?.currency;
   return (
     <Card title="In the ledger" actions={fin && <Link className="text-sm text-jb-soft hover:underline" to={`/finance/journal-entries?q=${encodeURIComponent(journal.number)}`}>Open the ledger</Link>}>
-      <p className="text-sm text-white/70" data-testid="claim-journal">Journal entry <span className="font-semibold text-white">{journal.number}</span>, posted {journal.date}</p>
+      <p className="text-sm text-white/70" data-testid="claim-journal">Journal entry <span className="font-semibold text-white">{journal.number}</span>, posted {fmtDay(journal.date)}</p>
       {je?.lines?.length > 0 && (
         <table className="mt-3 w-full text-sm">
           <thead><tr className="text-left text-xs text-white/50"><th className="py-1 font-medium">Account</th><th className="py-1 text-right font-medium">Debit</th><th className="py-1 text-right font-medium">Credit</th></tr></thead>
@@ -91,7 +92,7 @@ export default function ClaimDetail() {
         <p className="mt-1 text-sm text-white/70">
           {cats.label(c.category)}{foreign ? ` · booked as ${money(c.amount_minor, c.currency)} (rate ${c.fx_rate})` : ""}
         </p>
-        <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", c.date], ["Paid with", settleLabel(c.settle_via)],
+        <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", fmtDay(c.date)], ["Paid with", settleLabel(c.settle_via)],
           c.advance_number && ["Advance", <Link className="text-jb-soft" to={`/expenses/advances/${c.advance_id}`}>{c.advance_number}</Link>],
           ["Receipt", c.receipt?.file ? <FileLink file={c.receipt.file} /> : "None attached"], c.approved_on && ["Approved on", c.approved_on],
           c.journal && ["Journal entry", can("finance")

@@ -6,6 +6,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { CURRENCIES, money, today, useCategories, useRoles } from "./common";
+import { fmtDay } from "../dayText";
 
 /** EXP-01: capture the receipt, let the AI read it, then confirm the figures. */
 export default function NewClaim() {
@@ -70,7 +71,7 @@ export default function NewClaim() {
           {ocr && (
             <div className="mt-4 space-y-2 text-sm" data-testid="ocr-result">
               {ocr.readable && ocr.outcome === "auto" ? (
-                <Alert kind="info">Read {ocr.merchant || "the receipt"}: {ocr.total_minor ? money(ocr.total_minor, ocr.currency || f.currency) : "no total"}{ocr.date ? ` on ${ocr.date}` : ""} ({Math.round(ocr.confidence * 100)}% sure). Check the figures below.</Alert>
+                <Alert kind="info">Read {ocr.merchant || "the receipt"}: {ocr.total_minor ? money(ocr.total_minor, ocr.currency || f.currency) : "no total"}{ocr.date ? ` on ${fmtDay(ocr.date)}` : ""} ({Math.round(ocr.confidence * 100)}% sure). Check the figures below.</Alert>
               ) : (
                 <Alert>We couldn't read this receipt clearly. Type the merchant, date and amount from the receipt.</Alert>
               )}

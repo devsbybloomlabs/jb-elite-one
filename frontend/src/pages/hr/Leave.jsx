@@ -7,6 +7,7 @@ import { Button, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Status, useAction } from "@/components/biz";
 import { CompanySelect } from "./common";
+import { fmtDay, fmtRange } from "../dayText";
 
 const STATUS = [{ value: "pending", label: "Waiting for approval" }, { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "All" }];
@@ -23,7 +24,7 @@ export default function Leave() {
     if (await run(r.id, () => api.post(`/hr/${kind}/${r.id}/cancel`), "Cancelled")) { lv.reload(); ot.reload(); }
   };
   const actions = (kind) => ({
-    key: "act", label: "", className: "text-right", render: (r) => (
+    key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
       <span className="inline-flex gap-2">
         {r.approval_id && <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${r.approval_id}`}>Approval</Link>}
         {r.status === "pending" && can("hr", "edit") && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(kind, r)}>Cancel</Button>}
@@ -42,8 +43,8 @@ export default function Leave() {
           columns={[
             { key: "employee_name", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.number}</span></> },
             { key: "type_label", label: "Type", render: (r) => <>{r.type_label}{!r.paid && <span className="ml-1 text-xs text-amber-300">unpaid</span>}</> },
-            { key: "dates", label: "Dates", render: (r) => (r.start === r.end ? r.start : `${r.start} to ${r.end}`) },
-            { key: "days", label: "Days", className: "text-right" },
+            { key: "dates", label: "Dates", render: (r) => fmtRange(r.start, r.end) },
+            { key: "days", label: "Days", className: "whitespace-nowrap text-right tabular-nums" },
             { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
             actions("leave"),
           ]} />
@@ -52,8 +53,8 @@ export default function Leave() {
         <DataTable rows={ot.data?.items} loading={ot.loading} error={ot.error} exportDataset="overtime_requests" empty="No overtime requests."
           columns={[
             { key: "employee_name", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.number}</span></> },
-            { key: "date", label: "Date" },
-            { key: "hours", label: "Hours", className: "text-right" },
+            { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },
+            { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums" },
             { key: "kind", label: "Kind", render: (r) => r.kind?.replace("_", " ") },
             { key: "reason", label: "Reason", render: (r) => <span className="line-clamp-2">{r.reason || "-"}</span> },
             { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },

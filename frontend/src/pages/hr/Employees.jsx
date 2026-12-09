@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -8,6 +8,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, fromMinor, toMinor, useAction } from "@/components/biz";
 import { CompanySelect, money } from "./common";
+import { fmtDay } from "../dayText";
 
 const TYPES = ["regular", "probationary", "contractual", "part_time"].map((v) => ({ value: v, label: v.replace("_", " ") }));
 
@@ -75,7 +76,7 @@ function EmployeeDetail({ id }) {
         actions={can("hr", "edit") && <Button onClick={edit}>Edit</Button>} />
       <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
         <Card title="Employment" className="lg:col-span-2">
-          <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", e.employment_type?.replace("_", " ")], ["Hire date", e.hire_date],
+          <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", e.employment_type?.replace("_", " ")], ["Hire date", fmtDay(e.hire_date)],
             ["Manager", e.manager?.name], ["Email", e.email], ["Phone", e.phone], ["Country", e.country],
             ["Pay", e.pay ? `${money(e.pay.base_minor, e.pay.currency)} ${e.pay.basis === "daily" ? "a day" : "a month"}` : "-"],
             ["Platform login", e.user?.email || "Not linked"]]} />
@@ -173,7 +174,7 @@ export default function Employees() {
   return (
     <>
       <PageHeader title="Employees" sub="Employee records for every company. Government IDs and bank details are encrypted."
-        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", employment_type: "regular", basis: "monthly" })}>Add employee</Button>} />
+        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", employment_type: "regular", basis: "monthly" })}><Plus size={15} /> Add employee</Button>} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
         <Select label="Show" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}
@@ -184,7 +185,7 @@ export default function Employees() {
         empty="No employees match."
         columns={[
           { key: "name", label: "Name", render: (r) => <><span className="font-medium text-white">{r.name}</span><span className="block text-xs text-white/45">{r.employee_no}</span></> },
-          { key: "position", label: "Position" }, { key: "department", label: "Department" }, { key: "company_id", label: "Company" },
+          { key: "position", label: "Position" }, { key: "department", label: "Department" }, { key: "company_id", label: "Company", className: "whitespace-nowrap" },
           { key: "manager_name", label: "Manager", render: (r) => r.manager_name || "-" },
           { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "active" ? "green" : "neutral"}>{r.status}</Badge> },
         ]} />

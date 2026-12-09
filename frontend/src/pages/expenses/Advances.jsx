@@ -11,6 +11,7 @@ import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAct
 import { ApprovalChain, Figure, money, today, useRoles } from "./common";
 import { DecideButtons } from "./ClaimDetail";
 import { useMyCompanies } from "@/lib/companies";
+import { fmtDay } from "../dayText";
 
 function AdvanceRow({ a, showWho }) {
   return (
@@ -179,7 +180,7 @@ export function AdvanceDetail() {
           <Figure value={money(t.returned_minor + t.deducted_minor, a.currency)} name="Returned or deducted" />
           <Figure value={money(t.outstanding_minor, a.currency)} name="Still to liquidate" tone={a.status === "overdue" ? "red" : t.outstanding_minor ? "amber" : undefined} />
         </div>
-        <div className="mt-6"><KeyVals items={[["Status", <Status value={a.status} />], ["Purpose", a.purpose], ["Needed on", a.needed_on],
+        <div className="mt-6"><KeyVals items={[["Status", <Status value={a.status} />], ["Purpose", a.purpose], ["Needed on", fmtDay(a.needed_on)],
           a.released_on && ["Released", `${a.released_on} from ${a.source === "petty_cash" ? "petty cash" : "the bank"}`], a.due_on && ["Liquidate by", a.due_on], a.cutoff_on && ["Hard cutoff", a.cutoff_on]]} /></div>
       </section>
       <div className="grid gap-5 lg:grid-cols-2">
