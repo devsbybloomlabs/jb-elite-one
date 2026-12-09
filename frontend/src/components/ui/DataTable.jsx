@@ -5,8 +5,17 @@ import { exportUrl } from "@/lib/api";
 import { Empty } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 
+/** Short values (money, counts, dates, codes) never wrap in a cell; long text still does. */
+const SHORT = /^[\w$₱€£+\-–.,:/#%() ]{1,26}$/;
+function cellClass(c, r) {
+  if (c.nowrap || /\btext-(right|center)\b/.test(c.className || "")) return "whitespace-nowrap";
+  if (c.render) return "";
+  const v = r[c.key];
+  return typeof v === "number" || (typeof v === "string" && SHORT.test(v)) ? "whitespace-nowrap" : "";
+}
+
 /**
- * columns: [{ key, label, render?(row), className? }]
+ * columns: [{ key, label, render?(row), className?, nowrap? }]  (nowrap: keep the cell on one line; text-right columns and short values already do)
  * exportDataset: name registered on the backend (PLT-12) to show CSV / Excel buttons.
  * totals: optional footer row, { [columnKey]: node }; the first column shows totalsLabel when it has no total.
  * hidden: optional Set of column keys to leave out (the Finance lists' Columns menu).
@@ -41,7 +50,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/55">
               {columns.map((c) => (
-                <th key={c.key} className={`px-4 py-3 font-semibold ${c.className || ""}`}>
+                <th key={c.key} className={`whitespace-nowrap px-4 py-3 font-semibold ${c.className || ""}`}>
                   {c.label}
                   {typeof c.label === "string" && c.info !== false && <InfoTip label={c.label} text={c.info || undefined} size={12} className="ml-1 normal-case" />}
                 </th>
@@ -55,7 +64,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
                   onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
                   className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""}`}>
                 {columns.map((c) => (
-                  <td key={c.key} className={`px-4 py-3 align-top text-white/80 ${c.className || ""}`}>
+                  <td key={c.key} className={`px-4 py-3 align-middle tabular-nums text-white/80 ${cellClass(c, r)} ${c.className || ""}`}>
                     {c.render ? c.render(r) : String(r[c.key] ?? "")}
                   </td>
                 ))}
@@ -66,7 +75,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
             <tfoot>
               <tr className="bg-white/[0.03] font-semibold text-white">
                 {columns.map((c, i) => (
-                  <td key={c.key} className={`px-4 py-3 ${c.className || ""}`}>
+                  <td key={c.key} className={`whitespace-nowrap px-4 py-3 tabular-nums ${c.className || ""}`}>
                     {totals[c.key] ?? (i === 0 ? totalsLabel : "")}
                   </td>
                 ))}
