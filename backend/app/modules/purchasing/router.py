@@ -260,9 +260,10 @@ async def get_rfq(rid: str, user: dict = Depends(require("purchasing"))):
             r["best_price"], r["fastest"] = best, fastest
     complete = [t for t in totals if t["complete"]]
     rec = min(complete, key=lambda t: t["total_php_minor"])["supplier_code"] if complete else None
-    pr = await db.purchase_requests.find_one({"_id": rfq.get("purchase_request_id")}, {"source": 1, "source_id": 1})
+    pr = await db.purchase_requests.find_one({"_id": rfq.get("purchase_request_id")}, {"source": 1, "source_id": 1, "number": 1})
     so = await db.sales_orders.find_one({"_id": pr["source_id"]}, {"number": 1}) if pr and pr.get("source") == "sales_order" else None
-    return {**out(rfq), "comparison": list(rows.values()), "totals": totals, "recommended": rec, "sales_order": out(so)}
+    return {**out(rfq), "comparison": list(rows.values()), "totals": totals, "recommended": rec, "sales_order": out(so),
+            "purchase_request_number": (pr or {}).get("number")}  # OPS-26: the subtitle names the request
 
 
 class AwardIn(BaseModel):
@@ -399,7 +400,9 @@ async def get_po(pid: str, user: dict = Depends(require("purchasing"))):
     receipts = [out(r) async for r in db.goods_receipts.find({"po_id": pid}).sort("received_at", 1)]
     invoices = [out(i) async for i in db.supplier_invoices.find({"po_id": pid}).sort("created_at", 1)]
     approval = await db.approvals.find_one({"_id": po["approval_id"]}) if po.get("approval_id") else None
-    return {**out(po), "receipts": receipts, "invoices": invoices, "approval": out(approval)}
+    pr = await db.purchase_requests.find_one({"_id": po["purchase_request_id"]}, {"number": 1}) if po.get("purchase_request_id") else None
+    return {**out(po), "receipts": receipts, "invoices": invoices, "approval": out(approval),
+            "purchase_request_number": (pr or {}).get("number")}
 
 
 async def _send_po(po: dict, by: dict | None):

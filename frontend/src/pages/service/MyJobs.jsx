@@ -48,7 +48,7 @@ export default function MyJobs() {
                     <Status value={w.status} />
                   </div>
                   <p className="text-xs text-white/50">{w.number} · {woType(w.type)} · {isToday ? `Today ${new Date(w.scheduled_start).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}` : fmtDateTime(w.scheduled_start)}</p>
-                  {w.ticket_subject && <p className="line-clamp-2 text-sm text-white/85">{w.ticket_subject}{w.priority && w.priority !== "normal" ? <> <Priority value={w.priority} /></> : null}</p>}
+                  {w.ticket_subject && <div className="line-clamp-2 text-sm text-white/85">{w.ticket_subject}{w.priority && w.priority !== "normal" ? <> <Priority value={w.priority} /></> : null}</div>}
                   {w.serial_no && <p className="text-sm text-white/70">{w.serial_no}{w.model ? ` · ${w.model}` : ""}</p>}
                   {w.address && <p className="line-clamp-1 text-xs text-white/55">{typeof w.address === "string" ? w.address : [w.address.line1, w.address.city].filter(Boolean).join(", ")}</p>}
                   <p className="flex items-center gap-2 text-xs text-jb-soft">
