@@ -205,8 +205,8 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="w-full">Cancel</Button>
         </div>
       )}>
-      <div className="space-y-4">
-        {note && <p role="status" className="rounded-xl bg-inset p-3 text-[14px] text-white/85">{note}</p>}
+      <div className="space-y-4 pb-4">
+        {note && !/outside/i.test(note) && <p role="status" className="rounded-xl bg-inset p-3 text-[14px] text-white/85">{note}</p>}
 
         {/* location: why, how to turn it on, or the fix */}
         {showHelp && (

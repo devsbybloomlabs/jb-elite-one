@@ -26,14 +26,14 @@ export default function ClockButton() {
         <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none" />
         <span className="hidden tabular-nums text-white/75 sm:inline" data-testid="topbar-clock-timer">Clocked in {fmtMinutes(minutesIn)}</span>
         <LogOut size={14} aria-hidden className="sm:hidden" />
-        <span>{busy ? "Working" : <><span className="sm:hidden">Out</span><span className="hidden sm:inline">Clock out</span></>}</span>
+        <span>{busy ? "Working" : <><span className="sm:hidden">Clock out</span><span className="hidden sm:inline">Clock out</span></>}</span>
       </button>
     );
   }
   return (
     <button type="button" data-testid="topbar-clock" disabled={busy} onClick={() => begin("in")} aria-label="Clock in"
       className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-jb px-3 py-1.5 text-xs font-bold text-black transition active:scale-[0.97] disabled:opacity-60 sm:px-3.5">
-      <LogIn size={14} aria-hidden /> {busy ? "Working" : <><span className="sm:hidden">In</span><span className="hidden sm:inline">Clock in</span></>}
+      <LogIn size={14} aria-hidden /> {busy ? "Working" : <><span className="sm:hidden">Clock in</span><span className="hidden sm:inline">Clock in</span></>}
     </button>
   );
 }

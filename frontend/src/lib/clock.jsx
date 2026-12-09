@@ -71,6 +71,11 @@ export function ClockProvider({ children }) {
       if (perm !== "denied") {
         try { g = await withTimeout(locateChecked(), 6000); } catch { /* the one tap never waits long for a location */ }
       }
+      // outside the office area and a reason is required: open the sheet now instead of sending a request that fails with 422
+      if (action === "in" && g.lat != null && state.fence_reason_required) {
+        const out = await withTimeout(api.post("/geofences/check", { lat: g.lat, lng: g.lng, accuracy_m: g.accuracy_m }).then((x) => x.data), 4000).catch(() => null);
+        if (out?.fenced && out.inside === false) { setDialog({ action }); return; }
+      }
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
         form: { action, via: "web", captured_at: new Date().toISOString(), ...g } });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
