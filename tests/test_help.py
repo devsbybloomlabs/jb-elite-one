@@ -7,7 +7,7 @@ from p1_helpers import h, ok
 
 GUIDES = ["getting-started", "home-feed", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
           "client-support", "finance", "expenses", "hr-payroll", "kpi-commissions", "service", "intelligence",
-          "ceo-dashboard", "marketing", "customer-portal", "mobile-app"]
+          "ceo-dashboard", "marketing", "customer-portal", "mobile-app", "integrations"]
 
 
 def test_list_has_every_guide_in_order():
