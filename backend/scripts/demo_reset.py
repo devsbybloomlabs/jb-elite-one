@@ -310,7 +310,7 @@ async def main(argv: list[str]):
     await seed_all(db)
     admin = await add_admin_employee(db)
     await add_geofences(db)
-    avatars = await add_profile_photos(db, media)
+    # No generated profile pictures: avatars show initials until a person uploads a real photo (Angelo, 2026-12-09)
     clocks = await add_clockins(db, media)
     feed = await build_feed(db, media)
     from app.rules import clear_cache
@@ -319,7 +319,6 @@ async def main(argv: list[str]):
     print(f"  database          {name}")
     print(f"  users / employees {await db.users.count_documents({})} / {await db.employees.count_documents({})}"
           f" (admin has an employee record: {'yes' if admin or await db.employees.find_one({'user_id': 'usr_admin'}) else 'no'})")
-    print(f"  profile photos    {avatars}")
     print(f"  geofences         {await db.geofences.count_documents({})} offices")
     print(f"  clock-ins         {clocks} with photo and place in the last week")
     print(f"  feed              {feed['posts']} posts ({feed['stories']} stories and reports), {feed['comments']} comments, {feed['reactions']} reactions")
