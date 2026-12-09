@@ -110,3 +110,41 @@ def test_ops14_sla_at_risk_within_the_minutes_before():
     assert clock(t, sla, at, 75, 30)["windows"]["response"]["state"] == "ok"
     rule = ok(requests.get(f"{BASE}/admin/rules/service_sla", headers=h("admin")))
     assert rule["value"]["warn_minutes_before"] >= 0
+
+
+# OPS-19: a submitted purchase request waits in the Sign-off Desk; deciding it in either place decides it once
+def test_ops19_purchase_request_reaches_the_signoff_desk():
+    sku = uniq("OPSSIGN")
+    pr = ok(requests.post(f"{BASE}/purchasing/requests", headers=h("buyer"),
+                          json={"company_id": "JBE-PH", "lines": [{"sku": sku, "qty": 3}]}))
+    assert pr["status"] == "submitted" and pr["approval_id"]
+    inbox = ok(requests.get(f"{BASE}/approvals/inbox", headers=h("purchasing")))["items"]
+    apr = next(a for a in inbox if a["doc_id"] == pr["id"])
+    assert apr["doc_type"] == "purchase_request" and sku in apr["title"]
+    assert requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h("buyer"), json={"approve": True}).status_code == 403
+    ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h("purchasing"), json={"approve": True}))
+    got = ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("purchasing")))
+    assert got["status"] == "approved" and got["approval"]["status"] == "approved"
+    # the request page cannot approve it a second time
+    assert requests.post(f"{BASE}/purchasing/requests/{pr['id']}/decide", headers=h("purchasing"),
+                         json={"approve": True}).status_code == 409
+
+
+def test_ops19_deciding_on_the_request_page_closes_the_signoff():
+    pr = ok(requests.post(f"{BASE}/purchasing/requests", headers=h("buyer"),
+                          json={"company_id": "JBE-PH", "lines": [{"sku": uniq("OPSREJ"), "qty": 1}]}))
+    assert requests.post(f"{BASE}/purchasing/requests/{pr['id']}/decide", headers=h("purchasing"),
+                         json={"approve": False}).status_code == 400  # a reason is needed
+    d = ok(requests.post(f"{BASE}/purchasing/requests/{pr['id']}/decide", headers=h("purchasing"),
+                         json={"approve": False, "comment": "Not needed this quarter"}))
+    assert d["status"] == "rejected" and d["decision_comment"] == "Not needed this quarter"
+    apr = ok(requests.get(f"{BASE}/approvals/{pr['approval_id']}", headers=h("purchasing")))
+    assert apr["status"] == "rejected"
+    inbox = ok(requests.get(f"{BASE}/approvals/inbox", headers=h("purchasing")))["items"]
+    assert pr["id"] not in {a["doc_id"] for a in inbox}
+
+
+def test_ops19_head_raising_a_request_needs_no_signoff():
+    pr = ok(requests.post(f"{BASE}/purchasing/requests", headers=h("purchasing"),
+                          json={"company_id": "JBE-PH", "lines": [{"sku": uniq("OPSHEAD"), "qty": 1}]}))
+    assert pr["status"] == "approved" and not pr["approval_id"]

@@ -12,7 +12,7 @@ import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
-const NO_AMOUNT = ["leave", "overtime", "admin_request"];
+const NO_AMOUNT = ["leave", "overtime", "admin_request", "purchase_request"];
 // OPS-23: types and states read as words ("Cash advance", "Purchase request", "Approved"), not raw keys
 const DOC_TYPES = { po: "Purchase order", purchase_request: "Purchase request", pm_parts_quote: "PM parts quote", admin_request: "Admin request" };
 const words = (s) => { const t = String(s || "").replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };

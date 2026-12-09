@@ -119,7 +119,7 @@ async def list_requests(user: dict = Depends(require("purchasing")), status: str
 async def create_request(body: PrIn, user: dict = Depends(require("purchasing", "create"))):
     ensure_company(user, body.company_id)
     pr = await raise_request(company_id=body.company_id, lines=[ln.model_dump() for ln in body.lines], source="manual",
-                             by=actor(user), note=body.note,
+                             by=actor(user), note=body.note, requester=user,
                              needed_by=body.needed_by.isoformat() if body.needed_by else None)
     return out(pr)
 
@@ -131,7 +131,9 @@ async def get_request(rid: str, user: dict = Depends(require("purchasing"))):
     pos = [out(p) async for p in db.purchase_orders.find({"_id": {"$in": pr.get("po_ids", [])}})]
     so = await db.sales_orders.find_one({"_id": pr["source_id"]}, {"number": 1, "customer_name": 1}) \
         if pr["source"] == "sales_order" else None
-    return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so)}
+    apr = await db.approvals.find_one({"_id": pr["approval_id"]}, {"status": 1, "steps": 1, "current": 1}) \
+        if pr.get("approval_id") else None
+    return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so), "approval": out(apr)}
 
 
 class DecisionIn(BaseModel):
@@ -147,7 +149,11 @@ async def decide_request(rid: str, body: DecisionIn, user: dict = Depends(requir
         raise HTTPException(409, f"Request is {pr['status']}")
     if not body.approve and not body.comment:
         raise HTTPException(400, "Give a reason when rejecting")
-    status = "approved" if body.approve else "rejected"
+    if pr.get("approval_id"):
+        # OPS-19: the request page decides the same Sign-off Desk approval (one decision, never two)
+        await approvals.decide(pr["approval_id"], user, body.approve, body.comment)
+        return out(await db.purchase_requests.find_one({"_id": rid}))
+    status = "approved" if body.approve else "rejected"  # requests raised before OPS-19 have no approval
     await db.purchase_requests.update_one({"_id": rid}, {"$set": {"status": status, "decided_by": actor(user),
                                                                   "decision_comment": body.comment, "updated_at": now()}})
     await audit.log(user, f"purchase_request.{status}", "purchase_request", rid, reason=body.comment, company_id=pr["company_id"])

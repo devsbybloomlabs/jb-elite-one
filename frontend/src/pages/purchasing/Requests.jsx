@@ -122,7 +122,8 @@ export function RequestDetail() {
       </div>
       {pr.status === "submitted" && can("purchasing", "approve") && <Input className="mb-4 max-w-md" label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />}
       <Card className="mb-4">
-        <KeyVals items={[["Company", pr.company_id], ["Source", sourceText(pr.source)], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
+        <KeyVals items={[["Company", pr.company_id], ["Source", sourceText(pr.source)],
+          pr.approval && ["Sign-off", <Link key="so" className="text-jb-soft hover:underline" to={`/approvals/${pr.approval.id}`}><Status value={pr.approval.status} /></Link>], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
           ["Raised", fmtDateTime(pr.created_at)], pr.sales_order && ["For order", can("logistics") && pr.sales_order.id ? <Link className="text-jb-soft hover:underline" to={`/logistics/orders/${pr.sales_order.id}`}>{pr.sales_order.number} · {pr.sales_order.customer_name}</Link> : `${pr.sales_order.number} · ${pr.sales_order.customer_name}`]]} />
         {pr.rfq && <p className="mt-3 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/rfqs/${pr.rfq.id}`}>RFQ {pr.rfq.number}</Link></p>}
         {pr.purchase_orders.map((p) => <p key={p.id} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link></p>)}

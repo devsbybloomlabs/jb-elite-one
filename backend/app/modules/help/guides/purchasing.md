@@ -25,6 +25,8 @@ Purchasing managers approve requests before anything is bought.
 2. Check the items, source and needed-by date.
 3. Click **Approve**, or type a reason in **Comment (required to reject)** and click **Reject**.
 
+Every submitted request also waits in **Sign-off Desk** (type **Purchase request**), so you can decide it there instead. Deciding in either place decides it once; the request shows its **Sign-off** status. A request the Purchasing Manager raises personally needs no sign-off. Who signs off is the **Purchase requests** row of the authority matrix (a PLACEHOLDER).
+
 This step can be set to automatic by your admin (a PLACEHOLDER rule), in which case requests arrive already approved.
 
 ## How to request supplier quotes (RFQ)
