@@ -16,6 +16,7 @@ import { offlineNote } from "@/lib/offline";
 import { Attachments, Avatar, Comments, Reactions, Report, TagText, WhereMap, tagHref, useLiveCount, whenShort } from "@/components/feed/StoryCard";
 import ItineraryRows, { useItinerary } from "@/components/feed/ItineraryRows";
 import PlaceButton, { LocationDialog } from "@/components/PlaceButton";
+import { refText } from "./refLabel";
 
 const VERB = {
   story: "wrote a story", visit_checkin: "checked in", visit_report: "filed a visit report", task: "completed a task",
@@ -47,7 +48,7 @@ function Menu({ post, onMap }) {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-60 rounded-2xl border-0 bg-ink-700 p-1.5 shadow-2xl"> {/* taste-skill-ignore: floating menu */}
         {post.geo && <button type="button" className={item} onClick={() => { setOpen(false); onMap(); }}><MapPin size={16} className="mr-2.5 text-white/60" aria-hidden /> Show on map</button>}
-        {refs.map((r) => <Link key={`${r.type}-${r.id}`} to={r.link} className={item}>Open {r.type} {r.label}</Link>)}
+        {refs.map((r) => <Link key={`${r.type}-${r.id}`} to={r.link} className={item}>{refText(r)}</Link>)}
         {(post.body || post.title) && (
           <button type="button" className={item} onClick={() => { navigator.clipboard?.writeText(post.body || post.title); toast.success("Copied"); setOpen(false); }}><Copy size={16} className="mr-2.5 text-white/60" aria-hidden /> Copy text</button>
         )}

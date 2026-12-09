@@ -14,6 +14,7 @@ import { isNetworkError, offlineNote, removeItem, retryItem, sendOrQueue, usePen
 import { useLive } from "@/lib/live";
 import { useAvatarUrl } from "@/lib/avatars";
 import { OutboxChip } from "@/components/layout/OfflineBar";
+import { refText } from "./refLabel";
 
 
 const DOT = { online: "bg-emerald-400", clocked_in: "bg-jb", away: "bg-amber-300" };
@@ -326,7 +327,7 @@ export default function StoryCard({ post }) {
       <footer className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] sm:pl-[40px]">
         <Reactions post={post} large />
         {(post.refs || []).filter((r) => r.link).slice(0, 2).map((r) => (
-          <Link key={`${r.type}-${r.id}`} to={r.link} className="text-white/60 hover:text-white">Open {r.type} {r.label}</Link>
+          <Link key={`${r.type}-${r.id}`} to={r.link} className="text-white/60 hover:text-white">{refText(r)}</Link>
         ))}
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
                 className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold text-white/65 transition hover:bg-white/[0.06] hover:text-white active:scale-[0.97]">
