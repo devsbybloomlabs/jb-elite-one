@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, fmtWhole } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
@@ -50,8 +50,8 @@ export function FixedAssets() {
         </>} />
       <div className="mb-4 w-44"><Select label="Company" value={company} onChange={(e) => setCompany(e.target.value)} options={companies.length ? companies : ["JBE-PH"]} /></div>
       <section className="card mb-5 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3">
-        <Figure size="md" label="Cost of assets in use" value={m(cost)} info="What the active assets cost when bought." />
-        <Figure size="md" label="Book value" value={m(book)} tone="blue" info="Cost minus the depreciation charged so far." />
+        <Figure size="md" label="Cost of assets in use" value={fmtWhole(cost, "PHP")} title={m(cost)} info="What the active assets cost when bought." />
+        <Figure size="md" label="Book value" value={fmtWhole(book, "PHP")} title={m(book)} tone="blue" info="Cost minus the depreciation charged so far." />
         <Figure size="md" label="Assets" value={items.length} info="Assets in the register, active and disposed." />
       </section>
       <DataTable rows={items} loading={loading} error={error} empty="No fixed assets yet."

@@ -69,7 +69,7 @@ export default function SalesInvoiceForm() {
                 path="/accounting/customers" params={{ company_id: companyId }} />
             </div>
             <Input label="Description" className="md:col-span-3" value={f.description} onChange={(e) => set("description", e.target.value)}
-              placeholder="Shown under the customer on the invoice" />
+              placeholder="Shown on the invoice" />
           </div>
         </Panel>
 

@@ -72,7 +72,7 @@ function FormsList({ companyId, year, setYear }) {
           { key: "form", label: "Form", render: (r) => (
             <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-white">{r.form}
               {tips[r.form] && <InfoTip label={r.form} text={tipText(tips[r.form])} />}</span>) },
-          { key: "title", label: "What it is", render: (r) => <span className="text-white/70">{r.title}{r.per ? ` (one per ${r.per})` : ""}</span> },
+          { key: "title", label: "What it is", className: "min-w-[15rem]", render: (r) => <span className="text-white/70">{r.title}{r.per ? ` (one per ${r.per})` : ""}</span> },
           { key: "period_label", label: "Period", render: (r) => <span className="whitespace-nowrap">{r.period_label}</span> },
           { key: "due_date", label: "Due", render: (r) => <span className="whitespace-nowrap tabular-nums">{dueText(r.due_date)}</span> },
           { key: "status", label: "Status", render: (r) => (
@@ -199,10 +199,10 @@ export function TaxForms() {
     <>
       <PageHeader title="Tax forms (BIR)" sub={`Filled from payroll and the books for ${company?.label || "this company"}. Check each one, fix the gaps, then file it with BIR.`}
         actions={<Link to="/hr/statutory" className="rounded-xl bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10">HR statutory reports</Link>} />
-      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit max-w-full flex-wrap gap-1">
+      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setSp(k === "forms" ? {} : { tab: k })}
-            className={cn("rounded-xl px-3.5 py-2 text-sm font-semibold transition", tab === k ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>{label}</button>
+            className={cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition", tab === k ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>{label}</button>
         ))}
       </div>
       {tab === "forms" && <FormsList companyId={companyId} year={year} setYear={setYear} />}

@@ -99,7 +99,7 @@ export default function Receivables() {
         columns={[
           { key: "number", label: "Invoice", className: "whitespace-nowrap", render: (i) => i.number || <span className="text-white/50">Draft</span> },
           { key: "issue_date", label: "Issued", className: "whitespace-nowrap", render: (i) => fmtDay(i.issue_date) },
-          { key: "customer_name", label: "Customer" },
+          { key: "customer_name", label: "Customer", className: "min-w-[10rem]" },
           { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (i) => i.so_number ? `${i.so_number}${i.milestone ? ` · ${i.milestone.pct}%` : ""}` : "" },
           { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (i) => fmtDay(i.due_date) },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (i) => (i.status === "partially_paid" && !i.overdue

@@ -53,7 +53,7 @@ export { Figure } from "@/components/biz";
 export function Row({ name, amount, strong, indent, muted }) {
   return (
     <div className={cn("flex items-baseline justify-between gap-4 py-1.5 text-sm",
-      strong && "mt-1 rounded-lg bg-white/[0.04] px-2 py-2 font-semibold text-white", indent && "pl-4",
+      strong && "-mx-2 mt-1 rounded-lg bg-white/[0.04] px-2 py-2 font-semibold text-white", indent && "pl-4",
       muted ? "text-white/50" : "text-white/85")}>
       <span className="min-w-0 break-words">{name}</span>
       <span className="shrink-0 tabular-nums">{amount}</span>
