@@ -26,7 +26,7 @@ export default function Leave() {
   };
   return (
     <>
-      <PageHeader title="Leave and overtime" sub="Filed by employees from self-service. The employee's department head approves or rejects each request; HR sees every request but does not decide or cancel them (the Waiting on column shows whose desk it is on). Only the employee can withdraw a pending request. Approved leave marks attendance and approved overtime goes to payroll." />
+      <PageHeader title="Leave and overtime" sub="Filed by employees from self-service. The employee's department head decides first, then HR (a department head's own request goes to HR only); HR decides its step in the Sign-off Desk. The Waiting on column shows whose desk each request is on. Only the employee can withdraw a pending request. Approved leave marks attendance and approved overtime goes to payroll." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
         <Select label="Show" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />

@@ -113,10 +113,11 @@ const DATA = {
 
   // ---- HR (People Hub) ----
   "people": ["People and teams, their performance and measures.", "Built from attendance, tasks and sales data.", "Use it in one-to-ones."],
+  "people hub overview": ["People Hub's first page: headcount, who is in today, flagged clock-ins, leave and overtime waiting and on whom, payroll and contracts ending.", "Built from the same functions as the Employees, Attendance, Leave and Payroll pages, so the numbers match them.", "Start with what needs you, then open a card to see the list behind it."],
   "employees": ["Everyone who works here, with their position, manager and pay basis.", "Employee records kept by HR.", "Keep records current. Payroll and access follow them."],
   "attendance": ["Who clocked in and out, when and where.", "Clock-ins with photo and location where the attendance rule asks.", "Fix missing clock-outs before payroll."],
   "monthly summary": ["Each person's month: days present, late, absent and leave.", "Adds up clock-ins and approved leave.", "Review before payroll closes."],
-  "leave and overtime": ["Leave and overtime requests waiting for decision.", "Requests go to the department head.", "Approve or reject promptly."],
+  "leave and overtime": ["Leave and overtime requests waiting for decision.", "Requests go to the department head first, then HR. A department head's own request goes to HR only.", "Decide the ones on your desk promptly; the Waiting on column shows whose desk the rest are on."],
   "my leave": ["Your leave balance and leave requests.", "Balance builds up under the leave policy.", "Request leave early so it can be approved."],
   "my overtime": ["Your overtime requests and their status.", "Approved overtime goes to payroll.", "Request before working extra hours."],
   "my requests": ["HR and admin requests you made.", "Each request has a status.", "Follow up on anything waiting too long."],

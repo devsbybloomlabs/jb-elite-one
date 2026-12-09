@@ -83,9 +83,12 @@ const M = {
     ["/expenses/liquidation", "Liquidation", "liquidate advance settle", "seesAll"],
   ],
   hr: [
-    ["/hr", "Employees", "staff people directory records"],
+    ["/hr", "Overview", "people hub overview headcount who is in today flagged clock-ins leave overtime waiting payroll held inputs contracts probations ending"],
+    ["/hr/employees", "Employees", "staff people directory records"],
+    ["/hr/employees?ending=30", "Contracts and probations ending", "probation end contract end renewal regularisation"],
     ["/hr/org", "Org chart", "organisation reporting lines structure"],
     ["/hr/attendance", "Attendance", "daily board clock in out time late absent"],
+    ["/hr/attendance/flagged", "Flagged clock-ins", "flagged clock in outside office area location photo face check"],
     ["/hr/attendance/summary", "Monthly attendance summary", "attendance month report hours"],
     ["/hr/geofences", "Geofences", "office area location fence clock in radius"],
     ["/hr/leave", "Leave and overtime", "vacation sick leave ot requests"],

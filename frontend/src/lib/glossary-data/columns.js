@@ -270,6 +270,10 @@ const DATA = {
   "ticket": ["The service ticket.", "From service.", "Open it."],
 
   // ---- Filters and form fields ----
+  "probation ends": ["The last day of the employee's probation.", "Typed by HR, or left blank: a probationary employee then ends hire date plus the probation length rule (6 months, a placeholder).", "Schedule the probation review before this date."],
+  "contract ends": ["The last day of a fixed-term or project contract.", "Typed by HR on the employee record.", "Decide on renewal before this date. Leave it blank for regular staff."],
+  "ends": ["When the probation or contract ends.", "From the employee record.", "Plan the review or renewal before the date."],
+  "why it is flagged": ["What made the clock-in stand out.", "Flags are set when the clock-in is saved: place, location accuracy, offline timing, or a photo HR flagged.", "Check the place and photo, then correct the attendance if needed."],
   "reason (needed to reopen)": ["Why you are reopening a closed item.", "Written to the audit trail.", "Be specific."],
   "reason for change (goes in the audit trail)": ["Why you are changing this rule.", "Stored with the old and new values.", "Say why, so a later reader can follow."],
   "period containing": ["Any date inside the period you want.", "The period is worked out from the date.", "Pick a date in the month you need."],

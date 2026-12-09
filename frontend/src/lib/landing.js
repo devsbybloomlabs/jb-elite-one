@@ -24,7 +24,10 @@ export const ROLE_FIRST = [
 export const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
 
 // role -> {path, module}: where the person lands. Empty roles fall through to HOME.
-export const LANDING = [];
+export const LANDING = [
+  // P21 C: HR lands on People Hub's Overview
+  ["hr_officer", { path: "/hr", module: "hr" }], ["hr_manager", { path: "/hr", module: "hr" }],
+];
 export const HOME = "/home";
 
 /** The module the phone's second tab opens for this person. */

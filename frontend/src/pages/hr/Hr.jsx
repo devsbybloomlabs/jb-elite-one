@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
+import Overview from "./Overview";
 import Employees, { OrgChart } from "./Employees";
 import Attendance from "./Attendance";
 import Leave from "./Leave";
@@ -15,7 +16,8 @@ export default function Hr() {
   return (
     <>
       <SectionTabs tabs={[
-        { to: "/hr", label: "Employees", end: true, also: ["/hr/employees"] },
+        { to: "/hr", label: "Overview", end: true },
+        { to: "/hr/employees", label: "Employees" },
         { to: "/hr/org", label: "Org chart" },
         { to: "/hr/attendance", label: "Attendance" },
         { to: "/hr/geofences", label: "Geofences" },
@@ -28,7 +30,8 @@ export default function Hr() {
         { to: "/hr/statutory", label: "Statutory reports" },
       ]} />
       <Routes>
-        <Route index element={<Employees />} />
+        <Route index element={<Overview />} />
+        <Route path="employees" element={<Employees />} />
         <Route path="employees/:id" element={<Employees />} />
         <Route path="org" element={<OrgChart />} />
         <Route path="attendance/*" element={<Attendance />} />

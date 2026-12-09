@@ -88,7 +88,7 @@ export function Payslip({ slip }) {
 export const LEVEL_TONE = ["text-white/20", "text-white/50", "text-white/70", "text-white", "text-jb-soft", "text-jb"];
 
 /** Who a pending leave or overtime request waits on and for how long. Leave and overtime go to the employee's
- * department head by the authority matrix (HR does not approve them), so this says whose desk it sits on. */
+ * department head, then HR, by the authority matrix (P21), so this says whose desk it sits on now. */
 export function WaitingOn({ r }) {
   if (r.status !== "pending" || !r.waiting_on) return <span className="text-white/40">-</span>;
   const who = r.waiting_on === "ceo" ? "President" : r.waiting_on.replace(/_/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
