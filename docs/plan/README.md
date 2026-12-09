@@ -20,10 +20,14 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 | [P10 Hardening & handover prep](phase-10-hardening.md) | Dec 16–20 | Load, security, backup/restore verified; docs, training and store submission done; go-live runbook | 5 |
 | [P13 Unified spec (SquadZip, Manager.io, Sprout)](phase-13-unified-spec.md) | Dec 8-12 | SquadZip polish, location and geofences, Manager.io books depth, Sprout PH statutory outputs, privacy | 0 new (parity items) |
 | [P14 Polish, integrations hub, multi-provider AI, tour](phase-14-polish-integrations-ai.md) | Dec 9-12 | Light-mode depth, info popups, own names, clock in/out, in-app maps, BIR forms in Finance, integrations hub, AI routing + agent tools, tour | 0 new (client requests) |
+| [P15 BugSmash fixes, mobile shell, SquadZip mobile feed, BIR on paper (with P16: search everything, integrations hub v2)](phase-15-mobile-bugsmash-bir.md) | Dec 9 | Account card, installable phone app with bottom bar, dense mobile feed, BIR forms on official layouts, search over every page, keys pasted in the app | 0 new (client review) |
+| [P17 Mobile feel, clock-in everywhere, My Space](phase-17-mobile-feel.md) | Dec 9 | Attached phone top bar, swipe-to-dismiss sheets, clock-in with location help, Bloom buttons in the Deal Room | 0 new (client review) |
+| [P18 Delight and trust](phase-18-delight.md) | Dec 9 | Swipe to approve with Undo, pull to refresh, live updates, web push, morning brief, selfie check, clean demo database | 0 new (client review) |
+| [P19 One Me, calmer sheets, phone-first Home](phase-19-one-me.md) | Dec 9 | One Me sheet, Account with My work and Settings, partial-height Search and JB AI sheets, Simplified Command Deck by default | 0 new (client review) |
 | [P11 Familiar UI (Squadzip reference)](phase-11-familiar-ui.md) | Dec 7–18 | Staff land on a Squadzip-style Home and feed (clock-in, itinerary, stories, ziptags, reports) on web and mobile | 0 new (delivers SAL/HR/KPI/MOB IDs in familiar form) |
 | [P12 Manager.io-style Accounting](phase-12-manager-accounting.md) | Dec 8– | Accountants work in an `/accounting` area that copies Manager.io's tabs, Summary, documents and reports | 0 new (FIN-02/04/05/06 in familiar form) |
 
-## Status (2026-12-06)
+## Status (2026-12-06; P14 to P19 added 2026-12-09, see their plan pages)
 
 All phases P0 to P10 are built and QA-tested locally: 559 API tests and 351 Playwright tests (350 passed, 1 skipped)
 across the staff app, customer portal, public website and the mobile web build. Every unticked ID left is waiting on a
