@@ -70,6 +70,8 @@ Run from `backend/`: `.venv/bin/python -m scripts.<name>`. They wipe a phase's d
 | `reset_p6` | Service data (seed marker `p6` on tickets) |
 | `reset_p7` | Forecast, machines, intel (markers `seed_runs` `p7_*`) |
 | `reset_p8a` | Portal and marketing (`p8a_*`) |
+| `demo_reset` | Everything: drops the database and rebuilds a clean demo (dev and demo databases only, guarded; see [local-setup.md](local-setup.md)) |
+| `backfill_places` | Not a wipe: adds place labels to old clock-ins and posts |
 
 P1 seeds when `customers` is empty, P2 when `messages` is empty, P3 when `visits` is empty. To reseed those, drop the database.
 

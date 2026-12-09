@@ -33,12 +33,30 @@ Required column: "yes" means the app fails without it, "staging" means required 
 
 | Name | Used by | Purpose | Required |
 |---|---|---|---|
-| `AI_PROVIDER` | backend | `mock` or `claude` | no |
+| `AI_PROVIDER` | backend | `mock`, `claude` or `auto` (route by the `ai_routing` rule) | no |
 | `ANTHROPIC_API_KEY` | backend | Claude credential (secret) | for `claude` |
 | `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE` | backend | Alternative credentials accepted by `has_credentials()`; not in `.env.example` | no |
 | `AI_MODEL`, `AI_MODEL_FAST` | backend | Main and fast model ids | no |
 | `AI_FALLBACKS` | backend | Server-side model fallback; `off` disables | no |
 | `TRANSCRIBE_PROVIDER` | backend | Visit audio transcription, `mock` until chosen | no |
+
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_MODEL_FAST` | backend | OpenAI credential, endpoint and models (secret key) | for `auto` with OpenAI |
+| `OPENCODE_API_KEY`, `OPENCODE_BASE_URL`, `OPENCODE_MODEL`, `OPENCODE_MODEL_FAST` | backend | OpenCode (OpenAI-compatible) | for `auto` with OpenCode |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_MODEL_FAST`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME` | backend | OpenRouter | for `auto` with OpenRouter |
+
+## Settings saved in the app (P16B)
+
+Every name below, and the AI, Microsoft 365, Bloom and push names in the tables here, can be pasted in Control Room > Integrations. A value saved there is encrypted, shown masked, and wins over the environment variable of the same name within seconds, with no restart ([integrations.md](integrations.md)). The environment file stays the fallback.
+
+| Name | Used by | Purpose | Required |
+|---|---|---|---|
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | backend | Web push signing; the hub card can generate the pair (private key is secret) | for web push |
+| `GEOCODE_PROVIDER`, `GEOCODE_GOOGLE_KEY`, `GEOCODE_MAPBOX_TOKEN` | backend | Reverse geocoding: `nominatim` (default, dev only), `google`, `mapbox`, `off` | no (pick a licensed one for go-live) |
+| `MAP_TILES_URL` | backend, web | Map tiles, delivered to the web app after sign-in | go-live |
+| `EMAIL_MODE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | backend | Outbound email | for live email |
+| `BLOOM_API_KEY` | backend | Bloom API (with `BLOOM_MODE`) | for `live` |
+| `BANK_API_URL`, `BANK_API_KEY`, `COURIER_API_URL`, `COURIER_API_KEY`, `MARKET_FEED_URL`, `MARKET_FEED_KEY`, `PAYROLL_TOOL_URL`, `PAYROLL_TOOL_KEY`, `TRANSCRIBE_API_KEY` | backend | Bank, courier, market feed, payroll tool and speech-to-text credentials | when those go live |
+| `APP_ENV` | backend | Only read by `scripts/demo_reset.py`: `staging`, `production` or `live` makes it refuse to wipe | no |
 
 ## Microsoft 365 and Teams
 

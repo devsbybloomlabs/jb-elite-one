@@ -37,7 +37,9 @@ python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 - On startup the app runs the security guard, creates indexes, runs `seed_all` (synthetic data when collections are empty), then starts the job scheduler.
 - Set `DEMO_LOGIN=true` for local work (one-click demo sign-in, and the guard only warns about dev secrets).
 - Set `JOBS_ENABLED=false` if you do not want background jobs running while you debug.
-- The AI is a deterministic mock unless `AI_PROVIDER=claude` with a key. Tests assume the mock. See [ai.md](ai.md).
+- The AI is a deterministic mock unless `AI_PROVIDER` is `claude` or `auto` with a key. Tests assume the mock. See [ai.md](ai.md).
+- During a phone session, run the backend **without** `--reload`. A reload restarts the process in the middle of a session and drops the live-update stream.
+- Live updates (`/api/events/stream`) use an in-process hub, so they work with one uvicorn process only.
 
 > **Warning** The venv hardcodes its path. After moving the repo, recreate it. The venv's script shebangs still point at the old `jb-elite-poc` path, so run tools as `.venv/bin/python -m uvicorn ...` and `.venv/bin/python -m pytest ...`, not `.venv/bin/uvicorn`. The `CLAUDE.md` run line uses `.venv/bin/uvicorn`; the `-m` form is the safe one.
 
@@ -49,6 +51,21 @@ REACT_APP_BACKEND_URL=http://localhost:8011 PORT=3011 yarn start      # fallback
 ```
 
 Frontend vars are baked in at build time: `REACT_APP_BACKEND_URL`, `REACT_APP_CONNECT_EMBED_URL`, `REACT_APP_ENGAGE_EMBED_URL`, optional `REACT_APP_MAP_TILES_URL`, optional `REACT_APP_BUGSMASH_ENABLED` / `REACT_APP_BUGSMASH_PROJECT_ID` / `REACT_APP_BUGSMASH_VERSION`. There is no `frontend/.env.example`; `frontend/.env` holds the first two names (unconfirmed whether it is meant to be committed).
+
+## Testing on a phone over HTTPS
+
+Camera, location, push and installing the app need a secure origin (https or localhost). A phone on your LAN address is not secure over plain http, so clock-in and install fail. Run the web app behind one HTTPS origin:
+
+1. Make a local certificate for your LAN address or host name (for example with `mkcert`) and install its root certificate on the phone. Unconfirmed: exact `mkcert` steps per phone OS.
+2. Start the frontend with the certificate and the API proxy, with an empty backend address so the app calls its own origin:
+   ```bash
+   cd frontend
+   HTTPS=true SSL_CRT_FILE=<cert.pem> SSL_KEY_FILE=<key.pem> DEV_API_PROXY=http://localhost:8001 REACT_APP_BACKEND_URL= yarn start
+   ```
+   `frontend/src/setupProxy.js` forwards `/api` to `DEV_API_PROXY` only when that variable is set, so other setups are unchanged. One origin means one certificate and no CORS.
+3. Run the backend without `--reload`, then open `https://<your-address>:3000` on the phone.
+
+`frontend/craco.config.js` hides the red dev overlay for the opaque cross-origin "Script error." that iOS adds when you open the app from the Home Screen, and for ResizeObserver noise. Real app errors still show.
 
 ## Mobile
 
@@ -83,5 +100,7 @@ Env: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL` (co
 ## Resetting data
 
 Seeds run only for empty collections, so to reseed drop the database or use a reset script (`reset_finance`, `reset_p5` to `reset_p8a`). See [testing.md](testing.md).
+
+For a clean, believable demo database in one step use the demo reset: `cd backend && .venv/bin/python -m scripts.demo_reset` (asks first; `--yes` skips the prompt). It drops the whole database, reseeds every phase, then adds realistic names, office geofences, a week of clock-ins with photos and a week of feed activity, dated relative to today. It never generates profile photos, so avatars show initials. Stop the backend first. It refuses to run unless `DB_NAME` contains `dev` or `demo` (or `--i-know-this-wipes <db>` repeats the exact name), `DEMO_LOGIN` is on, `APP_ENV` is not staging or production, and no host name, Mongo URL or public URL looks like staging or production. Needs Pillow (in the dev venv).
 
 > Several agents sharing one Chrome profile swap each other's login token. Give parallel agents separate origins (`localhost:3011` vs `127.0.0.1:3011`).

@@ -27,8 +27,9 @@ Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn s
 - Every module page is `lazy()` loaded and mounted at `<module>/*` inside `<Protected>` (renders `AppShell`).
 - `Protected` handles auth states: `loading` (splash), `error` (server unreachable, "Try again"), `anon` (redirect to `/login?next=`), `mfa_setup` (redirect to `/mfa-setup`).
 - `Guard module="x"` opens a page only when the role can view the module and `/api/meta/nav` lists it (so feature flags hide tabs). `admin` is always listed.
-- Routes outside modules: `/notifications`, `/approvals/:id?`, `/ai/reviews`, `/account`, `/help/*`, `/me/*` (HR self-service), `/m/:key` (placeholder for unfinished modules). Unknown paths go home, the first permitted module.
-- The sidebar, command palette and breadcrumbs read `components/layout/nav.js`. A new module needs an entry there as well as a route in `App.js`.
+- Routes outside modules: `/home`, `/notifications`, `/approvals/:id?`, `/ai/reviews`, `/assistant`, `/account/work/*` and `/account/settings` (the Account page; `/me/*` redirects to `/account/work/*`), `/help/*`, `/m/:key` (placeholder for unfinished modules). Unknown paths go home, the first permitted module.
+- The sidebar, search and breadcrumbs read `components/layout/nav.js`. A new module needs an entry there as well as a route in `App.js`.
+- Search (`Spotlight.jsx`, Cmd/Ctrl+K and the phone search pill) reads `components/layout/routeIndex.js`: a static `[path, title, keywords]` list per module plus pages fetched at open (rules, guides, tax forms, accounts). Add every new page or section tab there, or search will not find it. Results are filtered by the person's module access.
 
 ## Auth tokens
 
@@ -50,6 +51,14 @@ Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn s
 - **Pickers search server-side.** The dev database holds hundreds of customers, so never load a fixed page into a dropdown.
 - **Money** is minor units on the wire; convert with `toMinor` and `fromMinor`.
 - Brand: JB blue `#1F99DD` on black and white; logo in `assets/` and `frontend/public/jb-logo.png`.
+- **Names:** the modules show JB Elite One's own names (Home Base, Command Deck, Deal Room, Treasury and so on) with the plain name as a subtitle. One mapping in `lib/brand.js` (`brandName`, `plainOf`), mirrored in the module labels in `backend/app/core/rbac.py`: change both. Module keys never change. The assistant is JB AI (files still `Ace*.jsx`).
+- **Info tips:** `components/ui/InfoTip.jsx` reads `lib/glossary.js`, whose data is in `lib/glossary-data/{columns,pages,actions,figures}.js` (`[what, how, action]` or `{title, text, how, action}`, lower-case keys). Add an entry for every new figure, column or key action. Tabs carry no tip.
+- **Light and dark:** light mode has depth (grey page, white outlined cards with a soft shadow, bordered inputs); dark keeps the tone-step look with no outlines or resting shadows. Use the `white`/`ink-*` classes, `bg-inset` and `bg-panel`, not literal colours.
+- **Controls:** `ui/NativeSelect.jsx` is the one select; `lib/tabs.js` (`tabClass`, `TAB_ROW`) is the one tab pill; `ui/AdaptiveSheet.jsx` is a dialog on desktop and a bottom sheet on phones; `lib/useSwipeDismiss.js` makes any sheet swipe-dismissable; `ui/SwipeRow.jsx` swipes to approve or reject; `lib/scrollLock.js` (`useScrollLock(open)`) freezes the page behind every overlay (ref-counted; the guided tour uses the soft form); `lib/pullToRefresh.js`; `lib/haptics.js` (one on/off pref).
+- **Undo:** `lib/undo.js` `deferWithUndo` runs an approve or reject behind a toast; the request goes out when the time is up (or when the tab closes). Tests must wait it out.
+- **Me and clock:** `components/layout/MeSheet.jsx` is mounted once; call `openMe()`. `lib/clock.jsx` is the one clock (`useClock().begin("in" | "out")`) behind the top-bar button, `components/attendance/ClockFeedCard.jsx`, the Me sheet and the attendance page; `LocationHelp.jsx` explains allowing location per platform.
+- **Live data:** `lib/live.js` `useLive(types, fn)` over `/api/events/stream`; `lib/runtimeConfig.js` for settings admins save in the hub.
+- **PWA:** `public/manifest.json`, `public/sw.js` (bump the `jb-shell-vN` cache name when the shell changes; also handles push), `InstallCard.jsx` (Home, phones), `index.html` (`black-translucent` status bar).
 
 ## Customer portal shell
 
@@ -57,7 +66,7 @@ Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn s
 
 ## Maps and embeds
 
-- `MapView.jsx` uses Leaflet with OpenStreetMap tiles by default; override with `REACT_APP_MAP_TILES_URL`.
+- `MapView.jsx` (with `PlaceButton.jsx` and `lib/leaflet.js`) uses Leaflet with OpenStreetMap tiles by default; override with `REACT_APP_MAP_TILES_URL` or the tile address saved in the hub. Locations open inside the app, with the clock-in photo where there is one; there are no links out to OpenStreetMap.
 
 > **Warning** Tiles from tile.openstreetmap.org are for dev and demo only. CARTO now needs a key. Pick a licensed tile source before go-live.
 
