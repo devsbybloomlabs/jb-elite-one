@@ -36,13 +36,13 @@ async function offCycleRun(hr, emp) {
     if (r.status === 200) return r.body;
     expect(r.status, JSON.stringify(r.body)).toBe(409);
   }
-  throw new Error("no free payroll slot for QA Tester; run backend/scripts/reset_p5.py");
+  throw new Error("no free payroll slot for Dana Ramos; run backend/scripts/reset_p5.py");
 }
 
 /** Open a journal entry from the ledger by a search term and check its debit and credit accounts. */
 async function checkJournal(page, search, memo, debit, credit) {
   await page.goto("/finance/ledger");
-  await page.getByLabel("Search").fill(search);
+  await page.getByRole("textbox", { name: "Search" }).fill(search);
   await page.getByRole("row").filter({ hasText: memo }).first().click();
   const lines = page.getByRole("region", { name: "Entry lines" });
   const amountCells = (acct) => lines.getByRole("row").filter({ hasText: new RegExp(`^${acct} `) }).getByRole("cell");
@@ -103,6 +103,9 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
     const item = page.getByTestId("approval-item").filter({ hasText: number });
     await item.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByTestId("approval-item").filter({ hasText: number })).toHaveCount(0);
+    // approving runs behind a ~6 s Undo toast: wait until the server has moved the chain on
+    const step = `${c.approval.status}:${c.approval.current}`;
+    await expect.poll(async () => { const a = (await fin.get(`/expenses/claims/${claimId}`)).body.approval; return `${a.status}:${a.current}`; }, { timeout: 20000 }).not.toBe(step);
   }
 
   // EXP-06: approved, posted (Dr expense account / Cr reimbursements payable) and queued for payroll
@@ -118,7 +121,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   // HR-03 / HR-04: an off-cycle run for this employee only (created through the API so the test can pick a free
   // slot), then computed, checked and submitted in the UI
   const hr = await apiAs(request, "usr_hr");
-  const emp = (await hr.get("/hr/employees?q=QA Tester")).body.items.find((e) => e.user_id === "usr_qa");
+  const emp = (await hr.get("/hr/employees?q=Dana Ramos")).body.items.find((e) => e.user_id === "usr_qa");
   const run = await offCycleRun(hr, emp);
   await loginAs(page, request, "usr_hr", `/hr/payroll/${run.id}`);
   await expect(page.getByRole("heading", { name: new RegExp(`${run.number} · ${run.period}`) })).toBeVisible();
@@ -127,7 +130,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   const inputs = page.locator("section", { has: page.getByRole("heading", { name: "Payroll inputs in this run" }) });
   await expect(inputs.getByText(new RegExp(`reimbursement · Expense ${number}`))).toBeVisible();
   await expect(page.getByText(/^Totals balance/)).toBeVisible();
-  await page.getByRole("cell", { name: /QA Tester/ }).click();
+  await page.getByRole("cell", { name: /Dana Ramos/ }).click();
   const slip = page.getByRole("dialog");
   await expect(slip.getByText(`Expense ${number}: Meals and representation`)).toBeVisible();
   await page.keyboard.press("Escape");

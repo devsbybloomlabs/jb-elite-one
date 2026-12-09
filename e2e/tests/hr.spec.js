@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, uid } = require("../support/helpers");
 
-const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };  // local parts: toISOString shifts a month in UTC+8
 
 /** A random weekday a few years out, so repeated runs don't overlap earlier leave. */
 function farWeekday() {
@@ -13,7 +13,7 @@ function farWeekday() {
 test.describe("HR and payroll", () => {
   test("HR-01 employee list, record with government IDs shown in full to HR", async ({ page, request }) => {
     await loginAs(page, request, "usr_hr", "/hr");
-    await page.getByLabel("Search").fill("Arnel");
+    await page.getByRole("textbox", { name: "Search" }).fill("Arnel");
     await page.getByRole("cell", { name: /Arnel Torres/ }).click();
     await expect(page.getByRole("heading", { name: "Arnel Torres" })).toBeVisible();
     await expect(page.getByText("Shown in full because you are in HR.")).toBeVisible();
@@ -76,16 +76,17 @@ test.describe("HR and payroll", () => {
     await page.getByLabel("From").fill(day);
     await page.getByLabel("To").fill(day);
     await page.getByLabel("Reason").fill("E2E errand");
-    await page.getByRole("button", { name: "File", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^File( \d+ days?)?$/ }).click();
     await expect(page.getByText("Leave filed")).toBeVisible();
-    await expect(page.getByRole("cell", { name: day })).toBeVisible();
+    const shown = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    await expect(page.getByRole("cell", { name: shown })).toBeVisible();   // dates read "Apr 25, 2030"
     await page.goto("/me/requests");
     await expect(page.getByText(/waiting on sales manager/).first()).toBeVisible();
     const hr = await apiAs(request, "usr_hr");
     const req = (await hr.get("/hr/leave?status=pending")).body.items.find((r) => r.start === day && r.user_id === "usr_qa");
     expect(req).toBeTruthy();
     await loginAs(page, request, "usr_hr", "/hr/leave");
-    await expect(page.getByRole("cell", { name: day })).toBeVisible();
+    await expect(page.getByRole("cell", { name: shown })).toBeVisible();
     await (await apiAs(request, "usr_qa")).post(`/hr/me/leave/${req.id}/cancel`);
   });
 
@@ -105,7 +106,7 @@ test.describe("HR and payroll", () => {
     await expect(page.getByRole("heading", { name: new RegExp(run.number) })).toBeVisible();
     await expect(page.getByText(/^Totals balance/)).toBeVisible();
     await expect(page.getByText(/Payroll .* paid/).first()).toBeVisible();
-    await page.getByRole("cell", { name: /QA Tester/ }).click();
+    await page.getByRole("cell", { name: /Dana Ramos/ }).click();
     await expect(page.getByRole("dialog").getByText("Net pay", { exact: true })).toBeVisible();
     await expect(page.getByRole("dialog").getByText("SSS (employee)")).toBeVisible();
   });
@@ -135,7 +136,7 @@ test.describe("HR and payroll", () => {
 
   test("INT-06 parallel run pulls the current tool's register and flags differences", async ({ page, request }) => {
     await loginAs(page, request, "usr_fin", "/hr/parallel");
-    await page.getByLabel("Period").fill(lastMonth());
+    await page.getByLabel("Period", { exact: true }).fill(lastMonth());
     await page.getByRole("button", { name: "Pull from current tool" }).click();
     await expect(page.getByText(/rows pulled/)).toBeVisible();
     await expect(page.getByText("Employees flagged")).toBeVisible();
@@ -144,7 +145,9 @@ test.describe("HR and payroll", () => {
 
   test("HR-08 staff see My HR but not the HR module, and payslips are their own", async ({ page, request }) => {
     await loginAs(page, request, "usr_qa", "/");
-    await expect(page.getByRole("navigation", { name: "Personal" }).getByRole("link", { name: "My Space" })).toBeVisible();
+    await page.getByTestId("sidebar-profile").click();  // My work (the former My Space) sits in the Me sheet
+    await expect(page.getByRole("link", { name: /My work/ })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "People Hub" })).toHaveCount(0);
     await page.goto("/me/payslips");
     await expect(page.getByText(/^Net pay,/)).toBeVisible();
