@@ -3,6 +3,7 @@
  * shows its state and opens its own small editor in place. Profile, sign-in and security (password, two-factor,
  * signed-in devices), notifications, appearance, privacy and location, and signing out everywhere.
  */
+import { refreshAvatars } from "@/lib/avatars";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -98,6 +99,7 @@ function Profile() {
     try {
       await api.patch("/auth/me/profile", patch);
       await reload();
+      if ("photo" in patch) refreshAvatars();
       toast.success(ok);
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
@@ -239,6 +241,13 @@ function Notifications() {
   const prefs = user?.prefs?.notify || {};
   const [devices, setDevices] = useState([]);
   useEffect(() => { api.get("/devices/mine").then((r) => setDevices(r.data.items)).catch(() => {}); }, []);
+  const removeDevice = async (d) => {
+    try {
+      await api.delete(`/devices/${d.id}`);
+      setDevices((cur) => cur.filter((x) => x.id !== d.id));
+      toast.success("Phone removed. It will stop getting alerts.");
+    } catch (e) { toast.error(errorText(e)); }
+  };
   const set = async (tier, ch, on) => {
     try {
       await api.patch("/auth/me/prefs", { notify: { ...prefs, [tier]: { ...(prefs[tier] || {}), [ch]: on } } });
@@ -254,7 +263,22 @@ function Notifications() {
           </div>
         </Row>
       ))}
-      <Row icon={Smartphone} title="Phones signed in for alerts" value={devices.length ? devices.map((d) => `${d.platform === "ios" ? "iPhone" : d.platform === "android" ? "Android" : "Browser"} · ${timeAgo(d.last_seen)}`).join("  ·  ") : "None yet. Open the JB Elite One app on your phone and allow notifications."} />
+      <Row icon={Smartphone} title="Phones signed in for alerts"
+           value={devices.length ? undefined : "None yet. Open the JB Elite One app on your phone and allow notifications."} />
+      {devices.length > 0 && (
+        <ul className="-mt-1 mb-1 grid gap-0.5 px-3 pb-2">
+          {devices.map((d) => (
+            <li key={d.id} className="flex min-h-11 items-center gap-3 rounded-xl pl-[3.25rem] text-[14px]">
+              <span className="min-w-0 flex-1 truncate text-white/75">
+                {d.platform === "ios" ? "iPhone" : d.platform === "android" ? "Android" : "Browser"}
+                <span className="text-white/45"> · last seen {timeAgo(d.last_seen)}</span>
+              </span>
+              <button type="button" onClick={() => removeDevice(d)}
+                      className="min-h-11 rounded-full px-3 text-[13px] font-semibold text-red-300 transition hover:bg-red-400/10 active:scale-95">Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   );
 }

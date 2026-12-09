@@ -210,7 +210,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
         </div>
 
         <div className="flex gap-3">
-          <Avatar name={user?.name} size={40} />
+          <Avatar name={user?.name} size={40} userId={user?.id} />
           <div className="min-w-0 flex-1 pt-1">
             {template && <p className="text-[16px] font-semibold text-jb-soft">#{template.tag}</p>}
             <div className="relative">

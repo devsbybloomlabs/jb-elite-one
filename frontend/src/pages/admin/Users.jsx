@@ -4,6 +4,7 @@ import { fmtDateTime, roleLabel } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import Avatar from "@/components/layout/Avatar";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 
@@ -124,7 +125,7 @@ export default function Users() {
       )}
       <DataTable loading={users.loading} error={users.error} rows={users.data?.items} exportDataset="users" onRowClick={setEditing}
         columns={[
-          { key: "name", label: "Name", render: (u) => <><p className="font-medium text-white">{u.name}</p><p className="text-xs text-white/40">{u.email}</p></> },
+          { key: "name", label: "Name", render: (u) => <span className="flex items-center gap-3"><Avatar user={u} size={34} /><span className="min-w-0"><p className="font-medium text-white">{u.name}</p><p className="text-xs text-white/40">{u.email}</p></span></span> },
           { key: "roles", label: "Roles", render: (u) => u.role_ids.map(roleLabel).join(", ") },
           { key: "company_ids", label: "Companies", render: (u) => (u.company_ids.includes("*") ? "All" : u.company_ids.join(", ")) },
           { key: "department", label: "Department", render: (u) => u.department || "" },

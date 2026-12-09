@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock3, Settings, UserPen, X } from "lucide-react";
+import { Clock3, UserPen, X } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 import { api, presencePhotoUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -30,7 +30,9 @@ export function BigPhoto({ user, hasPhoto, size = 112 }) {
     <span style={{ width: size, height: size }} className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-jb text-black ring-4 ring-ink-800">
       {show
         ? <img src={presencePhotoUrl(user?.id)} alt={`${user?.name} at clock-in`} onError={() => setFailed(true)} className="h-full w-full object-cover" />
-        : <span aria-hidden style={{ fontSize: size * 0.36 }} className="font-extrabold">{initials(user?.name)}</span>}
+        : user?.photo
+          ? <img src={user.photo} alt={user?.name || ""} className="h-full w-full object-cover" />
+          : <span aria-hidden style={{ fontSize: size * 0.36 }} className="font-extrabold">{initials(user?.name)}</span>}
     </span>
   );
 }
@@ -65,11 +67,8 @@ export default function MePanel({ open, onOpenChange, home, reload, canDone }) {
         <SheetTitle className="sr-only">Your profile and clock</SheetTitle>
         <SheetDescription className="sr-only">Clock in or out, your last known location and today's itinerary</SheetDescription>
         <div className="flex h-[88px] items-start justify-between bg-ink-600 px-3 pt-3">
-          <Link to="/account" onClick={() => onOpenChange(false)} aria-label="Edit your account" className="grid h-10 w-10 place-items-center rounded-full text-white/80 active:bg-white/10"><UserPen size={22} /></Link>
-          <span className="flex">
-            <Link to="/account" onClick={() => onOpenChange(false)} aria-label="Account settings" className="grid h-10 w-10 place-items-center rounded-full text-white/80 active:bg-white/10"><Settings size={21} /></Link>
-            <button type="button" onClick={() => onOpenChange(false)} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full text-white/80 active:bg-white/10"><X size={22} /></button>
-          </span>
+          <Link to="/account" onClick={() => onOpenChange(false)} aria-label="Edit your account" className="grid h-11 w-11 place-items-center rounded-full text-white/80 active:bg-white/10"><UserPen size={22} /></Link>
+          <button type="button" onClick={() => onOpenChange(false)} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full text-white/80 active:bg-white/10"><X size={22} /></button>
         </div>
         <div className="-mt-14 flex justify-center"><BigPhoto user={user} hasPhoto={!!(clock?.photo || clk?.photo) || inNow} /></div>
 
@@ -83,7 +82,7 @@ export default function MePanel({ open, onOpenChange, home, reload, canDone }) {
             <h2 className="mt-5 text-[24px] font-bold leading-tight tracking-tight text-white">{user?.name}</h2>
             {role && <p className="mt-0.5 text-[15px] text-white/70">{role}</p>}
             {user?.department && <p className="text-[14px] text-white/55">{user.department}</p>}
-            <Link to="/account" onClick={() => onOpenChange(false)} className="mt-3 inline-block py-1 text-[15px] font-semibold text-jb-soft active:opacity-60">View Your Profile</Link>
+            <Link to="/me" onClick={() => onOpenChange(false)} className="mt-3 inline-flex min-h-11 items-center text-[15px] font-semibold text-jb-soft active:opacity-60">View Your Profile</Link>
           </div>
 
           <div className="mt-5">
