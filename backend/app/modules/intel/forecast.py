@@ -864,7 +864,7 @@ async def create_actions(body: ShortfallActionsIn, user: dict = Depends(require(
                                     proposed={"rep_id": body.rep_id, "actions": actions,
                                               "period_start": body.period_start},
                                     context={"requested_by": actor(user)}, company_id=company_id,
-                                    summary=f"{len(actions)} forecast action(s) for {rep['name']}")
+                                    summary=f"{plural(len(actions), 'forecast action')} for {rep['name']}")
     ids = []
     if decision["outcome"] == "auto":
         ids = await _make_tasks(actor(rep), actions, actor(user), company_id, body.period_start)

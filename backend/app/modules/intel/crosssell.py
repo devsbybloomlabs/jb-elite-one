@@ -241,7 +241,7 @@ async def to_opportunity(key: str, user: dict = Depends(require("intel"))):
                                                    "opportunity_id": old.get("opportunity_id")})
     cust = await db.customers.find_one({"code": c["customer_code"]})
     titles = {"replacement": f"Replacement for {', '.join(c['serials'])}", "kit": "Conversion kits for installed handlers",
-              "spares": "Spare parts restock", "contract": f"Service contract for {len(c['serials'])} machine(s)"}
+              "spares": "Spare parts restock", "contract": f"Service contract for {plural(len(c['serials']), 'machine')}"}
     try:
         opp = await new_opportunity(user, cust, title=titles[typ], value_minor=c["est_value_minor"], currency="PHP",
                                     source="cross_sell", owner=c.get("rep"),

@@ -16,6 +16,7 @@ from pymongo.errors import DuplicateKeyError
 from app.ai import gateway, llm, safety
 from app.core import audit, jobs
 from app.core.db import db
+from app.core.dates import plural
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
@@ -676,7 +677,7 @@ async def extract_from_visit(v: dict, user: dict) -> dict:
                                    context={"visit_id": v["_id"], "customer_code": v.get("customer_code")},
                                    company_id=v["company_id"],
                                    summary=f"Visit {v.get('number')} {v.get('customer_name')}: "
-                                           f"{len(mentions)} competitor mention(s)")
+                                           f"{plural(len(mentions), 'competitor mention')}")
         upd["outcome"] = dec["outcome"]
         if dec["outcome"] == "auto":
             upd["changes"] = await apply_mentions(v, mentions, {"id": AI_USER["_id"], "name": AI_USER["name"]})
@@ -874,7 +875,7 @@ async def rank_targets(f: dict, limit: int = 50) -> list[dict]:
         score, reasons = 0, []
         u = min(a["units"] * w["per_unit"], w["units_cap"])
         score += u
-        reasons.append(f"{a['units']} competitor unit(s) installed")
+        reasons.append(f"{plural(a['units'], 'competitor unit')} installed")
         age = min(int(years * w["per_year_installed"]), w["age_cap"])
         if age:
             score += age
@@ -904,7 +905,7 @@ async def rank_targets(f: dict, limit: int = 50) -> list[dict]:
             plan.append(f"Introduce JB Elite to {a['customer_name']} and confirm the {a['units']} competitor units")
         else:
             plan.append(f"Book a visit with {a['customer_name']} to confirm the age and condition of the "
-                        f"{top['qty']} {top['brand']} {top['model']} unit(s)")
+                        f"{top['qty']} {top['brand']} {top['model']} {'unit' if top['qty'] == 1 else 'units'}")
         if ours:
             plan.append(f"Share the {ours} vs {top['model']} comparison sheet")
         plan.append(f"Offer a trade-in on the oldest {top['brand']} units" if years >= w["trade_in_years"]

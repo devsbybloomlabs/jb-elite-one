@@ -185,7 +185,7 @@ async def _p_draft_quotation(r, p, ctx):
                    {"kind": "none", "label": "The AI found nothing it could turn into a quotation."},
         "quote": {"label": "What the customer wrote", "text": _short(ctx.get("notes") or "", 400)} if ctx.get("notes") else None,
         "editable": {"field": "json", "label": "Edit the items"} if lines else None,
-        "reasons": [f"{sum(1 for x in lines if not x.get('sku'))} item(s) are not in the catalog"] if any(not x.get("sku") for x in lines) else [],
+        "reasons": [(lambda n: f"{n} item is not in the catalog" if n == 1 else f"{n} items are not in the catalog")(sum(1 for x in lines if not x.get('sku')))] if any(not x.get("sku") for x in lines) else [],
         "sources": _clean(src + [cust] if cust and not any(s["type"] == "customer" for s in src) else src),
         "on_approve": "A draft quotation is created with the matched items and stock is held. It is not sent to the customer.",
         "on_reject": "No quotation is created. The email stays in the inbox for someone to handle.",
