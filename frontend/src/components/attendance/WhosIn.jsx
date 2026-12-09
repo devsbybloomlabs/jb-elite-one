@@ -9,6 +9,7 @@ import { PresenceCtx, STATE_LABEL, usePresenceLive } from "@/lib/presence";
 import { Avatar } from "@/components/feed/StoryCard";
 import PlaceButton from "@/components/PlaceButton";
 import InfoTip from "@/components/ui/InfoTip";
+import AvatarStack from "@/components/ui/motion/AvatarStack";
 
 const SHOWN = 8;
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
@@ -27,6 +28,9 @@ export default function WhosIn({ department, refreshKey }) {
           Who&apos;s in today <InfoTip label="Who's in today" />
         </h2>
         <p className="mt-0.5 text-[13px] text-white/55">{data.counts.clocked_in} of {data.counts.people} clocked in · {data.counts.online} online</p>
+        {/* the faces of who is clocked in right now; hover or focus one for the name (Animated Tooltip) */}
+        <div className="mt-3"><AvatarStack label="Clocked in now" max={7}
+          people={data.items.filter((p) => p.time_in && !p.time_out).map((p) => ({ id: p.id, name: p.name, sub: `In at ${hhmm(p.time_in)}` }))} /></div>
         <ul className="mt-3 grid gap-1">
           {items.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-1.5">

@@ -11,23 +11,30 @@ import StatefulButton from "@/components/ui/motion/StatefulButton";
 import { FormDialog } from "@/components/biz";
 import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
+import Timeline from "@/components/ui/motion/Timeline";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
 const NO_AMOUNT = ["leave", "overtime", "admin_request"];
 const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : NO_AMOUNT.includes(a.doc_type) ? "" : fmtMoney(a.amount_minor, a.currency));
 
+// the approval trail as a timeline: a rail that draws in, a dot per step, the waiting step pulsing
+const DOT_TONE = { approved: "green", rejected: "red" };
 function Steps({ a }) {
   return (
-    <ol className="space-y-2">
-      {a.steps.map((s, i) => (
-        <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{s.status}</Badge>
-          <span className="font-medium">{roleLabel(s.role)}</span>
-          {s.decided_by && <span className="text-white/50">by {s.decided_by.name} · {fmtDateTime(s.decided_at)}</span>}
-          {s.comment && <span className="text-white/60">“{s.comment}”</span>}
-        </li>
-      ))}
-    </ol>
+    <Timeline dense items={a.steps.map((s, i) => {
+      const now = a.status === "pending" && i === a.current;
+      return {
+        key: i, now, tone: DOT_TONE[s.status] || (now ? "blue" : "muted"),
+        content: (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{s.status}</Badge>
+            <span className="font-medium">{roleLabel(s.role)}</span>
+            {s.decided_by && <span className="text-white/50">by {s.decided_by.name} · {fmtDateTime(s.decided_at)}</span>}
+            {s.comment && <span className="text-white/60">“{s.comment}”</span>}
+          </div>
+        ),
+      };
+    })} />
   );
 }
 
