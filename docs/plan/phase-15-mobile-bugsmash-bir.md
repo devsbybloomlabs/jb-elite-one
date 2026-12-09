@@ -34,3 +34,7 @@ accommodates what I mean to do." Visuals first; tests and docs after approval.
 
 ## 15F Full UX pass
 - [ ] Walk every role's main flows on desktop and phone, light and dark; fix every rough edge found.
+
+## P16 (2026-12-09, from Angelo's phone review)
+- [ ] 16A Search palette finds every page (every sub-page, rule key, tab, report, tax form, guide), obvious search on phones, JB AI opens as a palette-style popup modal, no info tips on tab buttons (titles only) and one consistent tab pill style, profile/clock panel reachable from the bottom bar and avatar sheet.
+- [ ] 16B Integrations hub v2 like Bloom One: paste keys in the app (encrypted, masked, take effect without restart), every integration incl. Microsoft 365, Teams, Anthropic, OpenAI, OpenCode, OpenRouter, Bloom, Expo push, maps, banks, couriers, email; step-by-step setup and doc links per card; Save, Test, per-integration monitoring.

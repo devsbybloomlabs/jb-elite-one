@@ -9,7 +9,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { TextArea } from "@/components/biz";
 
-const TABS = [{ key: "open", label: "Waiting for you" }, { key: "approved", label: "Approved" }, { key: "rejected", label: "Rejected" }];
+const TABS = [{ key: "open", label: "Waiting" }, { key: "approved", label: "Approved" }, { key: "rejected", label: "Rejected" }];
 const EMPTY = { open: "Nothing is waiting for you.", approved: "Nothing approved yet.", rejected: "Nothing rejected yet." };
 
 function Block({ title, children, className = "" }) {
@@ -258,7 +258,9 @@ export default function AiReviews() {
   const { id } = useParams();
   const nav = useNavigate();
   const [status, setStatus] = useState("open");
-  const { data, error, reload } = useApi("/ai/reviews", { status });
+  const [mine, setMine] = useState(true);
+  const picked = useRef(false);   // true once the person chose a scope themselves
+  const { data, error, reload } = useApi("/ai/reviews", { status, mine });
   const [openId, setOpenId] = useState(id || null);
   const refs = useRef({});
   const items = data?.items || [];
@@ -269,6 +271,10 @@ export default function AiReviews() {
     setOpenId(id);
     api.get(`/ai/reviews/${id}`).then((r) => { if (r.data.status !== status) setStatus(r.data.status); }).catch(() => {});
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // nothing assigned to me: show everything open for my roles instead of an empty page, and say so
+  useEffect(() => {
+    if (data && mine && !picked.current && status === "open" && !id && data.items.length === 0) setMine(false);
+  }, [data, mine, status, id]);
   useEffect(() => {
     if (id && data && refs.current[id]) refs.current[id].scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [id, data]);
@@ -286,15 +292,23 @@ export default function AiReviews() {
   return (
     <>
       <PageHeader title="AI review queue" sub="Things the AI will not do on its own. Open one to see exactly what it wants to do and why, then approve or reject." />
-      <div role="tablist" aria-label="Show" className="mb-4 flex gap-1 overflow-x-auto">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div role="tablist" aria-label="Show" className="flex gap-1 overflow-x-auto">
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={status === t.key} onClick={() => { setStatus(t.key); setOpenId(null); if (id) nav("/ai/reviews", { replace: true }); }}
             className={tabClass(status === t.key)}>{t.label}</button>
         ))}
       </div>
+      <div role="group" aria-label="Whose reviews" className="flex gap-1">
+        {[[true, "Assigned to me"], [false, "Everyone's"]].map(([v, label]) => (
+          <button key={label} type="button" aria-pressed={mine === v} onClick={() => { picked.current = true; setMine(v); setOpenId(null); }}
+            className={tabClass(mine === v)}>{label}</button>
+        ))}
+      </div>
+      </div>
       <Alert>{error}</Alert>
       {!data && !error && <div className="h-24 animate-pulse rounded-[20px] bg-white/[0.04]" aria-busy="true" />}
-      {data && items.length === 0 && <p className="rounded-[20px] bg-white/[0.04] px-4 py-14 text-center text-[14px] text-white/45">{EMPTY[status]}</p>}
+      {data && items.length === 0 && <p className="rounded-[20px] bg-white/[0.04] px-4 py-14 text-center text-[14px] text-white/45">{mine ? EMPTY[status] : `Nothing ${status === "open" ? "is waiting" : status} for anyone.`}{mine && status === "open" && " Switch to Everyone's to see what the team has queued."}</p>}
       <ul className="space-y-2.5">
         {items.map((r) => (
           <Row key={r.id} r={r} expanded={openId === r.id} rowRef={(el) => { refs.current[r.id] = el; }} onArrow={(d) => arrow(r.id, d)}

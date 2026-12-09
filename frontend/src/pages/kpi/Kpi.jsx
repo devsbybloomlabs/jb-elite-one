@@ -1,4 +1,4 @@
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation, Navigate } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import { FilterProvider } from "./common";
 import Dashboard from "./Dashboard";
@@ -35,6 +35,7 @@ export default function Kpi() {
         <Route path="commissions/:id" element={<RunDetail />} />
         <Route path="performance" element={<Performance />} />
         <Route path="incentives" element={<Incentives />} />
+        <Route path="*" element={<Navigate to="/kpi" replace />} />
       </Routes>
     </FilterProvider>
   );

@@ -142,7 +142,7 @@ export function AccountSheet({ onReportBug }) {
     <>
       <button type="button" data-tour="account" onClick={() => setOpen(true)} aria-haspopup="dialog"
               aria-label={`Your account and shortcuts${unread ? `, ${unread} unread notifications` : ""}`}
-              className="relative shrink-0 rounded-full p-0.5 transition-transform active:scale-90">
+              className="relative grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-90">
         <Avatar user={user} size={34} />
         {unread > 0 && <span aria-hidden className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-ink-800 bg-jb" />}
       </button>

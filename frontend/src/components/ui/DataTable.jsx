@@ -14,6 +14,51 @@ function cellClass(c, r) {
   return typeof v === "number" || (typeof v === "string" && SHORT.test(v)) ? "whitespace-nowrap" : "";
 }
 
+/** True on a phone-width screen (under 768 px), kept live. Tables become stacked cards there, so nothing scrolls sideways. */
+function usePhone() {
+  const q = "(max-width: 767.98px)";
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return undefined;
+    const on = () => setPhone(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+
+/** One row as a card: the first column is the title, the labelled columns are label and value pairs, and a column
+ * without a label (the row's actions) sits at the bottom. */
+function RowCard({ r, columns, onRowClick }) {
+  const [head, ...rest] = columns;
+  const fields = rest.filter((c) => typeof c.label === "string" && c.label.trim());
+  const actions = rest.filter((c) => !(typeof c.label === "string" && c.label.trim()));
+  const cell = (c) => (c.render ? c.render(r) : String(r[c.key] ?? ""));
+  const blank = (v) => v === "" || v == null || v === "-" || v === "–" || v === false;
+  return (
+    <li onClick={onRowClick ? () => onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
+        onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
+        className={`px-4 py-3.5 ${onRowClick ? "cursor-pointer active:bg-white/[0.04] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""}`}>
+      <div className="text-[15px] font-medium text-white">{cell(head)}</div>
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5">
+        {fields.map((c) => {
+          const v = cell(c);
+          if (blank(v)) return null;
+          return (
+            <div key={c.key} className="min-w-0">
+              <dt className="text-[12px] text-white/50">{c.label}</dt>
+              <dd className="mt-0.5 break-words text-[14px] text-white/85">{v}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      {actions.length > 0 && <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">{actions.map((c) => <span key={c.key}>{cell(c)}</span>)}</div>}
+    </li>
+  );
+}
+
 /**
  * columns: [{ key, label, render?(row), className?, nowrap? }]  (nowrap: keep the cell on one line; text-right columns and short values already do)
  * exportDataset: name registered on the backend (PLT-12) to show CSV / Excel buttons.
@@ -31,6 +76,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
   const count = rows?.length || 0;
   useEffect(() => { if ((page - 1) * size >= count && page > 1) setPage(1); }, [count, page, size]);
   const shown = pager || !rows ? rows : rows.slice((page - 1) * size, page * size);
+  const phone = usePhone();
   return (
     <div className="card">
       {(exportDataset || toolbar) && (
@@ -38,14 +84,24 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           {toolbar && <div className="mr-auto flex flex-wrap items-center gap-2">{toolbar}</div>}
           {exportDataset && ["csv", "xlsx"].map((f) => (
             <a key={f} href={exportUrl(exportDataset, f)} target="_blank" rel="noreferrer"
-               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white/60 transition hover:bg-white/5 hover:text-white">
+               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 [@media(pointer:coarse)]:min-h-11 text-xs font-semibold text-white/60 transition hover:bg-white/5 hover:text-white">
               <Download size={13} /> {f === "csv" ? "CSV" : "Excel"}
             </a>
           ))}
         </div>
       )}
       {/* focusable so keyboard users can scroll wide tables (axe scrollable-region-focusable) */}
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
+      {phone && shown?.length > 0 && (
+        <ul aria-label="Rows" className="divide-y divide-white/[0.06]">
+          {shown.map((r) => <RowCard key={r[rowKey]} r={r} columns={columns} onRowClick={onRowClick} />)}
+          {totals && (
+            <li className="bg-white/[0.03] px-4 py-3.5 text-[14px] font-semibold text-white">
+              {totalsLabel}: {columns.slice(1).filter((c) => totals[c.key] != null).map((c) => <span key={c.key} className="ml-3 whitespace-nowrap">{c.label} {totals[c.key]}</span>)}
+            </li>
+          )}
+        </ul>
+      )}
+      {!(phone && shown?.length > 0) && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/55">
@@ -83,7 +139,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
             </tfoot>
           )}
         </table>
-      </div>
+      </div>}
       {pager ? <Pager label={exportDataset || "List"} page={pager.page} size={pager.size} total={pager.total}
                       onPage={pager.setPage} onSize={pager.setSize} />
         : <Pager label={exportDataset || "List"} page={page} size={size} total={count} onPage={setPage} onSize={(s) => { setSize(s); setPage(1); }} />}

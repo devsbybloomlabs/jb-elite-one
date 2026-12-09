@@ -59,8 +59,8 @@ function Money({ byCurrency }) {
 function CardFace({ o, staleDays, lifted, children, onOpen }) {
   const body = (
     <>
-      <p className="truncate pr-[84px] text-[12px] leading-4 text-white/50">{o.customer_name}</p>
-      <p className="mt-1 line-clamp-2 text-[14px] font-medium leading-[1.3] text-white">{o.title}</p>
+      <p className="truncate pr-[84px] [@media(pointer:coarse)]:pr-10 text-[12px] leading-4 text-white/50">{o.customer_name}</p>
+      <p className="mt-1 line-clamp-2 [@media(pointer:coarse)]:pr-9 text-[14px] font-medium leading-[1.3] text-white">{o.title}</p>
       <div className="mt-2.5 flex items-center gap-2 text-[12px]">
         <span className="text-[14px] font-semibold tabular-nums text-white">{o.value_minor ? fmtMoney(o.value_minor, o.currency) : <span className="font-normal text-white/35">No value</span>}</span>
         {o.rfq && <span className="rounded-full bg-jb/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-jb-soft">RFQ</span>}
@@ -90,19 +90,19 @@ const Card = memo(function Card({ o, staleDays, canDrag, gapBefore, lifted, sett
       <div className="pl-clip">
         <div ref={setNodeRef} {...pointer} className={`pl-card relative ${o.stale ? "is-stale" : ""} ${movable ? "can-drag" : ""}`}>
           <CardFace o={o} staleDays={staleDays} onOpen={() => ctx.open(o)} />
-          <div className="pl-actions absolute right-2 top-2 flex items-center">
+          <div className="pl-actions absolute right-2 top-2 flex items-center [@media(pointer:coarse)]:right-0 [@media(pointer:coarse)]:top-0">
             {ctx.canCreate && !closed && (
-              <button type="button" data-no-drag aria-label={`Create quotation for ${o.title}`} title="Create quotation" onClick={() => ctx.quote(o)}
-                className="grid h-7 w-7 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"><FilePlus2 size={14} /></button>
+              <button type="button" data-compact data-no-drag aria-label={`Create quotation for ${o.title}`} title="Create quotation" onClick={() => ctx.quote(o)}
+                className="[@media(pointer:coarse)]:hidden grid h-7 w-7 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"><FilePlus2 size={14} /></button>
             )}
             {ctx.canIntel && (
-              <button type="button" data-no-drag aria-label={`Open deal analysis for ${o.title}`} title="Open deal analysis" onClick={() => ctx.analysis(o)}
-                className="grid h-7 w-7 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"><ArrowUpRight size={15} /></button>
+              <button type="button" data-compact data-no-drag aria-label={`Open deal analysis for ${o.title}`} title="Open deal analysis" onClick={() => ctx.analysis(o)}
+                className="[@media(pointer:coarse)]:hidden grid h-7 w-7 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"><ArrowUpRight size={15} /></button>
             )}
             {ctx.canEdit && o.stage !== "won" && (
-              <span data-no-drag className="relative grid h-7 w-7 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white focus-within:ring-2 focus-within:ring-jb">
+              <span data-no-drag className="relative grid h-7 w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white focus-within:ring-2 focus-within:ring-jb">
                 <MoreHorizontal size={15} aria-hidden />
-                <select aria-label={`Move ${o.title} to another stage`} value="" onChange={(e) => e.target.value && ctx.moveTo(o, e.target.value)}
+                <select data-compact aria-label={`Move ${o.title} to another stage`} value="" onChange={(e) => e.target.value && ctx.moveTo(o, e.target.value)}
                   className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent opacity-0 [&>option]:text-black">
                   <option value="">Move to</option>
                   {Object.keys(LABEL).filter((k) => k !== "won" && k !== o.stage).map((k) => <option key={k} value={k}>{ctx.labels[k]}</option>)}

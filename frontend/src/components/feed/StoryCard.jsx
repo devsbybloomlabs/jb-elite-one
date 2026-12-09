@@ -9,6 +9,7 @@ import { api, activityFileUrl, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import PlaceButton from "@/components/PlaceButton";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
+import { useAvatarUrl } from "@/lib/avatars";
 
 
 const DOT = { online: "bg-emerald-400", clocked_in: "bg-jb", away: "bg-amber-300" };
@@ -18,12 +19,16 @@ export function Avatar({ name, size = 40, userId }) {
   const initials = (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const p = usePresenceOf(userId);
   const dot = p && DOT[p.state];
+  const photo = useAvatarUrl(userId);
+  const [broken, setBroken] = useState(false);
   return (
     <span className="relative shrink-0" title={p ? STATE_LABEL[p.state] : undefined}>
-      <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.36 }}
-            className="grid place-items-center rounded-full bg-white/[0.08] font-bold text-white/85">
-        {initials}
-      </span>
+      {photo && !broken
+        ? <img src={photo} alt="" onError={() => setBroken(true)} style={{ width: size, height: size }} className="rounded-full object-cover" />
+        : <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.36 }}
+                className="grid place-items-center rounded-full bg-white/[0.08] font-bold text-white/85">
+            {initials}
+          </span>}
       {dot && <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-ink-800 ${dot}`} aria-label={STATE_LABEL[p.state]} role="img" />}
     </span>
   );

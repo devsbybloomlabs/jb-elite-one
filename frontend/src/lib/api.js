@@ -129,6 +129,10 @@ portalApi.interceptors.response.use(
   }
 );
 
+/** A colleague's profile photo (versioned so the browser caches it until they change it). */
+export const avatarUrl = (userId, version) =>
+  `${API}/activity/avatars/${userId}?v=${version}&token=${encodeURIComponent(getToken() || "")}`;
+
 /** A clock-in or clock-out photo on an attendance row, for HR and managers (P14B). */
 export const attendancePhotoUrl = (attendanceId, which = "in") =>
   `${API}/hr/attendance/${attendanceId}/photo/${which}?token=${encodeURIComponent(getToken() || "")}`;

@@ -29,8 +29,11 @@ export default function Breadcrumb() {
     if (section) crumbs.push({ label: section.label });
     const base = modulePath(mod.key);
     crumbs.push({ label: brandName(mod.key, mod.label), plain: plainOf(mod.key), to: base });
-    const sub = pathname.slice(base.length).split("/").filter(Boolean)[0];
-    if (sub && !isRecordId(sub)) crumbs.push({ label: titleize(sub) });
+    if (segs[0] === "ai") crumbs.push({ label: "Review queue" });  // lives under JB AI but at its own path
+    else {
+      const sub = pathname.slice(base.length).split("/").filter(Boolean)[0];
+      if (sub && !isRecordId(sub)) crumbs.push({ label: titleize(sub) });
+    }
   } else if (segs[0]) {
     crumbs.push({ label: SPECIAL[segs[0]] || titleize(segs[0]), plain: plainOf(SPECIAL_KEY[segs[0]]) });
   }
