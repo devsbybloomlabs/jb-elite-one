@@ -200,7 +200,7 @@ function Body({ open, onDone, onReportBug, phone }) {
         )}
       </Group>
 
-      <div className="sticky bottom-0 z-10 -mx-3.5 mt-auto flex flex-col gap-2 bg-ink-800 px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:gap-1.5">
+      <div className="sticky bottom-0 z-10 -mx-3.5 mt-auto flex flex-col gap-2 bg-ink-800 px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 lg:gap-1.5">
         <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
           {THEMES.map(({ value, label, icon: I }) => (
             <button key={value} type="button" role="radio" aria-checked={pref === value} onClick={() => setPref(value)}
@@ -233,7 +233,7 @@ export function MeHost({ onReportBug }) {
     <Sheet open={open} onOpenChange={setOpen}>
       {phone ? (
         <SheetContent side="bottom" handle aria-describedby={undefined} data-testid="me-sheet"
-                      className="max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] overflow-y-auto rounded-t-[28px] border-white/[0.06] bg-ink-800 px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1.5 text-white">
+                      className="max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] overflow-y-auto rounded-t-[28px] border-white/[0.06] bg-ink-800 px-3.5 pb-0 pt-1.5 text-white">
           <SheetTitle className="sr-only">Me</SheetTitle>
           <SheetDescription className="sr-only">Your clock, today, shortcuts, appearance and sign out</SheetDescription>
           <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} />
