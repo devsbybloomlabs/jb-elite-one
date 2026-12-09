@@ -20,6 +20,7 @@ import { buildSections, isModuleActive } from "@/components/layout/nav";
 import { brandName } from "@/lib/brand";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
+import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { useRouteEnter } from "@/lib/motion";
 import { bugsmashEnabled, startBugSmash } from "@/lib/bugsmash";
 import ReportBugDialog from "@/components/layout/ReportBugDialog";
@@ -31,6 +32,7 @@ export default function AppShell() {
 
 function Shell() {
   usePresenceHeartbeat(true);
+  useEffect(() => { loadRuntimeConfig(); }, []);
   const { adopt } = useTheme();
   const { user, modules, can } = useAuth();
   const [drawer, setDrawer] = useState(false);
