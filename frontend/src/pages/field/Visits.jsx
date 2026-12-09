@@ -7,7 +7,7 @@ import { useApi, useDebounced, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog, Status, useAction } from "@/components/biz";
+import { CustomerPicker, FormDialog, Status, useAction } from "@/components/biz";
 import AtSite from "./AtSite";
 
 
@@ -19,10 +19,6 @@ const localInput = (d) => {
 function PlanVisit({ open, onOpenChange, onDone, startNow }) {
   const { can } = useAuth();
   const manager = can("field", "approve");
-  const [q, setQ] = useState("");
-  // searched server-side: a fixed first page hides customers further down the alphabet
-  const dq = useDebounced(q);
-  const { data: customers } = useApi(open ? "/customers" : null, { q: dq || undefined, limit: 100 });
   const { data: reps } = useApi(open && manager ? "/field/visits/reps" : null);
   const [f, setF] = useState({ customer_code: "", planned_at: localInput(new Date()), purpose: "", rep_id: "" });
   const [run, busy] = useAction();
@@ -39,9 +35,7 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
     <FormDialog open={open} onOpenChange={onOpenChange} busy={busy === "save"} onSubmit={submit}
       title={startNow ? "Start a visit now" : "Plan a visit"} submitLabel={startNow ? "Start" : "Plan visit"}
       description={startNow ? "For a walk-in visit. You check in with a photo on the next screen." : "Schedule a customer visit."}>
-      <Input label="Search by name or code" value={q} onChange={(e) => { setQ(e.target.value); setF((x) => ({ ...x, customer_code: "" })); }} placeholder="e.g. Pacific or CUS-0001" />
-      <Select label="Customer" value={f.customer_code} onChange={set("customer_code")} placeholder="Choose a customer"
-        options={(customers?.items || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
+      <CustomerPicker value={f.customer_code} onChange={(c) => setF((x) => ({ ...x, customer_code: c.code }))} placeholder="Search customer name or code" />
       {!startNow && <Input label="When" type="datetime-local" required value={f.planned_at} onChange={set("planned_at")} />}
       <Input label="Purpose" value={f.purpose} onChange={set("purpose")} placeholder="e.g. Change kit trial follow-up" />
       {manager && !startNow && (
