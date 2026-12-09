@@ -44,20 +44,54 @@ def _access(user: dict, mfa: bool, sid: str | None = None) -> str:
 def _device_label(ua: str) -> str:
     """A short, human name for a browser: 'Safari on iPhone'."""
     u = ua or ""
+    if not u.strip():
+        return "Unknown browser"
+    low = u.lower()
+    # scripts and test tools sign in too; name them so a person does not mistake one for a stranger's phone (PLAT-45)
+    if any(k in low for k in ("python-requests", "httpx", "aiohttp", "curl/", "wget", "postmanruntime", "insomnia", "testclient")):
+        return "Script or API client"
+    if any(k in u for k in ("Expo", "okhttp", "CFNetwork", "Dalvik")):
+        return "JB Elite One app"
     os_ = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
                                ("Macintosh", "Mac"), ("Mac OS", "Mac"), ("CrOS", "Chromebook"), ("Linux", "Linux")) if k in u), "")
     br = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("CriOS", "Chrome"), ("FxiOS", "Firefox"), ("Firefox", "Firefox"),
                               ("Chrome", "Chrome"), ("Safari", "Safari")) if k in u), "")
+    if "HeadlessChrome" in u:
+        br = "Automated Chrome"
     if br and os_:
         return f"{br} on {os_}"
-    return br or os_ or "Unknown device"
+    return br or (f"Browser on {os_}" if os_ else "Unknown browser")
+
+
+def _client_ip(request: Request | None) -> str | None:
+    """The address the nearest proxy saw (right-most X-Forwarded-For entry), else the socket peer."""
+    if not request:
+        return None
+    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
+    return fwd[-1] if fwd else (request.client.host if request.client else None)
+
+
+def _where(ip: str | None) -> str | None:
+    """Loopback and private addresses read as words; a public address stays as it is."""
+    if not ip:
+        return None
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if a.is_loopback:
+        return "This computer"
+    if a.is_private:
+        return f"Office or home network ({ip})"
+    return ip
 
 
 async def _open_session(user: dict, request: Request | None, sid: str | None = None) -> str:
     """Record this sign-in so the person can see it under Account and security and end it from another device."""
     sid = sid or new_id("ses")
     ua = (request.headers.get("user-agent", "") if request else "")[:300]
-    ip = (request.client.host if request and request.client else None)
+    ip = _client_ip(request)
     t = now()
     await db.auth_sessions.update_one(
         {"_id": sid}, {"$set": {"user_id": user["_id"], "device": _device_label(ua), "ua": ua, "ip": ip, "last_seen": t},
@@ -278,7 +312,8 @@ async def set_profile(body: ProfileIn, user: dict = Depends(current_user_allow_s
 @router.get("/sessions")
 async def my_sessions(request: Request, user: dict = Depends(current_user_allow_setup)):
     cur = getattr(request.state, "sid", None)
-    items = [{"id": s["_id"], "device": s.get("device") or "Unknown device", "ip": s.get("ip"),
+    items = [{"id": s["_id"], "device": _device_label(s["ua"]) if s.get("ua") is not None else (s.get("device") or "Unknown browser"),
+              "ip": s.get("ip"), "where": _where(s.get("ip")),
               "created_at": s.get("created_at"), "last_seen": s.get("last_seen"), "current": s["_id"] == cur}
              async for s in db.auth_sessions.find({"user_id": user["_id"]}).sort("last_seen", -1)]
     return {"items": items}

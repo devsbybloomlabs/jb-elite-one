@@ -109,3 +109,15 @@ def test_view_only_ai_roles_see_only_their_own_reviews():
             assert assigned in (uid, None), (who, it.get("id"))
     admin = ok(requests.get(f"{BASE}/ai/reviews", params={"mine": "false"}, headers=h("admin")))
     assert admin["team"] is True and admin["all"] is True
+
+
+# ---------- PLAT-45: signed-in sessions name the browser or tool and the place in words ----------
+def test_sessions_name_device_and_place():
+    items = ok(requests.get(f"{BASE}/auth/sessions", headers=h("ceo")))["items"]
+    cur = next(i for i in items if i["current"])
+    assert cur["device"] == "Script or API client"  # python-requests, not "Unknown device"
+    assert cur["where"] == "This computer"
+    from app.modules.auth.router import _device_label
+    assert _device_label("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605 Version/17.0 Mobile/15E148 Safari/604.1") == "Safari on iPhone"
+    assert _device_label("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 HeadlessChrome/120 Safari/537.36") == "Automated Chrome on Mac"
+    assert _device_label("") == "Unknown browser"
