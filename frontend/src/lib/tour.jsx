@@ -3,10 +3,11 @@
  * Skip, arrow keys and Esc, smooth scroll, and it follows the target on scroll and resize. Steps point at stable
  * `data-tour="..."` attributes (never text), are skipped when the target is not on screen for this person, and move to
  * another page when the step lives there. Done is kept per user in localStorage and in `users.prefs.tour_done`.
+ * Since P21 G a first sign-in gets onboarding instead of a welcome card; its last chapter starts `start({ trimmed: true })`.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Compass, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useScrollLock } from "@/lib/scrollLock";
@@ -42,17 +43,21 @@ const PHONE_BODY = {
 };
 const onPhone = () => typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023.98px)").matches;
 
-export function buildSteps(user, can) {
+// P21 G: the hand-off from onboarding skips what its chapters already covered (the Me sheet, Help, the feed's own tips)
+const ONBOARDING_COVERED = new Set(["composer", "whos-in", "infotip", "account", "help"]);
+
+export function buildSteps(user, can, { trimmed = false } = {}) {
   const roles = user?.role_ids || [];
   const has = (...r) => r.some((x) => roles.includes(x));
   const phone = onPhone();
-  const steps = CORE.filter((st) => !(phone && st.desktopOnly)).map((st) => (phone && PHONE_BODY[st.id] ? { ...st, body: PHONE_BODY[st.id], side: "bottom" } : st));
+  const steps = CORE.filter((st) => !(phone && st.desktopOnly) && !(trimmed && ONBOARDING_COVERED.has(st.id)))
+    .map((st) => (phone && PHONE_BODY[st.id] ? { ...st, body: PHONE_BODY[st.id], side: "bottom" } : st));
   if (can("field") || has("sales_rep", "service_engineer")) steps.push(TODAY);
   if (has("ceo", "super_admin", "sales_manager", "finance_manager", "purchasing_manager", "logistics_manager", "service_manager") && can("approvals")) steps.push(APPROVALS);
   if (has("ceo", "super_admin") && can("dashboard")) steps.push(CEO);
   if (can("finance")) steps.push(TAX);
   if (has("super_admin")) steps.push(INTEG);
-  steps.push(HELP);
+  if (!trimmed) steps.push(HELP);
   return steps;
 }
 
@@ -91,36 +96,30 @@ export function TourProvider({ children }) {
   const [steps, setSteps] = useState(null);
   const [idx, setIdx] = useState(0);
   const [el, setEl] = useState(null);
-  const [welcome, setWelcome] = useState(false);
   const dir = useRef(1);
   const seq = useRef(0);
+  const trimmedRun = useRef(false);
   const running = !!steps;
 
-  // First sign-in: offer the tour once, after the page has settled.
-  useEffect(() => {
-    if (!user?.id) return undefined;
-    if (typeof navigator !== "undefined" && navigator.webdriver) return undefined;  // automated browsers (the E2E suite) never get the welcome card in the way
-    let seen = !!user.prefs?.tour_done;
-    try { seen = seen || !!localStorage.getItem(doneKey(user)); } catch { /* ignore */ }
-    if (seen) return undefined;
-    const t = setTimeout(() => setWelcome(true), 900);
-    return () => clearTimeout(t);
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // P21 G: first sign-in no longer offers a welcome card here; onboarding (components/onboarding/) ends by handing off
+  // to a trimmed tour.
 
   const stop = useCallback((finished) => {
     seq.current += 1;
-    setSteps(null); setEl(null); setWelcome(false);
+    setSteps(null); setEl(null);
     markDone(user);
-    if (finished) navigate("/home");
+    if (finished && !trimmedRun.current) navigate("/home");
   }, [user, navigate]);
 
-  const start = useCallback(() => {
-    setWelcome(false);
+  // start() or start({ trimmed: true }) (the onboarding hand-off: stays on the first screen, only the role's stops)
+  const start = useCallback((opts) => {
+    const trimmed = opts?.trimmed === true;  // a click handler passes the event, which is not an option
+    trimmedRun.current = trimmed;
     dir.current = 1;
     setIdx(0);
     setEl(null);
-    setSteps(buildSteps(user, can));
-    if (pathname !== "/home") navigate("/home");
+    setSteps(buildSteps(user, can, { trimmed }));
+    if (!trimmed && pathname !== "/home") navigate("/home");
   }, [user, can, navigate, pathname]);
 
   // Resolve the current step's target, moving to its page first; skip it when it is not there for this person.
@@ -168,33 +167,8 @@ export function TourProvider({ children }) {
   return (
     <TourCtx.Provider value={value}>
       {children}
-      {welcome && !running && <Welcome name={user?.name} onStart={start} onLater={() => { setWelcome(false); markDone(user); }} />}
       {running && <Spotlight step={steps[idx]} el={el} idx={idx} total={steps.length} onBack={() => go(-1)} onNext={() => go(1)} onSkip={() => stop(false)} />}
     </TourCtx.Provider>
-  );
-}
-
-function Welcome({ name, onStart, onLater }) {
-  const first = (name || "").split(" ")[0];
-  useScrollLock(true);
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onLater(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onLater]);
-  return (
-    <div className="fixed inset-0 z-[300] grid place-items-center bg-black/60 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="tour-welcome-title">
-      <div className="tour-pop w-full max-w-[400px] rounded-[24px] bg-ink-800 p-7 text-center shadow-2xl ring-1 ring-white/10">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-jb/15 text-jb"><Compass size={28} aria-hidden /></div>
-        <h2 id="tour-welcome-title" className="mt-5 text-[22px] font-semibold text-white">Welcome{first ? `, ${first}` : ""}</h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-white/65">Want a quick look around? It takes about a minute and shows the few things you will use every day.</p>
-        <div className="mt-6 grid gap-2">
-          <button type="button" autoFocus onClick={onStart} className="rounded-full bg-jb px-5 py-3 text-[15px] font-bold text-black transition hover:bg-jb-soft active:scale-[0.98]">Take the tour</button>
-          <button type="button" onClick={onLater} className="rounded-full px-5 py-2.5 text-[14px] font-medium text-white/60 transition hover:bg-white/[0.06] hover:text-white">Later</button>
-        </div>
-        <p className="mt-3 text-[12px] text-white/40">You can find it any time under Help.</p>
-      </div>
-    </div>
   );
 }
 

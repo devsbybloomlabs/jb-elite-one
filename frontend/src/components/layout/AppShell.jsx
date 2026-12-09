@@ -25,6 +25,7 @@ import { useRouteEnter } from "@/lib/motion";
 import { bugsmashEnabled, startBugSmash } from "@/lib/bugsmash";
 import ReportBugDialog from "@/components/layout/ReportBugDialog";
 import AppBackground from "@/components/layout/AppBackground";
+import OnboardingHost from "@/components/onboarding/OnboardingHost";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
@@ -130,6 +131,7 @@ function Shell() {
       <BottomBar lastPaths={navState.lastPaths} />
       <CommandPalette lastPaths={navState.lastPaths} />
       <MeHost onReportBug={reportBug} />
+      <OnboardingHost />{/* P21 G: first-login onboarding, and its replay */}
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
       {reportBug && <ReportBugDialog open={reportOpen} onOpenChange={setReportOpen} user={user} />}
     </div>

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
 import pyotp
@@ -110,6 +110,7 @@ async def _session(user: dict, mfa: bool, request: Request | None = None) -> dic
         "access_token": _access(user, mfa, sid),
         "user": public_user(user),
         "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
+        "timezone": config.TIMEZONE,  # P21 G: the welcome's greeting and date, before /auth/me returns
     }
 
 
@@ -167,8 +168,18 @@ async def may_choose_background(user: dict) -> bool:
 
 @router.get("/me")
 async def me(user: dict = Depends(current_user_allow_setup)):
+    # timezone (P21 G): the welcome greets by the company's time of day and date, not the browser's
     return {"user": public_user(user), "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
-            "appearance": {"backgrounds": await may_choose_background(user)}}
+            "appearance": {"backgrounds": await may_choose_background(user)}, "timezone": config.TIMEZONE}
+
+
+class OnboardingIn(BaseModel):
+    """P21 G: first-login onboarding progress, so it resumes on any device. Only the fields sent change; `done_at: null`
+    clears a finish (replaying never needs it, tests and support do)."""
+    model_config = {"extra": "forbid"}
+    step: int | None = Field(None, ge=1, le=5)
+    done_at: datetime | None = None
+    skipped: bool | None = None
 
 
 class PrefsIn(BaseModel):
@@ -181,6 +192,7 @@ class PrefsIn(BaseModel):
     effects: str | None = Field(None, pattern="^(auto|full|light|off)$")  # P21 H1: Motion and effects
     nav: str | None = Field(None, pattern="^(normal|compact)$")  # P21 H1: the sidebar as a list or a compact branch menu
     background: str | None = Field(None, pattern="^(none|dots|fibers)$")  # P21 H1: rule appearance_backgrounds decides who
+    onboarding: OnboardingIn | None = None  # P21 G: {step, done_at, skipped}; merged field by field
 
 
 @router.patch("/me/prefs")
@@ -193,7 +205,19 @@ async def set_prefs(body: PrefsIn, user: dict = Depends(current_user_allow_setup
     if "notify" in given:
         given["notify"] = {t: {c: bool(v) for c, v in ch.items() if c in ("email", "push")}
                            for t, ch in given["notify"].items() if t in ("admin", "urgent", "standard")}
-    changes = {f"prefs.{k}": v for k, v in given.items()}
+    onboarding = None
+    if "onboarding" in given:
+        onboarding = body.onboarding.model_dump(exclude_unset=True)
+        if onboarding.get("done_at"):
+            onboarding["done_at"] = onboarding["done_at"].astimezone(timezone.utc).isoformat()
+        merged = {**((user.get("prefs") or {}).get("onboarding") or {}), **onboarding}
+        given["onboarding"] = merged
+    changes = {f"prefs.{k}": v for k, v in given.items() if k != "onboarding"}
+    if onboarding is not None:
+        if isinstance((user.get("prefs") or {}).get("onboarding"), dict):
+            changes.update({f"prefs.onboarding.{k}": v for k, v in onboarding.items()})
+        else:
+            changes["prefs.onboarding"] = onboarding
     if changes:
         await db.users.update_one({"_id": user["_id"]}, {"$set": changes})
     return {"prefs": {**(user.get("prefs") or {}), **given}}

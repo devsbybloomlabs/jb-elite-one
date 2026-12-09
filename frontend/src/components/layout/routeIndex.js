@@ -191,6 +191,7 @@ const OWN = [
   ["me", "/account/work/requests", "Requests", "my admin requests certificate"],
   ["me", "/account/work/kpis", "My KPIs", "my score targets"],
   ["help", "/help", "Guides", "help center how to documentation"],
+  ["help", "/help?welcome=1", "Replay getting started", "onboarding welcome first login setup photo theme permissions two-factor tour start again"],
   ["notifications", "/notifications", "Notifications", "alerts inbox unread bell"],
   ["account", "/account/settings", "Account settings", "settings profile photo password security"],
   ["account", "/account/settings", "Sounds and haptics", "sound blip vibration feedback"],

@@ -478,6 +478,36 @@ html[data-effects="off"] [data-sonner-toaster] [data-sonner-toast].glass { backg
   .jb-specular::after { transition: none; }
 }
 
+/* Arrival (P21 G: pages/Login.jsx, components/arrival/Welcome.jsx, components/onboarding/). The logo resolves out of a
+   JB-blue glow, then the glass form rises in. Every base style is the end state, so Off (no animation) shows it all at
+   once; Light keeps a short fade (the welcome's is 300 ms). */
+.jb-arrival-glow { background: radial-gradient(closest-side, rgb(31 153 221 / 0.55), rgb(31 153 221 / 0.16) 55%, transparent 78%); }
+html.light .jb-arrival-glow { background: radial-gradient(closest-side, rgb(31 153 221 / 0.32), rgb(31 153 221 / 0.1) 55%, transparent 78%); }
+@keyframes jb-glow-in { from { opacity: 0; transform: scale(0.55); } to { opacity: 1; transform: none; } }
+@keyframes jb-logo-resolve {
+  0% { opacity: 0; filter: blur(16px) brightness(1.9); transform: scale(0.84); }
+  55% { opacity: 1; }
+  100% { opacity: 1; filter: none; transform: none; }
+}
+@keyframes jb-rise-in { from { opacity: 0; transform: translateY(26px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes jb-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.jb-glow-in { animation: jb-glow-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.jb-logo-resolve { animation: jb-logo-resolve 1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+.jb-rise-in { animation: jb-rise-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.6s both; }
+.jb-rise-in-late { animation: jb-rise-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both; }
+.jb-welcome { transition: opacity 0.42s ease; }
+.jb-welcome[data-leaving] { opacity: 0; }
+/* the welcome is short (0.9 to 2.5 s), so its pieces arrive sooner than the sign-in page's */
+.jb-welcome .jb-logo-resolve { animation-duration: 0.7s; animation-delay: 0.05s; }
+.jb-welcome .jb-rise-in { animation-duration: 0.55s; animation-delay: 0.25s; }
+.jb-welcome .jb-rise-in-late { animation-duration: 0.55s; animation-delay: 0.4s; }
+@media (prefers-reduced-motion: reduce) {
+  /* reduced motion and Light: the page is simply there (a fade would leave text mid-contrast for a moment) */
+  .jb-glow-in, .jb-logo-resolve, .jb-rise-in, .jb-rise-in-late { animation: none; }
+  .jb-welcome { transition-duration: 0.3s; }
+  .jb-welcome-in { animation: jb-fade-in 0.3s ease-out both; }
+}
+
 /* Off backstop: nothing animates or transitions, whatever a component asked for. Safe because no code waits on
    transitionend or animationend (checked 2026-12-10); a new handler needs a timer fallback. */
 html[data-effects="off"] *, html[data-effects="off"] *::before, html[data-effects="off"] *::after {

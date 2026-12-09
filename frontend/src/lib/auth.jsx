@@ -17,7 +17,7 @@ export function AuthProvider({ children }) {
       // P21 H1: Motion and effects, Menu and Background follow the person too (background only where the rule offers it)
       adoptEffectsPrefs(me.user?.prefs, { backgrounds: !!me.appearance?.backgrounds });
       const nav = (await api.get("/meta/nav")).data;
-      setState({ status: "ready", user: me.user, appearance: me.appearance || {}, modules: nav.modules, permissions: nav.permissions });
+      setState({ status: "ready", user: me.user, appearance: me.appearance || {}, timezone: me.timezone, modules: nav.modules, permissions: nav.permissions });
     } catch (e) {
       const code = e.response?.status;
       if (code === 403 && e.response?.data?.detail === "mfa_setup_required") {
@@ -42,13 +42,16 @@ export function AuthProvider({ children }) {
   const startSession = useCallback(async (token) => { setToken(token); await load(); }, [load]);
   const logout = useCallback(() => { setToken(null); setState({ status: "anon" }); }, []);
 
+  // P21 G: keep the signed-in person's prefs in step after a PATCH /auth/me/prefs, without a full reload
+  const mergePrefs = useCallback((p) => setState((s) => (s.user ? { ...s, user: { ...s.user, prefs: { ...(s.user.prefs || {}), ...p } } } : s)), []);
+
   const can = useCallback((module, action = "view") => {
     const p = state.permissions || {};
     const has = (k) => (p[k] || []).includes("*") || (p[k] || []).includes(action);
     return has(module) || has("*");
   }, [state.permissions]);
 
-  const value = useMemo(() => ({ ...state, startSession, logout, reload: load, can }), [state, startSession, logout, load, can]);
+  const value = useMemo(() => ({ ...state, startSession, logout, reload: load, can, mergePrefs }), [state, startSession, logout, load, can, mergePrefs]);
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
 

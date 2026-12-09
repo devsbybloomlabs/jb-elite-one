@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
 import MfaSetup from "@/pages/MfaSetup";
+import Welcome from "@/components/arrival/Welcome";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const ModulePlaceholder = lazy(() => import("@/pages/ModulePlaceholder"));
@@ -39,7 +40,22 @@ const TagPage = lazy(() => import("@/pages/home/TagPage"));
 const Today = lazy(() => import("@/pages/today/Today"));
 const Studio = lazy(() => import("@/pages/today/Studio"));
 
+const installedApp = () => {
+  try { return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true; } catch { return false; }
+};
+
+// P21 G: the installed app's cold start (a saved token, the session loading) shows the logo alone, only while loading
 function Splash() {
+  if (installedApp()) {
+    return (
+      <div className="board-glow grid min-h-screen place-items-center" role="status" aria-label="Loading">
+        <span className="relative grid h-28 w-28 place-items-center">
+          <span aria-hidden className="jb-arrival-glow absolute -inset-8 rounded-full" />
+          <img src="/jb-logo.png" alt="" className="relative h-20 w-20 rounded-full" />
+        </span>
+      </div>
+    );
+  }
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
 }
 
@@ -133,6 +149,7 @@ export default function App() {
             </Route>
           </Routes>
         </Suspense>
+        <Welcome />{/* P21 G: after each sign-in, over everything */}
         <Toaster position="bottom-right" />
       </BrowserRouter>
     </AuthProvider>
