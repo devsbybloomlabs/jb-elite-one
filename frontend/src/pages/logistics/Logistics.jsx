@@ -12,10 +12,12 @@ import Tracking from "./Tracking";
 import { fmtDay } from "../dayText";
 
 const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
+const STATUS_NAMES = { booked: "Booked", in_transit: "In transit", at_port: "At port", customs: "In customs", out_for_delivery: "Out for delivery", exception: "Exception" };
+const CARRIERS = ["DHL", "FedEx", "UPS", "LBC", "J&T Express", "2GO", "Maersk", "Cebu Pacific Cargo"];
 
 function dateBadge(o) {
   if (o.status === "delivered") return o.delivered_date > o.committed_date ? <Badge tone="amber">delivered late</Badge> : <Badge tone="green">on time</Badge>;
-  if (o.delayed) return <Badge tone="red">late</Badge>;
+  if (o.delayed) return o.committed_date >= new Date().toLocaleDateString("en-CA") ? <Badge tone="amber">ETA after commitment</Badge> : <Badge tone="red">past due</Badge>;
   if (o.at_risk) return <Badge tone="amber">at risk</Badge>;
   return "";
 }
@@ -59,7 +61,7 @@ function ShipDialog({ order, onOpenChange, onDone }) {
     if (await run("s", () => api.post(`/logistics/orders/${order.id}/shipments`, { ...f, lines }), "Dispatched; customer notified")) { onOpenChange(false); onDone(); }
   };
   return (
-    <FormDialog open onOpenChange={onOpenChange} title="Dispatch shipment" description="Choose what goes on this shipment. Stock leaves the warehouse now." busy={busy === "s"} onSubmit={submit}>
+    <FormDialog open onOpenChange={onOpenChange} title="Dispatch shipment" description="Choose what goes on this shipment. Stock leaves the warehouse now and the customer is notified." busy={busy === "s"} onSubmit={submit} submitLabel="Dispatch">
       {ready.map((l) => (
         <div key={l.sku} className="grid grid-cols-[1fr_100px] items-end gap-2">
           <p className="pb-2.5 text-sm"><span className="font-mono text-xs">{l.sku}</span> <span className="text-white/40">{l.reserved_qty} reserved</span></p>
@@ -67,7 +69,8 @@ function ShipDialog({ order, onOpenChange, onDone }) {
         </div>
       ))}
       <div className="grid grid-cols-2 gap-3">
-        <Input label="Carrier / shipping line" required value={f.carrier} onChange={set("carrier")} />
+        <Input label="Carrier / shipping line" required list="carrier-list" value={f.carrier} onChange={set("carrier")} />
+        <datalist id="carrier-list">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>
         <Select label="Mode" value={f.mode} onChange={set("mode")} options={["courier", "truck", "air", "sea"]} />
       </div>
       <Input label="Tracking / B/L number" value={f.tracking_no} onChange={set("tracking_no")} />
@@ -82,9 +85,26 @@ function StatusDialog({ ship, onOpenChange, onDone }) {
   const submit = async () => { if (await run("s", () => api.post(`/logistics/shipments/${ship.id}/status`, f), "Status updated; customer notified")) { onOpenChange(false); onDone(); } };
   return (
     <FormDialog open onOpenChange={onOpenChange} title={`Shipping status: ${ship.number}`} description="As reported by the shipping line or courier." busy={busy === "s"} onSubmit={submit}>
-      <Select label="Status" value={f.status} onChange={set("status")} options={SHIP_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
+      <Select label="Status" value={f.status} onChange={set("status")} options={SHIP_STATUSES.map((s) => ({ value: s, label: STATUS_NAMES[s] || statusLabel(s) }))} />
+      <p className="text-xs text-white/50">To mark a shipment delivered, upload its proof of delivery.</p>
       <Input label="Where" value={f.location} onChange={set("location")} />
       <Input label="Note" value={f.note} onChange={set("note")} />
+    </FormDialog>
+  );
+}
+
+function CommitDialog({ order, onOpenChange, onDone }) {
+  const [f, setF] = useState({ committed_date: order.committed_date || "", reason: "" });
+  const [run, busy] = useAction();
+  const submit = async () => {
+    if (await run("c", () => api.post(`/logistics/orders/${order.id}/commit-date`, f), "Committed date changed")) { onOpenChange(false); onDone(); }
+  };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title="Change committed delivery date"
+      description={`Currently ${fmtDay(order.committed_date)}${order.original_committed_date && order.original_committed_date !== order.committed_date ? `, originally ${fmtDay(order.original_committed_date)}` : ""}. The change and the reason are kept on the order timeline.`}
+      busy={busy === "c"} onSubmit={submit} submitDisabled={f.reason.trim().length < 3 || !f.committed_date}>
+      <Input label="New committed date" type="date" required value={f.committed_date} onChange={(e) => setF({ ...f, committed_date: e.target.value })} />
+      <Input label="Reason" required hint="At least 3 characters" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
     </FormDialog>
   );
 }
@@ -161,25 +181,29 @@ function OrderDetail() {
   if (!o) return null;
   const edit = can("logistics", "edit");
   const payer = edit || can("finance", "edit");
+  const waiting = o.lines.some((l) => l.shortfall > 0);
+  const partial = waiting && o.lines.some((l) => l.reserved_qty > 0);
+  const openPo = o.purchase_orders.find((p) => !["received", "closed", "cancelled"].includes(p.status));
   const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !["delivered", "closed"].includes(o.status);
   return (
     <>
       <PageHeader title={<>Order <span className="whitespace-nowrap">{o.number}</span></>} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
         actions={<>
-          {canShip && <Button info="Dispatch" onClick={() => setDlg({ kind: "ship" })}>Dispatch</Button>}
+          {canShip && <Button info="Dispatch" variant={waiting ? "ghost" : undefined} onClick={() => setDlg({ kind: "ship" })}>{partial ? "Dispatch partial" : "Dispatch"}</Button>}
           {edit && !["delivered", "closed"].includes(o.status) && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
             const r = await run("upd", () => api.post(`/logistics/orders/${id}/customer-update`), (res) => (res.data.held ? "Update sent (status held: no new supplier news)" : "Customer update sent"));
             if (r) reload();
           }}>Send customer update</Button>}
           {payer && <Button variant="ghost" onClick={() => setDlg({ kind: "pay" })}>Record payment</Button>}
         </>} />
-      <div className="mb-4 flex flex-wrap gap-2"><Status value={o.status} />{dateBadge(o)}</div>
+      <div className="mb-4 flex flex-wrap items-center gap-2"><Status value={o.status} />{dateBadge(o)}
+        {waiting && openPo && can("purchasing") && <span className="text-xs text-white/55">Waiting on <Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${openPo.id}`}>{openPo.number}</Link> ({statusLabel(openPo.status)})</span>}</div>
       <Card className="mb-4">
         <ol className="flex flex-wrap gap-x-6 gap-y-3" aria-label="Milestones">
           {o.milestones.map((m) => (
             <li key={m.key} className="flex items-center gap-2 text-sm">
               {m.done ? <CheckCircle2 size={18} className="text-emerald-400" aria-hidden /> : <Circle size={18} className="text-white/25" aria-hidden />}
-              <span className={m.done ? "text-white" : "text-white/45"}>{m.label}</span>
+              <span className={m.done ? "text-white" : "text-white/45"}>{m.key === "stock" && !m.done && partial ? "Stock partly reserved" : m.label}</span>
               {m.date && <span className="text-xs text-white/40">{fmtDay(m.date)}</span>}
               <span className="sr-only">{m.done ? "done" : "not yet"}</span>
             </li>
@@ -187,9 +211,9 @@ function OrderDetail() {
         </ol>
       </Card>
       <Card className="mb-4">
-        <KeyVals items={[["Committed delivery", fmtDay(o.committed_date)], ["Originally committed", fmtDay(o.original_committed_date)],
+        <KeyVals items={[["Committed delivery", <span className="inline-flex flex-wrap items-center gap-2">{fmtDay(o.committed_date)}{edit && !["delivered", "closed"].includes(o.status) && <button type="button" className="text-xs text-jb-soft hover:underline" onClick={() => setDlg({ kind: "commit" })}>Change date</button>}</span>], ["Originally committed", fmtDay(o.original_committed_date)],
           ["Supplier ETA", o.predicted_date ? `${fmtDay(o.predicted_date)}${o.eta_buffer?.days ? ` (incl. ${o.eta_buffer.days}-day supplier delay buffer)` : ""}` : null], ["Delivered", fmtDay(o.delivered_date)], ["Total", fmtMoney(o.total_minor, o.currency)],
-          ["Paid", fmtMoney(o.paid_minor, o.currency)], ["Quotation", o.quotation_number], ["Last customer update", o.last_customer_update_at ? fmtDateTime(o.last_customer_update_at) : "never"]]} />
+          ["Paid", fmtMoney(o.paid_minor, o.currency)], ["Quotation", o.quotation_id ? <Link className="text-jb-soft hover:underline" to={`/sales/quotations/${o.quotation_id}`}>{o.quotation_number}</Link> : o.quotation_number], ["Last customer update", o.last_customer_update_at ? fmtDateTime(o.last_customer_update_at) : "never"]]} />
       </Card>
       <DataTable rows={o.lines} rowKey="sku" columns={[
         { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> }, { key: "description", label: "Description" },
@@ -210,6 +234,7 @@ function OrderDetail() {
               <ul className="mt-2 space-y-0.5 text-xs text-white/55">
                 {[...s.status_history].reverse().map((h, i) => <li key={i}>{fmtDateTime(h.at)}: {statusLabel(h.status)}{h.location ? ` at ${h.location}` : ""}{h.note ? ` · ${h.note}` : ""}</li>)}
               </ul>
+              {s.status === "delivered" && can("finance") && <p className="mt-2 text-xs text-white/60">Delivered shipments are invoiced in Treasury: <Link className="text-jb-soft hover:underline" to="/finance/sales-invoices">open sales invoices</Link></p>}
               {s.pod && (s.pod.source === "carrier"
                 ? <p className="mt-2 text-xs">Proof of delivery: carrier confirmation (received by {s.pod.received_by || "consignee"})</p>
                 : <p className="mt-2 text-xs">Proof of delivery: <FileLink file={s.pod} /> (received by {s.pod.received_by})</p>)}
@@ -239,7 +264,7 @@ function OrderDetail() {
         <Card title="Procurement" className="mt-4">
           <ul className="space-y-1 text-sm">
             {o.purchase_requests.map((p) => <li key={p.id}><Link className="text-jb-soft hover:underline" to={`/purchasing/requests/${p.id}`}>{p.number}</Link> <Status value={p.status} /></li>)}
-            {o.purchase_orders.map((p) => <li key={p.id}><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link> <Status value={p.status} /> due {p.committed_date}</li>)}
+            {o.purchase_orders.map((p) => <li key={p.id}><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link> <Status value={p.status} /> due {fmtDay(p.committed_date)}</li>)}
           </ul>
         </Card>
       )}
@@ -258,10 +283,11 @@ function OrderDetail() {
       {dlg?.kind === "status" && <StatusDialog ship={dlg.ship} onOpenChange={() => setDlg(null)} onDone={reload} />}
       {dlg?.kind === "pod" && <UploadDialog title={`Proof of delivery: ${dlg.ship.number}`} description="Signed delivery receipt or photo. Marks the shipment delivered."
         path={`/logistics/shipments/${dlg.ship.id}/pod`} success="Delivered; proof stored with the order" onOpenChange={() => setDlg(null)} onDone={reload}
-        fields={[{ name: "received_by", label: "Received by", required: true }, { name: "delivered_date", label: "Delivered on", type: "date" }]} />}
+        fields={[{ name: "received_by", label: "Received by", required: true }, { name: "delivered_date", label: "Delivered on", type: "date", value: new Date().toLocaleDateString("en-CA") }]} />}
       {dlg?.kind === "doc" && <UploadDialog title={`Attach document: ${dlg.ship.number}`} path={`/logistics/shipments/${dlg.ship.id}/documents`} success="Document attached"
         onOpenChange={() => setDlg(null)} onDone={reload}
         fields={[{ name: "kind", label: "Type", value: "delivery_document", options: [{ value: "delivery_document", label: "Delivery receipt" }, { value: "packing_list", label: "Packing list" }, { value: "bill_of_lading", label: "Bill of lading" }, { value: "commercial_invoice", label: "Commercial invoice" }] }]} />}
+      {dlg?.kind === "commit" && <CommitDialog order={o} onOpenChange={() => setDlg(null)} onDone={reload} />}
       {dlg?.kind === "pay" && <PaymentDialog order={o} onOpenChange={() => setDlg(null)} onDone={reload} />}
     </>
   );
@@ -280,7 +306,7 @@ function Shipments() {
       <DataTable rows={rows} empty={show === "active" ? "Nothing is on the way. Delivered shipments are under Delivered." : "No shipments."} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
         { key: "number", label: "Shipment", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
         { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier", className: "whitespace-nowrap" },
-        { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
+        { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && s.status !== "delivered" && (s.committed_date >= new Date().toLocaleDateString("en-CA") ? <Badge tone="amber">ETA after commitment</Badge> : <Badge tone="red">past due</Badge>)}</span> },
         { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) }, { key: "delivered_date", label: "Delivered", className: "whitespace-nowrap", render: (r) => fmtDay(r.delivered_date) },
       ]} />
     </>

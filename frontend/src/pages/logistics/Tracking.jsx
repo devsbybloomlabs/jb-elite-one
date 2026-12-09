@@ -41,19 +41,22 @@ export default function Tracking({ shipment, onChange }) {
     if (r) { setEmailOpen(false); setMail({ from_email: "", subject: "", body: "" }); done(); }
   };
   const events = all ? t.events : t.events.slice(0, 4);
+  const delivered = t.status === "delivered" || shipment.status === "delivered";
   return (
     <div className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3" aria-label={`Carrier tracking ${shipment.number || ""}`.trim()} role="region">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-white/80">Carrier tracking</span>
-          {t.tracking_status && <Status value={t.tracking_status} />}
-          {t.eta && <span className="text-white/70">ETA {t.eta}</span>}
-          {t.delayed && t.eta && t.committed_date && t.eta > t.committed_date && <Badge tone="amber">Later than committed {fmtDay(t.committed_date)}</Badge>}
+          {delivered && <Status value="delivered" />}
+          {delivered && t.delivered_date && <span className="text-white/70">on {fmtDay(t.delivered_date)}</span>}
+          {!delivered && t.tracking_status && <Status value={t.tracking_status} />}
+          {!delivered && t.eta && <span className="text-white/70">ETA {fmtDay(t.eta)}</span>}
+          {!delivered && t.delayed && t.eta && t.committed_date && t.eta > t.committed_date && <Badge tone="amber">Later than committed {fmtDay(t.committed_date)}</Badge>}
           {t.refreshed_at && <span className="text-white/50">checked {fmtDateTime(t.refreshed_at)}</span>}
         </div>
-        {edit && (
+        {edit && !delivered && (
           <div className="flex gap-2">
-            {t.trackable && t.status !== "delivered" && (
+            {t.trackable && (
               <Button variant="ghost" className="px-3 py-1.5 text-xs" busy={busy === "r"} onClick={refresh}><RefreshCw size={13} /> Refresh tracking</Button>
             )}
             <Button variant="ghost" className="px-3 py-1.5 text-xs" onClick={() => setEmailOpen(true)}><Mail size={13} /> Read carrier email</Button>
