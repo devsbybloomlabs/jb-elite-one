@@ -49,8 +49,9 @@ test.describe("Finance: receivables and payables", () => {
   test("FIN-01 a project order bills its down payment on acceptance, shown with the milestone", async ({ page, request }) => {
     const so = await acceptedOrder(request, "KIT-CHG-QFN55", 1);
     await loginAs(page, request, "usr_acct", "/finance/sales-invoices?status=draft");
-    await page.getByLabel("Search").fill(so.number);
-    await expect(page.getByRole("cell", { name: `${so.number} · 30%` })).toBeVisible();
+    await page.getByPlaceholder("Invoice, customer or order").fill(so.number);
+    await page.getByRole("row").filter({ hasText: "Draft" }).first().click();  // the list shows the invoice; the order and milestone are in its header
+    await expect(page.getByText(new RegExp(`${so.number} · .*30%`))).toBeVisible();
   });
 
   test("FIN-01 FIN-02 FIN-05 delivery invoice is issued and posts a balanced entry", async ({ page, request }) => {
@@ -68,17 +69,16 @@ test.describe("Finance: receivables and payables", () => {
     await expect(page.getByText(/Cost of goods delivered/)).toHaveCount(0); // COGS is its own entry, not on the invoice
   });
 
-  test("FIN-02 recording receipts moves an invoice to partly paid then paid", async ({ page, request }) => {
+  test("FIN-02 Record receipt opens a prefilled receipt that pays the invoice in full", async ({ page, request }) => {
+    // (the part-payment path is in p4-flow: this customer has too many open invoices to pick a row on one page)
     const inv = await issuedInvoice(request, 1000000);
     await loginAs(page, request, "usr_acct", `/finance/sales-invoices/${inv.id}`);
     await page.getByRole("button", { name: "Record receipt" }).click();
-    await page.getByLabel("Amount (PHP)").fill("4000");
-    await page.getByLabel("Reference").fill("CHK-1001");
-    await page.getByRole("button", { name: "Record", exact: true }).click();
-    await expect(page.getByText("partially paid")).toBeVisible();
-    await page.getByRole("button", { name: "Record receipt" }).click();
-    await page.getByLabel("Reference").fill("CHK-1002");
-    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await expect(page).toHaveURL(/\/finance\/receipts\/new/);
+    await page.getByLabel("Reference", { exact: true }).fill("CHK-1001");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /^Receipt / })).toBeVisible();
+    await page.goto(`/finance/sales-invoices/${inv.id}`);
     await expect(page.getByText("Paid in full")).toBeVisible();
     await expect(page.getByRole("button", { name: "Record receipt" })).toHaveCount(0);
   });
@@ -121,7 +121,7 @@ test.describe("Finance: collections and bank", () => {
     const admin = await apiAs(request, "usr_admin");
     await admin.post("/admin/jobs/collection_reminders/run");
     await loginAs(page, request, "usr_acct", `/finance/sales-invoices/${inv.id}`);
-    await expect(page.getByText(`Payment reminder: invoice ${inv.number}`)).toBeVisible();
+    await expect(page.getByText(`Payment reminder: invoice ${inv.number}`).first()).toBeVisible();
     await page.getByRole("button", { name: "Pause reminders" }).click();
     await page.getByLabel("Reason").fill("Customer disputes the quantity");
     await page.getByRole("button", { name: "Save" }).click();
@@ -169,7 +169,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
     await loginAs(page, request, "usr_acct", "/finance/journal-entries");
     await page.getByRole("tab", { name: "Manual journals" }).click();
     await page.getByRole("button", { name: "New journal" }).click();
-    await page.getByLabel("Memo").fill(memo);
+    await page.getByLabel("Memo", { exact: true }).fill(memo);
     const accounts = page.getByRole("dialog").getByLabel("Account", { exact: true });
     await accounts.nth(0).click();
     await page.getByRole("option", { name: "6200 Rent and utilities" }).click();
@@ -186,7 +186,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
     await approve(request, reqs.body.items.find((r) => r.memo === memo).id);
     // finance manager reverses it from the journal
     await loginAs(page, request, "usr_fin", "/finance/journal-entries");
-    await page.getByLabel("Search").fill(memo);
+    await page.getByRole("textbox", { name: "Search" }).fill(memo);
     await page.getByRole("row").filter({ hasText: memo }).first().click();
     await expect(page.getByText(/can't be edited or deleted/)).toBeVisible();
     await page.getByLabel("Reason for reversing").fill("Accrued twice");
@@ -241,7 +241,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
   test("AI-05 the financial analyst summarises overdue, budget and cash risks", async ({ page, request }) => {
     await loginAs(page, request, "usr_fin", "/finance/insights");
     await expect(page.getByText("Owed to us")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Financial analyst" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Financial analyst/ })).toBeVisible();
     await page.getByRole("button", { name: "Run again" }).click();
     await expect(page.getByText("Analysis updated")).toBeVisible();
     await expect(page.getByText(/invoices are past the overdue threshold|No invoices are seriously overdue/)).toBeVisible();
