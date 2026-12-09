@@ -169,3 +169,33 @@ def test_p20_sec_offline_clock_in_that_dodges_lateness_is_kept_but_flagged_for_h
         assert r.get("review") and not r.get("conflict") and _reviews_mention(r["id"])
     finally:
         requests.put(f"{BASE}/admin/rules/attendance_policy", headers=h("admin"), json={"value": pol, "reason": "test restore"})
+
+
+# ---- UX review fixes ----
+
+def test_p20_offline_review_reads_as_a_persons_check_with_local_times_and_a_link():
+    emp, me = new_person()
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "captured_at": ago(days=2)}))
+    items = ok(requests.get(f"{BASE}/ai/reviews", headers=h("hr"), params={"action": "offline_review", "mine": "false", "limit": 200}))["items"]
+    assert items and all(i["action"] == "offline_review" for i in items)
+    mine = next(i for i in items if i["context"].get("user_id") == emp["user_id"])
+    v = mine["view"]
+    assert v["framing"] == "check" and v["sources"][0]["link"] == "/hr/attendance"
+    rows = {r["label"]: r["value"] for r in v["proposal"]["rows"]}
+    import re
+    assert rows["What"] == "Clock-in or clock-out" and not re.search(r"\d{4}-\d{2}-\d{2}", rows["Done at"])
+    assert re.search(r"\d{1,2}:\d{2} (AM|PM)$", rows["Done at"])  # Manila time, like "Tue 8 Dec, 2:28 AM"
+    assert v["reasons"][0].startswith("A clock-in at") and "Your record" not in " ".join(v["reasons"])  # written for HR
+
+
+def test_p20_refusals_in_the_outbox_are_plain_words():
+    r = batch(h("finance"), "clock", {"action": "in", "privacy_ack": 5}, ago(minutes=5))
+    assert r["status"] == "failed" and "pydantic" not in r["error"] and "privacy ack" in r["error"]
+
+
+def test_p20_system_posts_for_offline_actions_carry_the_offline_note():
+    t = new_task()
+    batch(h("rep.ph"), "task_done", {"task_id": t["id"]}, ago(minutes=30))
+    feed = ok(requests.get(f"{BASE}/activity/feed", headers=h("rep.ph"), params={"scope": "mine", "kind": "task"}))["items"]
+    post = next(p for p in feed if any(ref.get("id") == t["id"] for ref in p.get("refs") or []))
+    assert post.get("offline") and post["offline"]["age_s"] >= 30 * 60 - 5

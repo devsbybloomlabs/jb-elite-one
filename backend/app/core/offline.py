@@ -31,9 +31,9 @@ DEFAULT_RULE = {"max_age_hours": 72, "max_future_skew_min": 10}
 # who reviews a late or conflicted write: the module's approver role (attendance: HR)
 REVIEW_ROLE = {"hr": "hr_officer", "comms": "sales_manager", "field": "sales_manager", "sales": "sales_manager",
                "service": "service_manager", "expenses": "finance_manager", "activity": "sales_manager"}
-FLAG_TEXT = {"offline_late": "it was sent more than {h} hours after it happened",
-             "clock_skew": "the phone clock was ahead of the real time",
-             "conflict": "it no longer fit what is on record"}
+FLAG_TEXT = {"offline_late": "It reached the server more than {h} hours after it happened.",
+             "clock_skew": "The phone's clock was ahead of the real time, so the time it arrived was kept.",
+             "conflict": "It no longer fit what was on record, so it was kept as a note."}
 
 
 @validator("offline_sync")
@@ -115,28 +115,29 @@ async def when(captured_at: Any, kind: str = "") -> Occurred:
 
 async def review(occ: Occurred | None, user: dict, *, module: str, entity: str, entity_id: str, summary: str,
                  link: str | None = None, company_id: str | None = None, conflict: str | None = None,
-                 route_to_role: str | None = None) -> str | None:
-    """Queue a reviewer item for a late (`offline_late`) or conflicted write. Reuses the AI review queue
-    (`ai_reviews`, action `offline_review`), so the reviewer gets the notification and the existing review screen.
-    Does nothing when the write is neither late nor conflicted. Never raises."""
+                 route_to_role: str | None = None, note: str | None = None) -> str | None:
+    """Queue a reviewer item for a late (`offline_late`) or conflicted write, or one that was applied but changes
+    something a reviewer must see (`note`, e.g. a clock-in on time only thanks to its offline time). Reuses the review
+    queue (`ai_reviews`, action `offline_review`, shown as a person's check, not an AI proposal). `conflict` and `note`
+    are written for the reviewer. Does nothing when there is nothing to look at. Never raises."""
     flags = list(occ.flags) if occ else []
     if conflict:
         flags.append("conflict")
-    if not any(f in ("offline_late", "conflict") for f in flags):
+    if not (note or any(f in ("offline_late", "conflict") for f in flags)):
         return None
     try:
         from app.ai import gateway  # late import: the gateway imports core
         h = occ.max_age_hours if occ else DEFAULT_RULE["max_age_hours"]
-        reasons = [FLAG_TEXT[f].format(h=h) for f in flags if f in FLAG_TEXT]
-        if conflict:
-            reasons.append(conflict)
+        # the specific reason first; the generic "no longer fit" line only when there is no specific one
+        reasons = [x for x in (conflict, note) if x]
+        reasons += [FLAG_TEXT[f].format(h=h) for f in flags if f in FLAG_TEXT and not (f == "conflict" and conflict)]
         res = await gateway.decide(
-            "offline_review", confidence=None, require_review="Sent offline: " + "; ".join(reasons),
+            "offline_review", confidence=None, require_review="It was done offline and a person checks it.",
             route_to_role=route_to_role or REVIEW_ROLE.get(module, "sales_manager"), company_id=company_id,
             summary=summary, reasons=reasons,
             proposed={"entity": entity, "entity_id": entity_id, "flags": flags},
             context={"entity": entity, "entity_id": entity_id, "module": module, "user_id": user["_id"],
-                     "user_name": user.get("name"), "flags": flags, "conflict": conflict, "link": link,
+                     "user_name": user.get("name"), "flags": flags, "conflict": conflict, "note": note, "link": link,
                      "captured_at": occ.captured_at if occ else None, "received_at": occ.received_at if occ else None})
         return res.get("review_id")
     except Exception:  # the record is already kept; a failed queue item must not lose it
