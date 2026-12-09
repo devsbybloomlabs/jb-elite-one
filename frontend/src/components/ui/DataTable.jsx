@@ -46,7 +46,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       )}
       {/* focusable so keyboard users can scroll wide tables (axe scrollable-region-focusable) */}
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="dt-stack w-full text-left text-sm sm:min-w-[640px]">
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/55">
               {columns.map((c) => (
@@ -64,8 +64,8 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
                   onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
                   className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""}`}>
                 {columns.map((c) => (
-                  <td key={c.key} className={`px-4 py-3 align-middle tabular-nums text-white/80 ${cellClass(c, r)} ${c.className || ""}`}>
-                    {c.render ? c.render(r) : String(r[c.key] ?? "")}
+                  <td key={c.key} data-label={typeof c.label === "string" ? c.label : ""} className={`px-4 py-3 align-middle tabular-nums text-white/80 ${cellClass(c, r)} ${c.className || ""}`}>
+                    <div className="dt-v">{c.render ? c.render(r) : String(r[c.key] ?? "")}</div>
                   </td>
                 ))}
               </tr>
@@ -75,7 +75,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
             <tfoot>
               <tr className="bg-white/[0.03] font-semibold text-white">
                 {columns.map((c, i) => (
-                  <td key={c.key} className={`whitespace-nowrap px-4 py-3 tabular-nums ${c.className || ""}`}>
+                  <td key={c.key} data-label={typeof c.label === "string" ? c.label : ""} className={`whitespace-nowrap px-4 py-3 tabular-nums ${c.className || ""}`}>
                     {totals[c.key] ?? (i === 0 ? totalsLabel : "")}
                   </td>
                 ))}

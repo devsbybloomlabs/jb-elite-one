@@ -202,3 +202,17 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
 @keyframes tour-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 .tour-pop { animation: tour-pop 0.22s cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-reduced-motion: reduce) { .tour-pop { animation: none; } }
+
+/* Data tables on a phone: each row becomes a card, the first cell is its title and the rest read "label  value".
+   One markup for both sizes (no duplicate DOM), driven by the data-label each cell carries. */
+@media (max-width: 639px) {
+  table.dt-stack, table.dt-stack tbody, table.dt-stack tfoot, table.dt-stack tr, table.dt-stack td { display: block; min-width: 0; width: 100%; }
+  table.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.dt-stack tbody tr, table.dt-stack tfoot tr { padding: 12px 16px; border-bottom: 1px solid rgb(var(--fg) / 0.08); }
+  table.dt-stack td { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 3px 0; text-align: right; white-space: normal; }
+  table.dt-stack td::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; font-size: 12px; color: rgb(var(--fg) / 0.55); }
+  table.dt-stack td:first-child { display: block; text-align: left; font-weight: 600; color: rgb(var(--fg)); padding-bottom: 6px; }
+  table.dt-stack td:first-child::before { content: none; }
+  table.dt-stack td:has(> .dt-v:empty) { display: none; }
+  table.dt-stack .dt-v { min-width: 0; overflow-wrap: anywhere; }
+}
