@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, Bell, BookOpen, CalendarPlus, Clock, Compass, CornerDownLeft, FilePlus2, FileText, Hash, House, IdCard, LifeBuoy,
-  ListPlus, LogOut, Moon, Receipt, Search, SlidersHorizontal, Sparkles, Sun, UserCog, Users, X,
+  ArrowRight, Bell, BookOpen, CalendarPlus, ClipboardCheck, ClipboardList, Clock, Compass, Cpu, CornerDownLeft, FilePlus2, FileSignature,
+  FileText, Hash, House, IdCard, LifeBuoy, ListPlus, LogIn, LogOut, Moon, Receipt, Search, SlidersHorizontal, Sparkles, Sun, Truck,
+  UserCog, UserRound, Users, Wrench, X,
 } from "lucide-react";
 import Spotlight from "@/components/layout/Spotlight";
 import { openAce } from "@/components/layout/AceLauncher";
@@ -17,6 +18,7 @@ import {
 } from "@/components/layout/routeIndex";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useClock } from "@/lib/clock";
 import { useMyCompanies } from "@/lib/companies";
 import { useTheme } from "@/lib/theme";
 import { useTour } from "@/lib/tour";
@@ -36,7 +38,11 @@ const ACTIONS = [
 ];
 
 const GROUP_ICON = { "Rules": SlidersHorizontal, "Help guides": BookOpen, "Tax forms": FileText, "Ledger accounts": Hash };
-const RECORD_ICON = { Quotations: FilePlus2, Deals: Compass, Contacts: Users, Parts: Hash, "Service tickets": LifeBuoy, "Purchase orders": Receipt, "Sales orders": Receipt, Invoices: FileText };
+const RECORD_ICON = {
+  People: UserRound, Quotations: FilePlus2, Deals: Compass, Contacts: Users, Parts: Hash, "Service tickets": LifeBuoy, "Work orders": Wrench,
+  "After-work reports": ClipboardCheck, "Service contracts": FileSignature, Machines: Cpu, "Purchase requests": ClipboardList,
+  "Supplier RFQs": ClipboardList, "Purchase orders": Receipt, "Sales orders": Receipt, Shipments: Truck, Invoices: FileText,
+};
 const OWN_ICON = { home: House, me: IdCard, help: LifeBuoy, notifications: Bell, account: UserCog };
 const iconFor = (e) => e.icon && typeof e.icon !== "string" ? e.icon : GROUP_ICON[e.group] || MODULE_META[e.module]?.icon || OWN_ICON[e.module] || ArrowRight;
 
@@ -95,6 +101,7 @@ export default function CommandPalette({ lastPaths = {} }) {
   const nav = useNavigate();
   const { pathname, search } = useLocation();
   const { start: startTour } = useTour();
+  const clock = useClock();
   const { theme, setPref } = useTheme();
   const companies = useMyCompanies();
   const [open, setOpen] = useState(false);
@@ -165,12 +172,19 @@ export default function CommandPalette({ lastPaths = {} }) {
   const close = useCallback(() => setOpen(false), []);
   const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
 
+  // Clock in or out from search, through the same clock as the top-bar button (photo and location asked when needed)
+  const cs = clock.state;
+  const clockAction = cs?.has_employee && cs.status !== "leave" && (!cs.time_in
+    ? { title: "Clock in", keys: "clock in start work attendance time in punch arrive", action: "in" }
+    : !cs.time_out ? { title: "Clock out", keys: "clock out end work attendance time out punch leave" , action: "out" } : null);
+  const begin = clock.begin;
   const doActions = useMemo(() => [
+    ...(clockAction ? [{ ...makeEntry({ to: `#clock-${clockAction.action}`, title: clockAction.title, group: "Do something", keys: clockAction.keys }), Icon: clockAction.action === "in" ? LogIn : LogOut, run: () => begin(clockAction.action) }] : []),
     ...ACTIONS.filter((a) => can(...a.need)).map((a) => ({ ...makeEntry({ to: a.to, title: a.title, group: "Do something", keys: a.keys }), Icon: a.icon })),
     { ...makeEntry({ to: "#tour", title: "Take the tour", group: "Do something", keys: "help walkthrough guide intro learn" }), Icon: Compass, run: startTour },
     { ...makeEntry({ to: "#theme", title: theme === "light" ? "Switch to dark mode" : "Switch to light mode", group: "Do something", keys: "theme appearance dark light night day display" }), Icon: theme === "light" ? Moon : Sun, run: () => setPref(theme === "light" ? "dark" : "light") },
     { ...makeEntry({ to: "#signout", title: "Sign out", group: "Do something", keys: "log out logout sign off leave exit" }), Icon: LogOut, run: logout },
-  ], [can, startTour, theme, setPref, logout]);
+  ], [can, startTour, theme, setPref, logout, clockAction?.action, begin]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // what the list shows, as headings and rows
   const { rows, items } = useMemo(() => {
@@ -185,11 +199,16 @@ export default function CommandPalette({ lastPaths = {} }) {
       sections.push(["Modules", entries.filter((e) => e.group === "Modules").map((e) => toItem(e, { to: lastPaths[e.module] || e.to }))]);
       if (ai) sections.push(["JB AI", [ai]]);
     } else {
-      const acts = rank(doActions, q).slice(0, 3);
+      const actHits = rank(doActions, q, [], true).slice(0, 3);
+      const acts = actHits.map((x) => x.e);
       const actTo = new Set(acts.map((a) => a.to));  // a page already offered as an action is not listed twice
-      const pages = rank(entries, q, recent).filter((e) => !actTo.has(e.to)).slice(0, 14);
-      if (acts.length) sections.push(["Do something", acts.map((e) => toItem(e))]);
-      if (pages.length) sections.push(["Pages", pages.map((e) => toItem(e, e.group === "Modules" ? { to: lastPaths[e.module] || e.to } : {}))]);
+      const pageHits = rank(entries, q, recent, true).filter((x) => !actTo.has(x.e.to)).slice(0, 14);
+      const pages = pageHits.map((x) => x.e);
+      const actSec = acts.length ? ["Do something", acts.map((e) => toItem(e))] : null;
+      const pageSec = pages.length ? ["Pages", pages.map((e) => toItem(e, e.group === "Modules" ? { to: lastPaths[e.module] || e.to } : {}))] : null;
+      // whichever section holds the best match goes first, so "overdue invoices" opens the invoices page, not "New sales invoice"
+      const actsFirst = actSec && (!pageSec || actHits[0].score >= pageHits[0].score);
+      [actsFirst ? actSec : pageSec, actsFirst ? pageSec : actSec].forEach((x) => x && sections.push(x));
       if (customers.length) sections.push(["Customers", customers.map((c) => ({ key: `c-${c.code}`, title: c.name, sub: c.code, to: `/sales/customers/${c.code}`, Icon: Users }))]);
       records.forEach((g) => sections.push([g.group, g.items.map((r) => ({ key: `rec-${g.group}-${r.id}`, title: r.title, sub: r.sub, to: r.link, Icon: RECORD_ICON[g.group] || ArrowRight }))]));
       if (ai) sections.push(["JB AI", [ai]]);
@@ -237,7 +256,7 @@ export default function CommandPalette({ lastPaths = {} }) {
         {rows.map((r, i) => (r.heading
           ? <li key={`h-${r.heading}`} role="presentation" className={`px-3 pb-1 text-[13px] font-semibold text-white/45 ${i ? "pt-4" : "pt-2"}`}>{r.heading}</li>
           : <Row key={r.item.key} item={r.item} id={`sr-${r.index}`} active={r.index === active} mobile={mobile} onPick={pick} onHover={() => setActive(r.index)} />))}
-        {query && items.filter((x) => !x.ai).length === 0 && <li role="presentation" className="px-3 py-3 text-[15px] text-white/55">No page matches "{query}". Try fewer words, or ask JB AI below.</li>}
+        {query && items.filter((x) => !x.ai).length === 0 && <li role="presentation" className="px-3 py-3 text-[15px] text-white/55">{can("ai") ? `Nothing matches "${query}". Try fewer words, or ask JB AI below.` : `Nothing matches "${query}". Try fewer or different words.`}</li>}
       </ul>
       <div className="hidden shrink-0 items-center gap-4 px-5 py-3 text-[12px] text-white/40 sm:flex" aria-hidden>
         <span><kbd className="rounded bg-white/[0.08] px-1.5 py-0.5 font-semibold">↑↓</kbd> move</span>

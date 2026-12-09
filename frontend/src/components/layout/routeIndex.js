@@ -305,11 +305,17 @@ function wordScore(q, w) {
 
 const best = (q, list) => { let b = 0; for (const w of list) { const s = wordScore(q, w); if (s > b) b = s; if (b === 100) break; } return b; };
 
-/** Rank entries for a query; every query word has to match somewhere. */
-export function rank(entries, query, recent = []) {
-  const q = words(query);
-  if (!q) return [];
-  const qs = q.split(" ");
+// Little words that match half the index ("in" hits "invoice") and say nothing about the page wanted.
+const STOP = new Set(["a", "an", "the", "in", "on", "of", "to", "for", "and", "my", "me", "at", "is", "i", "do", "how"]);
+
+/** Rank entries for a query. One or two words must all match; longer queries may miss one word (a typo or a filler).
+ * With `scored` the result is [{ e, score }] so callers can order whole sections by their best hit. */
+export function rank(entries, query, recent = [], scored = false) {
+  const all = words(query);
+  if (!all) return [];
+  const kept = all.split(" ").filter((w) => !STOP.has(w));
+  const qs = kept.length ? kept : all.split(" ");
+  const q = qs.join(" ");
   const out = [];
   for (const e of entries) {
     const tw = e.tw.split(" "), nw = e.nw.split(" "), kw = e.kw.split(" ");
@@ -319,8 +325,8 @@ export function rank(entries, query, recent = []) {
       const s = Math.max(best(t, tw), best(t, nw) * 0.6, best(t, kw) * 0.5);
       if (s) { hit += 1; total += s; }
     }
-    // every word matching beats some words matching; a lone stray word is not enough
-    if (!hit || (qs.length > 1 && hit < Math.ceil(qs.length / 2))) continue;
+    // every word matching beats some words matching; a lone stray word ("matrix" for "authority matrix") is not enough
+    if (!hit || hit < (qs.length <= 2 ? qs.length : qs.length - 1)) continue;
     let score = total / qs.length + (hit === qs.length ? 100 : 0);
     if (e.dynamic) score -= e.group === "Rules" ? 40 : 16;  // rules and guides sit below the pages people use
     else if (e.group !== "Modules") score += 20;
@@ -331,5 +337,6 @@ export function rank(entries, query, recent = []) {
     if (r >= 0) score += 12 - r;
     out.push({ e, score });
   }
-  return out.sort((a, b) => b.score - a.score || a.e.title.length - b.e.title.length).map((x) => x.e);
+  out.sort((a, b) => b.score - a.score || a.e.title.length - b.e.title.length);
+  return scored ? out : out.map((x) => x.e);
 }
