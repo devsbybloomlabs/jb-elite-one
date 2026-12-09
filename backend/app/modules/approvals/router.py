@@ -60,13 +60,19 @@ async def create(body: RequestIn, user: dict = Depends(current_user)):
 
 @router.get("/inbox")
 async def inbox(user: dict = Depends(current_user)):
-    roles = user.get("role_ids", [])
-    q = {"status": "pending", **scope_filter(user)}
+    return {"items": [out(d) for d in await approvals.waiting_on(user, scope_filter(user))]}
+
+
+@router.get("/all")
+async def everyone(user: dict = Depends(current_user)):
+    """Every pending approval in the user's scope that has a step for one of their roles (all of them for the CEO and
+    super admins): the wider list behind Command Deck's company-wide count (SVC-03)."""
+    roles = set(user.get("role_ids", []))
+    wide = bool(roles & {"ceo", "super_admin"})
     items = []
-    async for d in db.approvals.find(q).sort("created_at", 1):
-        if d["steps"][d["current"]]["role"] in roles or "super_admin" in roles:
-            if d["requester"]["id"] != user["_id"]:
-                items.append(out(d))
+    async for d in db.approvals.find({"status": "pending", **scope_filter(user)}).sort("created_at", 1):
+        if wide or roles & {s["role"] for s in d["steps"]}:
+            items.append(out(d))
     return {"items": items}
 
 
@@ -86,6 +92,17 @@ async def get_one(aid: str, user: dict = Depends(current_user)):
     # the UI only offers Approve/Reject to whoever can decide the current step (the server still checks)
     res["can_decide"] = bool(step and (step["role"] in roles or "super_admin" in roles)
                              and d["requester"]["id"] != user["_id"])
+    if d["doc_type"] == "discount":
+        # SALES-09: show what the discount is on, so the approver need not open the quotation to judge it
+        qt = await db.quotations.find_one({"_id": d["doc_id"]}, {"number": 1, "customer_name": 1, "currency": 1, "lines": 1,
+                                                                  "total_minor": 1, "list_total_minor": 1, "discount_minor": 1})
+        if qt:
+            res["document"] = {"label": f"{qt.get('number')} for {qt.get('customer_name')}", "currency": qt.get("currency"),
+                               "total_minor": qt.get("total_minor"), "list_total_minor": qt.get("list_total_minor"),
+                               "discount_minor": qt.get("discount_minor"),
+                               "lines": [{"sku": ln.get("sku"), "description": ln.get("description"), "qty": ln.get("qty"),
+                                          "discount_pct": ln.get("discount_pct"), "line_total_minor": ln.get("line_total_minor")}
+                                         for ln in (qt.get("lines") or [])]}
     return res
 
 

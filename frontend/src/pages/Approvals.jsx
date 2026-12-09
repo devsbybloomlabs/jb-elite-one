@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { deferWithUndo } from "@/lib/undo";
@@ -55,6 +55,26 @@ function Detail({ id, onDecide }) {
         <p className="text-xs text-white/40">Checked against limits as {fmtMoney(a.basis.php_amount_minor, "PHP")} at the BSP rate of {a.basis.rate_date}</p>
       )}
       <Steps a={a} />
+      {a.document && (
+        <div className="rounded-xl bg-ink-900 p-3 text-sm" data-testid="approval-document">
+          <p className="font-medium">{a.document.label}</p>
+          <p className="mt-1 text-white/70">
+            Total {fmtMoney(a.document.total_minor, a.document.currency)}
+            {a.document.list_total_minor ? ` against ${fmtMoney(a.document.list_total_minor, a.document.currency)} at list` : ""}
+            {a.document.discount_minor ? `, a discount of ${fmtMoney(a.document.discount_minor, a.document.currency)}` : ""}
+          </p>
+          {a.document.lines?.length > 0 && (
+            <ul className="mt-2 space-y-1 text-white/70">
+              {a.document.lines.map((l, i) => (
+                <li key={i} className="flex flex-wrap justify-between gap-2">
+                  <span>{l.qty} x {l.sku}{l.discount_pct ? ` (${l.discount_pct}% off)` : ""}</span>
+                  <span className="tabular-nums">{fmtMoney(l.line_total_minor, a.document.currency)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {a.link && <Link className="text-sm text-jb-soft underline" to={a.link}>Open the document</Link>}
       {a.status === "pending" && a.can_decide === false && (
         <p className="border-t border-white/[0.06] pt-4 text-sm text-white/60">Waiting for {roleLabel(a.steps[a.current]?.role || "")} to decide this step.</p>
@@ -76,8 +96,15 @@ function Detail({ id, onDecide }) {
 export default function Approvals() {
   const { id } = useParams();
   const nav = useNavigate();
-  const [tab, setTab] = useState("inbox");
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState(["inbox", "mine", "all"].includes(sp.get("tab")) ? sp.get("tab") : "inbox");
   const { data, loading, error, reload } = useApi(`/approvals/${tab}`);
+  const { data: allPending } = useApi("/approvals/all");
+  // OPS-03: a requester who opens their own request from a document has nothing waiting on them, so show their requests
+  const flipped = useRef(false);
+  useEffect(() => {
+    if (id && tab === "inbox" && data && !data.items.length && !flipped.current) { flipped.current = true; setTab("mine"); }
+  }, [id, tab, data]);
   const [q, setQ] = useState("");
   usePullToRefresh(() => reload());          // P18A: pull down on a phone
   useLive(["approval", "resync"], reload);   // a new request, or one decided by someone else, shows up at once
@@ -90,12 +117,13 @@ export default function Approvals() {
   const setHidden = (aid, on) => setGone((s) => { const n = new Set(s); if (on) n.add(aid); else n.delete(aid); return n; });
   const onDecide = (a, approve, comment) => {
     const i = (rows || []).findIndex((x) => x.id === a.id);
-    const next = (rows || []).filter((x) => x.id !== a.id)[Math.max(0, i)];  // the item that slides into this one's place
+    const next = (rows || []).filter((x) => x.id !== a.id)[Math.max(0, i)];
+    const after = approve && a.status === "pending" ? a.steps?.[a.current + 1] : null;  // SALES-09: the chain goes on  // the item that slides into this one's place
     const viewing = id === a.id;  // decided from its own page; a swipe on another row leaves the page where it is
     setHidden(a.id, true);
     if (viewing) nav(next ? `/approvals/${next.id}` : "/approvals", { replace: true });
     deferWithUndo({
-      message: `${approve ? "Approved" : "Rejected"}: ${a.title}`,
+      message: after ? `Approved: ${a.title}. Next: ${roleLabel(after.role)}` : `${approve ? "Approved" : "Rejected"}: ${a.title}`,
       cue: approve ? "approve" : "reject",
       run: () => api.post(`/approvals/${a.id}/decide`, { approve, comment }),
       onUndo: () => { setHidden(a.id, false); if (viewing) nav(`/approvals/${a.id}`, { replace: true }); },
@@ -121,11 +149,13 @@ export default function Approvals() {
         actions={<>
           <Button variant={tab === "inbox" ? "primary" : "ghost"} onClick={() => setTab("inbox")}>Waiting on me</Button>
           <Button variant={tab === "mine" ? "primary" : "ghost"} onClick={() => setTab("mine")}>My requests</Button>
+          <Button variant={tab === "all" ? "primary" : "ghost"} onClick={() => setTab("all")}>Everyone's pending{allPending ? ` (${allPending.items.length})` : ""}</Button>
         </>} />
       {id && !gone.has(id) && <div className="mb-4"><Detail id={id} key={id} onDecide={onDecide} /></div>}
       <div className="mb-4"><Input aria-label="Search approvals" className="w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, type or requester" /></div>
-      <DataTable loading={loading} error={error} rows={rows} exportDataset="approvals"
-        empty={tab === "inbox" ? "Nothing is waiting on you." : "You haven't requested anything."}
+      <DataTable loading={loading} error={error} rows={rows} exportDataset={rows?.length ? "approvals" : undefined}
+        empty={tab === "inbox" ? <>Nothing is waiting on you.{allPending?.items.length > 0 && <> <button type="button" className="text-jb-soft underline" onClick={() => setTab("all")}>See everyone's pending ({allPending.items.length})</button></>}</>
+          : tab === "all" ? "Nothing is pending anywhere." : "You haven't requested anything."}
         onRowClick={(a) => nav(`/approvals/${a.id}`)} swipeActions={swipeActions}
         columns={[
           { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
