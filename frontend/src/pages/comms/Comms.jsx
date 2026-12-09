@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import Tasks from "./Tasks";
-import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
+import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
 
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
 const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", complaint: "Complaint",
@@ -17,6 +17,14 @@ const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "
 const CHANNELS = [{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "viber", label: "Viber" },
   { value: "wechat", label: "WeChat" }];
 
+// OPS-15: the grey second line only shows when it adds something to the subject ("RFQ: RFQ: x" repeats it)
+const norm = (t) => String(t || "").toLowerCase().replace(/^(?:(?:re|fw|fwd)\s*:\s*)+/, "").replace(/[^a-z0-9]+/g, " ").trim();
+function extraLine(m) {
+  const sum = norm(m.summary);
+  const subj = norm(m.subject);
+  if (!sum || sum === subj || sum.endsWith(subj) || subj.endsWith(sum)) return "";
+  return m.summary;
+}
 const pct = (c) => (c == null ? "" : `${Math.round(c * 100)}%`);
 
 function SimulateDialog({ onOpenChange, onDone }) {
@@ -49,7 +57,12 @@ function Inbox() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
-  const [mine, setMine] = useState(false);
+  // SALES-10: people without approval rights start on their own queue; the choice is remembered
+  const [mine, setMineRaw] = useState(() => {
+    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("jb_desk_mine") : null;
+    return saved != null ? saved === "1" : !can("comms", "approve");
+  });
+  const setMine = (v) => { setMineRaw(v); try { localStorage.setItem("jb_desk_mine", v ? "1" : "0"); } catch { /* private mode */ } };
   const [sim, setSim] = useState(false);
   const dq = useDebounced(q);
   const { data, loading, error, reload } = useApi("/comms/messages", { q: dq || undefined, category: category || undefined,
@@ -59,7 +72,7 @@ function Inbox() {
   return (
     <>
       <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person."
-        actions={stats.data?.mode === "mock" && can("comms", "create") && <Button onClick={() => setSim(true)}><InboxIcon className="h-4 w-4" /> Simulate inbound</Button>} />
+        actions={stats.data?.mode === "mock" && can("comms", "create") && <Button variant="ghost" onClick={() => setSim(true)}><InboxIcon className="h-4 w-4" /> Simulate inbound</Button>} />
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Category">
         <Button variant={!category ? "primary" : "ghost"} onClick={() => setCategory("")}>All</Button>
         {CATEGORIES.map((c) => (
@@ -86,7 +99,7 @@ function Inbox() {
               <p className="truncate text-xs text-white/40">{m.sender?.customer_name || m.sender?.supplier_name || label(m.sender?.type)}{m.channel !== "email" ? ` · ${m.channel}` : ""}</p></div>) },
           { key: "subject", label: "Subject", render: (m) => (
             <div className="min-w-0 max-w-[260px]"><p className="truncate font-medium" title={m.subject || ""}>{m.subject || "(no subject)"}</p>
-              <p className="truncate text-xs text-white/40">{m.summary}</p></div>) },
+              {extraLine(m) && <p className="truncate text-xs text-white/40">{extraLine(m)}</p>}</div>) },
           { key: "category", label: "Category", render: (m) => (m.category ? <span className="flex items-center gap-1"><Status value={m.category} /><span className="text-[11px] text-white/40">{pct(m.confidence)}</span></span> : "") },
           { key: "priority", label: "", render: (m) => (m.priority === "high" ? <Badge tone="red">high</Badge> : "") },
           { key: "status", label: "Status", className: "min-w-[112px]", render: (m) => <Status value={m.status} /> },
@@ -116,7 +129,7 @@ function ReplyCard({ msg, reload }) {
   const redraft = () => run("d", () => api.post(`/comms/messages/${msg.id}/draft-reply`), "New draft ready").then((r) => r && reload());
   return (
     <Card title={<span className="flex items-center gap-2"><Bot className="h-4 w-4 text-jb" /> Reply drafted by the AI</span>}
-      actions={dr && <Status value={dr.status} />}>
+      actions={dr && (dr.status === "ready" ? <Badge tone="green">Ready to send</Badge> : <Status value={dr.status} />)}>
       {dr?.status === "needs_review" && (
         <p className="mb-3 flex items-start gap-2 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -156,6 +169,26 @@ function ActionLog({ actions }) {
   );
 }
 
+/** OPS-14: an unknown sender is matched to a customer or turned into a prospect, which unlocks drafting the quotation. */
+function LinkSender({ msg, reload }) {
+  const [run, busy] = useAction();
+  const [code, setCode] = useState("");
+  const [name, setName] = useState(msg.from_name || "");
+  const link = (body, ok) => run("l", () => api.post(`/comms/messages/${msg.id}/link-customer`, body), ok).then((r) => r && reload());
+  return (
+    <div className="space-y-3 rounded-xl bg-inset p-3">
+      <p className="text-sm font-medium text-white">Who is this?</p>
+      <p className="text-xs text-white/55">The sender is not in your customers yet. Match them or add them as a prospect, then draft the quotation.</p>
+      <CustomerPicker value={code} onChange={(c) => setCode(c.code)} label="Match to a customer" />
+      <Button variant="ghost" disabled={!code} busy={busy === "l"} onClick={() => link({ customer_code: code }, "Sender matched")}>Match sender</Button>
+      <div className="border-t border-white/10 pt-3">
+        <Input label="Or add as a new prospect" value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" />
+        <Button className="mt-2" variant="ghost" disabled={name.trim().length < 2} busy={busy === "l"} onClick={() => link({ new_name: name.trim() }, "Prospect created")}>Create prospect</Button>
+      </div>
+    </div>
+  );
+}
+
 function MessageDetail() {
   const { id } = useParams();
   const { can } = useAuth();
@@ -174,7 +207,7 @@ function MessageDetail() {
         sub={<>From {m.from_name ? `${m.from_name} <${m.from_email}>` : m.from_email} · {fmtDateTime(m.received_at)}{m.channel !== "email" ? ` · via ${m.channel}` : ""}</>}
         actions={<>
           <Link to="/comms"><Button variant="ghost">Back to inbox</Button></Link>
-          {can("comms", "edit") && m.status !== "closed" && <Button variant="ghost" onClick={close} busy={busy === "x"}>Close</Button>}
+          {can("comms", "edit") && m.status !== "closed" && <Button variant="ghost" onClick={close} busy={busy === "x"}>Mark as closed</Button>}
         </>} />
       {m.injection_flags?.length > 0 && (
         <Alert kind="warning">Possible instructions hidden in this message ({m.injection_flags.join("; ")}). The AI did not act on it; a person decides.</Alert>
@@ -182,7 +215,7 @@ function MessageDetail() {
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           <Card title="Message">
-            {m.summary && <p className="mb-3 flex items-start gap-2 text-sm text-white/70"><Bot className="mt-0.5 h-4 w-4 shrink-0 text-jb" />{m.summary}</p>}
+            {extraLine(m) && <p className="mb-3 flex items-start gap-2 text-sm text-white/70"><Bot className="mt-0.5 h-4 w-4 shrink-0 text-jb" />{extraLine(m)}</p>}
             <div className="whitespace-pre-wrap rounded-xl bg-ink-900 p-4 text-sm leading-relaxed text-white/85">{m.body}</div>
           </Card>
           <ReplyCard msg={m} reload={reload} />
@@ -226,7 +259,8 @@ function MessageDetail() {
               ) : (
                 <div className="space-y-3 text-sm text-white/60">
                   <p>No draft quotation yet.</p>
-                  {can("comms", "edit") && can("sales", "create") && <Button variant="ghost" onClick={quote} busy={busy === "q"}>Draft quotation with AI</Button>}
+                  {s.type === "unknown" && can("comms", "edit") && can("sales", "create") && <LinkSender msg={m} reload={reload} />}
+                  {can("comms", "edit") && can("sales", "create") && s.type !== "unknown" && <Button variant="ghost" onClick={quote} busy={busy === "q"}>Draft quotation with AI</Button>}
                 </div>
               )}
             </Card>

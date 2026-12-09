@@ -41,6 +41,8 @@ async def pick_person(role: str, company_id: str | None, prefer_email: str | Non
     q = {"role_ids": role, "active": True}
     if company_id:
         q["company_ids"] = {"$in": [company_id, "*"]}
+    # leftover QA accounts ("Test 1A2B3C") are never given real work
+    q["name"] = {"$not": {"$regex": r"^Test [0-9A-Fa-f]{4,}$"}}
     people = [u async for u in db.users.find(q, {"_id": 1, "name": 1, "email": 1})]
     if not people:
         return None

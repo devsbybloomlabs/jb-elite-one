@@ -54,6 +54,8 @@ async def draft(msg: dict) -> dict | None:
                f"Sender name: {(msg.get('from_name') or msg['sender'].get('name') or 'there').split(' ')[0]}"]
     if ref:
         context.append(f"Reference: {ref}")
+    elif msg.get("category") == "rfq":  # OPS-14: no quotation exists, so the reply must not say one is being prepared
+        context.append("Quotation status: none yet (a colleague will review the request and follow up; do not promise one)")
     if status:
         context.append(f"Order status: {status}")
     unquoted = msg.get("links", {}).get("unquoted_items")

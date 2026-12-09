@@ -138,6 +138,50 @@ async def recategorize(mid: str, body: RecategorizeIn, user: dict = Depends(requ
     return out(await db.messages.find_one({"_id": mid}))
 
 
+class LinkCustomerIn(BaseModel):
+    customer_code: str | None = None  # an existing customer to match the sender to
+    new_name: str | None = Field(None, min_length=2, max_length=120)  # or the name of a new prospect to create
+
+
+@router.post("/messages/{mid}/link-customer")
+async def link_customer(mid: str, body: LinkCustomerIn, user: dict = Depends(require("comms", "edit"))):
+    """OPS-14: an RFQ from an unknown sender can be matched to a customer, or turned into a new prospect, so it can be quoted."""
+    msg = await get_scoped("messages", mid, user, "Message")
+    if not await can(user, "sales", "create"):
+        raise HTTPException(403, "You don't have create access to sales")
+    if (msg.get("sender") or {}).get("type") != "unknown":
+        raise HTTPException(409, "This sender is already matched")
+    email = (msg.get("from_email") or "").strip().lower()
+    if not email or "@" not in email:
+        raise HTTPException(400, "Only an email sender can be matched here")
+    from app.modules.sales import customers as sales_customers  # shared helper lives in the sales service file
+    if body.customer_code:
+        cust = await db.customers.find_one({"code": body.customer_code, **scope_filter(user)})
+        if not cust:
+            raise HTTPException(404, "Customer not found")
+    elif body.new_name:
+        cust = await sales_customers.insert_customer(
+            {"_id": new_id("cus"), "name": body.new_name.strip(), "company_id": msg.get("company_id") or "JBE-PH", "country": "PH",
+             "industry": None, "address": None, "payment_terms_days": 30, "credit_limit": None, "currency": "PHP",
+             "account_owner_email": user.get("email"), "active": True, "prospect": True, "created_at": now(),
+             "created_by": user["_id"]}, user, reason=f"Created from message {mid}")
+    else:
+        raise HTTPException(422, "Pick a customer or give the new customer's name")
+    name = (msg.get("from_name") or email.split("@")[0]).strip() or email
+    con = await db.contacts.find_one({"customer_code": cust["code"], "email": email})
+    if not con:
+        con = {"_id": new_id("con"), "name": name if len(name) >= 2 else email, "email": email, "phone": None, "title": None,
+               "is_primary": not await db.contacts.count_documents({"customer_code": cust["code"]}), "decision_maker": False,
+               "customer_code": cust["code"], "company_id": cust["company_id"], "created_at": now()}
+        await db.contacts.insert_one(con)
+        await audit.log(user, "contact.created", "customer", cust["code"], after=con, company_id=cust["company_id"])
+    sender = {"type": "customer", "customer_code": cust["code"], "customer_name": cust["name"], "contact_id": con["_id"],
+              "name": con["name"]}
+    await db.messages.update_one({"_id": mid}, {"$set": {"sender": sender, "updated_at": now()}})
+    await audit.log(user, "message.sender_linked", "message", mid, after={"customer_code": cust["code"]}, company_id=msg.get("company_id"))
+    return out(await db.messages.find_one({"_id": mid}))
+
+
 @router.post("/messages/{mid}/draft-quote")
 async def draft_quote(mid: str, user: dict = Depends(require("comms", "edit"))):
     msg = await get_scoped("messages", mid, user, "Message")

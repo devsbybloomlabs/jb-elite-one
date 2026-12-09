@@ -406,6 +406,7 @@ def complete(system: str, prompt: str) -> str:
     ref_line = f"Order {ref} is currently {status}. " if status else ""
     has_ref = bool(_field(prompt, "Reference"))
     quote_line = (f"We have prepared quotation {ref} and will send it to you shortly. " if has_ref
+                  else "A colleague will review your request and follow up shortly. " if _field(prompt, "Quotation status")
                   else "We are preparing your quotation and will send it to you shortly. ")
     body = REPLY_TEMPLATES.get(cat, REPLY_TEMPLATES["general"]).format(ref=ref, ref_line=ref_line, quote_line=quote_line)
     missing = _field(prompt, "Items not quoted")
