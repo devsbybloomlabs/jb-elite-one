@@ -28,3 +28,32 @@ def test_ops1_buyer_raises_a_purchase_request_with_a_picked_part():
     pr = ok(requests.post(f"{BASE}/purchasing/requests", headers=h("buyer"),
                           json={"company_id": "JBE-PH", "lines": [{"sku": part["sku"], "qty": 2}]}))
     assert pr["lines"][0]["sku"] == sku
+
+
+# OPS-6: an email quoting the shipment's own tracking number is read as that shipment
+def test_ops6_carrier_email_with_own_number_is_not_a_mismatch():
+    from datetime import datetime, timezone
+    import uuid
+    from test_machine_ai import new_shipment
+    tn = f"LBC-77{uuid.uuid4().int % 10**7:07d}"
+    s = new_shipment(tn, 0)
+    r = ok(requests.post(f"{BASE}/logistics/shipments/{s['id']}/tracking/parse-email", headers=h("logistics"),
+                         json={"from_email": "notify@lbcexpress.com", "subject": f"Tracking update for {tn}",
+                               "body": f"Hello,\nYour parcel {tn} is in transit to the Laguna hub.\nLBC Express"}))
+    assert r["outcome"] != "mismatch", r
+    assert r["parsed"]["tracking_no"] == tn
+    # OPS-16: a refresh never shows a scan later than now
+    t = ok(requests.post(f"{BASE}/logistics/shipments/{s['id']}/tracking/refresh", headers=h("logistics")))
+    now = datetime.now(timezone.utc).isoformat()
+    assert t["events"] and all(e["at"] <= now for e in t["events"])
+    # the email about another shipment still is
+    other = ok(requests.post(f"{BASE}/logistics/shipments/{s['id']}/tracking/parse-email", headers=h("logistics"),
+                             json={"from_email": "notify@lbcexpress.com", "subject": "Tracking update",
+                                   "body": "Tracking number: ZZZ00000001 delivered"}))
+    assert other["outcome"] == "mismatch"
+
+
+def test_ops16_timeline_lines_use_day_words():
+    from app.modules.logistics.orders import day_words
+    assert day_words("carrier ETA 2026-12-14 is after the committed 2026-12-13") == \
+        "carrier ETA Dec 14, 2026 is after the committed Dec 13, 2026"

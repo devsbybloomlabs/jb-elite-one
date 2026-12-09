@@ -9,7 +9,7 @@ import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction, LoadError } from "@/components/biz";
 import Tracking from "./Tracking";
-import { fmtDay } from "../dayText";
+import { daysInText, fmtDay } from "../dayText";
 
 const SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "exception"];
 const STATUS_NAMES = { booked: "Booked", in_transit: "In transit", at_port: "At port", customs: "In customs", out_for_delivery: "Out for delivery", exception: "Exception" };
@@ -258,7 +258,7 @@ function OrderDetail() {
           {o.payments.map((p) => (
             <div key={p.id} className="border-b border-white/[0.06] py-2.5 text-sm last:border-0">
               <div className="flex flex-wrap justify-between gap-2"><span>{fmtDay(p.received_date)} · {PAY_METHODS.find((m) => m.value === p.method)?.label || label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
-              <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at BSP ${p.fx_rate_date || ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
+              <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at the BSP rate of ${fmtDay(p.fx_rate_date) || "the day"}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
             </div>
           ))}
         </Card>
@@ -276,7 +276,7 @@ function OrderDetail() {
           {o.events.map((e, i) => (
             <li key={i} className="relative text-sm">
               <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-jb" aria-hidden />
-              <p className="text-white/85">{e.text}</p>
+              <p className="text-white/85">{daysInText(e.text)}</p>
               <p className="text-xs text-white/40">{fmtDateTime(e.at)} · {e.by?.name}</p>
             </li>
           ))}

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.ai import gateway, llm, safety
 from app.core import audit, jobs
-from app.core.dates import local_today
+from app.core.dates import TZ, local_today
 from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import require, scope_filter
@@ -106,14 +106,17 @@ async def mark_delivered(ship: dict, ddate: str, received_by: str, by: dict, sou
 
 async def apply(ship: dict, result: dict, by: dict, source: str) -> dict:
     """Merge scan events, store the ETA and move the shipment status. Returns what changed."""
-    seen = {(e["at"].isoformat() if isinstance(e.get("at"), datetime) else str(e.get("at")), e.get("status"),
-             e.get("description")) for e in ship.get("tracking_events") or []}
+    # one scan per local day, status and text: a carrier that re-times a scan (or a refresh after a clock fix) does not
+    # add a second copy of it
+    def _key(at, e):
+        return (at.astimezone(TZ).date().isoformat(), e.get("status"), e.get("description"))
+    seen = {_key(_dt(e.get("at")), e) for e in ship.get("tracking_events") or [] if _dt(e.get("at"))}
     new = []
     for e in result.get("events") or []:
         at = _dt(e.get("at"))
         if not at or e.get("status") not in STATUSES:
             continue
-        key = (at.isoformat(), e["status"], e.get("description"))
+        key = _key(at, e)
         if key in seen:
             continue
         seen.add(key)
@@ -176,7 +179,9 @@ async def refresh(ship: dict, by: dict, source: str = "api") -> dict:
     if not ship.get("tracking_no"):
         raise HTTPException(409, "This shipment has no tracking number")
     courier = couriers.get_courier(ship.get("carrier"))
-    result = await courier.track(ship.get("carrier"), ship["tracking_no"], dispatched=ship.get("dispatched_date"))
+    created = _dt(ship.get("created_at"))  # dispatch creates the shipment, so this is the pickup time
+    result = await courier.track(ship.get("carrier"), ship["tracking_no"], dispatched=ship.get("dispatched_date"),
+                                 dispatched_at=created)
     return await apply(ship, result, by, f"{courier.name} {source}".strip())
 
 
@@ -215,7 +220,11 @@ async def process_email(ship: dict, from_email: str, subject: str, body: str, by
     data = await read_email(from_email, subject, body, company_id=ship["company_id"], ref=ship["_id"])
     if data is None:
         return {"outcome": "failed", "reason": "The AI could not read this email"}
-    if ship.get("tracking_no") and _norm(data.get("tracking_no")) != _norm(ship["tracking_no"]):
+    own = _norm(ship.get("tracking_no"))
+    if own and _norm(data.get("tracking_no")) != own and own in _norm(f"{subject}\n{body}"):
+        # OPS-6: the email quotes this shipment's own number; the reader just picked another token (a reference, a word)
+        data["tracking_no"] = ship["tracking_no"]
+    if ship.get("tracking_no") and _norm(data.get("tracking_no")) != own:
         return {"outcome": "mismatch", "parsed": data,
                 "reason": f"The email is about {data.get('tracking_no') or 'another shipment'}, "
                           f"not {ship['tracking_no']}"}

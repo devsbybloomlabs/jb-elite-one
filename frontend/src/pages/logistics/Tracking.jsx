@@ -34,9 +34,14 @@ export default function Tracking({ shipment, onChange }) {
     if (r) done();
   };
   const parse = async () => {
-    const r = await run("e", () => api.post(`${path}/parse-email`, mail), (res) => ({
+    // a mismatch or an unreadable email is not a success: show it as an error and keep the dialog open
+    const send = async () => {
+      const res = await api.post(`${path}/parse-email`, mail);
+      if (["mismatch", "failed"].includes(res.data.outcome)) throw Object.assign(new Error(res.data.reason), { response: { data: { detail: res.data.reason } } });
+      return res;
+    };
+    const r = await run("e", send, (res) => ({
       applied: "Carrier email read and applied", review: "Sent to logistics for review",
-      mismatch: res.data.reason, failed: res.data.reason,
     }[res.data.outcome] || "Done"));
     if (r) { setEmailOpen(false); setMail({ from_email: "", subject: "", body: "" }); done(); }
   };

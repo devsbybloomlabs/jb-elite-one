@@ -82,7 +82,10 @@ STATUS_WORDS = [("exception", r"failed|unable to deliver|not available|exception
                 ("out_for_delivery", r"out for delivery|with (our|the) courier for delivery"),
                 ("customs", r"customs|clearance"),
                 ("at_port", r"arrived at (the )?port|at port|vessel")]
-TN_RX = re.compile(r"(?:tracking|waybill|awb|consignment)\s*(?:number|no\.?|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,})", re.I)
+# a tracking number has at least one digit, so "Tracking update for LBC-778812345" reads the number, not "update"
+TN_RX = re.compile(r"(?:tracking|waybill|awb|consignment)\s*(?:number|no\.?|#)?\s*[:#]?\s*(?:for\s+|of\s+)?"
+                   r"((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{4,})", re.I)
+TN_ANY_RX = re.compile(r"\b((?=[A-Z-]*\d)[A-Z]{2,5}-?\d[A-Z0-9-]{4,})\b", re.I)
 ETA_RX = re.compile(r"(?:estimated delivery|eta|expected delivery)(?: date)?\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})", re.I)
 EVENT_RX = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})\s*[|\-]\s*([^|]+?)\s*[|\-]\s*(.+?)\s*$", re.M)
 
@@ -98,7 +101,7 @@ def _status(text: str) -> str:
 def carrier_email(prompt: str) -> dict:
     subject = _field(prompt, "Subject")
     body = prompt.split("\n\n", 1)[1] if "\n\n" in prompt else prompt
-    m = TN_RX.search(f"{subject}\n{body}")
+    m = TN_RX.search(f"{subject}\n{body}") or TN_ANY_RX.search(f"{subject}\n{body}")
     tn = m.group(1).upper() if m else ""
     events = [{"at": f"{d}T{t}:00+08:00", "status": _status(desc), "location": loc.strip(), "description": desc.strip()}
               for d, t, loc, desc in EVENT_RX.findall(body)]
