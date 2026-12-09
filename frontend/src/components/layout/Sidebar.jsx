@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronDown, House, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { ChevronDown, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
+import { useLive } from "@/lib/live";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { brandName, plainOf } from "@/lib/brand";
 import { ProfileRow } from "@/components/layout/MeSheet";
@@ -22,9 +23,12 @@ const useStored = (key, fallback) => {
 };
 
 // Open-item counts shown on nav rows. Only modules the user can open are asked; failures keep the last count.
-function useNavBadges(modules) {
+// They are refetched when the page changes, when the tab is shown again, when an approval changes (live event), and
+// shortly after any successful write the person makes (create, assign, approve), so a badge never lags behind an action.
+function useNavBadges(modules, pathname) {
   const [badges, setBadges] = useState({});
   const has = useMemo(() => new Set((modules || []).map((m) => m.key)), [modules]);
+  const loadRef = useRef(() => {});
   useEffect(() => {
     let live = true;
     const load = async () => {
@@ -37,10 +41,28 @@ function useNavBadges(modules) {
       await Promise.all(jobs.map(async ([key, fn]) => { try { next[key] = await fn(); } catch { /* keep last */ } }));
       if (live) setBadges((b) => ({ ...b, ...next }));
     };
+    let timer = null;
+    const soon = (ms = 400) => { clearTimeout(timer); timer = setTimeout(load, ms); };
+    loadRef.current = soon;
     load();
     const t = setInterval(load, 60000);
-    return () => { live = false; clearInterval(t); };
+    const onShow = () => document.visibilityState === "visible" && soon(0);
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    window.addEventListener("jb:counts", soon);
+    // any write that succeeded may have changed a count
+    const id = api.interceptors.response.use((r) => {
+      const m = (r.config?.method || "get").toLowerCase();
+      if (m !== "get" && m !== "head" && !/\/(activity\/presence|location|sync)/.test(r.config?.url || "")) soon(600);
+      return r;
+    });
+    return () => {
+      live = false; clearInterval(t); clearTimeout(timer); api.interceptors.response.eject(id);
+      document.removeEventListener("visibilitychange", onShow); window.removeEventListener("focus", onShow); window.removeEventListener("jb:counts", soon);
+    };
   }, [has]);
+  useEffect(() => { loadRef.current(300); }, [pathname]);
+  useLive(["approval", "resync"], () => loadRef.current(200));
   return badges;
 }
 
@@ -49,7 +71,7 @@ export function useSidebarState(sections, pathname, modules) {
   const [open, setOpen] = useStored(OPEN_KEY, ["overview"]);
   const [pinned, setPinned] = useStored(PINNED_KEY, []);
   const [lastPaths, setLastPaths] = useStored(LAST_KEY, {});
-  const badges = useNavBadges(modules);
+  const badges = useNavBadges(modules, pathname);
 
   // The rail swaps in at once (like bloom-one): no staged fade/re-render while the width animates.
   const setCollapsed = setCollapsedFlag;
@@ -213,7 +235,10 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
   const sections = useMemo(() => {
     const byKey = Object.fromEntries((modules || []).map((m) => [m.key, m]));
     const items = pinned.filter((k) => byKey[k]).map((k) => byKey[k]);
-    return items.length ? [{ key: "pinned", label: "Pinned", icon: Star, items }, ...baseSections] : baseSections;
+    if (!items.length) return baseSections;
+    // a pinned module leads the list and is not repeated in its own group
+    const rest = baseSections.map((s) => ({ ...s, items: s.items.filter((m) => !pinned.includes(m.key)) })).filter((s) => s.items.length);
+    return [{ key: "pinned", label: "Pinned", icon: Star, items }, ...rest];
   }, [baseSections, modules, pinned]);
 
   const ctx = useMemo(() => state, [state]);
@@ -242,12 +267,15 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
             {sections.map((s) => (rail
               ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} isFlyOpen={fly?.key === s.key}
                           onOpenFly={(key, top) => setFly((f) => (f?.key === key ? null : { key, top }))} />
-              : <Section key={s.key} section={s} isOpen={open.includes(s.key)} isActive={s.key === activeKey}
+              : s.items.length === 1 && s.key !== "pinned"
+                ? <ModuleRow key={s.key} item={s.items[0]} onNavigate={onNavigate} />  /* a group of one is just a link */
+                : <Section key={s.key} section={s} isOpen={open.includes(s.key)} isActive={s.key === activeKey}
                          onToggle={() => toggle(s.key)} onNavigate={onNavigate} />))}
           </nav>
         </div>
 
         <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 pt-1 ${rail ? "items-center" : ""}`}>
+          <PersonalLink to="/help" label={brandName("help")} plain={plainOf("help")} icon={LifeBuoy} rail={rail} onNavigate={onNavigate} />
           <ProfileRow rail={rail} onNavigate={onNavigate} />
         </div>
       </div>

@@ -29,7 +29,8 @@ export const modulePath = (key) => MODULE_META[key]?.path || `/m/${key}`;
 // Sidebar sections. Each groups modules; a section renders only when the user can open one of them.
 export const NAV_SECTIONS = [
   { key: "overview", label: "Overview", icon: House, modules: ["dashboard", "kpi", "intel", "approvals", "ai"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, modules: ["sales", "field", "marketing", "comms", "support"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, modules: ["sales", "field", "marketing"] },
+  { key: "communication", label: "Communication", icon: Inbox, modules: ["comms", "support"] },
   { key: "operations", label: "Operations", icon: Package, modules: ["inventory", "purchasing", "logistics", "service"] },
   { key: "finance", label: "Finance", icon: CircleDollarSign, modules: ["finance", "expenses"] },
   { key: "people", label: "People", icon: Users, modules: ["hr"] },
