@@ -112,7 +112,7 @@ function Shell() {
       </Sheet>
 
       <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
-        <header className="surface-raised mb-5 flex items-center gap-3 rounded-2xl light:px-3 light:py-2">
+        <header className="surface-raised mb-5 flex items-center gap-0.5 rounded-2xl sm:gap-3 light:px-2 light:py-2 sm:light:px-3">
           <button data-tour="menu" aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
             <Menu size={20} />
           </button>
