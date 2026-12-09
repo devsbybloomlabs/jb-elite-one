@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import Pager, { PAGE_SIZES } from "@/components/ui/Pager";
 import { exportUrl } from "@/lib/api";
 import { Empty } from "@/components/ui";
+import InfoTip from "@/components/ui/InfoTip";
 
 /**
  * columns: [{ key, label, render?(row), className? }]
@@ -38,8 +39,13 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
-            <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/40">
-              {columns.map((c) => <th key={c.key} className={`px-4 py-3 font-semibold ${c.className || ""}`}>{c.label}</th>)}
+            <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/55">
+              {columns.map((c) => (
+                <th key={c.key} className={`px-4 py-3 font-semibold ${c.className || ""}`}>
+                  {c.label}
+                  {typeof c.label === "string" && c.info !== false && <InfoTip label={c.label} text={c.info || undefined} size={12} className="ml-1 normal-case" />}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>

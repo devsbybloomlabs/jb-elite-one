@@ -1,0 +1,161 @@
+/**
+ * Page titles, card headings and tab names. [what this is, where its data comes from, what to do here].
+ * Shown by the "i" that PageHeader, Card and SectionTabs add automatically when a label has an entry.
+ */
+const DATA = {
+  // ---- Overview and shell ----
+  "sign-off desk": ["Every request that needs a person's yes or no: expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave.", "Requests are routed by the authority matrix (amount and type) to the person at each step.", "Open a request, read the details and the AI check, then approve, reject or send back. Waiting here blocks someone else's work."],
+  "approvals": ["Requests waiting for a decision, and the ones you started.", "Routed by the authority matrix by type and amount.", "Decide the ones waiting on you first."],
+  "approvals and team": ["Claims and cash advances waiting on you, with the AI check and the budget position.", "Claims whose current approval step is yours, plus your team's recent ones.", "Read the AI and budget badges, then approve or reject with a comment."],
+  "ace (ai) review queue": ["Actions the AI was not sure about, or that always need a person.", "Low confidence, out of rulebook or always-human actions are queued here.", "Approve or correct each one so the AI learns what to do next time."],
+  "ai review queue": ["Actions the AI was not sure about, or that always need a person.", "Low confidence, out of rulebook or always-human actions are queued here.", "Approve or correct each one so the AI learns what to do next time."],
+  "control room": ["Where the administrators manage users, roles, rules, jobs and the audit trail.", "Everything here changes how the whole system behaves, and each change is written to the audit trail.", "Change things carefully and give a reason when asked."],
+  "help desk": ["Step-by-step guides for every part of JB Elite One, with search and an Ask box.", "Guides are written for each module and cited in answers.", "Search the guide, or ask in plain words how to do something."],
+  "notifications": ["Everything the system has told you: approvals, mentions, task and ticket changes.", "Notifications come from events that involve you.", "Open an item to act. Mark all read to start clean."],
+  "account and security": ["Your sign-in details, theme and multi-factor setup.", "Stored on your user record.", "Turn on multi-factor sign-in and keep your password private."],
+  "tasks": ["Your tasks from email, messages, visits and colleagues.", "Created by people, by the AI from emails, and from visits and follow-ups.", "Work the list top down. Update status as you go so your score card is accurate."],
+  "inbox": ["Every email and message, read and sorted by the AI, then routed to the right person.", "The mailbox connection feeds the AI pipeline that classifies, extracts and routes.", "Check what is waiting for you and correct any wrong sorting so it improves."],
+
+  // ---- Sales ----
+  "customers": ["Customers, contacts and decision-makers.", "Customer records, with installed units and open deals counted from linked data.", "Search before you create a new customer to avoid duplicates."],
+  "sales pipeline": ["Leads, customer RFQs, quotations and POs in one place.", "Each deal sits in a stage. Dragging a card moves its stage.", "Move deals along, log what happened, and mark lost ones with a reason."],
+  "quotations": ["Quotes to customers, with prices, discounts and approvals.", "Built from catalog prices; discounts above the limit need approval.", "Send, follow up, and record the PO when it arrives."],
+  "equipment due for replacement or upgrade": ["Machines at customers that are near the end of their expected life.", "Install date plus expected life, or the replace-by date on the machine.", "Start a conversation about a replacement before the customer calls a competitor."],
+  "equipment due": ["Machines at customers that are near the end of their expected life.", "Install date plus expected life, or the replace-by date on the machine.", "Start a conversation about a replacement before the customer calls a competitor."],
+  "customer visits": ["Visits by your sales team: planned, on site and finished.", "Created from the visit plan, with GPS check-in and minutes.", "Plan next visits and make sure minutes are filed after each."],
+  "visits": ["Visits by your sales team: planned, on site and finished.", "Created from the visit plan, with GPS check-in and minutes.", "Plan next visits and make sure minutes are filed after each."],
+  "customer heat map": ["A map of customers coloured by how much they buy and how often they are visited.", "PO value and visit counts per customer location.", "Look for large accounts that are not being visited."],
+  "heat map": ["A map of customers coloured by how much they buy and how often they are visited.", "PO value and visit counts per customer location.", "Look for large accounts that are not being visited."],
+  "visit-to-po matching": ["Links each PO to the visit or forecast that led to it, which decides the commission rate.", "Looks for visits and forecasts for the customer inside the matching window before the PO.", "Confirm the suggestions and fix wrong ones before the commission run."],
+  "targets and commission forecast": ["Each rep's target, progress and the commission they are heading for.", "PO value against target, with the commission policy applied.", "Use it in one-to-ones to see who needs help."],
+  "targets": ["Targets set for people, departments or companies, and progress against them.", "Targets come from the targets screen, actuals from POs, invoices and tasks.", "Confirm targets are right before using the results."],
+  "targets against actuals": ["Each target next to what has actually happened.", "Actuals from POs, invoices, tickets and tasks.", "Look at the biggest gaps first."],
+
+  // ---- Intelligence (Radar) ----
+  "radar": ["Forecasts, cross-sell leads, competitors and market signals in one place.", "Built from the pipeline, visits, machines and the market feed.", "Start with Forecast, then Shortfalls for what to do about it."],
+  "sales forecast": ["Actual POs plus open deals and visit signals expected in the period, in PHP.", "Each open deal counts at its probability; best, likely and worst cases are shown.", "Compare with target. If short, open Shortfalls for actions."],
+  "forecast": ["Actual POs plus open deals and visit signals expected in the period.", "Deals weighted by stage probability and visit signals.", "Compare with target. If short, open Shortfalls for actions."],
+  "closing probability": ["How likely each open deal is to close, and why.", "Stage, visit signals, customer history and deal age.", "Spend time on high-value deals with middling probability, where effort moves the odds."],
+  "shortfalls against target": ["Where the forecast falls short of target, and the actions that could close the gap.", "Target minus the likely forecast, by rep, product or customer.", "Turn an action into a task so someone owns it."],
+  "shortfalls": ["Where the forecast falls short of target, and the actions that could close the gap.", "Target minus the likely forecast, by rep, product or customer.", "Turn an action into a task so someone owns it."],
+  "cross-sell": ["Products a customer is likely to want next, based on what similar customers bought.", "Compares each customer's installed base with customers who are alike.", "Take the best ideas to the next visit."],
+  "competitors": ["Competitor machines installed at your customers and prospects, by brand and model.", "Entered from visits, quotes and the market feed.", "Add what you see on site so the picture stays current."],
+  "comparison sheets": ["Side-by-side sheets comparing our models with a competitor's.", "Specs and prices you maintain, shown in PHP at the BSP rate.", "Print or share one before a customer meeting."],
+  "comparison": ["Side-by-side sheets comparing our models with a competitor's.", "Specs and prices you maintain, shown in PHP at the BSP rate.", "Print or share one before a customer meeting."],
+  "markets": ["By country: customers, prospects, competitor units and the untapped potential.", "Counts from customer and competitor records plus estimated market size.", "Pick the market with the most untapped potential for the next push."],
+  "target accounts": ["Competitor accounts ranked by how winnable they look, with a penetration plan.", "Ranks by installed units, age, recent changes, visit notes and market news.", "Take the top accounts into the visit plan."],
+  "market research briefs": ["AI-written research briefs on a company, market or competitor, with cited sources.", "The AI reads your records and the market feed and cites what it used.", "Check the sources before you rely on a claim."],
+  "briefs": ["AI-written research briefs on a company, market or competitor, with cited sources.", "The AI reads your records and the market feed and cites what it used.", "Check the sources before you rely on a claim."],
+
+  // ---- Field and marketing ----
+  "fieldwork": ["Visits, check-ins, minutes and the territory map for the sales team.", "Rep GPS check-ins and the notes they file.", "Check the day's visits and who is on site."],
+  "leads": ["People and companies who asked about JB Elite, from the website, Bloom and campaigns.", "Leads arrive through the Bloom connection and the website form, then match to customers.", "Attach a possible match or create a customer, then assign an owner."],
+  "inbound": ["Messages and replies coming in from campaigns and the Bloom connection.", "Synced from Bloom Engage.", "Reply or turn good ones into leads."],
+  "campaigns": ["Marketing campaigns, what was sent and what came back.", "Synced from Bloom Engage.", "Look at replies and leads by campaign to see what works."],
+  "credits & licence": ["Bloom credits left, usage and the licence.", "Credits are bought in packs and used by sends and syncs.", "Reload before the projected run-out date."],
+
+  // ---- Support and service ----
+  "teams support": ["Client chats on Microsoft Teams handled by the AI agent.", "The agent answers from approved knowledge and opens tickets when it cannot.", "Check conversations the agent handed over."],
+  "approved knowledge": ["Answers the AI support agent is allowed to give.", "Written and approved by staff.", "Add and approve answers for questions that come up often."],
+  "service tickets": ["Machine problems from Teams, email, phone and the client portal, with SLA times.", "Each ticket carries an SLA deadline based on priority.", "Triage new ones, dispatch an engineer, and watch the SLA."],
+  "sla watch": ["Open tickets close to or past their SLA deadline.", "Deadline minus now, per ticket.", "Dispatch or escalate anything near the line."],
+  "dispatch and engineer map": ["Where engineers are and which tickets are waiting for one.", "Engineer locations from check-ins, tickets by site.", "Assign the nearest qualified engineer."],
+  "machines": ["Customer machines on record, with their history, contracts and risk.", "Created from sales and service records and machine exports.", "Open a machine to see its tickets and risk before visiting."],
+  "repair kpis": ["How repairs are going: first-time fix, speed, repeat failures.", "Calculated from tickets and work orders.", "Look at engineers or machines that stand out."],
+  "my jobs": ["The jobs assigned to you today and next.", "Work orders assigned to you.", "Check in on arrival, finish the after-work report and note the next PM date."],
+  "pm and contracts": ["Preventive maintenance plans and service contracts, with due dates.", "Next PM date comes from the last visit plus the interval.", "Book visits before they fall due."],
+  "work orders": ["Jobs given to engineers to fix a ticket or do maintenance.", "Created from tickets or PM schedules.", "Open one to check in, add parts and file the report."],
+  "technical support assistant": ["An AI helper for engineers that suggests causes and fixes.", "Reads the machine, its history and the fault description.", "Use it as a second opinion, then confirm on site."],
+
+  // ---- Operations ----
+  "stock": ["What is in stock, reserved and free to sell, by item and location.", "On hand minus reserved gives free stock.", "Check free stock before you promise a delivery date."],
+  "stock movements": ["Every stock change: receipts, issues, adjustments and reservations.", "Written by the stock service whenever stock changes.", "Search by item to trace where it went."],
+  "reorder alerts": ["Items below their safety stock that probably need an order.", "Free stock is compared with safety stock and the supplier lead time.", "Raise a purchase request for the urgent ones."],
+  "purchase requests": ["Requests to buy something, waiting to become a purchase order.", "Raised by staff or from reorder alerts.", "Approve and convert to a purchase order."],
+  "supplier rfqs": ["Price requests sent to suppliers and what came back.", "Created from customer RFQs and reorder needs.", "Compare replies and pick a supplier."],
+  "purchase orders": ["Orders placed with suppliers, with their status and dates.", "Created from approved requests.", "Chase orders past their supplier date."],
+  "supplier invoices": ["Invoices from suppliers, matched to orders and receipts.", "Three-way match: order, goods received and invoice.", "Fix mismatches before paying."],
+  "supplier lead times": ["How long each supplier really takes compared with what they promise.", "Order date to arrival date, averaged.", "Use the buffers when you promise delivery dates."],
+  "scorecards": ["How suppliers or customers score on the things we track.", "Weights and flag rules are placeholders until JB Elite confirms them.", "Raise problems with low-scoring suppliers."],
+  "customer orders": ["Customer orders being fulfilled, with committed delivery dates.", "Created from won quotations.", "Look at late ones and change a date with a reason."],
+  "shipments": ["Goods on the way to customers or from suppliers, with carrier and tracking.", "Carrier emails and tracking numbers update the status.", "Chase delayed shipments and confirm delivery."],
+  "payments received": ["Customer payments received and which invoices they cleared.", "Entered by Treasury when money arrives.", "Check anything unallocated."],
+
+  // ---- Finance (Treasury) ----
+  "summary": ["The picture of the books at a glance: cash, receivables, payables and profit.", "Balance sheet as of today, profit and loss from the start date.", "Use the chips to jump to what needs doing."],
+  "insights": ["What the AI analyst noticed in the books.", "The analyst reads invoices, payments and trends.", "Open each insight and act or dismiss it."],
+  "bank and cash accounts": ["Your bank and cash accounts with their balances.", "Opening balance plus posted transactions.", "Open an account to see its transactions."],
+  "receipts": ["Money received from customers, allocated to invoices.", "Each receipt can cover several invoices.", "Allocate every receipt so receivables stay right."],
+  "new receipt": ["Record money received from a customer.", "Posts to the ledger when created.", "Pick the customer, then allocate to their invoices."],
+  "payments": ["Money paid out to suppliers and others.", "Direct payments go through the payment approval.", "Check approvals so suppliers are paid on time."],
+  "new payment": ["Record a payment to a supplier or other payee.", "Posts to the ledger after approval.", "Pick the payee and the invoices it settles."],
+  "transfers": ["Moves of money between your own bank and cash accounts.", "Posts a pair of journal lines.", "Record transfers so balances match the bank."],
+  "bank reconciliations": ["Checks that the books match the bank statement.", "Statement lines are matched to receipts, payments and journals.", "Match every line, then confirm the difference is zero."],
+  "sales invoices": ["Invoices to customers, with what each still owes.", "Created from billing milestones and one-off charges; posted when created.", "Chase overdue ones with reminders."],
+  "new sales invoice": ["Create an invoice to a customer.", "Posts to the ledger when you click Create.", "Check customer, items and tax before creating."],
+  "purchase invoices": ["Invoices from suppliers that you owe.", "Matched against orders and receipts.", "Schedule payment by due date."],
+  "suppliers": ["Supplier records, with scores and open balances.", "Entered by purchasing.", "Check scores before placing large orders."],
+  "reports": ["Financial reports: profit and loss, balance sheet, cash flow, trial balance and more.", "Built live from the ledger.", "Pick the period and export to Excel or PDF."],
+  "financial statements": ["The main statements for a period.", "Built live from the ledger.", "Pick the period and export for the accountant."],
+  "journal entries": ["Every posted journal, immutable and balanced.", "Posted by invoices, payments and manual entries.", "Reverse a mistake with a new entry, never edit."],
+  "fixed assets": ["Equipment and vehicles the company owns, with depreciation.", "Cost minus depreciation over the useful life.", "Run depreciation monthly."],
+  "credit and debit notes": ["Adjustments to invoices after they are issued.", "Credit notes reduce what a customer owes; debit notes increase it.", "Always link the note to its invoice."],
+  "budget and segments": ["Budgets by account and the segments they are split into.", "Monthly figures against actuals.", "Adjust budgets that no longer fit."],
+  "general ledger": ["Every transaction posted to an account.", "From journal entries.", "Filter by account to trace a figure."],
+
+  // ---- Expenses ----
+  "expenses": ["Claims, cash advances and petty cash.", "Claims go through approval; approved ones flow to payroll or the books.", "Claim as you spend with a receipt photo."],
+  "my claims": ["Expense claims you submitted, with their status.", "Each claim has receipt, amount and category.", "Submit new ones soon after spending."],
+  "new claim": ["Claim back money you spent for work.", "The AI reads the receipt and checks it before approval.", "Take or upload a photo, check the details and submit."],
+  "advances and petty cash": ["Cash advances you hold and petty cash funds.", "Advances are liquidated with receipts.", "File receipts before the cutoff."],
+  "liquidation": ["Accounting for a cash advance with receipts, returns or deductions.", "Advance minus receipts, returns and deductions leaves what is open.", "Finish liquidation before the cutoff."],
+  "review queue": ["Claims flagged by the AI or a rule for a person to check.", "Flags come from the AI receipt check and expense rules.", "Open each flag and approve, correct or reject."],
+
+  // ---- HR (People Hub) ----
+  "people": ["People and teams, their performance and measures.", "Built from attendance, tasks and sales data.", "Use it in one-to-ones."],
+  "employees": ["Everyone who works here, with their position, manager and pay basis.", "Employee records kept by HR.", "Keep records current. Payroll and access follow them."],
+  "attendance": ["Who clocked in and out, when and where.", "Clock-ins with photo and location where the attendance rule asks.", "Fix missing clock-outs before payroll."],
+  "monthly summary": ["Each person's month: days present, late, absent and leave.", "Adds up clock-ins and approved leave.", "Review before payroll closes."],
+  "leave and overtime": ["Leave and overtime requests waiting for decision.", "Requests go to the department head.", "Approve or reject promptly."],
+  "my leave": ["Your leave balance and leave requests.", "Balance builds up under the leave policy.", "Request leave early so it can be approved."],
+  "my overtime": ["Your overtime requests and their status.", "Approved overtime goes to payroll.", "Request before working extra hours."],
+  "my requests": ["HR and admin requests you made.", "Each request has a status.", "Follow up on anything waiting too long."],
+  "payroll": ["Payroll runs: earnings, deductions and net pay for each period.", "Computed from attendance, approved overtime, commissions and statutory tables (placeholders until confirmed).", "Review flagged people before approving a run."],
+  "payroll parallel run": ["Compares this platform's payroll with the current tool before going live.", "Net pay per employee from both sides.", "Fix every flagged difference before switching."],
+  "recruitment and onboarding": ["Open positions, candidates and onboarding checklists.", "Maintained by HR.", "Keep candidate status current."],
+  "skills and training": ["Skills, certifications and training for people, used to find who can do a job.", "Entered by HR and engineers.", "Keep certifications and expiry dates current."],
+  "statutory reports": ["Government reports from payslips: contributions, withholding and remittances.", "Built from payslip lines. Reimbursements are not compensation; commissions are.", "Check the figures against the agency forms before filing."],
+  "geofences": ["Places where clocking in is expected, with a radius.", "Clock-ins are checked against these circles.", "Add each office and site with the right radius."],
+  "organisation": ["Companies, departments and reporting lines.", "Maintained by HR and admin.", "Update it when structures change."],
+  "assets and admin requests": ["Company equipment and admin requests from staff.", "Tracked per person.", "Collect assets back when people leave."],
+  "my space": ["Your own attendance, leave, payslips and details in one place.", "Pulled from your employee record.", "Check your payslip and tell HR about mistakes."],
+
+  // ---- KPI (Scoreboard) ----
+  "scoreboard": ["Targets, scores, incentives and commission runs.", "Built from POs, invoices, tickets and tasks.", "Check progress weekly, not at month end."],
+  "kpi dashboard": ["Sales, service and people measures for the companies and departments you look after.", "Monthly figures against targets.", "Look at the red measures first."],
+  "sales funnel": ["The path from field work to gross profit for the period, with conversion at each step.", "Visits, RFQs, quotes, POs, invoices and profit counted in the period.", "Find the step with the weakest conversion."],
+  "commission runs": ["Commission calculated and approved for a period.", "Created per period; goes for approval, then to payroll.", "Check each run's lines before submitting."],
+  "incentive report": ["Incentives earned beyond commission.", "From incentive rules.", "Check the rules reflect the current plan."],
+  "performance": ["How each person or team is doing on their measures.", "Targets against actuals.", "Share with the people involved."],
+  "my kpis": ["Your own scores and targets.", "Built from your sales, tasks and tickets.", "Know your numbers before your one-to-one."],
+  "leaderboard": ["People ranked by how they are doing against target.", "Sorted by attainment.", "Use it to spot who to learn from and who to support."],
+
+  // ---- Command Deck ----
+  "command deck": ["The CEO's live view: sales, cash, operations and people, with an AI Ask box.", "Live figures in PHP at the latest BSP rate.", "Pick the period and filters, then drill into what looks wrong."],
+  "ceo dashboard": ["The CEO's live view: sales, cash, operations and people, with an AI Ask box.", "Live figures in PHP at the latest BSP rate.", "Pick the period and filters, then drill into what looks wrong."],
+  "operations": ["Open work across sales, purchasing, logistics and finance.", "Counts and values of open quotations, orders, deliveries and balances.", "Open any tile for the list behind it."],
+  "performance by subject": ["One subject at a time: sales, service, KPIs, engineers, machines, competitors.", "Tabs read from the same data as each module.", "Pick a tab for the story behind the headline numbers."],
+
+  // ---- Admin ----
+  "users": ["People who can sign in, with their roles and companies.", "User records with role and company access.", "Give the minimum access needed. Deactivate leavers."],
+  "roles": ["What each role can see and do in each module.", "Permissions by module and action.", "Change roles with care; it affects everyone who has them."],
+  "rules & approvals": ["The rules that drive the system and the approval chains.", "Each rule is a stored setting; the authority matrix sets who approves what by amount.", "Change a rule and give a reason; it goes to the audit trail."],
+  "audit trail": ["A permanent record of who changed what and when.", "Written automatically on every change.", "Search by person, action or date."],
+  "data import": ["Bring records in from spreadsheets.", "Maps your columns to fields and checks rows before saving.", "Try a small file first."],
+  "exchange rates": ["The rates used to show everything in PHP.", "Latest BSP rates, refreshed automatically.", "Override only if the source is wrong."],
+  "jobs": ["Background jobs that sync and run reminders.", "Scheduled in the app.", "Run one by hand or check why one failed."],
+  "ai usage": ["How much the AI has been used and what it cost.", "Every model call is logged with tokens and result.", "Watch for failures and spikes."],
+  "announce": ["Send a message to everyone or a group.", "Goes to notifications and the feed.", "Keep it short."],
+};
+
+export default DATA;

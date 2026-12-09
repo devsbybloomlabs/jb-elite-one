@@ -48,7 +48,7 @@ function RunDetail({ id }) {
           <>
             {["draft", "computed", "rejected"].includes(r.status) && <Button variant={r.status === "draft" ? "primary" : "ghost"} busy={busy === "c"} onClick={() => act("c", "compute", "Computed")}>{r.status === "draft" ? "Compute" : "Recompute"}</Button>}
             {["computed", "rejected"].includes(r.status) && <Button busy={busy === "s"} onClick={() => act("s", "submit", "Sent for approval")}>Submit for approval</Button>}
-            {r.status === "approved" && <Button onClick={() => setPaidOn(todayIso())}>Mark paid</Button>}
+            {r.status === "approved" && <Button info="Mark paid" onClick={() => setPaidOn(todayIso())}>Mark paid</Button>}
             {!["approved", "paid", "cancelled"].includes(r.status) && <Button variant="danger" busy={busy === "x"} onClick={() => setCancelReason("")}>Cancel run</Button>}
           </>
         )} />

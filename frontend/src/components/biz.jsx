@@ -3,7 +3,7 @@
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useMatch, useResolvedPath } from "react-router-dom";
 import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
@@ -19,16 +19,27 @@ import {
 import { cn } from "@/lib/utils";
 import InfoTip from "@/components/ui/InfoTip";
 
+// One tab. Its "i" (what the tab is for) shows on hover and on the open tab, so a row of tabs stays calm.
+function SectionTab({ t }) {
+  const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end });
+  return (
+    <span className="group/tab flex shrink-0 items-center">
+      <NavLink to={t.to} end={t.end}
+        className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
+          isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
+        {t.label}
+      </NavLink>
+      {typeof t.label === "string" && (
+        <InfoTip label={t.label} size={12} className={cn("-ml-2 mr-1 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100", active && "opacity-100")} />
+      )}
+    </span>
+  );
+}
+
 export function SectionTabs({ tabs }) {
   return (
     <nav aria-label="Section" className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1">
-      {tabs.map((t) => (
-        <NavLink key={t.to} to={t.to} end={t.end}
-          className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
-            isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
-          {t.label}
-        </NavLink>
-      ))}
+      {tabs.map((t) => <SectionTab key={t.to} t={t} />)}
     </nav>
   );
 }
@@ -129,7 +140,7 @@ export function KeyVals({ items, narrow }) {
     <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-3 text-sm", !narrow && "sm:grid-cols-3 lg:grid-cols-4")}>
       {items.filter(Boolean).map(([k, v]) => (
         <div key={k} className="min-w-0">
-          <dt className="text-xs text-white/40">{k}</dt>
+          <dt className="flex items-center gap-1 text-xs text-white/40">{k}{typeof k === "string" && <InfoTip label={k} size={12} />}</dt>
           <dd className="mt-0.5 truncate text-white/85">{v ?? "-"}</dd>
         </div>
       ))}
@@ -172,7 +183,7 @@ export function Card({ title, actions, children, className }) {
     <section className={cn("card p-5", className)}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="card-title">{title}</h2>}
+          {title && <h2 className="card-title flex items-center gap-1.5">{title}{typeof title === "string" && <InfoTip label={title} size={15} />}</h2>}
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
       )}
