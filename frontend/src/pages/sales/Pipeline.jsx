@@ -61,22 +61,25 @@ const RANGES = [{ value: "30", label: "Last 30 days" }, { value: "90", label: "L
 /** Squadzip-style summary: Won / Lost / Active and how many deals pass each stage, for deals created in the range. */
 function Summary({ mine, refresh }) {
   const [days, setDays] = useState("90");
+  const [more, setMore] = useState(false);  // phones: the stage breakdown and range stay one tap away so the board is the first thing seen
   const start = localToday(new Date(Date.now() - (Number(days) - 1) * 86400000));
   const { data } = useApi("/opportunities/summary", { mine, start, refresh });
-  const fig = (n, label, tone = "text-white") => (
+  const fig = (n, label, tone = "text-white", short) => (
     <div>
-      <p className={`text-[30px] font-semibold leading-none tracking-tight tabular-nums ${tone}`}>{n ?? "–"}</p>
-      <p className="mt-1.5 flex items-center gap-1 text-[13px] text-white/60">{label}<InfoTip label={label} /></p>
+      <p className={`text-[24px] font-semibold leading-none tracking-tight tabular-nums md:text-[30px] ${tone}`}>{n ?? "–"}</p>
+      <p className="mt-1.5 flex items-center gap-1 text-[13px] text-white/60">{short || label}<InfoTip label={label} /></p>
     </div>
   );
   return (
     <section aria-label="Pipeline summary" className="mb-4 rounded-[20px] bg-ink-800 p-4 md:p-5">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+      <div className="grid grid-cols-4 items-end gap-x-3 gap-y-4 md:flex md:flex-wrap md:gap-x-8">
         {fig(data?.won, "Won")}
         {fig(data?.lost, "Lost")}
         {fig(data?.active, "Active")}
-        {fig(data?.pass_through != null ? `${data.pass_through}%` : null, "Total pass-through rate", "text-jb-soft")}
-        <div className="ml-auto flex items-center gap-2">
+        {fig(data?.pass_through != null ? `${data.pass_through}%` : null, "Total pass-through rate", "text-jb-soft", "Passed")}
+        <button type="button" data-compact aria-expanded={more} onClick={() => setMore((v) => !v)}
+          className="col-span-4 min-h-11 rounded-full text-[13px] font-semibold text-jb-soft md:hidden">{more ? "Hide details" : "Range and stages"}</button>
+        <div className={`${more ? "col-span-4 flex" : "hidden"} items-center gap-2 md:ml-auto md:flex`}>
           <Select aria-label="Date range" value={days} onChange={(e) => setDays(e.target.value)} options={RANGES} />
           <a href={exportUrl("opportunities", "xlsx")} className="rounded-full px-4 py-2 text-[14px] font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white">
             Export to XLS
@@ -84,7 +87,7 @@ function Summary({ mine, refresh }) {
         </div>
       </div>
       {data && (
-        <ol aria-label="Pass-through by stage" className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-[13px]">
+        <ol aria-label="Pass-through by stage" className={`${more ? "flex" : "hidden"} md:flex mt-4 flex-wrap items-center gap-x-6 gap-y-1.5 text-[13px]`}>
           <li className="-mr-4"><InfoTip label="Pass-through by stage" /></li>
           {data.steps.map((s) => (
             <li key={s.key} className="text-white/65">
@@ -113,8 +116,13 @@ function Segmented({ value, onChange, options }) {
 }
 
 export default function Pipeline() {
-  const { can } = useAuth();
-  const [mine, setMine] = useState(false);
+  const { can, user } = useAuth();
+  // a sales rep opens on their own deals; anyone's last choice is remembered
+  const [mine, setMineRaw] = useState(() => {
+    const saved = localStorage.getItem("jb_pipeline_mine");
+    return saved === null ? (user?.role_ids || []).includes("sales_rep") : saved === "1";
+  });
+  const setMine = (v) => { setMineRaw(v); localStorage.setItem("jb_pipeline_mine", v ? "1" : "0"); };
   const { data, error, reload } = useApi("/opportunities/board", { mine });
   const [adding, setAdding] = useState(null);  // the stage whose + was pressed, or "lead" for the header button
   const [tick, setTick] = useState(0);
