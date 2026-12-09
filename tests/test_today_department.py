@@ -97,7 +97,8 @@ def test_workload_numbers_match_the_module_lists():
     row = next(r for r in workload("salesmgr")["items"] if r["id"] == "usr_rep_ph")
     tasks = ok(requests.get(f"{BASE}/comms/tasks?mine=true&status=open&limit=1", headers=h("rep.ph")))
     assert row["tasks"] == tasks["total"]
-    assert row["tasks"] == figure(today("rep.ph"), "my_open_tasks")["count"]
+    # the rep's own screen no longer shows this figure (P21 A), so read the one section directly
+    assert row["tasks"] == ok(requests.get(f"{BASE}/today/sections/my_open_tasks", headers=h("rep.ph")))["count"]
     deals = ok(requests.get(f"{BASE}/opportunities?mine=1&open=1", headers=h("rep.ph")))
     assert row["deals"] == len(deals.get("items", deals))
     engineers = {e["user_id"]: e for e in ok(requests.get(f"{BASE}/service/engineers", headers=h("service")))}
