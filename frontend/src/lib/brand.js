@@ -24,7 +24,7 @@ export const BRAND = {
   finance: { name: "Treasury", plain: "Finance", blurb: "Invoices, payments, bank, books and reports." },
   expenses: { name: "Expenses", plain: "Expenses", blurb: "Claims, cash advances and petty cash." },
   hr: { name: "People Hub", plain: "HR & Payroll", blurb: "Employees, attendance, leave and payroll." },
-  me: { name: "My Space", plain: "My HR", blurb: "Your own attendance, leave, payslips and details." },
+  me: { name: "Account", plain: "Account", blurb: "Your own attendance, leave, payslips and details, plus your account settings." },
   admin: { name: "Control Room", plain: "Super Admin", blurb: "Users, roles, rules, jobs and the audit trail." },
   help: { name: "Help Desk", plain: "Help", blurb: "Step-by-step guides and answers." },
 };

@@ -1,21 +1,21 @@
-/** HR-08 self-service at /me, for every signed-in user: profile, attendance, leave, overtime, payslips, expenses,
- *  requests and KPIs. Accounts with no employee record (super admin, CEO) get a plain state instead of a dead page. */
+/** HR-08 self-service, now the "My work" half of Account (/account/work), for every signed-in user: overview, attendance,
+ *  leave, overtime, payslips, expenses, requests and KPIs. Accounts with no employee record (super admin, CEO) get a plain state instead of a dead page. */
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Clock, FileText, LogIn, LogOut, Plus, Settings } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, FileText, LogIn, LogOut, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction, useConfirm } from "@/components/biz";
-import { Figure, Figures, cycleLabel, money, thisMonth, timeOf, todayIso } from "./common";
-import { PayslipDialog } from "./Payroll";
-import { ClockProof, ST } from "./Attendance";
+import { Figure, Figures, cycleLabel, money, thisMonth, timeOf, todayIso } from "@/pages/hr/common";
+import { PayslipDialog } from "@/pages/hr/Payroll";
+import { ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
 import { fmtMinutes, useClock } from "@/lib/clock";
 import { fmtDate } from "@/lib/format";
-import { fmtDay, fmtRange } from "../dayText";
+import { fmtDay, fmtRange } from "@/pages/dayText";
 
 const MyKpis = lazy(() => import("@/pages/kpi/MyKpis"));
 
@@ -65,8 +65,8 @@ function Empty({ children, action }) {
 function NoRecord({ me }) {
   const { can } = useAuth();
   const links = [
-    { to: "/me/kpis", label: "My KPIs", text: "Your own figures and targets for the period." },
-    { to: "/account", label: "Account settings", text: "Your name, password, theme and notifications." },
+    { to: "/account/work/kpis", label: "My KPIs", text: "Your own figures and targets for the period." },
+    { to: "/account/settings", label: "Account settings", text: "Your name, password, theme and notifications." },
     { to: "/home", label: "Home", text: "The feed, your tasks and what your teams posted." },
     can("hr", "edit") && { to: "/hr/employees", label: "Link an employee record", text: "Create or link one in HR if you want leave, payslips and attendance here." },
   ].filter(Boolean);
@@ -109,7 +109,7 @@ function Profile({ me }) {
             </p>
           </div>
         </div>
-        <Link to="/me/attendance" className="inline-flex min-h-11 items-center text-sm font-semibold text-jb-soft active:opacity-60 hover:underline">Open attendance</Link>
+        <Link to="/account/work/attendance" className="inline-flex min-h-11 items-center text-sm font-semibold text-jb-soft active:opacity-60 hover:underline">Open attendance</Link>
       </section>
       <Card title="My record" className="lg:col-span-2">
         <KeyVals items={[["Employee number", me.employee_no], ["Position", me.position], ["Department", me.department], ["Company", me.company_id],
@@ -128,10 +128,9 @@ function Profile({ me }) {
         <ul className="space-y-1">
           {asks.map(([t, label]) => (
             <li key={t}>
-              <Link to={`/me/requests?new=${t}`} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-white/85 active:bg-white/[0.06] hover:bg-white/[0.04]"><FileText size={15} className="text-jb-soft" /> {label}</Link>
+              <Link to={`/account/work/requests?new=${t}`} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-white/85 active:bg-white/[0.06] hover:bg-white/[0.04]"><FileText size={15} className="text-jb-soft" /> {label}</Link>
             </li>
           ))}
-          <li><Link to="/account" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-white/85 active:bg-white/[0.06] hover:bg-white/[0.04]"><Settings size={15} className="text-jb-soft" /> Account settings</Link></li>
         </ul>
       </Card>
       <Card title="Company assets I hold">
@@ -460,25 +459,23 @@ const PREFILL = {
 };
 
 const TABS = [
-  { to: "/me", label: "Profile", end: true },
-  { to: "/me/attendance", label: "Attendance" },
-  { to: "/me/leave", label: "Leave" },
-  { to: "/me/overtime", label: "Overtime" },
-  { to: "/me/payslips", label: "Payslips" },
-  { to: "/me/expenses", label: "Expenses", module: "expenses" },
-  { to: "/me/requests", label: "Requests" },
-  { to: "/me/kpis", label: "My KPIs" },
+  { to: "/account/work", label: "Overview", end: true },
+  { to: "/account/work/attendance", label: "Attendance" },
+  { to: "/account/work/leave", label: "Leave" },
+  { to: "/account/work/overtime", label: "Overtime" },
+  { to: "/account/work/payslips", label: "Payslips" },
+  { to: "/account/work/expenses", label: "Expenses", module: "expenses" },
+  { to: "/account/work/requests", label: "Requests" },
+  { to: "/account/work/kpis", label: "My KPIs" },
 ];
 
 export default function Me() {
   const { data: me, error, reload } = useApi("/hr/me");
   const { can } = useAuth();
   const has = me?.has_employee !== false;
-  const tabs = TABS.filter((t) => (has || ["/me", "/me/kpis"].includes(t.to)) && (!t.module || can(t.module)));
+  const tabs = TABS.filter((t) => (has || ["/account/work", "/account/work/kpis"].includes(t.to)) && (!t.module || can(t.module)));
   return (
     <>
-      <PageHeader title={me ? `My Space · ${me.name}` : "My Space"} plain="My HR"
-        sub={me ? (has ? [me.position, me.department, me.company_id].filter(Boolean).join(" · ") : me.email) : undefined} />
       {error && (
         <div className="mb-4"><Alert>{error} <button type="button" className="ml-2 font-semibold underline" onClick={reload}>Try again</button></Alert></div>
       )}
@@ -493,7 +490,7 @@ export default function Me() {
           {has && can("expenses") && <Route path="expenses" element={<MyExpenses />} />}
           {has && <Route path="requests" element={<MyRequests />} />}
           <Route path="kpis" element={<MyKpis />} />
-          <Route path="*" element={me ? <Navigate to="/me" replace /> : null} />
+          <Route path="*" element={me ? <Navigate to="/account/work" replace /> : null} />
         </Routes>
       </Suspense>
     </>
