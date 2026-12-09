@@ -29,13 +29,13 @@ export default function Quotations() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="quotations"
         onRowClick={(x) => nav(`/sales/quotations/${x.id}`)}
         columns={[
-          { key: "number", label: "No.", className: "font-mono text-xs" },
+          { key: "number", label: "No.", className: "whitespace-nowrap font-mono text-xs" },
           { key: "customer_name", label: "Customer" },
           { key: "status", label: "Status", render: (x) => <span className="flex flex-wrap gap-1"><Status value={x.status} />{x.needs_approval && x.status === "draft" && <Badge tone="amber">needs approval</Badge>}</span> },
-          { key: "total", label: "Total", className: "text-right", render: (x) => fmtMoney(x.total_minor, x.currency) },
-          { key: "lead", label: "Lead time", render: (x) => (x.lead_time_days ? `${x.lead_time_days} days` : "ex-stock") },
-          { key: "valid_until", label: "Valid until" },
-          { key: "created_at", label: "Created", render: (x) => fmtDateTime(x.created_at) },
+          { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (x) => fmtMoney(x.total_minor, x.currency) },
+          { key: "lead", label: "Lead time", render: (x) => (x.lead_time_days ? <span className="whitespace-nowrap">{`${x.lead_time_days} days`}</span> : "ex-stock") },
+          { key: "valid_until", label: "Valid until", render: (x) => <span className="whitespace-nowrap">{x.valid_until ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(x.valid_until).slice(0, 10)}T00:00:00Z`)) : "-"}</span> },
+          { key: "created_at", label: "Created", render: (x) => <span className="whitespace-nowrap">{fmtDateTime(x.created_at)}</span> },
         ]} />
     </>
   );

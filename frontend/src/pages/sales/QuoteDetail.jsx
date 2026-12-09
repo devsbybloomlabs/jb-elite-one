@@ -57,13 +57,13 @@ export default function QuoteDetail() {
         {q.sales_order_id && can("logistics") && <p className="mt-2 text-sm"><Link className="text-jb-soft hover:underline" to={`/logistics/orders/${q.sales_order_id}`}>Open the sales order</Link></p>}
       </Card>
       <DataTable rows={q.lines} rowKey="sku" columns={[
-        { key: "sku", label: "SKU", className: "font-mono text-xs" },
+        { key: "sku", label: "SKU", className: "whitespace-nowrap font-mono text-xs" },
         { key: "description", label: "Description" },
-        { key: "qty", label: "Qty", className: "text-right" },
-        { key: "list", label: "List", className: "text-right", render: (l) => (l.list_price_minor != null ? fmtMoney(l.list_price_minor, q.currency) : <Badge tone="amber">none</Badge>) },
-        { key: "unit", label: "Price", className: "text-right", render: (l) => fmtMoney(l.unit_price_minor, q.currency) },
-        { key: "disc", label: "Disc.", className: "text-right", render: (l) => (l.discount_pct ? `${l.discount_pct}%` : "") },
-        { key: "total", label: "Line total", className: "text-right", render: (l) => fmtMoney(l.line_total_minor, q.currency) },
+        { key: "qty", label: "Qty", className: "text-right tabular-nums" },
+        { key: "list", label: "List", className: "whitespace-nowrap text-right tabular-nums", render: (l) => (l.list_price_minor != null ? fmtMoney(l.list_price_minor, q.currency) : <Badge tone="amber">none</Badge>) },
+        { key: "unit", label: "Price", className: "whitespace-nowrap text-right tabular-nums", render: (l) => fmtMoney(l.unit_price_minor, q.currency) },
+        { key: "disc", label: "Disc.", className: "whitespace-nowrap text-right tabular-nums", render: (l) => (l.discount_pct ? `${l.discount_pct}%` : "") },
+        { key: "total", label: "Line total", className: "whitespace-nowrap text-right tabular-nums", render: (l) => fmtMoney(l.line_total_minor, q.currency) },
         { key: "stock", label: "Stock", render: (l) => (["lost", "expired"].includes(q.status) ? <Badge>released</Badge> : l.shortfall ? <Badge tone="amber">{l.reserved_qty} reserved, {l.shortfall} short</Badge> : <Badge tone="green">{l.reserved_qty} reserved</Badge>) },
         { key: "eta", label: "Lead time", render: (l) => (l.lead_time_days ? `${l.lead_time_days} days (${l.eta})` : "ex-stock") },
       ]} />

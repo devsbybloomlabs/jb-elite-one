@@ -88,13 +88,13 @@ export default function Tickets() {
         columns={[
           { key: "number", label: "No.", render: (t) => <span className="whitespace-nowrap font-mono text-xs text-white">{t.number}</span> },
           { key: "subject", label: "Subject", render: (t) => (
-            <><span className="text-white">{t.subject}</span>
-              <span className="block text-xs text-white/55">{t.customer_name}{t.serial_no ? ` · ${t.serial_no}` : ""}</span></>
+            <><span className="block max-w-[320px] truncate text-white" title={t.subject}>{t.subject}</span>
+              <span className="block max-w-[320px] truncate text-xs text-white/55">{t.customer_name}{t.serial_no ? ` · ${t.serial_no}` : ""}</span></>
           ) },
-          { key: "priority", label: "Priority", render: (t) => <Priority value={t.priority} /> },
+          { key: "priority", label: "Priority", className: "min-w-[104px]", render: (t) => <Priority value={t.priority} /> },
           { key: "status", label: "Status", render: (t) => <Status value={t.status} /> },
           { key: "sla", label: "SLA", render: (t) => <SlaChip ticket={t} /> },
-          { key: "assigned_to", label: "Engineer", render: (t) => t.assigned_to?.name || <span className="text-white/55">Unassigned</span> },
+          { key: "assigned_to", label: "Engineer", className: "min-w-[120px]", render: (t) => <span className="whitespace-nowrap">{t.assigned_to?.name || <span className="text-white/55">Unassigned</span>}</span> },
           { key: "created_at", label: "Opened", render: (t) => <span className="whitespace-nowrap">{fmtDateTime(t.created_at)}</span> },
         ]} />
       <NewTicket open={creating} onOpenChange={setCreating} onDone={open} />

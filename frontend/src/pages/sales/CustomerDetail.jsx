@@ -73,6 +73,7 @@ function ContactDialog({ code, contact, open, onOpenChange, onDone }) {
   );
 }
 
+const day = (d) => (d ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "-");
 const EQUIP_FIELDS = ["serial_no", "model", "manufacturer", "install_date", "installer", "site", "warranty_end", "replacement_date", "upgrade_note"];
 
 function EquipmentDialog({ code, unit, open, onOpenChange, onDone }) {
@@ -167,9 +168,9 @@ export default function CustomerDetail() {
         <TabsContent value="equipment">
           {can("sales", "create") && <div className="mb-3"><Button variant="ghost" onClick={() => setDlg("equipment")}><Plus size={14} /> Record equipment</Button></div>}
           <DataTable rows={c.equipment} empty="No installed equipment recorded." columns={[
-            { key: "serial_no", label: "Serial", className: "font-mono text-xs" }, { key: "model", label: "Model" },
-            { key: "site", label: "Site" }, { key: "install_date", label: "Installed" }, { key: "installer", label: "Installer" },
-            { key: "replacement_date", label: "Replace / upgrade by" }, { key: "upgrade_note", label: "Plan" },
+            { key: "serial_no", label: "Serial", className: "whitespace-nowrap font-mono text-xs" }, { key: "model", label: "Model" },
+            { key: "site", label: "Site" }, { key: "install_date", label: "Installed", render: (e) => <span className="whitespace-nowrap">{day(e.install_date)}</span> }, { key: "installer", label: "Installer" },
+            { key: "replacement_date", label: "Replace / upgrade by", render: (e) => <span className="whitespace-nowrap">{day(e.replacement_date)}</span> }, { key: "upgrade_note", label: "Plan" },
             edit && { key: "actions", label: "", render: (x) => (
               <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Edit ${x.serial_no}`} onClick={() => setDlg({ unit: x })}>Edit</Button>
             ) },
@@ -177,25 +178,25 @@ export default function CustomerDetail() {
         </TabsContent>
         <TabsContent value="deals">
           <DataTable rows={c.opportunities} empty="No deals yet." columns={[
-            { key: "number", label: "No.", className: "font-mono text-xs" }, { key: "title", label: "Title" },
+            { key: "number", label: "No.", className: "whitespace-nowrap font-mono text-xs" }, { key: "title", label: "Title" },
             { key: "stage", label: "Stage", render: (o) => <StageBadge stage={o.stage} /> },
-            { key: "value", label: "Value", className: "text-right", render: (o) => fmtMoney(o.value_minor, o.currency) },
+            { key: "value", label: "Value", className: "whitespace-nowrap text-right tabular-nums", render: (o) => fmtMoney(o.value_minor, o.currency) },
             { key: "actions", label: "", render: (o) => <DealActions deal={o} onChanged={reload} compact /> },
           ]} />
         </TabsContent>
         <TabsContent value="quotes">
           <DataTable rows={c.quotations} empty="No quotations yet." onRowClick={(q) => nav(`/sales/quotations/${q.id}`)} columns={[
-            { key: "number", label: "No.", className: "font-mono text-xs" }, { key: "status", label: "Status", render: (q) => <Status value={q.status} /> },
-            { key: "total", label: "Total", className: "text-right", render: (q) => fmtMoney(q.total_minor, q.currency) },
-            { key: "created_at", label: "Created", render: (q) => fmtDateTime(q.created_at) },
+            { key: "number", label: "No.", className: "whitespace-nowrap font-mono text-xs" }, { key: "status", label: "Status", render: (q) => <Status value={q.status} /> },
+            { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (q) => fmtMoney(q.total_minor, q.currency) },
+            { key: "created_at", label: "Created", render: (q) => <span className="whitespace-nowrap">{fmtDateTime(q.created_at)}</span> },
           ]} />
         </TabsContent>
         <TabsContent value="orders">
           <DataTable rows={c.orders} empty="No orders yet." onRowClick={can("logistics") ? (o) => nav(`/logistics/orders/${o.id}`) : undefined} columns={[
-            { key: "number", label: "No.", className: "font-mono text-xs" }, { key: "customer_po", label: "Customer PO" },
+            { key: "number", label: "No.", className: "whitespace-nowrap font-mono text-xs" }, { key: "customer_po", label: "Customer PO" },
             { key: "status", label: "Status", render: (o) => <Status value={o.status} /> },
-            { key: "committed_date", label: "Committed" },
-            { key: "total", label: "Total", className: "text-right", render: (o) => fmtMoney(o.total_minor, o.currency) },
+            { key: "committed_date", label: "Committed", render: (o) => <span className="whitespace-nowrap">{day(o.committed_date)}</span> },
+            { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (o) => fmtMoney(o.total_minor, o.currency) },
           ]} />
         </TabsContent>
         <TabsContent value="portal">

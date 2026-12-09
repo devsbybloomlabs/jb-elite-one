@@ -53,13 +53,13 @@ export default function Customers() {
       <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="customers"
         onRowClick={(c) => nav(`/sales/customers/${c.code}`)}
         columns={[
-          { key: "code", label: "Code", className: "font-mono text-xs" },
+          { key: "code", label: "Code", className: "whitespace-nowrap font-mono text-xs" },
           { key: "name", label: "Customer" },
           { key: "industry", label: "Industry" },
           { key: "country", label: "Country" },
           { key: "company_id", label: "Company" },
-          { key: "equipment_count", label: "Installed units", className: "text-right" },
-          { key: "open_opportunities", label: "Open deals", className: "text-right" },
+          { key: "equipment_count", label: "Installed units", className: "text-right tabular-nums" },
+          { key: "open_opportunities", label: "Open deals", className: "text-right tabular-nums" },
         ]} />
       <NewCustomer open={open} onOpenChange={setOpen} onDone={(c) => nav(`/sales/customers/${c.code}`)} />
     </>
