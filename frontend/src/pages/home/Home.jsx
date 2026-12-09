@@ -66,13 +66,13 @@ function Tiles({ tiles, can }) {
 }
 
 function ClockCard({ lastTimeOut }) {
-  const { state: clock, busy, begin, minutesIn } = useClock();
+  const { state: clock, minutesIn } = useClock();
   const { user } = useAuth();
   if (!clock?.has_employee) return null;
   const inNow = clock.time_in && !clock.time_out;
   const geo = clock.geo;
   return (
-    <section aria-label="Attendance" className="rounded-[20px] bg-ink-800 p-5">
+    <section aria-label="Attendance" className="min-w-0 rounded-[20px] bg-ink-800 p-5">
       <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Attendance <InfoTip label="Attendance" text="Clock in when you start work and clock out when you finish. Late means after the shift start plus the grace minutes." /></h2>
       <p className="mt-3 text-[34px] font-bold leading-none tracking-tight tabular-nums text-white" data-testid="home-clock-main">
         {inNow ? `Clocked in ${fmtMinutes(minutesIn)}` : clock.time_in ? hhmm(clock.time_out) : "Not clocked in"}
@@ -87,21 +87,8 @@ function ClockCard({ lastTimeOut }) {
           photoUrl={clock.photo ? presencePhotoUrl(user?.id) : null} />
       )}
       <p className="mt-2 text-[13px] text-white/55">Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</p>
-      <div className="mt-4 flex items-center gap-4">
-        {!clock.time_in && clock.status !== "leave" && (
-          <button type="button" disabled={busy} onClick={() => begin("in")} data-testid="home-clock-in"
-                  className="flex-1 rounded-full bg-jb px-5 py-2.5 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-50">
-            {busy ? "Working" : clock.photo_required ? "Clock in with photo" : "Clock in"}
-          </button>
-        )}
-        {inNow && (
-          <button type="button" disabled={busy} onClick={() => begin("out")} data-testid="home-clock-out"
-                  className="flex-1 rounded-full bg-white/[0.08] px-5 py-2.5 text-[15px] font-semibold text-white transition hover:bg-white/[0.12] active:scale-[0.97] disabled:opacity-50">
-            {busy ? "Working" : "Clock out"}
-          </button>
-        )}
-        <Link to="/account/work/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
-      </div>
+      {/* clocking in or out is one card (the feed card) plus the top bar: this panel only shows status */}
+      <Link to="/account/work/attendance" className="mt-4 inline-block text-[14px] font-semibold text-jb-soft hover:underline">Attendance log</Link>
     </section>
   );
 }
@@ -193,7 +180,7 @@ export default function Home() {
       {data && <Tiles tiles={data.tiles} can={can} />}
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
-        <aside className="grid content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
+        <aside className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
           {data && <ClockCard lastTimeOut={data.clock.last_time_out} />}
           {data && <WhosIn refreshKey={`${data.clock.time_in}|${data.clock.time_out}`} />}
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}

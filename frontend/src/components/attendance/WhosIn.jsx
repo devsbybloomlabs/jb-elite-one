@@ -22,7 +22,7 @@ export default function WhosIn({ department, refreshKey }) {
   const map = Object.fromEntries(data.items.map((p) => [p.id, p]));
   return (
     <PresenceCtx.Provider value={map}>
-      <section data-tour="whos-in" aria-label="Who's in today" className="rounded-[20px] bg-ink-800 p-5">
+      <section data-tour="whos-in" aria-label="Who's in today" className="min-w-0 rounded-[20px] bg-ink-800 p-5">
         <h2 className="flex items-center gap-1.5 text-[17px] font-semibold text-white">
           Who&apos;s in today <InfoTip label="Who's in today" />
         </h2>

@@ -17,6 +17,9 @@ SYSTEM = ("You write a short, calm morning note for one staff member of a compan
           "no greeting, no em dashes, no markdown. Use only the facts given. Mention the single suggested first action last.")
 
 
+BRIEF_VERSION = 2  # bump when the note's content changes, so briefs cached earlier today are rebuilt
+
+
 def _t(dt) -> str:
     return dt.astimezone(TZ).strftime("%H:%M") if dt else ""
 
@@ -69,9 +72,8 @@ async def _facts(user: dict, home: dict, stale_days: int) -> dict:
             "waiting": len(waiting), "quiet": len(quiet)}
 
 
-def _first_action(f: dict, clock: dict) -> tuple[str, str]:
-    if clock.get("has_employee") and not clock.get("time_in"):
-        return "Clock in to start your day.", "/home"
+def _first_action(f: dict) -> tuple[str, str]:
+    # clocking in is not part of the brief: Home has one clock card for that, and the brief would go stale when it changes
     for kind, verb in (("approval", "Sign off"), ("overdue", "Finish"), ("visit", "Get ready for"), ("job", "Get ready for"),
                        ("due", "Finish"), ("deal", "Follow up on")):
         ln = next((x for x in f["lines"] if x["kind"] == kind), None)
@@ -80,7 +82,7 @@ def _first_action(f: dict, clock: dict) -> tuple[str, str]:
     return "Nothing is waiting on you. Post a quick update or check the feed.", "/home"
 
 
-def _template(f: dict, clock: dict) -> str:
+def _template(f: dict) -> str:
     bits = []
     plan = f["visits"] + f["jobs"]
     if plan:
@@ -92,8 +94,6 @@ def _template(f: dict, clock: dict) -> str:
         bits.append(f"{f['waiting']} approval{'s' if f['waiting'] != 1 else ''} waiting on you")
     if f["quiet"]:
         bits.append(f"{f['quiet']} deal{'s' if f['quiet'] != 1 else ''} going quiet")
-    if clock.get("has_employee") and not clock.get("time_in"):
-        bits.append("you have not clocked in yet")
     if not bits:
         return "A light day so far: nothing is due and nothing is waiting on you."
     text = "; ".join(bits)
@@ -101,19 +101,24 @@ def _template(f: dict, clock: dict) -> str:
 
 
 async def build(user: dict, home: dict, stale_days: int) -> dict:
-    clock = home.get("clock") or {}
     f = await _facts(user, home, stale_days)
-    action, action_link = _first_action(f, clock)
-    summary = _template(f, clock)
+    # the tile on Home and the sign-off badge count approvals one way; say the same number here
+    tile_n = (home.get("tiles") or {}).get("approvals")
+    if isinstance(tile_n, int):
+        f["waiting"] = tile_n
+    action, action_link = _first_action(f)
+    summary = _template(f)
     used_ai = False
     if f["lines"] and not await ai_router.chat_is_mock():
-        facts_txt = "\n".join(f"- {x['text']}" for x in f["lines"]) + f"\nClocked in: {'yes' if clock.get('time_in') else 'no'}\nSuggested first action: {action}"
+        facts_txt = "\n".join(f"- {x['text']}" for x in f["lines"]) + f"\nSuggested first action: {action}"
         text = await llm.complete("morning_brief", SYSTEM, facts_txt, fast=True, ref=f"brief:{user['_id']}")
         if text and text.strip():
             summary, used_ai = text.strip().replace("—", ","), True
     first = (user.get("name") or "").split(" ")[0]
     hour = local_now().hour
-    return {"date": local_today().isoformat(), "greeting": f"{'Good morning' if hour < 12 else 'Good afternoon'}{', ' + first if first else ''}",
+    greet = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+    return {"date": local_today().isoformat(), "v": BRIEF_VERSION, "approvals": f["waiting"],
+            "greeting": f"{greet}{', ' + first if first else ''}",
             "summary": summary, "highlights": [{"kind": x["kind"], "text": x["text"], "link": x["link"]} for x in f["lines"][:6]],
             "first_action": {"text": action, "link": action_link}, "sources": [x["source"] for x in f["lines"]],
             "ai": used_ai, "generated_at": now()}
@@ -123,9 +128,10 @@ async def get_or_build(user: dict, home: dict, stale_days: int, refresh: bool = 
     key = f"{user['_id']}:{local_today().isoformat()}"
     if not refresh:
         hit = await db.morning_briefs.find_one({"_id": key})
-        # clocking in since it was written changes the note ("you have not clocked in yet"), so rebuild then
-        if hit and bool(hit.get("clocked_in")) == bool((home.get("clock") or {}).get("time_in")):
-            return {k: v for k, v in hit.items() if k not in ("_id", "user_id", "clocked_in")}
+        # rebuild when the approvals count moved since it was written, so the note never contradicts the tile
+        tile_n = (home.get("tiles") or {}).get("approvals")
+        if hit and hit.get("v") == BRIEF_VERSION and (not isinstance(tile_n, int) or hit.get("approvals") == tile_n):
+            return {k: v for k, v in hit.items() if k not in ("_id", "user_id")}
     doc = await build(user, home, stale_days)
-    await db.morning_briefs.replace_one({"_id": key}, {"_id": key, "user_id": user["_id"], "clocked_in": bool((home.get("clock") or {}).get("time_in")), **doc}, upsert=True)
+    await db.morning_briefs.replace_one({"_id": key}, {"_id": key, "user_id": user["_id"], **doc}, upsert=True)
     return doc

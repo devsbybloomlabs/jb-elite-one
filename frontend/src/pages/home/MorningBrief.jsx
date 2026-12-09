@@ -37,7 +37,7 @@ export default function MorningBrief({ className = "" }) {
       <div className="flex items-start gap-3">
         <span aria-hidden className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-jb/15 text-jb-soft"><Sparkles size={16} /></span>
         <div className="min-w-0 flex-1">
-          <h2 className="pt-1.5 text-[17px] font-bold leading-tight tracking-tight text-white">{brief.greeting}</h2>
+          <h2 className="pt-1.5 text-[17px] font-bold leading-tight tracking-tight text-white">Your brief for today</h2>
         </div>
         <div className="-mr-1.5 -mt-1.5 flex shrink-0">
           <button type="button" onClick={() => load(true)} disabled={busy} aria-label="Refresh the brief" title="Refresh"
