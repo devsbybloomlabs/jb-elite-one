@@ -14,6 +14,7 @@ import { reducedMotion } from "@/lib/effects";
 import PendingPost from "@/components/feed/PendingPost";
 import { isNetworkError, recall, remember, usePending, useSentRefresh } from "@/lib/offline";
 import useArrivals from "@/components/ui/motion/useArrivals";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." }, ref) {
   const key = JSON.stringify(params || {});
@@ -94,7 +95,7 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
       {items.map((p) => (arrived.has(p.id) ? <div key={p.id} className="jb-arrive min-w-0"><Card post={p} /></div> : <Card key={p.id} post={p} />))}
       {state.error && <p role="alert" className="text-[14px] text-red-300">{state.error}</p>}
       {!state.loading && !state.error && !items.length && !pendingPosts.length && <p className="py-10 text-center text-[15px] text-white/55">{empty}</p>}
-      {state.loading && !items.length && <p className="py-6 text-center text-[14px] text-white/55">Loading feed</p>}
+      {state.loading && !items.length && <SkeletonRows rows={3} label="Loading feed" className="rounded-[20px] bg-ink-800" />}
       {next && !state.loading && (
         <button type="button" onClick={() => load(next)}
                 className="mx-auto rounded-full px-5 py-2 text-[14px] font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white">

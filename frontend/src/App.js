@@ -1,6 +1,7 @@
 import { NoAccess, NotFound } from "@/components/layout/RouteNotice";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import TransitionRouter from "@/lib/routeTransition";
 import AppShell from "@/components/layout/AppShell";
 import KpiEntry from "@/pages/kpi/KpiEntry";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -90,7 +91,7 @@ export default function App() {
   return (
     <ThemeProvider>
     <AuthProvider>
-      <BrowserRouter>
+      <TransitionRouter>{/* BrowserRouter plus route transitions (P21 H2) */}
         <Suspense fallback={<Splash />}>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -134,7 +135,7 @@ export default function App() {
           </Routes>
         </Suspense>
         <Toaster position="bottom-right" />
-      </BrowserRouter>
+      </TransitionRouter>
     </AuthProvider>
     </ThemeProvider>
   );

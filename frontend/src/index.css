@@ -47,7 +47,10 @@
   --glass-alpha-solid: 0.97;
   --glass-blur: 22px;
   --glass-edge: rgb(255 255 255 / 0.09);
-  --glass-shine: rgb(255 255 255 / 0.07);
+  /* P21 H2: the 1 px specular edge every glass surface carries in both themes (the one exception to "no outlines in
+     dark"): a bright line along the top where the light catches (shine), a faint one round the rest (rim) */
+  --glass-shine: rgb(255 255 255 / 0.16);
+  --glass-rim: rgb(255 255 255 / 0.05);
 
   /* the phone's floating tab bar (components/layout/BottomBar.jsx) is 0 tall on larger screens; pages that scroll to the
      bottom of the window add this to their bottom padding so nothing hides behind the bar */
@@ -57,9 +60,7 @@
   :root { --bottom-bar-h: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* sheets and drawers share one spring-like curve (lib/useSwipeDismiss uses the same one for the release) */
-.sheet-ease { animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
-@media (prefers-reduced-motion: reduce) { .sheet-ease { animation-duration: 1ms !important; } }
+/* sheets, drawers and dialogs share one spring: SPRING in lib/motion.js (P21 H2) */
 
 /* Light theme: dark ink on a pale ground, white cards one tone step up, a deeper JB blue for small link text. */
 html.light {
@@ -98,9 +99,20 @@ html.light {
 
   --glass-tint: 255 255 255;
   --glass-alpha: 0.78;
-  --glass-edge: rgb(11 12 14 / 0.09);
-  --glass-shine: rgb(255 255 255 / 0.8);
+  --glass-edge: rgb(11 12 14 / 0.1);
+  --glass-shine: rgb(255 255 255 / 1);
+  --glass-rim: rgb(255 255 255 / 0.6);
 }
+
+/* P21 H2: muted text in the light theme passes WCAG AA (4.5:1) on every light surface (white cards, the grey page, the
+   ink-600 rows). The older steps (white/30 to /65: sidebar subtitles, page lists, table heads, hints) were picked on
+   dark; on white they fell to 2.3 to 4.3:1. Fixed here, at the token level, so every page gets it. `:where()` keeps
+   the specificity of the utility itself, so hover:, group-hover: and disabled: variants still win when they apply. */
+:where(html.light) :is(.text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45),
+:where(html.light) :is(.after\:text-white\/40)::after, :where(html.light) .marker\:text-white\/50 ::marker { color: rgb(var(--fg) / 0.62); }
+:where(html.light) :is(.text-white\/50, .text-white\/55) { color: rgb(var(--fg) / 0.66); }
+:where(html.light) .text-white\/60 { color: rgb(var(--fg) / 0.69); }
+:where(html.light) .text-white\/65 { color: rgb(var(--fg) / 0.72); }
 
 /* P14A light-mode depth, like Facebook: a grey page, white cards with a hairline outline and a soft resting shadow, inputs and
    buttons with visible borders, rows separated, a distinct sidebar and top bar. This overrides the P11 "no outlines or
@@ -126,7 +138,7 @@ html.light .surface-raised { background-color: #fff; border: 1px solid var(--hai
 html.light .text-amber-100, html.light .text-amber-200, html.light .text-amber-300 { color: #a14a06; }
 html.light .text-red-200, html.light .text-red-300, html.light .text-red-400,
 html.light .text-rose-300, html.light .text-rose-400 { color: #b91c1c; }
-html.light .text-emerald-300, html.light .text-emerald-400 { color: #047857; }
+html.light .text-emerald-300, html.light .text-emerald-400 { color: #03664a; }  /* P21 H2: 4.5:1 on the grey insets too */
 
 /* Charts set dark-theme colours as SVG attributes; CSS beats those attributes, so the light theme restyles them here */
 html.light .recharts-text, html.light .recharts-cartesian-axis-tick-value { fill: rgba(11, 12, 14, 0.6); }
@@ -409,9 +421,10 @@ html.light .jb-aurora { opacity: 0.28; }
   background-color: rgb(var(--glass-tint) / var(--glass-alpha));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
-  box-shadow: inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-edge);
+  /* the 1 px specular edge (P21 H2): bright along the top, faint round the rest, then the outer hairline */
+  box-shadow: inset 0 1px 0 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 0 0 1px var(--glass-edge);
 }
-html.light .glass, html.light .glass-bar { box-shadow: inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-edge), 0 6px 24px rgb(15 23 42 / 0.08); }
+html.light .glass, html.light .glass-bar { box-shadow: inset 0 1px 0 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 0 0 1px var(--glass-edge), 0 6px 24px rgb(15 23 42 / 0.08); }
 /* an edge-to-edge bar (the phone top bar) has no rim; it keeps its own hairline */
 html .glass-flat { box-shadow: none; }
 /* Light: frosted blur on the two bars only, and less of it; every other glass surface turns solid */
@@ -477,6 +490,38 @@ html[data-effects="off"] [data-sonner-toaster] [data-sonner-toast].glass { backg
   .jb-star-border::before { animation: none; background: rgb(31 153 221 / 0.5); }
   .jb-specular::after { transition: none; }
 }
+
+/* ---------- P21 H2: polish ---------- */
+
+/* Skeleton (components/ui/Skeleton.jsx): placeholders with a soft sheen at Full, still at Light and Off */
+@keyframes jb-sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.jb-skeleton {
+  background: linear-gradient(90deg, rgb(var(--fg) / 0.06) 30%, rgb(var(--fg) / 0.11) 50%, rgb(var(--fg) / 0.06) 70%) 0 0 / 200% 100%;
+  animation: jb-sheen 1.4s linear infinite;
+}
+html.light .jb-skeleton { background-color: rgb(var(--fg) / 0.04); }
+@media (prefers-reduced-motion: reduce) { .jb-skeleton { animation: none; background: rgb(var(--fg) / 0.07); } }
+
+/* A page's sticky footer that sits on the phone tab bar (data-follow-bar, the quotation total) drops to the screen edge
+   while the tab bar steps aside (scrolling down, typing), so no gap opens above the keyboard */
+[data-follow-bar] { transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1); }
+html:has([data-testid="bottom-bar"][data-hidden="true"]) [data-follow-bar] { transform: translateY(var(--bottom-bar-h)); }
+@media (prefers-reduced-motion: reduce) { [data-follow-bar] { transition: none; } }
+
+/* Route transitions (lib/routeTransition.js): when the module changes, the page content (and only it: the bars and the
+   sidebar stay put) fades out while the new page rises in. View Transitions API, so the old page is a picture, never a
+   second copy of the DOM. Full: 120 ms out, 240 ms in with an 8 px rise. Light: one 120 ms cross-fade, no travel. Off:
+   never started (getAnimations() stays empty). */
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }
+::view-transition-group(jb-page) { animation: none; }
+::view-transition-old(jb-page) { animation: jb-page-out 120ms ease-out both; }
+::view-transition-new(jb-page) { animation: jb-page-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both; }
+@keyframes jb-page-out { to { opacity: 0; } }
+@keyframes jb-page-in { from { opacity: 0; transform: translateY(8px); } }
+html[data-effects="light"]::view-transition-new(jb-page) { animation: jb-page-fade 120ms ease-out both; }
+@keyframes jb-page-fade { from { opacity: 0; } }
+html[data-route-transition] [data-route-content] { view-transition-name: jb-page; }
 
 /* Off backstop: nothing animates or transitions, whatever a component asked for. Safe because no code waits on
    transitionend or animationend (checked 2026-12-10); a new handler needs a timer fallback. */

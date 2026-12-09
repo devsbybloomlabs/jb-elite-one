@@ -7,6 +7,7 @@ import { reloadAllApis } from "@/lib/useApi";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Empty } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 /** Short values (money, counts, dates, codes) never wrap in a cell; long text still does. */
 const SHORT = /^[\w$₱€£+\-–.,:/#%() ]{1,26}$/;
@@ -156,7 +157,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       {pager ? <Pager label={exportDataset || "List"} page={pager.page} size={pager.size} total={pager.total}
                       onPage={pager.setPage} onSize={pager.setSize} />
         : <Pager label={exportDataset || "List"} page={page} size={size} total={count} onPage={setPage} onSize={(s) => { setSize(s); setPage(1); }} />}
-      {loading && !rows && <Empty>Loading…</Empty>}
+      {loading && !rows && <SkeletonRows rows={6} columns={phone ? 0 : Math.min(columns.length, 6)} />}{/* P21 H2: the shape of the list, not a blank card */}
       {error && <p role="alert" className="px-4 py-6 text-sm text-red-300">{error}</p>}
       {!loading && !error && rows?.length === 0 && <Empty>{empty}</Empty>}
     </div>

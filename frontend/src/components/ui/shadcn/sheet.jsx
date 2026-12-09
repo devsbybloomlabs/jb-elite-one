@@ -7,6 +7,7 @@ import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { mergeRefs, useSwipeDismiss } from "@/lib/useSwipeDismiss"
 import { ScrollLock } from "@/lib/scrollLock"
+import { SPRING_SHEET } from "@/lib/motion"
 
 // The sheet content reads the open state from the root so a swipe can close it (see lib/useSwipeDismiss).
 const SheetCtx = React.createContext(null)
@@ -35,7 +36,7 @@ const SheetOverlay = React.forwardRef(({ className, ...props }, ref) => (
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName
 
 const sheetVariants = cva(
-  "sheet-ease fixed z-50 gap-4 glass p-6 shadow-lg overscroll-contain data-[swiped=true]:!animate-none data-[state=closed]:duration-200 data-[state=open]:[animation-duration:420ms] data-[state=open]:animate-in data-[state=closed]:animate-out",
+  `${SPRING_SHEET} fixed z-50 gap-4 glass p-6 shadow-lg overscroll-contain data-[swiped=true]:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out`,
   {
     variants: {
       side: {

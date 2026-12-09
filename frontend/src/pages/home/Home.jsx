@@ -176,7 +176,7 @@ export default function Home() {
       <h1 className="text-[34px] font-bold leading-tight tracking-tight text-white sm:text-[40px]">{greeting()}, {first}</h1>
       <p className="mt-1 text-[15px] text-white/60">
         {data ? `${dayName(data.date)}. ` : ""}Start here each day: clock in, work through today's list, and post what you did.{" "}
-        <Link to="/help/home-feed" className="text-jb-soft hover:underline">How Home works</Link>
+        <Link to="/help/home-feed" className="text-jb-soft underline underline-offset-2">How Home works</Link>
       </p>
       {data && <Tiles tiles={data.tiles} can={can} />}
 
