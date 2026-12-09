@@ -171,7 +171,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
   return (
     <form onSubmit={submit} data-tour="composer" className="rounded-[20px] bg-ink-800 p-4 sm:p-5" aria-label="Write a story">
       <div className="flex gap-3">
-        <Avatar name={user?.name} />
+        <Avatar name={user?.name} userId={user?.id} />
         <div className="relative min-w-0 flex-1">
           <label htmlFor="composer-body" className="sr-only">What's happening?</label>
           <textarea id="composer-body" ref={textRef} value={body} rows={body ? 3 : 2}

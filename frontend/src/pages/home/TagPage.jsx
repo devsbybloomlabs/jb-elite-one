@@ -38,7 +38,7 @@ export default function TagPage() {
               const max = data.users[0]?.posts || 1;
               return (
                 <li key={u.id} className="flex items-center gap-3 rounded-xl bg-ink-800 px-4 py-3">
-                  <Avatar name={u.name} size={32} />
+                  <Avatar name={u.name} size={32} userId={u.id} />
                   <span className="w-44 shrink-0 truncate text-[15px] text-white">{u.name}</span>
                   <span className="h-2 flex-1 rounded-full bg-white/[0.06]">
                     <span className="block h-2 rounded-full bg-jb" style={{ width: `${(100 * u.posts) / max}%` }} />
