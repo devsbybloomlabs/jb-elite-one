@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Route, Routes, useSearchParams } from "react-router-dom";
 import { ArrowLeftRight, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
@@ -10,6 +10,29 @@ import DataTable from "@/components/ui/DataTable";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/shadcn/sheet";
 import { FormDialog, SectionTabs, Status, label, useAction } from "@/components/biz";
 
+/** SKU with suggestions as you type, and what is on hand at the chosen location, so nobody adjusts blind. */
+function SkuInput({ value, onChange, location, delta }) {
+  const dq = useDebounced(value.trim());
+  const { data: raw } = useApi(dq ? "/inventory/items" : null, { q: dq, limit: 40 });
+  const sugg = raw && { items: [...new Map(raw.items.map((i) => [i.sku, i])).values()].slice(0, 8) };
+  const exact = (sugg?.items || []).find((i) => i.sku.toLowerCase() === dq.toLowerCase());
+  const { data: detail } = useApi(exact ? `/inventory/items/${exact.sku}` : null);
+  const here = detail?.locations?.find((l) => l.location === location);
+  let hint;
+  if (dq && sugg && !exact) hint = (sugg.items || []).length ? "Pick one of the suggestions." : "No part with this SKU.";
+  else if (exact && detail) {
+    hint = here ? `${here.qty_on_hand} on hand at ${location}, ${here.available} free.` : `Not stocked at ${location} yet.`;
+    if (here && Number.isFinite(delta) && delta !== 0) hint += here.qty_on_hand + delta < 0 ? " That is more than is on hand." : ` After this: ${here.qty_on_hand + delta}.`;
+  }
+  const list = useId();
+  return (
+    <>
+      <Input label="SKU" required value={value} onChange={onChange} list={list} autoComplete="off" autoFocus={!value} hint={hint} />
+      <datalist id={list}>{(sugg?.items || []).map((i) => <option key={i.sku} value={i.sku}>{i.description}</option>)}</datalist>
+    </>
+  );
+}
+
 function AdjustDialog({ open, onOpenChange, onDone, locations, preset }) {
   const [f, setF] = useState({ sku: preset?.sku || "", location: preset?.location || "MNL-WH1", qty: "", reason: "" });
   const [run, busy] = useAction();
@@ -19,7 +42,7 @@ function AdjustDialog({ open, onOpenChange, onDone, locations, preset }) {
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="Adjust stock" description="Cycle counts, damage or found stock. Use a negative number to remove." busy={busy === "s"} onSubmit={submit}>
-      <Input label="SKU" required value={f.sku} onChange={set("sku")} />
+      <SkuInput value={f.sku} onChange={set("sku")} location={f.location} delta={parseInt(f.qty, 10)} />
       <div className="grid grid-cols-2 gap-3">
         <Select label="Location" value={f.location} onChange={set("location")} options={locations.map((l) => ({ value: l.id, label: `${l.id} (${l.country})` }))} />
         <Input label="Change in quantity" type="number" required value={f.qty} onChange={set("qty")} />
@@ -39,7 +62,7 @@ function TransferDialog({ open, onOpenChange, onDone, locations, preset }) {
   const opts = locations.map((l) => ({ value: l.id, label: `${l.id} (${l.country})` }));
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="Transfer stock" busy={busy === "s"} onSubmit={submit}>
-      <Input label="SKU" required value={f.sku} onChange={set("sku")} />
+      <SkuInput value={f.sku} onChange={set("sku")} location={f.from_location} delta={-parseInt(f.qty, 10)} />
       <div className="grid grid-cols-3 gap-3">
         <Select label="From" value={f.from_location} onChange={set("from_location")} options={opts} />
         <Select label="To" value={f.to_location} onChange={set("to_location")} options={opts} placeholder="Choose" />
