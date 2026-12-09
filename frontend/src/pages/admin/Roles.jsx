@@ -91,10 +91,12 @@ export default function Roles() {
                   <tr key={m.key} className="border-t border-white/[0.04]">
                     <td className="py-2 pr-3 text-white/80">{m.label}</td>
                     {actions.map((a) => (
-                      <td key={a} className="py-2 text-center">
-                        <Checkbox aria-label={`${m.label} ${a}`} disabled={role.system} checked={has(m.key, a)}
-                                  title={wildcard(m.key, a) ? "Granted by an all-modules rule" : undefined}
-                                  onCheckedChange={() => toggle(m.key, a)} />
+                      <td key={a} className="py-2">
+                        <div className="flex justify-center">
+                          <Checkbox aria-label={`${m.label} ${a}`} disabled={role.system} checked={has(m.key, a)}
+                                    title={wildcard(m.key, a) ? "Granted by an all-modules rule" : undefined}
+                                    onCheckedChange={() => toggle(m.key, a)} />
+                        </div>
                       </td>
                     ))}
                   </tr>
