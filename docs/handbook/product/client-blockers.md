@@ -29,7 +29,11 @@ All rows below were `Pending` on 2026-12-05. None has a recorded arrival date.
 | --- | --- | --- | --- |
 | Bank and courier details (Schedule B section 7.4) | INT-05, FIN-04, INT-07 | Statement import with a guessed column layout; mock bank feed; guessed carrier list (LBC, 2GO, DHL, FedEx, Kerry) `(unconfirmed)` | Pending |
 | WhatsApp Business, Viber and WeChat business accounts | COM-07, INT-02, MKT-02 | Mock channel adapter feeding the same inbox as email `(unconfirmed)` | Pending |
-| Maps provider and licence | INT-04, SAL-07, SAL-11, SVC-04 | OpenStreetMap tiles, fine for demos, not for production traffic `(unconfirmed)` | Pending |
+| Maps provider and licence, and the place-name (geocoding) provider | INT-04, SAL-07, SAL-11, SVC-04 | OpenStreetMap tiles and Nominatim place names, both for demos only, not for production traffic. Choose Google or Mapbox for go-live; clock-in coordinates go to the provider chosen `(unconfirmed)` | Pending |
+| BIR details (TIN, RDO, registered address, signatory) and the accountant's check of the eight form layouts | P14C, P15D | Forms filled from payroll and the books on the official layouts; company details and rates are placeholders `(unconfirmed)` | Pending |
+| AI provider accounts (Anthropic, OpenAI, OpenCode, OpenRouter), spend limits and routing | P14E, AI-01, AI-10 | Built-in mock; the `ai_routing` rule is a placeholder; keys are pasted in Control Room > Integrations `(unconfirmed)` | Pending |
+| Web push keys (VAPID) and which events may push | P18B | Off until keys are generated in Integrations; shift-start reminder is a placeholder `(unconfirmed)` | Pending |
+| Selfie check at clock-in: on or off, who reviews, privacy wording | P18C | Rule `clockin_face_check` is a placeholder; mock check unless a vision key is set; never blocks a clock-in `(unconfirmed)` | Pending |
 | Speech-to-text provider for visit recordings | SAL-08 | Mock transcript; audio stored with a consent flag `(unconfirmed)` | Pending |
 | Payroll statutory values per country (Schedule B section 7.2) and access to the current payroll or accounting tool | HR-03, HR-04, INT-06 | PH, TH, SG and US placeholder tables in the `payroll_config` rule; mock payroll tool; parallel run from a CSV register `(unconfirmed)` | Pending |
 | Service terms: SLA table, contract templates and pricing, PM intervals and parts kits per model, engineer skills per model | SVC-03, SVC-08 to SVC-11, AI-03 | Placeholder rules and seeded synthetic contracts, schedules and manuals `(unconfirmed)` | Pending |
