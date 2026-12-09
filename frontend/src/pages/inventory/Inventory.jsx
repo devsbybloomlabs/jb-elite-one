@@ -181,9 +181,10 @@ function Stock() {
           { key: "location", label: "Location" },
           { key: "qty_on_hand", label: "On hand", className: "whitespace-nowrap text-right tabular-nums" },
           { key: "qty_reserved", label: "Reserved", className: "whitespace-nowrap text-right tabular-nums" },
-          { key: "available", label: "Free", className: "whitespace-nowrap text-right font-semibold tabular-nums" },
+          // OPS-9: the reorder tier sits beside the free count (no column of its own), so Unit cost fits at 1440 px
+          { key: "available", label: "Free", className: "whitespace-nowrap text-right font-semibold tabular-nums",
+            render: (r) => <span className="inline-flex items-center justify-end gap-2">{r.alert && <Status value={r.alert} />}{r.available}</span> },
           { key: "reorder_point", label: "Reorder at", className: "whitespace-nowrap text-right tabular-nums" },
-          { key: "alert", label: "", render: (r) => (r.alert ? <Status value={r.alert} /> : "") },
           { key: "cost", label: "Unit cost", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
         ]} />
       {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} preset={preset} />}
