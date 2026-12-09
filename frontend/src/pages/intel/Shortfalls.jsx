@@ -65,7 +65,7 @@ export default function Shortfalls() {
         <Input label="Period containing" type="date" value={start} onChange={(e) => setStart(e.target.value || today())} />
       </div>
       <Alert>{error}</Alert>
-      {data && !data.ai_ok && <Alert>The AI could not write recommendations right now; the gaps below are current.</Alert>}
+      {data && !data.ai_ok && <Alert kind="info">The AI could not write recommendations right now; the gaps below are current.</Alert>}
       {data?.companies?.length > 0 && (
         <div className="mb-4 grid gap-3 sm:grid-cols-3" data-testid="shortfall-companies">
           {data.companies.map((c) => (

@@ -177,7 +177,7 @@ function MessageDetail() {
           {can("comms", "edit") && m.status !== "closed" && <Button variant="ghost" onClick={close} busy={busy === "x"}>Close</Button>}
         </>} />
       {m.injection_flags?.length > 0 && (
-        <Alert>Possible instructions hidden in this message ({m.injection_flags.join("; ")}). The AI did not act on it; a person decides.</Alert>
+        <Alert kind="warning">Possible instructions hidden in this message ({m.injection_flags.join("; ")}). The AI did not act on it; a person decides.</Alert>
       )}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">

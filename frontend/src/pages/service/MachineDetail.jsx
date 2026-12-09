@@ -38,7 +38,7 @@ function UploadCard({ serial, detail, onDone }) {
   return (
     <Card title="Machine data">
       {!supported && (
-        <Alert>No data parser for {detail.machine.model}. Supported models: {detail.supported_models.join(", ")}.</Alert>
+        <Alert kind="info">No data parser for {detail.machine.model}. Supported models: {detail.supported_models.join(", ")}.</Alert>
       )}
       {can("service", "create") && (
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">

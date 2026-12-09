@@ -44,7 +44,7 @@ export default function QuoteDetail() {
         {q.needs_approval && <Badge tone="amber">{q.approval_reasons.join("; ")}</Badge>}
         {q.placeholder_pricing && <Badge tone="neutral">Sample price list</Badge>}
       </div>
-      {q.status === "rejected" && <div className="mb-4"><Alert>Approver rejected this quotation{q.approval_note ? `: ${q.approval_note}` : ""}. Edit it and request approval again.</Alert></div>}
+      {q.status === "rejected" && <div className="mb-4"><Alert kind="warning">Approver rejected this quotation{q.approval_note ? `: ${q.approval_note}` : ""}. Edit it and request approval again.</Alert></div>}
       <Card className="mb-4">
         <KeyVals items={[["Total", fmtMoney(q.total_minor, q.currency)], q.discount_minor > 0 && ["Discount vs list", fmtMoney(q.discount_minor, q.currency)],
           ["Contact", q.contact ? `${q.contact.name} (${q.contact.email})` : null], ["Prepared by", q.created_by?.name],

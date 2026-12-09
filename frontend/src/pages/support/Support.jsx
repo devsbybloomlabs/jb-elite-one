@@ -177,7 +177,7 @@ function ConversationDetail() {
           {can("support", "approve") && <> <button type="button" className="underline" onClick={() => setLinking(true)}>Verify sender</button></>}
         </Alert>
       )}
-      {c.flags?.length > 0 && <Alert>Possible hidden instructions were detected in this conversation; the AI handed it to a person.</Alert>}
+      {c.flags?.length > 0 && <Alert kind="warning">Possible hidden instructions were detected in this conversation; the AI handed it to a person.</Alert>}
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card title="Conversation">
           <div className="space-y-3">{c.messages.map((m) => <Bubble key={m.id} m={m} />)}</div>

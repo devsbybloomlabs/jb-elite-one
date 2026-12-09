@@ -196,7 +196,7 @@ function Minutes({ visit, reload, editable }) {
   return (
     <Card title={<span className="flex items-center gap-2"><Bot size={16} className="text-jb" /> Minutes of meeting</span>}
       actions={<Status value={visit.minutes_status} />}>
-      {m.injection_signals?.length > 0 && <Alert>Possible instructions inside the transcript ({m.injection_signals.join("; ")}). The AI did not act on them.</Alert>}
+      {m.injection_signals?.length > 0 && <Alert kind="warning">Possible instructions inside the transcript ({m.injection_signals.join("; ")}). The AI did not act on them.</Alert>}
       <div className="space-y-5">
         <TextArea label="Summary" rows={3} value={m.summary} readOnly={ro} onChange={(e) => set("summary", e.target.value)} />
         {m.discussed?.length > 0 && (
@@ -338,7 +338,7 @@ export default function VisitDetail() {
           {["checked_in", "completed"].includes(v.status) && (mine || v.recording || v.transcript) && (editable ? <Recording visit={v} reload={reload} /> : v.transcript && (
             <Card title="Transcript"><p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">{v.transcript}</p></Card>
           ))}
-          {v.minutes_status === "failed" && <Alert>The AI could not draft minutes. Type notes and try again, or write the minutes yourself.</Alert>}
+          {v.minutes_status === "failed" && <Alert kind="warning">The AI could not draft minutes. Type notes and try again, or write the minutes yourself.</Alert>}
           <Minutes visit={v} reload={reload} editable={editable} />
           <Created v={v} />
           {["checked_in", "completed"].includes(v.status) && (
