@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, fromMinor, label, toMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
@@ -70,17 +70,20 @@ export function OrderDetail() {
   const canInvoice = !["draft", "pending_approval", "cancelled"].includes(po.status);
   return (
     <>
-      <PageHeader title={<>Purchase order <span className="whitespace-nowrap">{po.number}</span></>} sub={po.supplier_name}
+      <PageHeader title={<>Purchase order <span className="whitespace-nowrap">{po.number}</span></>} sub={<Link className="hover:underline" to={`/purchasing/suppliers/${po.supplier_code}`}>{po.supplier_name}</Link>}
         actions={edit && <>
           {po.status === "draft" && <Button busy={busy === "sub"} onClick={() => post("sub", `orders/${id}/submit`, {}, "Submitted for approval")}>Submit for approval</Button>}
           {po.status === "approved" && <Button busy={busy === "send"} onClick={() => post("send", `orders/${id}/send`, {}, "PO emailed to supplier")}>Send to supplier</Button>}
           {open && <Button onClick={openRecv}>Receive goods</Button>}
           {canInvoice && <Button variant="ghost" onClick={openInv}>Record supplier invoice</Button>}
-          {po.status === "pending_approval" && <Button variant="ghost" disabled title="Supplier invoices can be recorded once the PO is approved">Record supplier invoice (after approval)</Button>}
           {open && <Button variant="ghost" onClick={() => setDlg("upd")}>Log supplier update</Button>}
           {["draft", "pending_approval", "approved", "sent"].includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => setDlg("cancel")}>Cancel</Button>}
         </>} />
-      <div className="mb-4 flex gap-2"><Status value={po.status} />{lateBadge(po.days_late)}</div>
+      <div className="mb-4 flex flex-wrap items-center gap-2"><Status value={po.status} />{lateBadge(po.days_late)}
+        {po.status === "pending_approval" && po.approval && (
+          <span className="text-xs text-white/60">Waiting for {label(po.approval.steps?.[po.approval.current]?.role || "approver")} (step {po.approval.current + 1} of {po.approval.steps?.length || 1}).{" "}
+            <Link className="text-jb-soft hover:underline" to={`/approvals/${po.approval.id}`}>Open approval</Link>. Supplier invoices can be recorded once it is approved.</span>)}
+      </div>
       {po.rejected_note && po.status === "draft" && <div className="mb-4"><Alert kind="warning">Approval was rejected: {po.rejected_note}</Alert></div>}
       <Card className="mb-4">
         <KeyVals items={[["Total", fmtMoney(po.total_minor, po.currency)], ["Committed delivery", fmtDay(po.committed_date)],

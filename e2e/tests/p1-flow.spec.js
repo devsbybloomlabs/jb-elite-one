@@ -130,5 +130,5 @@ test("LOG-03 LOG-05 delay check and 5-day updates run", async ({ request }) => {
 
 test("PUR-03 lead-time page lists supplier on-time rates", async ({ page, request }) => {
   await loginAs(page, request, "usr_purmgr", "/purchasing/lead-times");
-  await expect(page.getByRole("cell", { name: "Kinetic Contactors GmbH" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /Kinetic Contactors GmbH/ })).toBeVisible();
 });

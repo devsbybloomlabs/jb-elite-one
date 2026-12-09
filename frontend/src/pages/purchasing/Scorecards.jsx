@@ -51,6 +51,8 @@ export default function Scorecards() {
   const { can } = useAuth();
   const { data, error, loading } = useApi("/purchasing/scorecards");
   const flags = useApi("/purchasing/supplier-flags", { status: "open" });
+  const lead = useApi("/purchasing/lead-times");
+  const late = Object.fromEntries((lead.data?.items || []).map((r) => [r.supplier_code, r.avg_days_late]));
   const [resolving, setResolving] = useState(null);
   return (
     <>
@@ -71,13 +73,14 @@ export default function Scorecards() {
       )}
       <DataTable rows={data?.items?.map((r) => ({ ...r, id: r.supplier_code }))} loading={loading} empty="No suppliers yet."
         columns={[
-          { key: "name", label: "Supplier", render: (r) => <span>{r.name}<span className="block text-xs text-white/40">{r.supplier_code} · {r.country}</span></span> },
+          { key: "name", label: "Supplier", render: (r) => <span><Link className="text-jb-soft hover:underline" to={`/purchasing/suppliers/${r.supplier_code}`}>{r.name}</Link><span className="block text-xs text-white/40">{r.supplier_code} · {r.country}</span></span> },
           { key: "score", label: "Score", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums font-semibold">{score(r.score)}</span> },
           { key: "band", label: "Band", render: (r) => r.band && <Badge tone={BAND[r.band]}>{r.band}</Badge> },
+          { key: "lead", label: "Lead time", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums">{r.standard_lead_days ? `${r.standard_lead_days} days` : "-"}<span className="block text-[11px] text-white/40">{late[r.supplier_code] == null ? "no deliveries" : `${late[r.supplier_code]} days late avg`}</span></span> },
           { key: "delivery", label: "Delivery", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums">{score(r.delivery)}<span className="block text-[11px] text-white/40">{r.deliveries} lines, 12m</span></span> },
           { key: "pricing", label: "Pricing", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums">{score(r.pricing)}<span className="block text-[11px] text-white/40">{r.price_index == null ? "no data" : `${r.price_index}% of standard`}</span></span> },
           { key: "support", label: "Support", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums">{score(r.support)}<span className="block text-[11px] text-white/40">{r.open_flags} open flag(s)</span></span> },
-          { key: "buffer", label: "ETA buffer", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums">{r.buffer_days ? <Badge tone="amber">+{r.buffer_days} days</Badge> : "none"}<span className="block text-[11px] text-white/40">from {r.buffer_samples} deliveries</span></span> },
+          { key: "buffer", label: "ETA buffer", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="tabular-nums">{r.buffer_days ? <Badge tone="amber">+{r.buffer_days} {r.buffer_days === 1 ? "day" : "days"}</Badge> : "none"}<span className="block text-[11px] text-white/40">from {r.buffer_samples} deliveries</span></span> },
         ]} />
       {data && (
         <p className="mt-3 text-xs text-white/40">

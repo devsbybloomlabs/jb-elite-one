@@ -1,5 +1,6 @@
 """Purchasing (PUR-01/02/05): requests, supplier RFQs with price comparison, purchase orders and approvals."""
 
+import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -46,7 +47,48 @@ async def _supplier(code: str) -> dict:
 @router.get("/suppliers")
 async def suppliers(user: dict = Depends(require("purchasing")), q: str | None = None):
     items = [out(s) async for s in db.suppliers.find(search(q, "code", "name", "country")).sort("name", 1)]
+    open_pos: dict[str, int] = {}
+    async for r in db.purchase_orders.aggregate([{"$match": {**scope_filter(user), "status": {"$in": PO_OPEN}}},
+                                                 {"$group": {"_id": "$supplier_code", "n": {"$sum": 1}}}]):
+        open_pos[r["_id"]] = r["n"]
+    for s in items:
+        s["open_pos"] = open_pos.get(s["code"], 0)
     return {"items": items, "total": len(items)}
+
+
+class SupplierIn(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    country: str | None = Field(None, max_length=2)
+    email: str | None = None
+    lead_time_days: int | None = Field(None, ge=0, le=730)
+    currency: str = "USD"
+    company_id: str = "JBE-PH"
+
+
+@router.post("/suppliers")
+async def create_supplier(body: SupplierIn, user: dict = Depends(require("purchasing", "create"))):
+    """OPS-9: add a supplier from the app (code is the next SUP-nnnn)."""
+    ensure_company(user, body.company_id)
+    if body.currency not in CURRENCIES:
+        raise HTTPException(400, f"Unknown currency {body.currency}")
+    if await db.suppliers.find_one({"name": {"$regex": f"^{re.escape(body.name.strip())}$", "$options": "i"}}):
+        raise HTTPException(409, "A supplier with this name already exists")
+    top = 0
+    async for s in db.suppliers.find({"code": {"$regex": r"^SUP-\d+$"}}, {"code": 1}):
+        top = max(top, int(s["code"][4:]))
+    doc = {"_id": new_id("sup"), "code": f"SUP-{top + 1:04d}", "name": body.name.strip(), "country": (body.country or "").upper() or None,
+           "email": body.email or None, "lead_time_days": body.lead_time_days, "currency": body.currency,
+           "company_id": body.company_id, "created_at": now()}
+    await db.suppliers.insert_one(doc)
+    await audit.log(user, "supplier.created", "supplier", doc["_id"], after=doc, company_id=body.company_id)
+    return out(doc)
+
+
+@router.get("/suppliers/{code}")
+async def get_supplier(code: str, user: dict = Depends(require("purchasing"))):
+    s = out(await _supplier(code))
+    pos = [out(p) async for p in db.purchase_orders.find({**scope_filter(user), "supplier_code": code}).sort("created_at", -1).limit(50)]
+    return {**s, "purchase_orders": [{k: p[k] for k in ("id", "number", "status", "total_minor", "currency", "committed_date")} for p in pos]}
 
 
 # ---------- purchase requests (PUR-01) ----------
@@ -218,7 +260,9 @@ async def get_rfq(rid: str, user: dict = Depends(require("purchasing"))):
             r["best_price"], r["fastest"] = best, fastest
     complete = [t for t in totals if t["complete"]]
     rec = min(complete, key=lambda t: t["total_php_minor"])["supplier_code"] if complete else None
-    return {**out(rfq), "comparison": list(rows.values()), "totals": totals, "recommended": rec}
+    pr = await db.purchase_requests.find_one({"_id": rfq.get("purchase_request_id")}, {"source": 1, "source_id": 1})
+    so = await db.sales_orders.find_one({"_id": pr["source_id"]}, {"number": 1}) if pr and pr.get("source") == "sales_order" else None
+    return {**out(rfq), "comparison": list(rows.values()), "totals": totals, "recommended": rec, "sales_order": out(so)}
 
 
 class AwardIn(BaseModel):

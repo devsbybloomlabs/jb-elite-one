@@ -74,13 +74,13 @@ export function RfqDetail() {
   };
   return (
     <>
-      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link> · replies due {fmtDay(rfq.due_date)}</>} />
+      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link>{rfq.sales_order && can("logistics") && <> (order <Link className="hover:underline" to={`/logistics/orders/${rfq.sales_order.id}`}>{rfq.sales_order.number}</Link>)</>} · replies due {fmtDay(rfq.due_date)}</>} />
       <div className="mb-4"><Status value={rfq.status} /></div>
       <Card title="Suppliers" className="mb-4">
         <ul className="divide-y divide-white/[0.06]">
           {rfq.suppliers.map((s) => (
             <li key={s.supplier_code} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-              <span className="flex-1 font-medium">{s.name}</span>
+              <Link className="flex-1 font-medium hover:underline" to={`/purchasing/suppliers/${s.supplier_code}`}>{s.name}</Link>
               <Status value={s.status} />
               {rfq.status === "open" && can("purchasing", "edit") && <Button variant="ghost" onClick={() => setQuoting(s)}>{s.status === "quoted" ? "Edit quote" : "Enter quote"}</Button>}
               {rfq.status === "open" && s.status === "quoted" && can("purchasing", "create") && (
@@ -93,7 +93,23 @@ export function RfqDetail() {
       </Card>
       {quoted.length > 0 && (
         <Card title="Side-by-side comparison (PHP at BSP rate)">
-          <div className="overflow-x-auto">
+          <div className="space-y-3 sm:hidden" data-testid="rfq-compare-cards">
+            {quoted.map((s) => {
+              const t = rfq.totals.find((x) => x.supplier_code === s.supplier_code);
+              return (
+                <div key={s.supplier_code} className="rounded-xl bg-inset p-3 text-sm">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">{s.name}{rfq.recommended === s.supplier_code && <Badge tone="green">best total</Badge>}</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {rfq.comparison.map((row) => { const o = row.offers[s.supplier_code]; return (
+                      <li key={row.sku} className="flex justify-between gap-2 text-xs"><span><span className="font-mono">{row.sku}</span> <span className="text-white/40">x {row.qty}</span></span>
+                        <span className="text-right tabular-nums">{o ? <>{fmtMoney(o.unit_price_minor, o.currency)} <span className="text-white/40">{o.lead_time_days} days</span></> : <span className="text-white/30">no quote</span>}</span></li>); })}
+                  </ul>
+                  <p className="mt-2 flex justify-between border-t border-white/[0.06] pt-2 font-semibold"><span>Total (PHP)</span><span className="tabular-nums">{fmtMoney(t?.total_php_minor, "PHP")}{!t?.complete && <span className="ml-1 text-xs font-normal text-amber-300">incomplete</span>}</span></p>
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-white/[0.06] text-left text-xs uppercase tracking-wide text-white/40">

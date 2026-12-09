@@ -4,7 +4,8 @@ import { SectionTabs } from "@/components/biz";
 import { Requests, RequestDetail } from "./Requests";
 import { Rfqs, RfqDetail } from "./Rfqs";
 import { Orders, OrderDetail } from "./Orders";
-import { Invoices, LeadTimes } from "./Reports";
+import { Invoices } from "./Reports";
+import { Suppliers, SupplierDetail } from "./Suppliers";
 
 export default function Purchasing() {
   return (
@@ -12,7 +13,7 @@ export default function Purchasing() {
       <SectionTabs tabs={[
         { to: "/purchasing", label: "Requests", end: true, also: ["/purchasing/requests"] }, { to: "/purchasing/rfqs", label: "Supplier RFQs" },
         { to: "/purchasing/orders", label: "Purchase orders" }, { to: "/purchasing/invoices", label: "Invoices" },
-        { to: "/purchasing/lead-times", label: "Lead times" }, { to: "/purchasing/scorecards", label: "Scorecards" },
+        { to: "/purchasing/suppliers", label: "Suppliers" }, { to: "/purchasing/scorecards", label: "Scorecards", also: ["/purchasing/lead-times"] },
       ]} />
       <Routes>
         <Route index element={<Requests />} />
@@ -22,7 +23,9 @@ export default function Purchasing() {
         <Route path="orders" element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="invoices" element={<Invoices />} />
-        <Route path="lead-times" element={<LeadTimes />} />
+        <Route path="suppliers" element={<Suppliers />} />
+        <Route path="suppliers/:code" element={<SupplierDetail />} />
+        <Route path="lead-times" element={<Navigate to="/purchasing/scorecards" replace />} />
         <Route path="scorecards" element={<Scorecards />} />
         <Route path="*" element={<Navigate to="/purchasing" replace />} />
       </Routes>

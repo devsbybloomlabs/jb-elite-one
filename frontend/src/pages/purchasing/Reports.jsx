@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, useAction } from "@/components/biz";
 
@@ -36,22 +36,6 @@ export function Invoices() {
       <FormDialog open={!!resolving} onOpenChange={(o) => !o && setResolving(null)} title="Accept invoice variance" busy={busy === "s"} onSubmit={accept}>
         <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Freight surcharge agreed by email" />
       </FormDialog>
-    </>
-  );
-}
-
-export function LeadTimes() {
-  const { data, loading, error } = useApi("/purchasing/lead-times");
-  return (
-    <>
-      <PageHeader title="Supplier lead times" sub="Committed vs actual delivery per supplier, from goods receipts." />
-      <DataTable rows={data?.items} rowKey="supplier_code" loading={loading} error={error} exportDataset="suppliers" columns={[
-        { key: "name", label: "Supplier" },
-        { key: "standard_lead_days", label: "Standard lead time", className: "whitespace-nowrap text-right tabular-nums", render: (s) => (s.standard_lead_days ? `${s.standard_lead_days} days` : "") },
-        { key: "deliveries", label: "Deliveries", className: "whitespace-nowrap text-right tabular-nums" },
-        { key: "on_time_pct", label: "On time", className: "whitespace-nowrap text-right tabular-nums", render: (s) => (s.on_time_pct == null ? "-" : <Badge tone={s.on_time_pct >= 80 ? "green" : s.on_time_pct >= 60 ? "amber" : "red"}>{s.on_time_pct}%</Badge>) },
-        { key: "avg_days_late", label: "Avg days late", className: "whitespace-nowrap text-right tabular-nums", render: (s) => s.avg_days_late ?? "-" },
-      ]} />
     </>
   );
 }

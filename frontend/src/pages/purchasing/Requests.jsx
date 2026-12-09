@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Button, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 import { Card, FormDialog, KeyVals, SkuPicker, Status, label, toMinor, useAction, LoadError } from "@/components/biz";
@@ -54,7 +54,7 @@ export function Requests() {
         actions={can("purchasing", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New request</Button>} />
       <Select aria-label="Status" className="mb-4 w-56" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "submitted,approved,rfq", label: "Open" }, { value: "submitted", label: "Waiting for approval" }, { value: "ordered", label: "Ordered" }, { value: "", label: "All" }]} />
-      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="purchase_requests" onRowClick={(r) => nav(`/purchasing/requests/${r.id}`)}
+      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="purchase_requests" empty={status ? "No requests in this view. Choose All in the filter, or tap New request." : "No purchase requests yet."} onRowClick={(r) => nav(`/purchasing/requests/${r.id}`)}
         columns={[
           { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <Status value={r.status} /> },
@@ -106,17 +106,21 @@ export function RequestDetail() {
             <Button variant="ghost" onClick={() => setDlg("po")}>Order directly</Button>
           </>}
         </>} />
-      <div className="mb-4"><Status value={pr.status} /></div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {pr.status === "ordered" && pr.purchase_orders.length > 0 && pr.purchase_orders.every((p) => ["draft", "pending_approval"].includes(p.status))
+          ? <Badge tone="amber">{pr.purchase_orders.some((p) => p.status === "pending_approval") ? "PO waiting for approval" : "PO in draft"}</Badge> : <Status value={pr.status} />}
+      </div>
       {pr.status === "submitted" && can("purchasing", "approve") && <Input className="mb-4 max-w-md" label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />}
       <Card className="mb-4">
         <KeyVals items={[["Company", pr.company_id], ["Source", label(pr.source)], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
-          ["Raised", fmtDateTime(pr.created_at)], pr.sales_order && ["For order", `${pr.sales_order.number} · ${pr.sales_order.customer_name}`]]} />
+          ["Raised", fmtDateTime(pr.created_at)], pr.sales_order && ["For order", can("logistics") && pr.sales_order.id ? <Link className="text-jb-soft hover:underline" to={`/logistics/orders/${pr.sales_order.id}`}>{pr.sales_order.number} · {pr.sales_order.customer_name}</Link> : `${pr.sales_order.number} · ${pr.sales_order.customer_name}`]]} />
         {pr.rfq && <p className="mt-3 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/rfqs/${pr.rfq.id}`}>RFQ {pr.rfq.number}</Link></p>}
         {pr.purchase_orders.map((p) => <p key={p.id} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link></p>)}
       </Card>
       <DataTable rows={pr.lines} rowKey="sku" columns={[
         { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> }, { key: "description", label: "Description" },
-        { key: "qty", label: "Qty", className: "whitespace-nowrap text-right tabular-nums" }, { key: "location", label: "For location" },
+        { key: "qty", label: "Qty", className: "whitespace-nowrap text-right tabular-nums" },
+        ...(pr.lines.some((l) => l.location) ? [{ key: "location", label: "For location" }] : []),
       ]} />
       <FormDialog open={dlg === "rfq"} onOpenChange={(o) => setDlg(o ? "rfq" : null)} title="Request supplier quotes" submitLabel="Email RFQ" busy={busy === "rfq"} onSubmit={rfq}
         description="Each supplier gets the item list by email. Enter their replies to compare side by side.">

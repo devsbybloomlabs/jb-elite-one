@@ -36,6 +36,7 @@ const M = {
     ["/purchasing/rfqs", "Supplier RFQs", "request for quotation supplier quotes bids"],
     ["/purchasing/orders", "Purchase orders", "po orders suppliers receiving"],
     ["/purchasing/invoices", "Supplier invoices", "supplier invoices bills payable three way match"],
+    ["/purchasing/suppliers", "Suppliers", "supplier list vendors contacts add supplier"],
     ["/purchasing/lead-times", "Lead times", "delivery delay buffer supplier days"],
     ["/purchasing/scorecards", "Scorecards", "supplier rating performance reliability"],
   ],
