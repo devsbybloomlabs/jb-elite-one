@@ -270,10 +270,14 @@ function OrderDetail() {
 function Shipments() {
   const nav = useNavigate();
   const { data, loading, error } = useApi("/logistics/shipments");
+  const [show, setShow] = useState("active");   // what is on the road first; delivered ones are one tap away
+  const rows = data?.items?.filter((s) => show === "all" || (show === "delivered") === (s.status === "delivered"));
   return (
     <>
       <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment." />
-      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
+      <div className="mb-4"><Select aria-label="Show shipments" className="w-52" value={show} onChange={(e) => setShow(e.target.value)}
+        options={[{ value: "active", label: "On the way" }, { value: "delivered", label: "Delivered" }, { value: "all", label: "All" }]} /></div>
+      <DataTable rows={rows} empty={show === "active" ? "Nothing is on the way. Delivered shipments are under Delivered." : "No shipments."} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
         { key: "number", label: "Shipment", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
         { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier", className: "whitespace-nowrap" },
         { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
