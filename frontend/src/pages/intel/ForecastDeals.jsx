@@ -65,8 +65,12 @@ export default function ForecastDeals() {
           { key: "p", label: "Probability", render: (d) => <Prob p={d.probability} /> },
           { key: "ev", label: "Expected value", className: "text-right", render: (d) => <span className="tabular-nums font-semibold text-jb-soft">{php(d.expected_value_minor)}</span> },
           { key: "date", label: "Predicted PO", render: (d) => d.predicted_po_date },
-          { key: "why", label: "Why", render: (d) => (
-            <ul className="max-w-xs space-y-0.5 text-[11px] text-white/50">{d.drivers.map((x, i) => <li key={i}>{x.label}</li>)}</ul>) },
+          { key: "why", label: "Why", className: "min-w-[220px]", render: (d) => (!d.drivers.length ? "-" : (
+            <details className="max-w-xs text-xs text-white/60" onClick={(e) => e.stopPropagation()}>
+              <summary className="cursor-pointer list-none text-white/70 hover:text-white"><span className="line-clamp-1">{d.drivers[0].label}</span>
+                {d.drivers.length > 1 && <span className="text-jb-soft">Show all {d.drivers.length} factors</span>}</summary>
+              <ul className="mt-1 list-disc space-y-1 pl-4">{d.drivers.map((x, i) => <li key={i}>{x.label}</li>)}</ul>
+            </details>)) },
         ]} />
     </>
   );

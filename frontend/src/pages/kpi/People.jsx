@@ -19,7 +19,7 @@ export default function People() {
       {data && (
         <DataTable rows={data.items} loading={loading} onRowClick={(p) => nav(`/kpi/people/${p.id}`)} empty="No people in view."
           columns={[
-            { key: "name", label: "Name", render: (p) => (
+            { key: "name", label: "Name", className: "min-w-[11rem]", render: (p) => (
               <div className="min-w-0">
                 <p className="font-medium text-white">{p.name}</p>
                 <p className="text-xs text-white/45">{p.position || human(p.roles[0] || "")}</p>

@@ -92,6 +92,9 @@ export default function Briefs() {
   useEffect(() => { // a new brief opened (id changed): refresh the list; useApi already loaded it on mount
     if (id !== firstId.current) { firstId.current = id; reload(); }
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {  // on a wide screen the newest brief opens at once, so the reading pane is never empty
+    if (!id && data?.items?.length && window.matchMedia?.("(min-width: 1024px)").matches) setSp({ id: data.items[0].id }, { replace: true });
+  }, [id, data]); // eslint-disable-line react-hooks/exhaustive-deps
   const compOpts = (comps?.items || []).map((c) => ({ value: c.id, label: c.name }));
   return (
     <>

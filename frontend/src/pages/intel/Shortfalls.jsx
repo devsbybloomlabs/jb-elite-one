@@ -33,13 +33,13 @@ function RepCard({ rep, start, canCreate, onDone }) {
       {rep.summary && <p className="text-sm text-white/70">{rep.summary}</p>}
       {rep.actions.length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-white/40">Recommended actions</legend>
+          <legend className="mb-1 text-xs font-semibold text-white/55">Recommended actions</legend>
           {rep.actions.map((a, i) => (
             <label key={`${a.ref_id}-${i}`} className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1 accent-[#1F99DD]" checked={picked.has(i)} disabled={!canCreate}
                 onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i); else n.delete(i); return n; })} />
               <span><Badge tone="blue">{KIND[a.kind] || a.kind}</Badge>{" "}{a.text}
-                {a.link && <> {" "}<Link className="text-xs text-jb-soft hover:underline" to={a.link}>open</Link></>}</span>
+                {a.link && <> {" "}<Link className="text-xs text-jb-soft hover:underline" to={a.link}>Open</Link></>}</span>
             </label>
           ))}
           {canCreate && (
@@ -56,7 +56,8 @@ export default function Shortfalls() {
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState(today());
   const { data, error, loading, reload } = useApi("/intel/forecast/shortfalls", { period, start });
-  const reps = data?.reps || [];
+  // the biggest gap first: who needs help leads the list, reps on track follow
+  const reps = [...(data?.reps || [])].sort((a, b) => (b.gap_minor || 0) - (a.gap_minor || 0));
   return (
     <>
       <PageHeader title="Shortfalls against target" sub="Who is forecast below target, by how much, and what to do about it." />
@@ -80,7 +81,7 @@ export default function Shortfalls() {
       {data?.summary && <p className="mb-4 text-sm text-white/60">{data.summary}</p>}
       {loading && !data && <p className="text-sm text-white/40">Loading...</p>}
       {data && !reps.length && <p className="text-sm text-white/40">No reps with targets in your scope.</p>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {reps.map((r) => <RepCard key={`${r.rep_id}-${data.start}`} rep={r} start={data.start} canCreate={can("intel", "create")} onDone={reload} />)}
       </div>
       {data && <p className="mt-3 text-xs text-white/40">{data.start} to {lastDay(data.end)} · targets and probabilities are placeholders until JB Elite's rulebook is confirmed.</p>}

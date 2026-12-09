@@ -208,7 +208,7 @@ export function Tile({ label, value, sub, tone, info }) {
   return (
     <div className="card p-4" data-metric="">
       <p className="flex items-center gap-1 text-xs text-white/50">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} size={13} />}</p>
-      <p className={cn("mt-1 text-2xl font-bold tabular-nums", cls)}>{value}</p>
+      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
     </div>
   );
