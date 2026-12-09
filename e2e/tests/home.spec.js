@@ -144,10 +144,11 @@ test.describe("P11 Home feed", () => {
     await expect(card).toBeVisible({ timeout: 20000 });
     const drag = async (stage) => {
       await settle(page);
-      await card.scrollIntoViewIfNeeded();
-      const box = await card.boundingBox();
       const region = page.getByRole("region", { name: stage, exact: true });
       await region.scrollIntoViewIfNeeded();
+      // measure the card after any scroll (a tall column scrolls the page and would leave a stale box)
+      await card.scrollIntoViewIfNeeded();
+      const box = await card.boundingBox();
       const target = await region.boundingBox();
       await page.mouse.move(box.x + 20, box.y + 20);
       await page.mouse.down();

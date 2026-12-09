@@ -1,12 +1,13 @@
 // P21 H1: Motion and effects (Auto | Full | Light | Off), glass chrome, the Compact menu and the admin background, sitewide.
 // The choices are saved on the person (users.prefs), so every test restores them; the run is serial.
 const { test, expect } = require("@playwright/test");
+const AxeBuilder = require("@axe-core/playwright").default;
 const { apiAs, loginAs, settle } = require("../support/helpers");
 
 test.describe.configure({ mode: "serial" });
 
 const MODULE_PAGES = [["/home", "Home Base"], ["/sales", "Deal Room"], ["/finance", "Treasury"], ["/hr", "People Hub"], ["/admin", "Control Room"]];
-const RESET = { effects: "auto", nav: "normal", background: "none" };
+const RESET = { effects: "auto", nav: "normal", background: "none", theme: "dark" };
 
 async function reset(request) {
   for (const id of ["usr_admin", "usr_qa"]) {
@@ -140,6 +141,40 @@ test("FX-04 the Compact menu reaches every module and switches back", async ({ p
   await page.getByTestId("nav-mode-toggle").click();
   await expect(page.locator("[data-tour=sidebar]").getByRole("navigation", { name: "Modules" })).not.toHaveAttribute("data-branched-menu", "");
 });
+
+for (const theme of ["dark", "light"]) {
+  // Dark must be clean. Light mode has older low-contrast muted text (white/40 and white/55 steps) that fails on any
+  // surface, so there the check is that glass adds no contrast failure the solid surface (Off) does not already have.
+  test(`FX-06 text on glass passes axe contrast at Full (${theme})`, async ({ page, request }) => {
+    await (await apiAs(request, "usr_admin")).patch("/auth/me/prefs", { effects: "full", theme });
+    await page.addInitScript((t) => window.localStorage.setItem("jb_theme", t), theme);
+    await loginAs(page, request, "usr_admin", "/home");
+    await settle(page);
+    expect(await level(page)).toBe("full");
+    const failing = async () => {
+      const r = await new AxeBuilder({ page }).include(".glass").include(".glass-bar").withRules(["color-contrast"]).analyze();
+      return r.violations.filter((v) => ["serious", "critical"].includes(v.impact)).flatMap((v) => v.nodes.map((n) => String(n.target)));
+    };
+    const check = async (what) => {
+      await page.waitForTimeout(700);  // let entrances finish so axe judges settled text
+      const onGlass = await failing();
+      if (theme === "dark") { expect(onGlass, what).toEqual([]); return; }
+      await page.evaluate(() => { document.documentElement.dataset.effects = "off"; });
+      const solid = await failing();
+      await page.evaluate(() => { document.documentElement.dataset.effects = "full"; });
+      expect(onGlass.filter((t) => !solid.includes(t)), `${what}: new failures on glass`).toEqual([]);
+    };
+    await check("sidebar and page");
+    await page.getByRole("button", { name: "Me", exact: true }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await check("Me sheet");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/home");
+    await settle(page);
+    await check("phone bars");
+  });
+}
 
 test("FX-05 the background is offered only to allowed roles and sits behind every staff page", async ({ page, request }) => {
   const admin = await apiAs(request, "usr_admin");
