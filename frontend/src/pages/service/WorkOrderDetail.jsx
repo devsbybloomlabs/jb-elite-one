@@ -11,6 +11,7 @@ import MapView from "@/components/MapView";
 import { toast } from "sonner";
 import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
 import { locate } from "@/lib/geo";
+import { useDraft } from "@/lib/draft";
 
 
 /** SVC-05: on-site check-in with device GPS and an arrival photo; starts the repair clock. */
@@ -61,6 +62,7 @@ function CheckIn({ wo, reload }) {
         <Button className="w-full sm:w-auto" disabled={!photo || !pos} busy={busy === "in"} onClick={submit}>
           <Check size={15} /> Check in
         </Button>
+        {(!photo || !pos) && <p className="-mt-2 text-xs text-white/50">{!pos ? "Allow your location first, then add an arrival photo." : "Add an arrival photo to check in."}</p>}
       </div>
     </Card>
   );
@@ -70,8 +72,9 @@ const SEVERITIES = [{ value: "minor", label: "Minor" }, { value: "major", label:
 
 /** SVC-06: the after-work report; filing it completes the work order and resolves a fixed ticket. */
 function ReportForm({ wo, reload }) {
-  const [f, setF] = useState({ findings: "", actions: "", root_cause: "", severity: "minor", fixed: true, follow_up: "", customer_signoff_name: "", repair_end: "" });
-  const [parts, setParts] = useState([]);
+  // typed on a phone on site: kept on the device until the report is filed, so a dropped signal or a reload loses nothing
+  const [f, setF, clearF, restored] = useDraft(`jb_wo_report_${wo.id}`, { findings: "", actions: "", root_cause: "", severity: "minor", fixed: true, follow_up: "", customer_signoff_name: "", repair_end: "" });
+  const [parts, setParts, clearParts] = useDraft(`jb_wo_report_parts_${wo.id}`, []);
   const [photos, setPhotos] = useState([]);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -84,6 +87,7 @@ function ReportForm({ wo, reload }) {
     };
     const r = await run("rep", () => api.post(`/service/work-orders/${wo.id}/report`, body), (res) => `Report ${res.data.number || ""} filed`.replace("  ", " "));
     if (!r) return;
+    clearF(); clearParts();
     for (const p of photos) {
       const fd = new FormData();
       fd.append("photo", p);
@@ -95,6 +99,7 @@ function ReportForm({ wo, reload }) {
   return (
     <Card title={<span className="flex items-center gap-2"><ClipboardCheck size={18} className="text-jb" /> After-work report</span>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
+        {restored && <p role="status" className="text-xs text-white/55">Your unsent report is back as you left it.</p>}
         <TextArea label="Findings" required rows={3} value={f.findings} onChange={set("findings")} placeholder="What you found on arrival" />
         <TextArea label="Actions taken" required rows={3} value={f.actions} onChange={set("actions")} placeholder="What you did to fix it" />
         <div className="grid gap-3 sm:grid-cols-2">
