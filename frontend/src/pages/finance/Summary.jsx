@@ -28,7 +28,8 @@ function Figures({ d }) {
         <li key={t.label}>
           <Link to={t.to} title={amt(t.n)} className="group block rounded-xl transition active:scale-[0.98]">
             <span className="block text-[40px] font-bold leading-none tracking-tight tabular-nums text-white transition-colors group-hover:text-jb-soft">
-              {fmtCompact(t.n, cur).replace(`${cur} `, "")}
+              {/* FIN-20: the currency code goes first, as everywhere else ("PHP 64.6M"), smaller so the figure leads */}
+              <span className="mr-1.5 align-baseline text-[0.45em] font-semibold tracking-normal text-white/55">{cur}</span>{fmtCompact(t.n, cur).replace(`${cur} `, "")}
             </span>
             <span className="mt-2 block text-[14px] leading-snug text-white/65">{t.label}</span>
           </Link>

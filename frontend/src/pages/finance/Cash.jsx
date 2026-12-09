@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { localToday } from "@/lib/format";
+import { fmtMoney, localToday } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -77,7 +77,7 @@ function Allocation({ rows, values, setValues, label }) {
     <DataTable rows={rows} empty="Nothing unpaid." columns={[
       { key: "ref", label, className: "whitespace-nowrap", render: (r) => r.ref },
       { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => fmtDay(r.due) },
-      { key: "open", label: "Open balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => `${amt(r.open)} ${r.currency}` },
+      { key: "open", label: "Open balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => fmtMoney(r.open, r.currency) },
       { key: "pay", label: "Amount", className: "w-56 text-right", render: (r) => (
         <span className="flex items-center justify-end gap-2">
           <input aria-label={`Amount for ${r.ref}`} inputMode="decimal" value={values[r.id] || ""}
@@ -148,7 +148,7 @@ function ReceiptList() {
           { key: "received_in_name", label: "Received in" },
           { key: "for", label: "For", className: "whitespace-nowrap", render: (r) => r.description || r.lines.map((l) => l.invoice_number || l.account).join(", ") },
           { key: "cleared", label: "Bank", render: (r) => (r.cleared ? <Badge tone="green">Cleared</Badge> : <Badge>Pending</Badge>) },
-          { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => `${amt(r.amount_minor)} ${r.currency}` },
+          { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => fmtMoney(r.amount_minor, r.currency) },
         ]} />
     </>
   );
@@ -164,7 +164,8 @@ function ReceiptForm() {
   const [f, setF] = useState({ date: localToday(), reference: "", received_in: "", payer_type: "customer", customer: preCustomer ? { code: preCustomer, name: sp.get("name") || preCustomer } : null, payer: "", description: "", rest: "" });
   const [alloc, setAlloc] = useState({});
   const [lines, setLines] = useState([]);
-  const open = useApi(f.customer ? `/accounting/customers/${f.customer.code}/open-invoices` : null, { company_id: companyId });
+  // FIN-31: both calls need the business; before the picker has one they went out without it (422)
+  const open = useApi(f.customer && companyId ? `/accounting/customers/${f.customer.code}/open-invoices` : null, { company_id: companyId });
   const [run, busy] = useAction();
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const preInvoice = sp.get("invoice");
@@ -218,7 +219,7 @@ function ReceiptForm() {
               onChange={(e) => { set("payer_type", e.target.value); set("customer", null); setAlloc({}); }} />
             <div className="md:col-span-2">
               {f.payer_type === "customer"
-                ? <CustomerPicker value={f.customer?.code || ""} onChange={(c) => { set("customer", c); setAlloc({}); }} path="/accounting/customers" params={{ company_id: companyId }} />
+                ? (companyId && <CustomerPicker key={companyId} value={f.customer?.code || ""} onChange={(c) => { set("customer", c); setAlloc({}); }} path="/accounting/customers" params={{ company_id: companyId }} />)
                 : <Input label="Name" value={f.payer} onChange={(e) => set("payer", e.target.value)} />}
             </div>
             <Input label="Description" className="md:col-span-3" value={f.description} onChange={(e) => set("description", e.target.value)} />
@@ -327,7 +328,7 @@ function PaymentList() {
           { key: "status", label: "Status", render: (r) => (r.status === "pending_approval" && r.approval_id
             ? <Link to={`/approvals/${r.approval_id}`}><Badge tone="amber">{PAY_LABEL[r.status]}</Badge></Link>
             : <Badge tone={PAY_TONE[r.status]}>{PAY_LABEL[r.status] || r.status}</Badge>) },
-          { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => `${amt(r.amount_minor)} ${r.currency}` },
+          { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => fmtMoney(r.amount_minor, r.currency) },
           { key: "act", label: "", render: (r) => r.status === "approved" && can("finance", "edit") && (
             <Button variant="ghost" busy={busy === r.id} onClick={async () => { if (await run(r.id, () => api.post(`/finance/ap-payments/${r.id}/paid`, {}), "Marked paid and posted")) reload(); }}>Mark paid</Button>
           ) },
@@ -378,7 +379,7 @@ function PaymentForm() {
               onChange={(e) => { set("payee_type", e.target.value); set("supplier", ""); setAlloc({}); }} />
             {f.payee_type === "supplier"
               ? <Select label="Supplier" className="md:col-span-2" value={f.supplier} placeholder="Choose a supplier"
-                  options={(sups.data?.items || []).map((s) => ({ value: s.code, label: `${s.name}${s.balance_due_minor ? `, owed ${amt(s.balance_due_minor)} ${s.currency}` : ""}` }))}
+                  options={(sups.data?.items || []).map((s) => ({ value: s.code, label: `${s.name}${s.balance_due_minor ? `, owed ${fmtMoney(s.balance_due_minor, s.currency)}` : ""}` }))}
                   onChange={(e) => { set("supplier", e.target.value); setAlloc({}); }} />
               : <Input label="Name" className="md:col-span-2" value={f.payee} onChange={(e) => set("payee", e.target.value)} />}
             <Input label="Note for the approver" value={f.description} onChange={(e) => set("description", e.target.value)} />
@@ -427,7 +428,7 @@ export function Transfers() {
           { key: "from", label: "From", render: (r) => r.from?.name },
           { key: "to", label: "To", render: (r) => r.to?.name },
           { key: "description", label: "Description", render: (r) => r.description || "" },
-          { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (r) => `${amt(r.amount_minor)} ${r.currency}` },
+          { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (r) => fmtMoney(r.amount_minor, r.currency) },
         ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title="New transfer" busy={busy === "save"} submitLabel="Record transfer"
         onSubmit={save} submitDisabled={!f?.from || !f?.to || num(f?.amount) <= 0}>
