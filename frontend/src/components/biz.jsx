@@ -3,8 +3,8 @@
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
 import { useEffect, useState } from "react";
-import { NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
-import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
+import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
+import { ArrowLeft, Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
@@ -35,6 +35,16 @@ function SectionTab({ t }) {
       </NavLink>
       {tip && <InfoTip label={t.label} size={13} className="mr-2 text-current opacity-60 hover:opacity-100" />}
     </span>
+  );
+}
+
+/** A page that failed to load: say what happened and offer the way back, instead of a bare red box. */
+export function LoadError({ error, to, back }) {
+  return (
+    <div className="space-y-3">
+      <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</div>
+      {to && <Link to={to} className="inline-flex min-h-11 items-center gap-1 text-sm text-jb-soft hover:underline"><ArrowLeft size={14} /> {back}</Link>}
+    </div>
   );
 }
 

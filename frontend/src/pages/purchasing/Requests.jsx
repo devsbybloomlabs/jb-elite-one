@@ -5,10 +5,10 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, KeyVals, SkuPicker, Status, label, toMinor, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SkuPicker, Status, label, toMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
 
 function NewRequest({ open, onOpenChange, onDone }) {
@@ -79,7 +79,7 @@ export function RequestDetail() {
   const [picked, setPicked] = useState([]);
   const [po, setPo] = useState({ supplier_code: "", currency: "USD", prices: {} });
   const [comment, setComment] = useState("");
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/purchasing" back="Purchase requests" />;
   if (!pr) return null;
   const decide = async (approve) => { if (await run(approve ? "a" : "r", () => api.post(`/purchasing/requests/${id}/decide`, { approve, comment: comment || null }), approve ? "Approved" : "Rejected")) reload(); };
   const rfq = async () => {

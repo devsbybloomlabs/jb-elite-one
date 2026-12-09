@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
@@ -51,7 +51,7 @@ export function OrderDetail() {
   const [upd, setUpd] = useState({ committed_date: "", note: "" });
   const [reason, setReason] = useState("");
   const [variance, setVariance] = useState(null);
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/purchasing/orders" back="Purchase orders" />;
   if (!po) return null;
   const edit = can("purchasing", "edit");
   const post = async (key, path, body, msg) => { const r = await run(key, () => api.post(`/purchasing/${path}`, body), msg); if (r) { setDlg(null); reload(); } return r; };

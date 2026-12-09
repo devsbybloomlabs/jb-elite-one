@@ -121,7 +121,7 @@ function MyLeave() {
           <Select label="Type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={data.types.map((t) => ({ value: t.type, label: t.label }))} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="From" type="date" required value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end < e.target.value ? e.target.value : f.end })} />
-            <Input label="To" type="date" required value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
+            <Input label="To" type="date" required min={f.start} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
           </div>
           <TextArea label="Reason" rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
         </FormDialog>
@@ -175,7 +175,7 @@ function MyPayslips() {
     <>
       {latest && (
         <Figures label="Latest payslip">
-          <Figure label={`Net pay, ${latest.period} ${cycleLabel(latest).toLowerCase()}`} value={money(latest.net_minor, latest.currency)} tone="blue" note={`Paid ${latest.paid_on || latest.pay_date}`} />
+          <Figure label={`Net pay, ${fmtDay(latest.period)} ${cycleLabel(latest).toLowerCase()}`} value={money(latest.net_minor, latest.currency)} tone="blue" note={`Paid ${fmtDay(latest.paid_on || latest.pay_date)}`} />
           <Figure label="Gross pay" value={money(latest.gross_minor, latest.currency)} />
           <Figure label="Contributions and tax" value={money(latest.employee_contrib_minor + latest.withholding_minor, latest.currency)} />
           <Figure label="Reimbursements and commissions" value={money(latest.reimbursement_minor + latest.commission_minor, latest.currency)} />
@@ -183,7 +183,7 @@ function MyPayslips() {
       )}
       <DataTable rows={data?.items} onRowClick={(r) => setOpen(r.id)} empty="No payslips yet. They appear here once a payroll run is approved."
         columns={[
-          { key: "period", label: "Period", render: (r) => <>{r.period}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
+          { key: "period", label: "Period", render: (r) => <>{fmtDay(r.period)}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
           { key: "gross", label: "Gross", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.gross_minor, r.currency) },
           { key: "net", label: "Net", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="font-semibold text-white">{money(r.net_minor, r.currency)}</span> },
           { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },

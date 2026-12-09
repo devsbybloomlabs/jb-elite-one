@@ -5,9 +5,9 @@ import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction } from "@/components/biz";
+import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction, LoadError } from "@/components/biz";
 import Tracking from "./Tracking";
 import { fmtDay } from "../dayText";
 
@@ -157,7 +157,7 @@ function OrderDetail() {
   const { data: o, error, reload } = useApi(`/logistics/orders/${id}`);
   const [dlg, setDlg] = useState(null);
   const [run, busy] = useAction();
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/logistics" back="Orders" />;
   if (!o) return null;
   const edit = can("logistics", "edit");
   const payer = edit || can("finance", "edit");
