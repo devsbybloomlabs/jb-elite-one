@@ -10,6 +10,7 @@ let state = {
   tilesUrl: process.env.REACT_APP_MAP_TILES_URL || "",
   connectEmbed: trim(process.env.REACT_APP_CONNECT_EMBED_URL),
   engageEmbed: trim(process.env.REACT_APP_ENGAGE_EMBED_URL),
+  vapidKey: "",
 };
 const listeners = new Set();
 
@@ -26,6 +27,7 @@ export async function loadRuntimeConfig() {
       tilesUrl: data.map_tiles_url || "",
       connectEmbed: trim(data.connect_embed_url),
       engageEmbed: trim(data.engage_embed_url),
+      vapidKey: data.vapid_public_key || "",
     };
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       state = next;

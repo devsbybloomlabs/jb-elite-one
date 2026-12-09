@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Activity, CheckCircle2, CircleAlert, CircleDashed, Eye, EyeOff, Loader2, Save, Wand2 } from "lucide-react";
+import { Activity, CheckCircle2, CircleAlert, CircleDashed, Eye, EyeOff, KeyRound, Loader2, Save, Wand2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -207,6 +207,23 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
     }
   };
 
+  const [generating, setGenerating] = useState(false);
+  const generateKeys = async () => {
+    if (it.fields.some((f) => f.set) && !window.confirm("Replace the saved keys? Everyone will be asked to allow notifications again.")) return;
+    setGenerating(true);
+    try {
+      const { data } = await api.post("/admin/integrations/web_push/generate-keys");
+      onStatus(data.status);
+      setDraft({});
+      setResult(null);
+      toast.success("Web push keys saved", { description: "Press Test to check them." });
+    } catch (e) {
+      toast.error("Could not generate keys", { description: errorText(e) });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   const modeField = it.fields.find((f) => f.kind === "choice" && !f.readonly);
   const modeNow = modeField && (draft[modeField.name] ?? (modeField.value || modeField.default));
   const goLive = modeField?.choices[modeField.choices.length - 1];
@@ -227,6 +244,11 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {editable.length > 0 && (
           <Button onClick={save} disabled={!dirty} busy={saving}>{!saving && <Save size={16} />}Save</Button>
+        )}
+        {it.key === "web_push" && (
+          <Button variant="ghost" onClick={generateKeys} disabled={generating} data-testid="generate-vapid">
+            {generating ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}{it.fields.some((f) => f.set) ? "Generate new keys" : "Generate keys"}
+          </Button>
         )}
         {!it.frontend_env?.length && (
           <Button variant="ghost" onClick={() => onTest(it)} disabled={testBusy}>
