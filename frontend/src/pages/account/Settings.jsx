@@ -1,5 +1,5 @@
 /**
- * Account and security (P15, BugSmash #11). Grouped like iOS Settings: one calm column of rounded groups, each row
+ * Account settings (the Settings half of Account; P15, BugSmash #11). Grouped like iOS Settings: one calm column of rounded groups, each row
  * shows its state and opens its own small editor in place. Profile, sign-in and security (password, two-factor,
  * signed-in devices), notifications, appearance, privacy and location, and signing out everywhere.
  */
@@ -344,7 +344,7 @@ function Privacy() {
 
 /* ---------- page ---------- */
 
-export default function Account() {
+export default function Settings() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
@@ -355,7 +355,6 @@ export default function Account() {
   };
   return (
     <div className="mx-auto w-full max-w-2xl pb-6">
-      <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">Account and security</h1>
       <Profile />
 
       <Section title="Sign-in and security">

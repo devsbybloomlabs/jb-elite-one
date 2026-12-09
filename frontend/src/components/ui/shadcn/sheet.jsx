@@ -52,12 +52,12 @@ const sheetVariants = cva(
   }
 )
 
-const SheetContent = React.forwardRef(({ side = "right", className, children, handle = false, ...props }, ref) => {
+const SheetContent = React.forwardRef(({ side = "right", className, overlayClassName, children, handle = false, ...props }, ref) => {
   const onOpenChange = React.useContext(SheetCtx)
   const swipe = useSwipeDismiss({ side, enabled: side !== "top", onDismiss: () => onOpenChange?.(false) })
   return (
     <SheetPortal>
-      <SheetOverlay ref={swipe.setOverlay} />
+      <SheetOverlay ref={swipe.setOverlay} className={overlayClassName} />
       <SheetPrimitive.Content
         ref={mergeRefs(ref, swipe.setNode)}
         className={cn(sheetVariants({ side }), className)}

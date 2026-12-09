@@ -164,21 +164,22 @@ const M = {
 // Pages that belong to nobody's module: always available.
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
-  ["me", "/me", "Profile", "my hr my details"],
-  ["me", "/me/attendance", "Attendance clock", "clock in out my attendance time"],
-  ["me", "/me/leave", "Leave", "my leave vacation request"],
-  ["me", "/me/overtime", "Overtime", "my overtime ot request"],
-  ["me", "/me/payslips", "Payslips", "my pay salary slip"],
-  ["me", "/me/requests", "Requests", "my admin requests certificate"],
-  ["me", "/me/kpis", "My KPIs", "my score targets"],
+  ["me", "/account/work", "My work", "my space hr my details overview record assets skills"],
+  ["me", "/account/work/attendance", "Attendance clock", "clock in out my attendance time"],
+  ["me", "/account/work/leave", "Leave", "my leave vacation request"],
+  ["me", "/account/work/overtime", "Overtime", "my overtime ot request"],
+  ["me", "/account/work/payslips", "Payslips", "my pay salary slip"],
+  ["me", "/account/work/requests", "Requests", "my admin requests certificate"],
+  ["me", "/account/work/kpis", "My KPIs", "my score targets"],
   ["help", "/help", "Guides", "help center how to documentation"],
   ["notifications", "/notifications", "Notifications", "alerts inbox unread bell"],
-  ["account", "/account", "Account and security", "settings profile password"],
-  ["account", "/account", "Password", "change password sign in security"],
-  ["account", "/account", "Two-factor sign-in", "mfa 2fa authenticator security"],
-  ["account", "/account", "Appearance", "theme dark light mode display"],
-  ["account", "/account", "Privacy and location", "clock in photo location notice consent"],
-  ["account", "/account", "Notification settings", "email phone alerts push preferences"],
+  ["account", "/account/settings", "Account settings", "settings profile photo password security"],
+  ["account", "/account/settings", "Sounds and haptics", "sound blip vibration feedback"],
+  ["account", "/account/settings", "Password", "change password sign in security"],
+  ["account", "/account/settings", "Two-factor sign-in", "mfa 2fa authenticator security"],
+  ["account", "/account/settings", "Appearance", "theme dark light mode display"],
+  ["account", "/account/settings", "Privacy and location", "clock in photo location notice consent"],
+  ["account", "/account/settings", "Notification settings", "email phone alerts push preferences"],
 ];
 
 const EXTRA_BRAND = {
@@ -223,7 +224,7 @@ export function staticEntries({ modules, can, roles }) {
       out.push(makeEntry({ to, title, module, group: "Pages", keys, icon: module }));
     });
   });
-  OWN.forEach(([module, to, title, keys]) => out.push(makeEntry({ to, title, module, group: module === "me" ? "My space" : "Pages", keys, icon: module })));
+  OWN.forEach(([module, to, title, keys]) => out.push(makeEntry({ to, title, module, group: module === "me" ? "My work" : "Pages", keys, icon: module })));
   return out;
 }
 

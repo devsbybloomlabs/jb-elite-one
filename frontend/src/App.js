@@ -13,7 +13,7 @@ const Notifications = lazy(() => import("@/pages/Notifications"));
 const Approvals = lazy(() => import("@/pages/Approvals"));
 const Ace = lazy(() => import("@/pages/assistant/Ace"));
 const AiReviews = lazy(() => import("@/pages/AiReviews"));
-const Account = lazy(() => import("@/pages/Account"));
+const Account = lazy(() => import("@/pages/account/Account"));
 const Admin = lazy(() => import("@/pages/admin/Admin"));
 const Sales = lazy(() => import("@/pages/sales/Sales"));
 const Inventory = lazy(() => import("@/pages/inventory/Inventory"));
@@ -25,7 +25,6 @@ const Field = lazy(() => import("@/pages/field/Field"));
 const Finance = lazy(() => import("@/pages/finance/Finance"));
 const Expenses = lazy(() => import("@/pages/expenses/Expenses"));
 const Hr = lazy(() => import("@/pages/hr/Hr"));
-const MyHr = lazy(() => import("@/pages/hr/Me"));
 const Kpi = lazy(() => import("@/pages/kpi/Kpi"));
 const Service = lazy(() => import("@/pages/service/Service"));
 const Intel = lazy(() => import("@/pages/intel/Intel"));
@@ -62,6 +61,12 @@ function Protected() {
 function AccountingMoved() {
   const { pathname, search } = useLocation();
   return <Navigate to={`${pathname.replace(/^\/accounting/, "/finance")}${search}`} replace />;
+}
+
+// My Space became "My work" inside Account (P19A): old /me links keep working.
+function MeMoved() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`${pathname.replace(/^\/me/, "/account/work")}${search}`} replace />;
 }
 
 function Home() {
@@ -103,7 +108,7 @@ export default function App() {
               <Route path="accounting/*" element={<AccountingMoved />} />
               <Route path="expenses/*" element={<Guard module="expenses"><Expenses /></Guard>} />
               <Route path="hr/*" element={<Guard module="hr"><Hr /></Guard>} />
-              <Route path="me/*" element={<MyHr />} />
+              <Route path="me/*" element={<MeMoved />} />
               <Route path="kpi/*" element={<Guard module="kpi"><Kpi /></Guard>} />
               <Route path="service/*" element={<Guard module="service"><Service /></Guard>} />
               <Route path="intel/*" element={<Guard module="intel"><Intel /></Guard>} />
@@ -113,7 +118,7 @@ export default function App() {
               <Route path="approvals/:id?" element={<Approvals />} />
               <Route path="assistant" element={<Guard module="ai"><Ace /></Guard>} />
               <Route path="ai/reviews/:id?"element={<AiReviews />} />
-              <Route path="account" element={<Account />} />
+              <Route path="account/*" element={<Account />} />
               <Route path="help/*" element={<Help />} />
               <Route path="admin/*" element={<Guard module="admin"><Admin /></Guard>} />
               <Route path="*" element={<Home />} />

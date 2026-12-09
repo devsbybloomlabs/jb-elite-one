@@ -12,7 +12,7 @@ import { Bell, House, Sparkles } from "lucide-react";
 import { MODULE_META, isModuleActive, modulePath } from "@/components/layout/nav";
 import { openAce } from "@/components/layout/AceLauncher";
 import Avatar from "@/components/layout/Avatar";
-import { openMyDay } from "@/components/attendance/MyDayHost";
+import { openMe } from "@/components/layout/MeSheet";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
@@ -107,7 +107,7 @@ export default function BottomBar({ lastPaths }) {
     primary && PrimaryIcon && { key: "primary", active: isModuleActive(primary, pathname) },
     can("ai") && { key: "ai", active: pathname.startsWith("/assistant") },
     { key: "alerts", active: pathname.startsWith("/notifications") },
-    { key: "me", active: pathname === "/me" || pathname.startsWith("/me/") },
+    { key: "me", active: pathname === "/account" || pathname.startsWith("/account/") },
   ].filter(Boolean);
   const at = tabs.findIndex((t) => t.active);
   const on = (k) => tabs.find((t) => t.key === k)?.active;
@@ -126,7 +126,7 @@ export default function BottomBar({ lastPaths }) {
         )}
         {can("ai") && <Tab icon={Sparkles} label="JB AI" onClick={openAce} active={on("ai")} data-tour="ace" />}
         <Tab to="/notifications" icon={Bell} label="Alerts" badge={unread} active={on("alerts")} data-tour="notifications" />
-        <Tab label="Me" onClick={() => openMyDay()} active={on("me")} data-tour="tab-me" data-testid="tab-me">
+        <Tab label="Me" onClick={openMe} active={on("me")} data-tour="tab-me" data-testid="tab-me">
           <Avatar user={user} size={24} className={`transition-shadow duration-200 ${on("me") ? "ring-2 ring-jb" : "ring-1 ring-white/20"}`} />
         </Tab>
       </div>
