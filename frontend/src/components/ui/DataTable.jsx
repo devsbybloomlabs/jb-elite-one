@@ -113,7 +113,8 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           )}
         </ul>
       )}
-      {!(phone && shown?.length > 0) && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
+      {/* a phone shows cards, and with no rows only the empty state below (no bare header row) */}
+      {!phone && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
             <tr className="sticky top-0 z-10 border-b border-white/[0.06] bg-ink-800 text-xs uppercase tracking-wide text-white/55">

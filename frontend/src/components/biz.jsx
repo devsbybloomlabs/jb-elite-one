@@ -99,6 +99,8 @@ export const STATUS_LABELS = {
   partially_received: "Partly received", accepted_with_variance: "Accepted with variance",
   // client support conversations
   waiting_staff: "Waiting on staff", waiting_client: "Waiting on client",
+  // inbox categories and short forms that must stay capitalised
+  rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", po: "PO", sla: "SLA", bir: "BIR", vat: "VAT",
 };
 export const statusLabel = (s) => STATUS_LABELS[s] || label(s);
 
@@ -394,7 +396,13 @@ export function FileInput({ label: fieldLabel, onChange, required, accept = ".pd
   );
 }
 
-export const toMinor = (v) => Math.round(parseFloat(String(v).replace(/,/g, "")) * 100);
+/** "1,234.50" -> 123450. A decimal comma ("52,00") is refused (NaN, so the form or the server says it is not a
+ *  number) instead of being read as 5200. */
+export const toMinor = (v) => {
+  const t = String(v ?? "").trim();
+  if (/,\d{1,2}$/.test(t) && !/\./.test(t)) return NaN;
+  return Math.round(parseFloat(t.replace(/,/g, "")) * 100);
+};
 export const fromMinor = (m) => (m == null ? "" : (m / 100).toFixed(2));
 
 /** Multi-line text field matching Input's look. */

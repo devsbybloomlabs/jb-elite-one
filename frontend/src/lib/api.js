@@ -71,6 +71,12 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
       const loc = (x.loc || []).filter((p) => p !== "body" && p !== "query");
       const key = loc.at(-1);
       const field = typeof key === "string" ? fieldLabel(key) : "";
+      const atLeast = /^List should have at least (\d+) items?/.exec(x.msg || "");
+      if (atLeast && typeof key === "string") {  // "Lines needs at least 1" -> "Add at least 1 line"
+        const n = Number(atLeast[1]);
+        const noun = fieldLabel(key).toLowerCase().replace(/ies$/, "y").replace(/s$/, "");
+        return `Add at least ${n} ${noun}${n > 1 ? "s" : ""}`;
+      }
       const msg = plainMessage(x.msg, typeof key === "string" && key.endsWith("_minor"));
       // name the row for list fields, e.g. ["body","minutes","action_items",1,"text"] -> "Action item 2, text"
       const i = loc.findIndex((p) => typeof p === "number");
