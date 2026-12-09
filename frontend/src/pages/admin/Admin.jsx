@@ -9,10 +9,11 @@ import Jobs from "./Jobs";
 import Import from "./Import";
 import Broadcast from "./Broadcast";
 import AiUsage from "./AiUsage";
+import Integrations from "./Integrations";
 
 const TABS = [
   ["users", "Users"], ["roles", "Roles"], ["rules", "Rules & approvals"], ["audit", "Audit trail"],
-  ["import", "Data import"], ["fx", "Exchange rates"], ["jobs", "Jobs"], ["ai", "AI usage"], ["broadcast", "Announce"],
+  ["import", "Data import"], ["fx", "Exchange rates"], ["jobs", "Jobs"], ["integrations", "Integrations"], ["ai", "AI usage"], ["broadcast", "Announce"],
 ];
 
 export default function Admin() {
@@ -37,7 +38,8 @@ export default function Admin() {
         <Route path="import" element={<Import />} />
         <Route path="fx" element={<FxRates />} />
         <Route path="jobs" element={<Jobs />} />
-        <Route path="ai" element={<AiUsage />} />
+        <Route path="integrations" element={<Integrations />} />
+        <Route path="ai"element={<AiUsage />} />
         <Route path="broadcast" element={<Broadcast />} />
       </Routes>
     </>
