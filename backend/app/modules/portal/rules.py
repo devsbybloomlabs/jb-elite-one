@@ -6,9 +6,9 @@ from app.rules import seed
 PORTAL_ROLES = ("purchasing", "management", "engineer", "admin")
 DEFAULT_VISIBILITY = {  # CSX-03: section -> portal roles that see it
     "orders": ["purchasing", "management", "engineer", "admin"],  # CSX-04 order status and deliveries
-    "pricing": ["purchasing", "management"],                      # quotations and RFQs
-    "machines": ["engineer"],                                     # machine and technical data
-    "tickets": ["engineer"],                                      # CSX-05 technical queries and service tickets
+    "pricing": ["purchasing", "management", "admin"],                      # quotations and RFQs
+    "machines": ["engineer", "admin"],                                   # machine and technical data
+    "tickets": ["engineer", "admin"],                                    # CSX-05 technical queries and service tickets
     "users": ["admin", "management"],                             # approve requests, manage the customer's users
 }
 DEFAULT_ACCESS = {"invite_hours": 72, "request_hours": 720, "mfa_required": False, "session_hours": 12}

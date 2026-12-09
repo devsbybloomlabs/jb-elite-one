@@ -1,7 +1,7 @@
 // CSX-01 customer portal: its own shell, session (jb_portal_token) and routes, outside the staff app.
 import { tabClass } from "@/lib/tabs";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import { getPortalToken, portalApi, setPortalToken } from "@/lib/api";
 import { PortalCtx, usePortal } from "@/pages/portal/ui";
@@ -44,13 +44,13 @@ function Shell({ children }) {
     <div className="min-h-screen bg-ink-900 text-white">
       <header className="sticky top-0 z-20 border-b border-white/10 bg-ink-800/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <Brand sub={me.customer.name} />
+          <Brand sub={<>{me.customer.name}<span className="sm:hidden"> · {me.user.name}</span></>} />
           <div className="flex shrink-0 items-center gap-2">
             <div className="hidden text-right sm:block">
               <p className="text-sm font-semibold text-white">{me.user.name}</p>
               <p className="text-xs text-white/65">{me.user.role_label}</p>
             </div>
-            <button type="button" onClick={signOut} aria-label="Sign out"
+            <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out"
                     className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white">
               <LogOut size={16} aria-hidden="true" /> <span className="hidden sm:inline">Sign out</span>
             </button>
@@ -75,7 +75,15 @@ function Shell({ children }) {
 
 function Need({ section, children }) {
   const { me } = usePortal();
-  if (!me.sections.includes(section)) return <Navigate to="/portal" replace />;
+  if (!me.sections.includes(section)) {
+    const name = SECTION_NAV.find((s) => s.key === section)?.label || "This section";
+    return (
+      <div className="rounded-2xl bg-ink-800 p-6 text-sm text-white/80" role="status">
+        <p className="font-semibold text-white">{name} is not available for your role ({me.user.role_label}).</p>
+        <p className="mt-1 text-white/65">Ask your company's portal admin if you need it, or go back to <Link to="/portal" className="text-jb-soft hover:underline">your portal</Link>.</p>
+      </div>
+    );
+  }
   return children;
 }
 

@@ -10,11 +10,6 @@ import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, TextArea
 
 const LIMIT = 20;
 
-function SlaPill({ sla, status }) {
-  if (!sla?.state || ["resolved", "closed", "cancelled"].includes(status)) return null;
-  return <Pill value={sla.state} />;
-}
-
 function TicketList() {
   const nav = useNavigate();
   const [status, setStatus] = useState("open");
@@ -37,7 +32,6 @@ function TicketList() {
             </div>
             <div className="flex flex-wrap gap-1.5">
               {t.priority === "high" && <Pill value="high">urgent</Pill>}
-              <SlaPill sla={t.sla} status={t.status} />
               <Pill value={t.status} />
             </div>
           </div>
@@ -101,12 +95,12 @@ function TicketDetail() {
     <>
       <BackLink to="/portal/tickets">Back to tickets</BackLink>
       <Header title={t.subject} sub={t.number}
-              actions={<div className="flex gap-1.5"><SlaPill sla={t.sla} status={t.status} /><Pill value={t.status} /></div>} />
+              actions={<div className="flex gap-1.5"><Pill value={t.status} /></div>} />
       <div className="space-y-4">
         <Panel>
           <Facts items={[["Raised", fmtDateTime(t.created_at)], ["Raised by", t.raised_by], ["Machine", t.serial_no],
             ["Urgency", t.priority === "high" ? "Urgent" : "Normal"], ["Engineer", t.engineer || "Not assigned yet"],
-            ["Target resolution", due ? fmtDateTime(due) : null]]} />
+            ["Expected by", due ? fmtDateTime(due) : null]]} />
           {t.description && <p className="mt-4 whitespace-pre-wrap text-sm text-white/85">{t.description}</p>}
         </Panel>
         {t.visits.length > 0 && (
