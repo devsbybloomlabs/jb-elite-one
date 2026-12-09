@@ -207,7 +207,7 @@ function Pm() {
             ? <span className="flex flex-wrap items-center gap-1">
                 {p.quote.id ? <Link className="font-mono text-xs text-jb-soft hover:underline" to={`/sales/quotations/${p.quote.id}`}>{p.quote.number}</Link> : <span className="font-mono text-xs">{p.quote.number}</span>}
                 <Status value={p.quote.status} />
-                {p.quote.approval_id && p.quote.status === "pending_approval" && <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${p.quote.approval_id}`}>Approval</Link>}
+                {p.quote.approval_id && p.quote.status === "pending_approval" && <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${p.quote.approval_id}`}>Review approval</Link>}
               </span>
             : <span className="text-white/55">Not yet</span>) },
           { key: "act", label: "", className: "text-right", render: (p) => manager && (
