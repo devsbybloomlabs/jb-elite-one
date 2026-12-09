@@ -2,7 +2,7 @@
 and action it needs, and every list is the caller's own (or their departments'), so a role never sees a number it
 could not open."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.auth import current_user
 from app.core.dates import local_today
@@ -45,6 +45,19 @@ async def assemble(user: dict, screen: dict) -> dict:
 async def today(user: dict = Depends(current_user)):
     role, screen = registry.screen_for(user)
     return {"role": role, **await assemble(user, screen)}
+
+
+@router.get("/pages/{name}")
+async def page(name: str, user: dict = Depends(current_user)):
+    """A module's overview built from registry sections (e.g. `hr_overview`, People Hub's Overview tab). 403 when the
+    person cannot open the page's module; each section still checks its own module and action."""
+    registry._load()
+    p = registry.PAGES.get(name)
+    if not p:
+        raise HTTPException(404, "No such page")
+    if not await can(user, p["module"], p.get("perm") or "view"):
+        raise HTTPException(403, f"You don't have {p.get('perm') or 'view'} access to {p['module']}")
+    return {"page": name, **await assemble(user, p)}
 
 
 @router.get("/sections")

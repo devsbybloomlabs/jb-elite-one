@@ -128,6 +128,16 @@ DEFAULT_PAYROLL_CONFIG = {
 
 # ---------- HR-05/06/07, INT-06 ----------
 DEFAULT_HR_ALERTS = {"cert_expiry_days": 30}
+# P21 C: how long probation lasts when HR leaves the end date blank (PLACEHOLDER until JB Elite confirms; the Labor
+# Code allows up to 6 months), and how far ahead People Hub's Overview looks for probations and contracts ending.
+DEFAULT_PROBATION = {"months": 6, "ending_within_days": 30}
+
+
+async def probation_rule() -> dict:
+    from app.rules import get
+    return {**DEFAULT_PROBATION, **(await get("hr_probation_months", {}) or {})}
+
+
 DEFAULT_ONBOARDING = [
     {"key": "contract", "task": "Sign employment contract", "owner": "hr_officer", "due_days": 0},
     {"key": "gov_ids", "task": "Submit government IDs and bank details", "owner": "employee", "due_days": 3},
@@ -258,6 +268,18 @@ def _v_alerts(value):
         raise ValueError("cert_expiry_days must be a whole number >= 1")
 
 
+@validator("hr_probation_months")
+def _v_probation(value):
+    if not isinstance(value, dict):
+        raise ValueError("hr_probation_months must be an object")
+    m = value.get("months")
+    if not isinstance(m, int) or isinstance(m, bool) or not 1 <= m <= 24:
+        raise ValueError("months must be a whole number from 1 to 24")
+    d = value.get("ending_within_days", DEFAULT_PROBATION["ending_within_days"])
+    if not isinstance(d, int) or isinstance(d, bool) or not 1 <= d <= 365:
+        raise ValueError("ending_within_days must be a whole number from 1 to 365")
+
+
 @validator("admin_request_types")
 def _v_types(value):
     if not isinstance(value, dict) or not value or any(not isinstance(v, str) or not v for v in value.values()):
@@ -288,6 +310,9 @@ async def seed_rules(db):
     await seed(db, "hr_alerts", DEFAULT_HR_ALERTS, category="hr", label="HR alerts",
                description="Days before a certification expires when HR and the employee are alerted (HR-05).",
                placeholder=True)
+    await seed(db, "hr_probation_months", DEFAULT_PROBATION, category="hr", label="Probation length",
+               description="Months of probation from the hire date when HR leaves the end date blank, and how many days "
+                           "ahead People Hub's Overview lists probations and contracts ending (P21 C).", placeholder=True)
     await seed(db, "onboarding_template", DEFAULT_ONBOARDING, category="hr", label="Onboarding checklist",
                description="Tasks created for every new hire, with owner and days from the start date (HR-06).",
                placeholder=True)

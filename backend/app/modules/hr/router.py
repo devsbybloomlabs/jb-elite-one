@@ -29,6 +29,8 @@ async def ensure_indexes():
     await db.overtime_requests.create_index([("employee_id", 1), ("date", -1)])
     await db.employees.create_index([("company_id", 1), ("status", 1)])
     await db.employees.create_index("manager_id")
+    await db.employees.create_index("probation_end", sparse=True)  # P21 C: probations and contracts ending
+    await db.employees.create_index("contract_end", sparse=True)
     await db.payroll_runs.create_index([("company_id", 1), ("period", -1), ("cycle", 1)])
     await db.payslips.create_index([("run_id", 1)])
     await db.payslips.create_index([("employee_id", 1), ("period", -1)])
