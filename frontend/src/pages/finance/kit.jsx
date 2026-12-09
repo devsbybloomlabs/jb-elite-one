@@ -66,9 +66,7 @@ export const FINANCE_NAV = [
     { to: "/finance/notes", label: "Credit and debit notes" },
   ] },
   { group: "Reports", items: [
-    { to: "/finance/reports", label: "Reports", key: "reports" },
-    { to: "/finance/statements", label: "Financial statements" },
-    { to: "/finance/budget", label: "Budget and segments" },
+    { to: "/finance/reports", label: "Reports", key: "reports", also: ["/finance/statements", "/finance/budget"] },
   ] },
   { group: "Tax", items: [
     { to: "/finance/tax-forms", label: "Tax forms (BIR)" },
@@ -121,7 +119,7 @@ export function FinanceNav() {
       <nav ref={strip} aria-label="Finance" className={`relative lg:hidden ${TAB_ROW}`}>
         {groups.flatMap((g) => g.items).map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end}
-            className={({ isActive }) => tabClass(isActive)}>
+            className={({ isActive }) => tabClass(isActive || !!i.also?.some((p) => pathname.startsWith(p)))}>
             {i.label}
           </NavLink>
         ))}
@@ -144,7 +142,7 @@ export function FinanceNav() {
                       <li key={i.to}>
                         <NavLink to={i.to} end={i.end}
                           className={({ isActive }) => cn("flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-[14px] transition",
-                            isActive ? "bg-white/[0.06] font-semibold text-white" : "text-white/60 hover:bg-white/[0.03] hover:text-white")}>
+                            isActive || i.also?.some((p) => pathname.startsWith(p)) ? "bg-white/[0.06] font-semibold text-white" : "text-white/60 hover:bg-white/[0.03] hover:text-white")}>
                           <span className="truncate">{i.label}</span>
                           {n != null && <span aria-hidden className="shrink-0 text-[13px] tabular-nums text-white/40">{n.toLocaleString("en-US")}</span>}
                         </NavLink>

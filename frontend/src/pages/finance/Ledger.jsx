@@ -14,7 +14,7 @@ import { money, today } from "./common";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
 
-const VIEWS = [["journal", "Journal"], ["tb", "Trial balance"], ["coa", "Chart of accounts"], ["adjust", "Adjustments"], ["periods", "Periods"]];
+const VIEWS = [["journal", "Journal"], ["tb", "Trial balance"], ["coa", "Chart of accounts"], ["adjust", "Manual journals"], ["periods", "Periods"]];
 const SOURCES = ["", "invoice", "receipt", "delivery", "goods_receipt", "supplier_invoice", "ap_payment", "bank", "manual", "reversal", "import", "intercompany", "opening",
   "expense_claim", "cash_advance", "petty_cash_fund", "payroll_run", "commission_run"];
 
@@ -52,7 +52,8 @@ function EntryDialog({ entry, onClose, onReversed }) {
   );
 }
 
-function Journal({ company }) {
+function Journal({ company, onNew }) {
+  const { can } = useAuth();
   const [source, setSource] = useState("");
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [open, setOpen] = useState(null);
@@ -63,6 +64,7 @@ function Journal({ company }) {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select label="Source" className="w-48" value={source} onChange={(e) => setSource(e.target.value)} options={SOURCES.map((s) => ({ value: s, label: s ? s.replace(/_/g, " ") : "All sources" }))} />
         <Input label="Search" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Entry, memo or document" />
+        {onNew && can("finance", "create") && <Button className="ml-auto" onClick={onNew}><Plus size={14} /> New journal entry</Button>}
       </div>
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} loading={loading} exportDataset="journal_entries" onRowClick={setOpen}
@@ -136,11 +138,11 @@ function Accounts({ company }) {
   );
 }
 
-function Adjustments({ company }) {
+function Adjustments({ company, startOpen }) {
   const { can } = useAuth();
   const { data, reload } = useApi("/finance/journal-requests");
   const { data: accts } = useApi("/finance/accounts", { company_id: company });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!startOpen);
   const blank = { account: "", debit: "", credit: "", department: "" };
   const [f, setF] = useState({ date: today(), memo: "", reason: "", lines: [blank, blank] });
   const [run, busy] = useAction();
@@ -161,8 +163,8 @@ function Adjustments({ company }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-white/55">Manual journals are adjustments: they post only after the approval chain signs off.</p>
-        {can("finance", "create") && <Button onClick={() => setOpen(true)}><Plus size={14} /> New journal</Button>}
+        <p className="text-sm text-white/55">A manual journal entry posts to the books only after the approval chain signs off.</p>
+        {can("finance", "create") && <Button onClick={() => setOpen(true)}><Plus size={14} /> New journal entry</Button>}
       </div>
       <DataTable rows={data?.items} empty="No manual journals yet." columns={[
         { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "company_id", label: "Company", className: "whitespace-nowrap" }, { key: "memo", label: "Memo" },
@@ -234,6 +236,7 @@ export default function Ledger({ title = "General ledger", sub = "Every posting 
   const [sp] = useSearchParams();
   const shownViews = VIEWS.filter(([k]) => views.includes(k));
   const [view, setView] = useState(views.includes(sp.get("view")) ? sp.get("view") : views[0]);
+  const [startNew, setStartNew] = useState(false);  // "New journal entry" on the Journal tab opens the form on Manual journals
   const { companyId: co } = useFinance();
   return (
     <>
@@ -242,15 +245,15 @@ export default function Ledger({ title = "General ledger", sub = "Every posting 
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <div role="tablist" aria-label="Ledger views" className="flex flex-wrap gap-1">
           {shownViews.map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => { setStartNew(false); setView(k); }}
               className={tabClass(view === k)}>{l}</button>
           ))}
         </div>
       </div>
-      {co && view === "journal" && <Journal company={co} />}
+      {co && view === "journal" && <Journal company={co} onNew={views.includes("adjust") ? () => { setStartNew(true); setView("adjust"); } : null} />}
       {co && view === "tb" && <TrialBalance company={co} />}
       {co && view === "coa" && <Accounts company={co} />}
-      {co && view === "adjust" && <Adjustments company={co} />}
+      {co && view === "adjust" && <Adjustments company={co} startOpen={startNew} />}
       {co && view === "periods" && <Periods company={co} />}
     </>
   );

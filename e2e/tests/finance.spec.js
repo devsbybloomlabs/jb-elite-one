@@ -167,7 +167,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
   test("FIN-05 a manual journal waits for approval, posts, and is corrected by reversal", async ({ page, request }) => {
     const memo = `E2E accrual ${uid()}`;
     await loginAs(page, request, "usr_acct", "/finance/journal-entries");
-    await page.getByRole("tab", { name: "Adjustments" }).click();
+    await page.getByRole("tab", { name: "Manual journals" }).click();
     await page.getByRole("button", { name: "New journal" }).click();
     await page.getByLabel("Memo").fill(memo);
     const accounts = page.getByRole("dialog").getByLabel("Account", { exact: true });
