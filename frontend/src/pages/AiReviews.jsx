@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { tabClass } from "@/lib/tabs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
@@ -292,16 +293,16 @@ export default function AiReviews() {
     <>
       <PageHeader title="AI review queue" sub="Things the AI will not do on its own. Open one to see exactly what it wants to do and why, then approve or reject." />
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div role="tablist" aria-label="Show" className="inline-flex rounded-full bg-white/[0.07] p-0.5">
+      <div role="tablist" aria-label="Show" className="flex gap-1 overflow-x-auto">
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={status === t.key} onClick={() => { setStatus(t.key); setOpenId(null); if (id) nav("/ai/reviews", { replace: true }); }}
-            className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${status === t.key ? "bg-jb text-[#fff] shadow-sm" : "text-white/65 hover:text-white"}`}>{t.label}</button>
+            className={tabClass(status === t.key)}>{t.label}</button>
         ))}
       </div>
-      <div role="group" aria-label="Whose reviews" className="inline-flex rounded-full bg-white/[0.07] p-0.5">
+      <div role="group" aria-label="Whose reviews" className="flex gap-1">
         {[[true, "Assigned to me"], [false, "Everyone's"]].map(([v, label]) => (
           <button key={label} type="button" aria-pressed={mine === v} onClick={() => { picked.current = true; setMine(v); setOpenId(null); }}
-            className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${mine === v ? "bg-white/[0.14] text-white" : "text-white/65 hover:text-white"}`}>{label}</button>
+            className={tabClass(mine === v)}>{label}</button>
         ))}
       </div>
       </div>

@@ -17,6 +17,7 @@ import DataTable from "@/components/ui/DataTable";
 import InfoTip from "@/components/ui/InfoTip";
 import { FormDialog, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { tabClass } from "@/lib/tabs";
 import { Panel, amt, useFinance } from "./kit";
 import BirSheet, { BirPrint } from "./BirSheet";
 import { fmtDay } from "../dayText";
@@ -196,7 +197,7 @@ export function TaxForms() {
       <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setSp(k === "forms" ? {} : { tab: k })}
-            className={cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition", tab === k ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>{label}</button>
+            className={tabClass(tab === k)}>{label}</button>
         ))}
       </div>
       {tab === "forms" && <FormsList companyId={companyId} year={year} setYear={setYear} />}

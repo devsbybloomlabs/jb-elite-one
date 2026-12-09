@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
+import { TAB_ROW, tabClass } from "@/lib/tabs";
 import { fmtDay } from "../dayText";
 import NativeSelect from "@/components/ui/NativeSelect";
 
@@ -117,11 +118,10 @@ export function FinanceNav() {
   }, [pathname]);
   return (
     <>
-      <nav ref={strip} aria-label="Finance" className="relative -mx-1 mb-5 flex gap-1 overflow-x-auto pb-1 lg:hidden">
+      <nav ref={strip} aria-label="Finance" className={`relative lg:hidden ${TAB_ROW}`}>
         {groups.flatMap((g) => g.items).map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end}
-            className={({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
-              isActive ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
+            className={({ isActive }) => tabClass(isActive)}>
             {i.label}
           </NavLink>
         ))}

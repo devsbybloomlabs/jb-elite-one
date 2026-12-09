@@ -10,7 +10,9 @@ import { Menu, Search } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import Breadcrumb from "@/components/layout/Breadcrumb";
 import AceLauncher from "@/components/layout/AceLauncher";
-import CommandPalette from "@/components/layout/CommandPalette";
+import CommandPalette, { openSearch } from "@/components/layout/CommandPalette";
+import MyDayHost, { openMyDay } from "@/components/attendance/MyDayHost";
+import Avatar from "@/components/layout/Avatar";
 import NotificationBell from "@/components/layout/NotificationBell";
 import { AccountMenu, AccountSheet } from "@/components/layout/AccountMenu";
 import BottomBar from "@/components/layout/BottomBar";
@@ -37,13 +39,11 @@ function Shell() {
   const { pathname } = useLocation();
   const sections = useMemo(() => buildSections(modules), [modules]);
   const navState = useSidebarState(sections, pathname, modules);
-  const [palette, setPalette] = useState(false);
   const { collapsed, setCollapsed } = navState;
 
-  // Keyboard: Cmd/Ctrl+K opens the palette, "[" toggles the sidebar (ignored while typing).
+  // Keyboard: "[" toggles the sidebar (ignored while typing). Cmd/Ctrl+K and Cmd/Ctrl+J belong to Search and JB AI.
   useEffect(() => {
     const onKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((o) => !o); return; }
       const t = e.target;
       const typing = t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || "");
       if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing && window.matchMedia("(min-width: 1024px)").matches) setCollapsed(!collapsed);
@@ -108,6 +108,14 @@ function Shell() {
         <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-panel p-4 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
+          <button type="button" onClick={() => { setDrawer(false); openMyDay(); }} data-testid="menu-my-day"
+                  className="mb-3 mr-9 flex items-center gap-3 rounded-2xl bg-white/[0.06] p-2.5 pr-3 text-left transition active:scale-[0.98] lg:hidden">
+            <Avatar user={user} size={44} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-bold leading-tight">{user?.name}</span>
+              <span className="block truncate text-[13px] font-semibold text-jb-soft">My day</span>
+            </span>
+          </button>
           <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} />
         </SheetContent>
       </Sheet>
@@ -118,7 +126,11 @@ function Shell() {
             <Menu size={20} />
           </button>
           <div className="flex min-w-0 flex-1 items-center"><Breadcrumb /></div>
-          <button type="button" onClick={() => setPalette(true)} data-tour="search" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"
+          <button type="button" onClick={() => openSearch()} data-tour="search" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" data-testid="search-open"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/70 transition hover:bg-white/10 active:scale-90 sm:hidden">
+            <Search size={20} />
+          </button>
+          <button type="button" onClick={() => openSearch()} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"
                   className="hidden items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/55 transition hover:bg-white/10 hover:text-white sm:flex">
             <Search size={14} />
             <span>Search</span>
@@ -135,7 +147,8 @@ function Shell() {
         <div ref={contentRef}>{outlet}</div>
       </main>
       <BottomBar menuOpen={drawer} onMenu={() => setDrawer(true)} lastPaths={navState.lastPaths} />
-      <CommandPalette open={palette} onOpenChange={setPalette} lastPaths={navState.lastPaths} />
+      <CommandPalette lastPaths={navState.lastPaths} />
+      <MyDayHost />
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
       {reportBug && <ReportBugDialog open={reportOpen} onOpenChange={setReportOpen} user={user} />}
     </div>

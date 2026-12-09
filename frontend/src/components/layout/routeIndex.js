@@ -1,0 +1,319 @@
+/**
+ * The page index behind search (Cmd+K and the phone Search tab). Every page a person can open is listed here with a
+ * title, the module it lives in, and the words people use for it. Static entries mirror each module's routes and section
+ * tabs (keep them in step when a tab is added); dynamic entries (rules, help guides, tax forms, ledger accounts) are
+ * fetched when search opens. Everything is filtered by the signed-in user's access before it is shown.
+ */
+import { brandFor } from "@/lib/brand";
+
+// [path, title, keywords]. `when` limits an entry to a role check.
+const M = {
+  dashboard: [
+    ["/dashboard", "Overview", "ceo dashboard headline digest ask forecast cash health"],
+  ],
+  sales: [
+    ["/sales", "Pipeline", "deals opportunities board kanban stages funnel crm leads"],
+    ["/sales/quotations", "Quotations", "quotes quote price offer proposals"],
+    ["/sales/quotations/new", "New quotation", "create quote build quote price list discount"],
+    ["/sales/customers", "Customers", "clients accounts companies contacts crm"],
+    ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
+  ],
+  field: [
+    ["/field", "Visits", "check in check-in minutes sales calls reps itinerary"],
+    ["/field/map", "Heat map", "territory map coverage gps locations"],
+    ["/field/matching", "PO matching", "purchase order visit match windfall worked"],
+    ["/field/targets", "Targets", "visit targets quota goals reps"],
+  ],
+  inventory: [
+    ["/inventory", "Stock", "stock levels sku items warehouse reservations on hand"],
+    ["/inventory/movements", "Movements", "stock movements in out transfer ledger history"],
+    ["/inventory/alerts", "Reorder alerts", "low stock reorder shortage min level"],
+  ],
+  purchasing: [
+    ["/purchasing", "Requests", "purchase requests requisition buy"],
+    ["/purchasing/rfqs", "Supplier RFQs", "request for quotation supplier quotes bids"],
+    ["/purchasing/orders", "Purchase orders", "po orders suppliers receiving"],
+    ["/purchasing/invoices", "Invoices", "supplier invoices bills payable three way match"],
+    ["/purchasing/lead-times", "Lead times", "delivery delay buffer supplier days"],
+    ["/purchasing/scorecards", "Scorecards", "supplier rating performance reliability"],
+  ],
+  logistics: [
+    ["/logistics", "Orders", "sales orders committed date delivery status"],
+    ["/logistics/shipments", "Shipments", "tracking courier freight carrier arrival"],
+    ["/logistics/payments", "Payments", "order payments deposits collected"],
+  ],
+  finance: [
+    ["/finance", "Summary", "accounting overview home books cash position"],
+    ["/finance/insights", "Insights", "cash forecast 13 weeks analyst charts"],
+    ["/finance/bank-accounts", "Bank and cash accounts", "banks cash balances accounts"],
+    ["/finance/receipts", "Receipts", "customer payments received collections money in"],
+    ["/finance/payments", "Payments", "supplier payments money out pay bills"],
+    ["/finance/transfers", "Transfers", "move money between accounts"],
+    ["/finance/bank-reconciliations", "Bank reconciliations", "statement match unmatched bank lines reconcile"],
+    ["/finance/customers", "Customers", "customer balances receivable accounts"],
+    ["/finance/sales-invoices", "Sales invoices", "ar receivables invoices billing aged overdue collections"],
+    ["/finance/sales-invoices/new", "New sales invoice", "create invoice bill customer"],
+    ["/finance/suppliers", "Suppliers", "vendors payables parties"],
+    ["/finance/purchase-invoices", "Purchase invoices", "ap payables bills supplier invoices aged"],
+    ["/finance/journal-entries", "Journal entries", "ledger postings gl debits credits"],
+    ["/finance/journal-entries?view=adjust", "Adjustments", "manual journal adjusting entry approval"],
+    ["/finance/journal-entries?view=tb", "Trial balance", "tb accounts balances debit credit"],
+    ["/finance/fixed-assets", "Fixed assets", "depreciation equipment asset register"],
+    ["/finance/notes", "Credit and debit notes", "credit memo debit memo refund adjustment"],
+    ["/finance/reports", "Reports", "all finance reports list"],
+    ["/finance/statements", "Financial statements", "profit and loss p&l income statement balance sheet cash flow"],
+    ["/finance/budget", "Budget and segments", "budget against actual spending variance product line"],
+    ["/finance/tax-forms", "Tax forms (BIR)", "bir filing returns withholding vat"],
+    ["/finance/tax-forms?tab=register", "Withholding register", "2307 ewt expanded withholding payee"],
+    ["/finance/tax-forms?tab=details", "Company tax details", "tin rdo registered address bir company details"],
+    ["/finance/settings", "Settings", "chart of accounts periods closed lock date customize tabs"],
+    ["/finance/settings?view=coa", "Chart of accounts", "accounts coa codes"],
+    ["/finance/settings?view=periods", "Accounting periods", "closed periods lock date year end"],
+  ],
+  expenses: [
+    ["/expenses", "My claims", "expense claims reimbursement receipts"],
+    ["/expenses/new", "New expense claim", "submit claim receipt ocr reimburse"],
+    ["/expenses/approvals", "Approvals and team", "approve team expenses claims"],
+    ["/expenses/advances", "Advances and petty cash", "cash advance petty cash fund"],
+    ["/expenses/review", "Review queue", "audit flagged claims check", "seesAll"],
+    ["/expenses/liquidation", "Liquidation", "liquidate advance settle", "seesAll"],
+  ],
+  hr: [
+    ["/hr", "Employees", "staff people directory records"],
+    ["/hr/org", "Org chart", "organisation reporting lines structure"],
+    ["/hr/attendance", "Attendance", "daily board clock in out time late absent"],
+    ["/hr/attendance/summary", "Monthly attendance summary", "attendance month report hours"],
+    ["/hr/geofences", "Geofences", "office area location fence clock in radius"],
+    ["/hr/leave", "Leave and overtime", "vacation sick leave ot requests"],
+    ["/hr/payroll", "Payroll", "payslips pay run salary 13th month"],
+    ["/hr/skills", "Skills and training", "certifications training matrix"],
+    ["/hr/recruitment", "Recruitment", "hiring candidates jobs applicants"],
+    ["/hr/assets", "Assets and requests", "company assets laptops equipment admin requests"],
+    ["/hr/parallel", "Parallel run", "payroll compare old system tool"],
+    ["/hr/statutory", "Statutory reports", "sss philhealth pagibig bir contributions"],
+  ],
+  kpi: [
+    ["/kpi", "Dashboard", "scoreboard kpis targets scores departments"],
+    ["/kpi/people", "People", "individual scores team performance"],
+    ["/kpi/targets", "Targets", "kpi targets goals set"],
+    ["/kpi/funnel", "Funnel", "conversion sales funnel"],
+    ["/kpi/commissions", "Commissions", "commission runs payouts"],
+    ["/kpi/performance", "Performance", "performance review ratings"],
+    ["/kpi/incentives", "Incentive report", "incentives bonus print"],
+  ],
+  intel: [
+    ["/intel", "Forecast", "revenue forecast predictions radar"],
+    ["/intel/deals", "Closing probability", "win chance deals likelihood"],
+    ["/intel/shortfalls", "Shortfalls", "gap to target actions"],
+    ["/intel/cross-sell", "Cross-sell", "upsell opportunities leads"],
+    ["/intel/competitors", "Competitors", "rivals market watch"],
+    ["/intel/comparison", "Comparison", "compare competitors products price"],
+    ["/intel/markets", "Markets", "market signals prices feed fx"],
+    ["/intel/targets", "Targets", "intelligence targets goals"],
+    ["/intel/briefs", "Briefs", "daily brief summary report"],
+  ],
+  marketing: [
+    ["/marketing", "Campaigns", "bloom campaigns outreach"],
+    ["/marketing/inbound", "Inbound", "website leads incoming inquiries"],
+    ["/marketing/leads", "Leads", "possible match attach website bloom"],
+    ["/marketing/credits", "Credits and licence", "bloom credits balance licence"],
+  ],
+  comms: [
+    ["/comms", "Inbox", "email messages mail rfq inbound"],
+    ["/comms/tasks", "Tasks", "to do todo follow up my tasks"],
+  ],
+  support: [
+    ["/support", "Conversations", "teams chats clients messages"],
+    ["/support/tickets", "Tickets", "client tickets issues"],
+    ["/support/knowledge", "Knowledge", "knowledge base answers faq"],
+  ],
+  service: [
+    ["/service", "Tickets", "service tickets repair faults", "manager"],
+    ["/service/map", "Dispatch and map", "dispatch engineers assign map jobs", "manager"],
+    ["/service/work-orders", "Work orders", "jobs engineers check in report"],
+    ["/service/pm", "PM and contracts", "preventive maintenance schedule contracts", "manager"],
+    ["/service/metrics", "Metrics", "sla response time first fix", "manager"],
+    ["/service/machines", "Machines", "fleet serial diagnosis installed", "manager"],
+    ["/service/assistant", "Service assistant", "ai manuals diagnose help engineer"],
+    ["/service/my", "My jobs", "assigned jobs today engineer", "engineer"],
+    ["/service/tickets", "Tickets", "service tickets", "engineer"],
+  ],
+  admin: [
+    ["/admin/users", "Users", "accounts people access invite deactivate"],
+    ["/admin/roles", "Roles", "permissions rbac access rights"],
+    ["/admin/rules", "Rules and approvals", "authority matrix limits workflows"],
+    ["/admin/audit", "Audit trail", "log history who changed"],
+    ["/admin/import", "Data import", "upload csv excel load"],
+    ["/admin/fx", "Exchange rates", "currency fx rates"],
+    ["/admin/jobs", "Jobs", "background scheduled tasks"],
+    ["/admin/integrations", "Integrations", "microsoft teams graph bloom connectors keys"],
+    ["/admin/ai", "AI usage", "tokens cost models"],
+    ["/admin/broadcast", "Announce", "announcement message everyone broadcast"],
+  ],
+  ai: [
+    ["/assistant", "Chat", "ask assistant questions chatbot"],
+    ["/ai/reviews", "AI review queue", "approve ai actions pending human review"],
+  ],
+  approvals: [
+    ["/approvals", "Approvals", "sign off requests waiting yes no pending"],
+  ],
+};
+
+// Pages that belong to nobody's module: always available.
+const OWN = [
+  ["home", "/home", "Home", "feed posts stories today clock composer"],
+  ["me", "/me", "Profile", "my hr my details"],
+  ["me", "/me/attendance", "Attendance clock", "clock in out my attendance time"],
+  ["me", "/me/leave", "Leave", "my leave vacation request"],
+  ["me", "/me/overtime", "Overtime", "my overtime ot request"],
+  ["me", "/me/payslips", "Payslips", "my pay salary slip"],
+  ["me", "/me/requests", "Requests", "my admin requests certificate"],
+  ["me", "/me/kpis", "My KPIs", "my score targets"],
+  ["help", "/help", "Guides", "help center how to documentation"],
+  ["notifications", "/notifications", "Notifications", "alerts inbox unread bell"],
+  ["account", "/account", "Account and security", "settings profile password"],
+  ["account", "/account", "Password", "change password sign in security"],
+  ["account", "/account", "Two-factor sign-in", "mfa 2fa authenticator security"],
+  ["account", "/account", "Appearance", "theme dark light mode display"],
+  ["account", "/account", "Privacy and location", "clock in photo location notice consent"],
+  ["account", "/account", "Notification settings", "email phone alerts push preferences"],
+];
+
+const EXTRA_BRAND = {
+  notifications: { name: "Notifications", plain: "" },
+  account: { name: "Account", plain: "Settings" },
+};
+
+const ROLE_CHECKS = {
+  seesAll: (c) => c.roles.some((r) => ["finance_manager", "accountant", "super_admin", "ceo"].includes(r)),
+  manager: (c) => c.can("service", "approve"),
+  engineer: (c) => !c.can("service", "approve"),
+};
+
+const words = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9&]+/g, " ").trim();
+
+/** One searchable entry. `names` are the module's brand and plain names; `keys` the keywords. */
+export function makeEntry({ to, title, module, group, keys = "", extra = "", dynamic = false, icon }) {
+  const b = module ? brandFor(module, "") : { name: "", plain: "" };
+  const brand = EXTRA_BRAND[module] || b;
+  const names = [brand.name, brand.plain].filter(Boolean);
+  return {
+    id: `${to}|${title}`, to, title, module, group, dynamic, icon,
+    sub: group === "Modules" ? (brand.plain && brand.plain !== brand.name ? brand.plain : brand.blurb || "") : names.length ? (brand.plain && brand.plain !== brand.name ? `${brand.name} · ${brand.plain}` : brand.name) : "",
+    tw: words(title), nw: words(`${names.join(" ")} ${group || ""}`), kw: words(`${keys} ${extra}`),
+  };
+}
+
+/** The static entries this person may open. */
+export function staticEntries({ modules, can, roles }) {
+  const open = new Set((modules || []).map((m) => m.key));
+  const ctx = { can, roles: roles || [] };
+  const out = [];
+  Object.entries(M).forEach(([module, items]) => {
+    if (module !== "admin" && !open.has(module)) return;
+    if (!can(module)) return;
+    const brand = brandFor(module, "");
+    // the module's own door first, under its brand name
+    out.push(makeEntry({ to: items[0][0], title: brand.name || items[0][1], module, group: "Modules", keys: `${brand.plain} ${brand.blurb} ${items[0][2]}`, icon: module }));
+    items.forEach(([to, title, keys, when], i) => {
+      if (when && !ROLE_CHECKS[when]?.(ctx)) return;
+      if (module === "ai" && to === "/assistant") { out.push(makeEntry({ to, title: "JB AI chat", module, group: "Pages", keys, icon: module })); return; }
+      out.push(makeEntry({ to, title, module, group: "Pages", keys, icon: module }));
+    });
+  });
+  OWN.forEach(([module, to, title, keys]) => out.push(makeEntry({ to, title, module, group: module === "me" ? "My space" : "Pages", keys, icon: module })));
+  return out;
+}
+
+/** Entries made from fetched data. */
+export const ruleEntries = (items) => (items || []).map((r) => makeEntry({
+  to: `/admin/rules/${r.id}`, title: r.label || r.id, module: "admin", group: "Rules", keys: `rule ${r.id.replace(/_/g, " ")} ${r.category || ""} ${r.description || ""}`, dynamic: true,
+}));
+
+export const guideEntries = (items) => (items || []).map((g) => makeEntry({
+  to: `/help/${g.slug}`, title: g.title, module: "help", group: "Help guides", keys: `guide how to ${g.summary || ""}`, dynamic: true,
+}));
+
+export function taxEntries(catalog) {
+  if (!catalog?.items) return [];
+  const today = new Date().toISOString().slice(0, 10);
+  const byForm = {};
+  catalog.items.forEach((r) => { (byForm[r.form] ||= []).push(r); });
+  return (catalog.forms || []).map((f) => {
+    const rows = byForm[f.form] || [];
+    const next = rows.find((r) => r.status !== "filed" && r.due_date >= today) || rows.find((r) => r.status !== "filed") || rows[rows.length - 1];
+    if (!next) return null;
+    return makeEntry({
+      to: `/finance/tax-forms/${f.form}/${next.period}`, title: `BIR ${f.form}`, module: "finance", group: "Tax forms",
+      keys: `${f.title} ${f.what || ""} ${f.who || ""} tax form bir ${f.form}`, extra: next.period_label, dynamic: true,
+    });
+  }).filter(Boolean);
+}
+
+export const accountEntries = (items) => (items || []).slice(0, 300).map((a) => makeEntry({
+  to: `/finance/accounts/${a.code}`, title: `${a.code} ${a.name}`, module: "finance", group: "Ledger accounts", keys: "general ledger account transactions", dynamic: true,
+}));
+
+/* ---------- ranking ---------- */
+
+function lev(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+const isSubsequence = (q, w) => { let i = 0; for (const c of w) if (c === q[i] && ++i === q.length) return true; return false; };
+
+/** How well one query word matches one word, 0 for no match. */
+function wordScore(q, w) {
+  if (w === q) return 100;
+  if (w.startsWith(q)) return 85;
+  if (q.length >= 3 && w.includes(q)) return 55;
+  if (q.length >= 4) {
+    const max = q.length >= 7 ? 2 : 1;
+    if (lev(q, w.slice(0, q.length), max) <= max) return 45;
+    if (lev(q, w, max) <= max) return 40;
+  }
+  if (q.length >= 4 && q.length <= w.length && isSubsequence(q, w)) return 18;
+  return 0;
+}
+
+const best = (q, list) => { let b = 0; for (const w of list) { const s = wordScore(q, w); if (s > b) b = s; if (b === 100) break; } return b; };
+
+/** Rank entries for a query; every query word has to match somewhere. */
+export function rank(entries, query, recent = []) {
+  const q = words(query);
+  if (!q) return [];
+  const qs = q.split(" ");
+  const out = [];
+  for (const e of entries) {
+    const tw = e.tw.split(" "), nw = e.nw.split(" "), kw = e.kw.split(" ");
+    let total = 0;
+    let hit = 0;
+    for (const t of qs) {
+      const s = Math.max(best(t, tw), best(t, nw) * 0.6, best(t, kw) * 0.5);
+      if (s) { hit += 1; total += s; }
+    }
+    // every word matching beats some words matching; a lone stray word is not enough
+    if (!hit || (qs.length > 1 && hit < Math.ceil(qs.length / 2))) continue;
+    let score = total / qs.length + (hit === qs.length ? 100 : 0);
+    if (e.dynamic) score -= 16;
+    if (e.tw.startsWith(q)) score += 30;
+    else if (e.tw.includes(q)) score += 15;
+    if (e.group === "Modules") score += 6;
+    const r = recent.indexOf(e.to);
+    if (r >= 0) score += 12 - r;
+    out.push({ e, score });
+  }
+  return out.sort((a, b) => b.score - a.score || a.e.title.length - b.e.title.length).map((x) => x.e);
+}

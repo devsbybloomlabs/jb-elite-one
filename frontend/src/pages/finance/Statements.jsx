@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApi } from "@/lib/useApi";
 import { Alert, Input, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { tabClass } from "@/lib/tabs";
 import { CompanyPicker, Row, periodOptions, today, whole } from "./common";
 import { fmtDay } from "../dayText";
 
@@ -121,7 +122,7 @@ export default function Statements() {
         <div role="tablist" aria-label="Statement" className="flex flex-wrap gap-1">
           {KINDS.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
-              className={cn("rounded-xl px-3 py-2 text-sm font-semibold transition", kind === k ? "bg-white/10 text-white" : "text-white/55 hover:bg-white/5 hover:text-white")}>{l}</button>
+              className={tabClass(kind === k)}>{l}</button>
           ))}
         </div>
         <CompanyPicker group value={company} onChange={setCompany} />

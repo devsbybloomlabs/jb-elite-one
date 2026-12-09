@@ -1,4 +1,5 @@
 // CSX-03 pricing for purchasing and top management: quotations and requests for quotation.
+import { tabClass } from "@/lib/tabs";
 import { useState } from "react";
 import { NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
@@ -6,14 +7,12 @@ import { toast } from "sonner";
 import { errorText, portalApi } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { Alert, Button, Input, Select } from "@/components/ui";
-import { cn } from "@/lib/utils";
 import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, TextArea, usePortalApi } from "@/pages/portal/ui";
 
 const LIMIT = 20;
 
 function Tabs() {
-  const cls = ({ isActive }) => cn("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition",
-    isActive ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/5 hover:text-white");
+  const cls = ({ isActive }) => tabClass(isActive);
   return (
     <nav aria-label="Pricing" className="mb-4 flex gap-1 overflow-x-auto">
       <NavLink to="/portal/quotes" end className={cls}>Quotations</NavLink>
