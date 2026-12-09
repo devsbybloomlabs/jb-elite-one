@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
-from app.core import events, files
+from app.core import audit, events, files, offline
 from app.core.ids import now
 
 from app.core.db import db
@@ -15,7 +15,7 @@ from app.modules.activity import service as activity
 from app.modules.common import out
 from app.modules.hr import admin as adm
 from app.modules.hr import time as tm
-from app.core.dates import local_today
+from app.core.dates import TZ, local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
 from app.modules.hr.rules import capture_rule
 from app.modules.geo import place as places
@@ -129,6 +129,58 @@ async def _clock_body(request: Request) -> tuple[ClockIn, UploadFile | None]:
         raise HTTPException(422, str(e))
 
 
+def _hhmm(t) -> str:
+    return t.astimezone(TZ).strftime("%H:%M") if isinstance(t, datetime) else str(t)
+
+
+def _aware(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+async def _clock_conflict(emp: dict, action: str, t: datetime) -> dict | None:
+    """P20: would this clock event, applied in the order it happened, no longer fit the day? Online writes keep the
+    plain 409s in `tm.clock`; only a queued (offline) one is kept as a flagged record instead."""
+    cur = await db.attendance.find_one({"employee_id": emp["_id"], "date": t.astimezone(TZ).date().isoformat()}) or {}
+    t_in = _aware(cur["time_in"]) if cur.get("time_in") else None
+    if action == "in":
+        if cur.get("status") == "leave" and not t_in:
+            return {"kind": "leave", "reason": "You were on approved leave that day, so HR will check this clock-in."}
+        if t_in:
+            if t < t_in:
+                return {"kind": "replace_in", "cur": cur,
+                        "reason": f"Your earlier clock-in ({_hhmm(t)}) replaced the later one ({_hhmm(t_in)}). HR will check it."}
+            return {"kind": "dup_in", "reason": f"You were already clocked in at {_hhmm(t_in)}, so this one was kept for HR to check."}
+        return None
+    if not t_in:
+        return {"kind": "no_in", "reason": "There was no clock-in to close that day. HR will check your attendance."}
+    if t < t_in:
+        return {"kind": "before_in", "reason": f"This clock-out ({_hhmm(t)}) is earlier than your clock-in ({_hhmm(t_in)}). HR will check it."}
+    if cur.get("time_out"):
+        return {"kind": "closed", "reason": f"The day was already closed at {_hhmm(_aware(cur['time_out']))}. Your clock-out was kept for HR to check."}
+    return None
+
+
+async def _keep_conflict(emp: dict, user: dict, body: ClockIn, occ, reason: str, photo) -> dict:
+    """The clock event does not fit the day: keep it flagged on the row (when there is one) and for HR, answer 200."""
+    t = occ.at
+    row = await db.attendance.find_one({"employee_id": emp["_id"], "date": t.astimezone(TZ).date().isoformat()})
+    ev = {"action": body.action, "at": t, "reason": reason, "lat": body.lat, "lng": body.lng, "accuracy_m": body.accuracy_m,
+          "via": body.via, "offline": occ.stamp("conflict"), "kept_at": now()}
+    if row:
+        if photo:
+            ev["photo"] = await files.save(photo, user=user, module="hr", entity="attendance", entity_id=row["_id"],
+                                           kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES)
+        await db.attendance.update_one({"_id": row["_id"]}, {"$push": {"offline_events": ev}})
+    ref_id = row["_id"] if row else emp["_id"]
+    await audit.log(user, f"attendance.clock_{body.action}_conflict", "attendance", ref_id,
+                    company_id=emp.get("company_id"), reason=reason)
+    await offline.review(occ, user, module="hr", entity="attendance", entity_id=ref_id,
+                         summary=f"{emp.get('name')}'s offline clock-{body.action} at {_hhmm(t)} needs a look",
+                         link="/hr/attendance", company_id=emp.get("company_id"), conflict=reason)
+    res = tm.att_out(row) or {}
+    return {**res, "id": res.get("id"), "conflict": reason, "offline": ev["offline"]}
+
+
 @router.post("/clock")
 async def my_clock(request: Request, user: dict = Depends(current_user)):
     body, photo = await _clock_body(request)
@@ -154,18 +206,18 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     fence = await geofence.check(user, company_id, body.lat, body.lng, body.accuracy_m) if body.action == "in" else {"fenced": False}
     if fence.get("fenced") and fence.get("inside") is False and cfg.get("fence_reason_required") and not (body.reason or "").strip():
         raise HTTPException(422, "You are outside your office or site area. Add a reason to clock in here.")
-    at, skew = None, None
-    if body.captured_at:  # a clock-in queued offline keeps the time it was taken, within limits
-        cap = body.captured_at if body.captured_at.tzinfo else body.captured_at.replace(tzinfo=timezone.utc)
-        age = (now() - cap).total_seconds()
-        if age > cfg["max_queue_hours"] * 3600:
-            raise HTTPException(422, f"This clock-in is more than {cfg['max_queue_hours']} hours old. Ask HR to correct your attendance.")
-        if age < -cfg["max_clock_skew_min"] * 60:
-            raise HTTPException(422, "Your phone's clock is ahead of the real time. Fix the phone's date and time, then try again.")
-        if age > 120:
-            at = cap
-        skew = round(age)
-    att = await tm.clock(emp, body.action, at=at)
+    occ = await offline.when(body.captured_at, f"clock_{body.action}")  # P20: a queued clock keeps the time it happened
+    at = occ.at if occ.offline else None
+    t = at or now()
+    conflict = await _clock_conflict(emp, body.action, t) if occ.offline else None
+    if conflict and conflict["kind"] != "replace_in":
+        return await _keep_conflict(emp, user, body, occ, conflict["reason"], photo)
+    if conflict:  # an earlier clock-in arrived after a later one: the earlier time is the day's time in
+        att = await tm.upsert_attendance(emp, t.astimezone(TZ).date(), time_in=t, time_out=conflict["cur"].get("time_out"),
+                                         source=conflict["cur"].get("source") or "self_service")
+        await db.attendance.update_one({"_id": att["_id"]}, {"$set": {"clock_in_replaced": conflict["cur"].get("time_in")}})
+    else:
+        att = await tm.clock(emp, body.action, at=at)
     geo = activity.geo_of(body.lat, body.lng, body.accuracy_m)
     sets: dict = {}
     approx = activity.geo_of(body.approx_lat, body.approx_lng, body.approx_accuracy_m)
@@ -176,9 +228,11 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
         places.apply(geo, await places.resolve(user, company_id, geo["lat"], geo["lng"], geo.get("accuracy_m")))
         sets.update({f"clock_{body.action}_geo": geo, "clock_geo": geo})
     flags = [f for f, on in (("low_accuracy", bool(geo and geo.get("low_accuracy"))), ("mocked_location", body.mocked),
-                             ("clock_skew", skew is not None and abs(skew) > cfg["max_clock_skew_min"] * 60 and at is None),
+                             *[(f, True) for f in occ.flags],
                              ("outside_fence", fence.get("inside") is False and bool(fence.get("fenced"))),
                              ("approximate_only", bool(approx and not activity.geo_of(body.lat, body.lng))) ) if on]
+    if body.action == "out" and occ.flags:
+        sets.update({"clock_out_flags": occ.flags, "clock_out_status": "flagged"})
     if body.action == "in":
         sets.update({"clock_in_flags": flags, "clock_in_status": "flagged" if flags else "ok", "geofence": fence.get("fence"),
                      "inside_fence": fence.get("inside"), "out_of_fence_reason": (body.reason or "").strip() or None})
@@ -189,8 +243,10 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
                                kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES,
                                data=photo_bytes)
         sets[f"clock_{body.action}_photo"] = ref
-    if body.captured_at:
-        sets[f"clock_{body.action}_queued"] = {"captured_at": body.captured_at, "received_at": now(), "age_s": skew}
+    stamp = occ.stamp("out_of_order" if conflict else "")
+    if stamp:  # kept on the row; clock_*_queued is the older name for the same facts
+        sets[f"clock_{body.action}_offline"] = stamp
+        sets[f"clock_{body.action}_queued"] = {k: stamp[k] for k in ("captured_at", "received_at", "age_s")}
     if sets:
         await db.attendance.update_one({"_id": att["_id"]}, {"$set": sets})
         att = await db.attendance.find_one({"_id": att["_id"]})
@@ -199,13 +255,22 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
         att = await db.attendance.find_one({"_id": att["_id"]})
     posted = await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
                                  title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
-                                 tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [],
+                                 tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [], at=at,
                                  key=f"clock:{att['_id']}:{body.action}")
     if geo:  # an address that was too slow to look up is filled in behind the scenes
         places.schedule_fill(geo, [("attendance", att["_id"], ["clock_geo", f"clock_{body.action}_geo"])]
                              + ([("activity", posted["_id"], ["geo"])] if posted else []))
     events.publish("presence", {"user_id": user["_id"], "state": "clocked_in" if body.action == "in" else "clocked_out"}, everyone=True)
-    return tm.att_out(att)
+    if stamp:
+        await offline.review(occ, user, module="hr", entity="attendance", entity_id=att["_id"],
+                             summary=f"{emp.get('name')}'s clock-{body.action} on {att['date']} was sent offline",
+                             link="/hr/attendance", company_id=emp.get("company_id"))
+    res = tm.att_out(att)
+    if stamp:
+        res["offline"] = stamp
+    if conflict:
+        res["conflict"] = conflict["reason"]
+    return res
 
 
 @router.get("/leave")
