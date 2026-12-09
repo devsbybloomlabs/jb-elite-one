@@ -18,6 +18,7 @@ from app.modules.hr import time as tm
 from app.core.dates import local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
 from app.modules.hr.rules import capture_rule
+from app.modules.geo import place as places
 from app.modules.geo import router as geofence
 from app.modules.hr import face_check, privacy
 
@@ -171,9 +172,8 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if geo or approx:  # Home shows where the clock-in happened, with its accuracy (Squadzip-style)
         geo = {**(geo or approx), "at": (at or now()), "exact": bool(geo), "approx": approx, "permission": body.permission,
                "source": body.source, "low_accuracy": (geo or approx).get("accuracy_m") is not None and (geo or approx)["accuracy_m"] > LOW_ACCURACY_M}
-        place = await geofence.describe(user, company_id, geo["lat"], geo["lng"], geo.get("accuracy_m"))
-        if place:  # a readable place line and the outline for the in-app map (P14B)
-            geo.update(near=place["name"], near_inside=place["inside"], near_m=place["distance_m"], fence=place["fence"])
+        # where they actually are: office, customer site or street address, never a distance to the office
+        places.apply(geo, await places.resolve(user, company_id, geo["lat"], geo["lng"], geo.get("accuracy_m")))
         sets.update({f"clock_{body.action}_geo": geo, "clock_geo": geo})
     flags = [f for f, on in (("low_accuracy", bool(geo and geo.get("low_accuracy"))), ("mocked_location", body.mocked),
                              ("clock_skew", skew is not None and abs(skew) > cfg["max_clock_skew_min"] * 60 and at is None),
@@ -197,10 +197,13 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if ref and body.action == "in" and photo_bytes:  # P18C: never blocks; a doubtful result goes to HR
         await face_check.check(att, emp, user, ref, photo_bytes, getattr(photo, "filename", None))
         att = await db.attendance.find_one({"_id": att["_id"]})
-    await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
-                        title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
-                        tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [],
-                        key=f"clock:{att['_id']}:{body.action}")
+    posted = await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
+                                 title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
+                                 tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [],
+                                 key=f"clock:{att['_id']}:{body.action}")
+    if geo:  # an address that was too slow to look up is filled in behind the scenes
+        places.schedule_fill(geo, [("attendance", att["_id"], ["clock_geo", f"clock_{body.action}_geo"])]
+                             + ([("activity", posted["_id"], ["geo"])] if posted else []))
     events.publish("presence", {"user_id": user["_id"], "state": "clocked_in" if body.action == "in" else "clocked_out"}, everyone=True)
     return tm.att_out(att)
 
