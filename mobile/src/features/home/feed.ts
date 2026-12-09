@@ -27,7 +27,8 @@ export function initials(name?: string | null): string {
 /** "Ayala Ave, Makati City · 28 m" (the server's place label), flagged when the fix is too vague to trust. */
 export function whereLine(geo: Geo): { text: string; vague: boolean } | null {
   if (!geo) return null;
-  const place = geo.place || (geo.near ? `Near ${geo.near}` : `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`);
+  // never "near the office": the server's label for the real point, else the coordinates
+  const place = geo.place || `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`;
   const acc = geo.accuracy_m != null ? Math.round(geo.accuracy_m) : null;
   const vague = acc != null && acc > LOW_ACCURACY_M;
   return { text: `${place}${acc != null ? ` · ${acc} m${vague ? ", vague fix" : ""}` : ""}`, vague };
