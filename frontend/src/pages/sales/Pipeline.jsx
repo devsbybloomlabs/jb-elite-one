@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
+import { useMyCompanies } from "@/lib/companies";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
@@ -13,7 +14,11 @@ import BloomLaunchers from "@/components/bloom/BloomLaunchers";
 
 /** `stage` is the column whose + was pressed: the deal starts there (a new lead or RFQ is set by the API itself). */
 function NewOpportunity({ open, onOpenChange, onDone, stage }) {
-  const [f, setF] = useState({ customer_code: "", title: "", value: "", currency: "PHP", reference: "" });
+  // SALES-23: a new deal starts in the person's own company currency (SGD for Singapore), not always PHP
+  const home = useMyCompanies()[0]?.currency || "PHP";
+  const blank = () => ({ customer_code: "", title: "", value: "", currency: home, reference: "" });
+  const [f, setF] = useState(blank);
+  useEffect(() => { if (open && !f.customer_code && !f.title) setF((x) => ({ ...x, currency: home })); }, [open, home]); // eslint-disable-line react-hooks/exhaustive-deps
   const [items, setItems] = useState([]);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -28,7 +33,7 @@ function NewOpportunity({ open, onOpenChange, onDone, stage }) {
       if (stage === "quoted") await api.patch(`/opportunities/${made.data.id}`, { stage });
       return made;
     }, "Opportunity added");
-    if (r) { onOpenChange(false); setF({ customer_code: "", title: "", value: "", currency: "PHP", reference: "" }); setItems([]); onDone(r.data); }
+    if (r) { onOpenChange(false); setF(blank()); setItems([]); onDone(r.data); }
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New opportunity" busy={busy === "save"} onSubmit={submit}
