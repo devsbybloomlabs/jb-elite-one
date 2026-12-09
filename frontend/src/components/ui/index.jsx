@@ -80,6 +80,23 @@ export function Input({ label, hint, className = "", id, ...props }) {
   );
 }
 
+/** A multi-line field styled like Input, for notes and messages. */
+export function Textarea({ label, hint, className = "", id, rows = 3, ...props }) {
+  const auto = useId();
+  const fid = id || auto;
+  return (
+    <Field id={fid} label={label} hint={hint} className={className}>
+      <textarea
+        id={fid}
+        rows={rows}
+        aria-describedby={hint ? `${fid}-hint` : undefined}
+        {...props}
+        className="block w-full resize-y rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-base text-white placeholder:text-white/30 focus-visible:border-jb focus-visible:outline-none md:text-sm"
+      />
+    </Field>
+  );
+}
+
 // Radix Select can't hold an empty-string value, so "" round-trips through a sentinel.
 const EMPTY = "__empty__";
 

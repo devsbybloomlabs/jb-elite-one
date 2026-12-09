@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
-import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Badge, Button, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { Card, CustomerPicker, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
 
 // a discount stays within 0..100 so the summary never shows a negative total
@@ -130,7 +130,7 @@ export default function QuoteBuilder() {
               <Button type="button" variant="ghost" onClick={() => setLines([...lines, blank()])}><Plus size={14} /> Add item</Button>
             </div>
           </Card>
-          <Card><Input label="Notes for the customer" value={notes} onChange={(e) => setNotes(e.target.value)} /></Card>
+          <Card><Textarea label="Notes for the customer" hint="Printed on the quotation, for example delivery or installation terms." value={notes} onChange={(e) => setNotes(e.target.value)} /></Card>
         </div>
         <aside className="space-y-4">
           <Card title="Summary" className="lg:sticky lg:top-4">

@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
+import Avatar from "@/components/layout/Avatar";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
 import PortalAccessCard from "@/pages/sales/PortalAccessCard";
 import Composer from "@/components/feed/Composer";
@@ -129,7 +130,7 @@ export default function CustomerDetail() {
         </>} />
       <Card className="mb-4">
         <KeyVals items={[["Company", c.company_id], ["Quote currency", c.currency], ["Payment terms", c.payment_terms_days ? `${c.payment_terms_days} days` : null],
-          ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner_email], ["Address", c.address]]} />
+          ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner ? <span className="inline-flex items-center gap-2"><Avatar user={c.account_owner} size={20} />{c.account_owner.name}</span> : c.account_owner_email], ["Address", c.address]]} />
       </Card>
       <Tabs defaultValue="stories">
         <TabsList className="mb-3 flex h-auto w-full justify-start overflow-x-auto bg-white/5">

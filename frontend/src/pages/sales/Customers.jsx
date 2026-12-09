@@ -8,6 +8,7 @@ import { Input, PageHeader, Select, Button } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, useAction } from "@/components/biz";
 import { useMyCompanies } from "@/lib/companies";
+import Avatar from "@/components/layout/Avatar";
 import BatchPaste from "@/components/BatchPaste";
 
 function NewCustomer({ open, onOpenChange, onDone }) {
@@ -58,6 +59,8 @@ export default function Customers() {
           { key: "industry", label: "Industry" },
           { key: "country", label: "Country" },
           { key: "company_id", label: "Company" },
+          { key: "account_owner", label: "Owner", render: (c) => c.account_owner
+            ? <span className="inline-flex items-center gap-2"><Avatar user={c.account_owner} size={20} /><span className="truncate">{c.account_owner.name}</span></span> : "-" },
           { key: "equipment_count", label: "Installed units", className: "text-right tabular-nums" },
           { key: "open_opportunities", label: "Open deals", className: "text-right tabular-nums" },
         ]} />

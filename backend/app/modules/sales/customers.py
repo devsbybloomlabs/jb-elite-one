@@ -120,6 +120,15 @@ async def set_pin_if_missing(code: str, lat: float, lng: float, source: str) -> 
     return res.modified_count == 1
 
 
+async def _owners(emails) -> dict:
+    """Staff name and id by email, so lists and pages can show a person (name, photo) instead of an address."""
+    emails = [e for e in set(emails) if e]
+    if not emails:
+        return {}
+    return {u["email"]: {"id": u["_id"], "name": u.get("name") or u["email"]}
+            async for u in db.users.find({"email": {"$in": emails}, "kind": {"$ne": "customer"}}, {"email": 1, "name": 1})}
+
+
 async def _customer(code: str, user: dict) -> dict:
     c = await db.customers.find_one({"code": code, **scope_filter(user)})
     if not c:
@@ -143,7 +152,9 @@ async def list_customers(user: dict = Depends(require("sales")), q: str | None =
     open_opps = {d["_id"]: d for d in [x async for x in db.opportunities.aggregate([
         {"$match": {"customer_code": {"$in": codes}, "stage": {"$nin": ["won", "lost"]}}},
         {"$group": {"_id": "$customer_code", "n": {"$sum": 1}}}])]}
+    owners = await _owners(c.get("account_owner_email") for c in res["items"])
     for c in res["items"]:
+        c["account_owner"] = owners.get(c.get("account_owner_email"))
         c["equipment_count"] = counts.get(c["code"], 0)
         c["open_opportunities"] = open_opps.get(c["code"], {}).get("n", 0)
     return res
@@ -173,7 +184,8 @@ async def get_customer(code: str, user: dict = Depends(require("sales"))):
     opps = [out(d) async for d in db.opportunities.find({"customer_code": code}).sort("created_at", -1).limit(50)]
     quotes = [out(d) async for d in db.quotations.find({"customer_code": code}, {"lines": 0}).sort("created_at", -1).limit(50)]
     orders = [out(d) async for d in db.sales_orders.find({"customer_code": code}, {"lines": 0, "events": 0}).sort("created_at", -1).limit(50)]
-    return {**out(c), "contacts": contacts, "equipment": equipment, "opportunities": opps, "quotations": quotes,
+    owner = (await _owners([c.get("account_owner_email")])).get(c.get("account_owner_email"))
+    return {**out(c), "account_owner": owner, "contacts": contacts, "equipment": equipment, "opportunities": opps, "quotations": quotes,
             "orders": orders}
 
 
