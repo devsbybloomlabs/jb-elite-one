@@ -102,7 +102,7 @@ async def metrics(user: dict) -> dict:
     return {
         "as_of": now(), "currency": "PHP",
         "kpis": [
-            {"key": "sales_mtd", "label": "Sales this month", "value_minor": sales_mtd, "delta_pct": delta,
+            {"key": "sales_mtd", "label": "Bookings this month", "value_minor": sales_mtd, "delta_pct": delta,
              "sub": "vs same point last month", "spark": list(sales_by_month.values())[-9:]},
             {"key": "open_quotes", "label": "Open quotations", "value_minor": q_value, "count": len(quotes),
              "sub": f"{q_pending} waiting for approval"},
@@ -170,7 +170,7 @@ def parts(m: dict) -> dict[str, str]:
     """One plain sentence per topic, from the dashboard figures (also the facts the advisor cites)."""
     s, d, qt, po, inv = m["sales"], m["deliveries"], m["quotations"], m["purchase_orders"], m["inventory"]
     return {
-        "sales": f"Sales this month are {_php(s['mtd_minor'])} (last month closed at {_php(s['last_month_minor'])}).",
+        "sales": f"Bookings (customer orders) this month are {_php(s['mtd_minor'])} (last month closed at {_php(s['last_month_minor'])}).",
         "quotes": f"{qt['open']} quotations are open worth {_php(qt['value_minor'])}; {qt['pending_approval']} are waiting for approval.",
         "pos": f"{po['open']} purchase orders are open worth {_php(po['value_minor'])}; {po['late']} are past the supplier's committed date.",
         "deliveries": f"{d['open']} customer orders are open: {d['late']} late, {d['due_14']} due in the next 14 days, "

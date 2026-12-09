@@ -81,3 +81,19 @@ def test_people_hidden_from_roles_without_staff_access():
     for who in ("qa", "rep.ph", "buyer"):
         assert "People" not in groups(who, "Paolo"), who
         assert "People" not in groups(who, "jbelite.demo"), who
+
+
+# ---------- PLAT-31 / PLAT-33: the CEO's brief covers the business; "sales" on Command Deck is named bookings ----------
+
+def test_ceo_brief_covers_sales_money_and_service():
+    b = ok(requests.get(f"{BASE}/activity/brief", params={"refresh": "true"}, headers=h("ceo")))
+    kinds = [x["kind"] for x in b["highlights"]]
+    assert "business" in kinds and kinds[0] == "business"
+    assert b["summary"].startswith("Bookings this month")
+    qa = ok(requests.get(f"{BASE}/activity/brief", params={"refresh": "true"}, headers=h("qa")))
+    assert "business" not in [x["kind"] for x in qa["highlights"]]  # staff get their own queue only
+
+
+def test_command_deck_simple_calls_sales_bookings():
+    d = ok(requests.get(f"{BASE}/dashboard/simple", headers=h("ceo")))
+    assert d["numbers"][0]["label"] == "Bookings this month"

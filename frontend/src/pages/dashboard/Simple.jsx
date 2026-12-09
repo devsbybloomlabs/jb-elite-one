@@ -17,9 +17,9 @@ function Figure({ n }) {
       <span className={`block text-[28px] font-bold leading-none tracking-tight tabular-nums sm:text-[34px] ${n.tone === "red" ? "text-rose-300" : "text-white"}`}>
         {n.count == null ? <><span className="mr-1 text-[15px] font-semibold text-white/50">PHP</span><span className="whitespace-nowrap">{php(n.value_minor).replace("PHP ", "")}</span></> : n.count}
       </span>
-      <span className="mt-2 block truncate text-[13px] text-white/75 sm:text-[14px]">{n.label}</span>
+      <span className="mt-2 block pr-5 text-[13px] leading-snug text-white/75 sm:text-[14px]">{n.label}</span>
       <span className="absolute right-2 top-2"><InfoTip label={n.label} size={12} /></span>
-      <span className="mt-0.5 block truncate text-[13px] text-white/50">{n.sub}</span>
+      <span className="mt-0.5 block text-[13px] leading-snug text-white/50">{n.sub}</span>
     </>
   );
   return n.link ? <Link to={n.link} className="relative block min-w-0 rounded-2xl bg-ink-800 p-3.5 transition hover:bg-ink-700 active:scale-[0.98]">{body}</Link> : <div className="relative min-w-0 rounded-2xl bg-ink-800 p-3.5">{body}</div>;

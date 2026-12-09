@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { useRiseSelf } from "@/lib/motion";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { localToday } from "@/lib/format";
+import { fmtMonth, localToday, plural } from "@/lib/format";
+import { useCompanies } from "@/lib/companies";
 import { Badge, Input, Select } from "@/components/ui";
 import { label as nice } from "@/components/biz";
 import { filterParams, pctText, php } from "./util";
@@ -60,9 +61,10 @@ function HeadCard({ h, index = 0, from }) {
     <div ref={riseRef} className="card relative p-4" data-testid={`headline-${h.key}`} data-metric="">
       <div className="flex items-start justify-between gap-2">
         <p className="flex items-center gap-1 text-xs text-white/50">{link ? <Link to={link} className="after:absolute after:inset-0 hover:underline">{h.label}</Link> : h.label}<span className="relative z-10"><InfoTip label={h.label} size={12} /></span></p>
-        {h.delta_pct != null && (
-          <Badge tone={h.delta_pct >= 0 ? "green" : "amber"}>{h.delta_pct >= 0 ? "+" : ""}{h.delta_pct}% vs {floor ? "floor" : "target"}</Badge>
-        )}
+        {/* a cash floor is a line not to cross, not a goal: "+3036% vs floor" said nothing, above or below does */}
+        {h.delta_pct != null && (floor
+          ? <Badge tone={h.delta_pct >= 0 ? "green" : "amber"}>{h.delta_pct >= 0 ? "Above floor" : "Below floor"}</Badge>
+          : <Badge tone={h.delta_pct >= 0 ? "green" : "amber"}>{h.delta_pct >= 0 ? "+" : ""}{h.delta_pct}% vs target</Badge>)}
       </div>
       <p className="mt-2 text-2xl font-bold tabular-nums">{php(h.value_minor)}</p>
       {ratio != null && !floor && (
@@ -111,7 +113,7 @@ function Operations({ ops }) {
       <ul className="mt-1 divide-y divide-white/[0.05] text-sm">
         {ops.delayed_orders.items.map((o) => {
           const row = <><span className="shrink-0 font-mono text-xs text-white/50">{o.number}</span><span className="min-w-0 flex-1 truncate">{o.customer}</span>
-            <span className="text-xs text-rose-300">{o.days_late} days late</span></>;
+            <span className="text-xs text-rose-300">{o.days_late > 0 ? `${plural(o.days_late, "day")} late` : "Delayed"}</span></>;
           return <li key={o.id}>{can("logistics") ? <Link to={o.link} className="flex items-center gap-2 py-2 hover:text-white">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
         })}
         {!ops.delayed_orders.items.length && <li className="py-3 text-white/40">No delayed orders.</li>}
@@ -258,9 +260,17 @@ function Performance({ p }) {
   );
 }
 
+/** "2026-12" -> "Dec 2026", "2026-Q4" -> "Q4 2026", "2026" stays. */
+const periodWords = (p) => {
+  const q = String(p || "").match(/^(\d{4})-Q([1-4])$/);
+  if (q) return `Q${q[2]} ${q[1]}`;
+  return /^\d{4}-\d{2}$/.test(String(p)) ? fmtMonth(p) : p;
+};
+
 /** CEO-02..04: headline against target and forecast, operations and performance for the chosen filters. */
 export default function CeoView({ filters }) {
   const { data, error, loading } = useApi("/dashboard/ceo", filterParams(filters));
+  const companyName = Object.fromEntries(useCompanies().map((c) => [c.value, c.label]));
   if (error) return <div role="alert" className="card p-4 text-sm text-white/70">{error}</div>;
   if (!data) return <div className="grid animate-pulse gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">{[...Array(4)].map((_, i) => <div key={i} className="h-32 rounded-card bg-ink-800" />)}</div>;
   const fa = data.filters_applied;
@@ -268,7 +278,7 @@ export default function CeoView({ filters }) {
     <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
       <section aria-label="Headline against target and forecast">
         <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-          <h2 className="text-sm font-semibold text-white/80">{fa.label} · {fa.companies.length === 1 ? fa.companies[0] : `${fa.companies.length} companies`}</h2>
+          <h2 className="text-sm font-semibold text-white/80">{periodWords(fa.label)} · {fa.companies.length === 1 ? (companyName[fa.companies[0]] || fa.companies[0]) : `${fa.companies.length} companies`}</h2>
           <p className="text-xs text-white/40">Targets are placeholders until the client's targets arrive</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{data.headline.map((h, i) => <HeadCard key={h.key} h={h} index={i} from={fa.start} />)}</div>

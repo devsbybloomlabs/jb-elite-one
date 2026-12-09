@@ -8,16 +8,17 @@ from datetime import datetime, timedelta
 
 from app.ai import llm
 from app.ai import router as ai_router
-from app.core.dates import TZ, local_now, local_today
+from app.core.dates import TZ, local_now, local_today, month_start, plural, utc_midnight
 from app.core.db import db
 from app.core.ids import now
-from app.core.rbac import scope_filter
+from app.core.rbac import can, scope_filter
+from app.modules.common import PhpConverter
 
 SYSTEM = ("You write a short, calm morning note for one staff member of a company, in plain words, 3 to 4 sentences, "
           "no greeting, no em dashes, no markdown. Use only the facts given. Mention the single suggested first action last.")
 
 
-BRIEF_VERSION = 2  # bump when the note's content changes, so briefs cached earlier today are rebuilt
+BRIEF_VERSION = 3  # bump when the note's content changes, so briefs cached earlier today are rebuilt
 
 
 def _t(dt) -> str:
@@ -68,8 +69,52 @@ async def _facts(user: dict, home: dict, stale_days: int) -> dict:
         label = o.get("title") or o.get("customer_name") or "Deal"
         add("deal", f"Deal going quiet: {label} ({o.get('customer_name')})", f"/sales/customers/{o.get('customer_code')}" if o.get("customer_code") else "/sales/pipeline",
             "opportunity", o["_id"], label)
+    biz = await _business(user, add) if await can(user, "dashboard", "view") else []
     return {"lines": lines, "visits": len(visits), "jobs": len(jobs), "late": len(late), "due": len(due),
-            "waiting": len(waiting), "quiet": len(quiet)}
+            "waiting": len(waiting), "quiet": len(quiet), "business": biz}
+
+
+def _peso(minor: int) -> str:
+    return f"PHP {round((minor or 0) / 100):,}"
+
+
+async def _business(user: dict, add) -> list[str]:
+    """For the people who run the company (Command Deck viewers): how sales, money owed and service stand today, so the
+    brief is not only about their own approvals. Each line cites the page it came from."""
+    scope = scope_filter(user)
+    php = PhpConverter()
+    today = local_today()
+    out: list[str] = []
+    this_m, last_m = month_start(today), month_start(today, 1)
+    mtd = last = 0
+    async for so in db.sales_orders.find({**scope, "created_at": {"$gte": utc_midnight(last_m)}},
+                                         {"total_minor": 1, "currency": 1, "created_at": 1}):
+        v = await php(so.get("total_minor") or 0, so.get("currency") or "PHP")
+        if so["created_at"].date() >= this_m:
+            mtd += v
+        else:
+            last += v
+    text = f"Bookings this month: {_peso(mtd)} so far, against {_peso(last)} for all of last month"
+    add("business", text, "/dashboard", "dashboard", "bookings", "Bookings this month")
+    out.append(f"bookings this month are {_peso(mtd)} (last month {_peso(last)})")
+    if await can(user, "finance", "view") or "ceo" in (user.get("role_ids") or []):
+        n = owed = 0
+        async for inv in db.invoices.find({**scope, "status": {"$in": ["issued", "partially_paid"]},
+                                           "due_date": {"$lt": today.isoformat()}}, {"balance_minor": 1, "currency": 1}):
+            n += 1
+            owed += await php(inv.get("balance_minor") or 0, inv.get("currency") or "PHP")
+        if n:
+            add("business", f"{plural(n, 'invoice')} overdue, {_peso(owed)} owed to us", "/finance/sales-invoices",
+                "invoices", "overdue", "Overdue invoices")
+            out.append(f"{plural(n, 'invoice')} {'is' if n == 1 else 'are'} overdue ({_peso(owed)})")
+    if await can(user, "service", "view"):
+        from app.modules.service.sla import counts  # service owns how an SLA clock is read
+        c = await counts(scope)
+        if c["breached"]:
+            add("business", f"{plural(c['breached'], 'service ticket')} past the SLA", "/service?sla=breached",
+                "tickets", "sla_breached", "Tickets past SLA")
+            out.append(f"{plural(c['breached'], 'service ticket')} {'is' if c['breached'] == 1 else 'are'} past the SLA")
+    return out
 
 
 def _first_action(f: dict) -> tuple[str, str]:
@@ -94,9 +139,13 @@ def _template(f: dict) -> str:
         bits.append(f"{f['waiting']} approval{'s' if f['waiting'] != 1 else ''} waiting on you")
     if f["quiet"]:
         bits.append(f"{f['quiet']} deal{'s' if f['quiet'] != 1 else ''} going quiet")
-    if not bits:
+    biz = f.get("business") or []
+    if not bits and not biz:
         return "A light day so far: nothing is due and nothing is waiting on you."
     text = "; ".join(bits)
+    if biz:  # the business picture first for the people who run it, then their own queue
+        lead = "; ".join(biz)
+        text = f"{lead}. {text[0].upper() + text[1:]}" if text else lead
     return text[0].upper() + text[1:] + "."
 
 
@@ -119,7 +168,8 @@ async def build(user: dict, home: dict, stale_days: int) -> dict:
     greet = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
     return {"date": local_today().isoformat(), "v": BRIEF_VERSION, "approvals": f["waiting"],
             "greeting": f"{greet}{', ' + first if first else ''}",
-            "summary": summary, "highlights": [{"kind": x["kind"], "text": x["text"], "link": x["link"]} for x in f["lines"][:6]],
+            "summary": summary, "highlights": [{"kind": x["kind"], "text": x["text"], "link": x["link"]} for x in
+                           ([x for x in f["lines"] if x["kind"] == "business"] + [x for x in f["lines"] if x["kind"] != "business"])[:6]],
             "first_action": {"text": action, "link": action_link}, "sources": [x["source"] for x in f["lines"]],
             "ai": used_ai, "generated_at": now()}
 

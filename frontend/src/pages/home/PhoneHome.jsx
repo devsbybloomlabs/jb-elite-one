@@ -74,7 +74,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
         {t && (
           <ul className="mt-3 grid grid-cols-3 gap-2.5" aria-label="Summary">
             <Tile n={t.open_tasks} label="Open tasks" to={can("comms") ? "/comms/tasks" : null} />
-            {can("sales")
+            {can("sales") && t.deals > 0
               ? <Tile n={t.stale_deals} of={t.deals} label={`Stale ${t.stale_deal_days}d+`} to="/sales" />
               : <Tile n={t.approvals} label="To approve" to="/approvals" />}
             <Tile n={t.expense_approvals} label="Claims to approve" to={can("expenses") ? "/expenses/approvals" : "/approvals"} />
