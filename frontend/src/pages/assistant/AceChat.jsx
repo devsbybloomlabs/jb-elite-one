@@ -9,6 +9,7 @@ import TextGenerate from "@/components/ui/motion/TextGenerate";
 import ShinyText from "@/components/ui/motion/ShinyText";
 import { CyclingPlaceholder, Vanish } from "@/components/ui/motion/VanishInput";
 import { StateTick } from "@/components/ui";
+import HoldButton from "@/components/ui/motion/HoldButton";
 
 export const ACE_TIP = "JB AI reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
 // suggestions follow the person's modules, so nobody is offered a question their role cannot answer
@@ -45,9 +46,10 @@ function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
           {step.error && !(answer || "").includes(step.error) && <p className="mt-1.5 text-xs text-red-300">{step.error}</p>}
           {proposed && state === "proposed" && (
             <div className="mt-2.5 flex gap-2">
-              <button type="button" onClick={() => onConfirm(step)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-jb px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-jb-soft active:scale-95">
+              {/* on a phone Confirm is held (HoldButton) so a stray tap never runs a change; a click elsewhere */}
+              <HoldButton onConfirm={() => onConfirm(step)} fillClassName="bg-black/20" className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-jb px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-jb-soft">
                 <Check size={13} aria-hidden /> Confirm
-              </button>
+              </HoldButton>
               <button type="button" onClick={() => onCancel(step)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/5 px-4 py-1.5 text-xs text-white/70 transition hover:bg-white/10 active:scale-95">
                 <X size={13} aria-hidden /> Cancel
               </button>

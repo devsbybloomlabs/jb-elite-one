@@ -132,7 +132,7 @@ function RunDetail({ id }) {
         </FormDialog>
       )}
       {paidOn && (
-        <FormDialog open onOpenChange={() => setPaidOn(null)} title="Mark payroll paid" busy={busy === "p"} submitLabel="Mark paid"
+        <FormDialog open hold onOpenChange={() => setPaidOn(null)} title="Mark payroll paid" busy={busy === "p"} submitLabel="Mark paid"
           description="Posts the payment (salaries payable against the bank) and marks queued reimbursements and commissions paid."
           onSubmit={async () => { if (await run("p", () => api.post(`/hr/payroll/runs/${id}/paid`, { paid_on: paidOn }), "Marked paid")) { setPaidOn(null); reload(); } }}>
           <Input label="Paid on" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />

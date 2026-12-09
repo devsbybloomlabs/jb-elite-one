@@ -357,7 +357,7 @@ function FormPage({ form, period, subject, companyId }) {
       </p>
       <Working parts={v.parts} />
       <Attachments schedules={v.schedules.filter((s) => !s.on_sheet)} onCsv={(key) => ex("csv", key)} />
-      <FormDialog open={!!filing} onOpenChange={(o) => !o && setFiling(null)} title={`Mark ${form} as filed`} busy={busy === "file"} onSubmit={markFiled}
+      <FormDialog hold open={!!filing} onOpenChange={(o) => !o && setFiling(null)} title={`Mark ${form} as filed`} busy={busy === "file"} onSubmit={markFiled}
         submitLabel="Mark as filed" description="Enter what BIR gave you. The figures are frozen as filed; reopen the form to amend it.">
         {filing && <div className="space-y-3">
           <Input label="Date filed" type="date" max={localToday()} value={filing.filed_on} onChange={(e) => setFiling({ ...filing, filed_on: e.target.value })} required />

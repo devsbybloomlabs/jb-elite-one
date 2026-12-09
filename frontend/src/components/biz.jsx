@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
-import { ArrowLeft, Check, ChevronsUpDown, Paperclip } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Loader2, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
@@ -23,6 +23,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import CountUp from "@/components/ui/motion/CountUp";
 import { usePhone } from "@/components/feed/phone";
+import HoldButton from "@/components/ui/motion/HoldButton";
 
 // One tab: the shared pill from lib/tabs. No info tip on tabs; tips live on the page title.
 function SectionTab({ t }) {
@@ -115,7 +116,8 @@ function focusFirstField(e) {
   root.querySelector("input:not([type=hidden]):not([disabled]):not([type=checkbox]):not([type=radio]), textarea:not([disabled]), select:not([disabled]), button[aria-haspopup=dialog]:not([disabled]), button[role=combobox]:not([disabled])")?.focus();
 }
 
-export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled, cancelLabel = "Cancel" }) {
+/** `hold`: on a phone the submit is hold-to-confirm (HoldButton), for heavy steps that cannot be undone. */
+export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled, cancelLabel = "Cancel", hold }) {
   const phone = usePhone();
   const formId = useId();
   if (phone) {
@@ -124,7 +126,12 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
       <AdaptiveSheet open={open} onOpenChange={onOpenChange} title={title} description={description}
         footer={(
           <div className="flex flex-col gap-2">
-            <Button type="submit" form={formId} busy={busy} disabled={submitDisabled} className="h-12 w-full text-[16px]">{submitLabel}</Button>
+            {hold ? (
+              <HoldButton type="submit" form={formId} disabled={busy || submitDisabled} fillClassName="bg-black/20"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-jb px-4 text-[16px] font-semibold text-black disabled:opacity-50">
+                {busy && <Loader2 size={16} className="animate-spin" />}{submitLabel}
+              </HoldButton>
+            ) : <Button type="submit" form={formId} busy={busy} disabled={submitDisabled} className="h-12 w-full text-[16px]">{submitLabel}</Button>}
             <div className="flex items-center justify-between gap-2">
               {secondaryAction ? <div>{secondaryAction}</div> : <span />}
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
