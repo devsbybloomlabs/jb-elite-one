@@ -19,7 +19,7 @@ from app.core.dates import local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
 from app.modules.hr.rules import capture_rule
 from app.modules.geo import router as geofence
-from app.modules.hr import privacy
+from app.modules.hr import face_check, privacy
 
 LOW_ACCURACY_M = 150
 
@@ -182,15 +182,20 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if body.action == "in":
         sets.update({"clock_in_flags": flags, "clock_in_status": "flagged" if flags else "ok", "geofence": fence.get("fence"),
                      "inside_fence": fence.get("inside"), "out_of_fence_reason": (body.reason or "").strip() or None})
-    ref = None
+    ref, photo_bytes = None, None
     if photo:
+        photo_bytes = await photo.read(files.MAX_BYTES + 1)
         ref = await files.save(photo, user=user, module="hr", entity="attendance", entity_id=att["_id"],
-                               kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES)
+                               kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES,
+                               data=photo_bytes)
         sets[f"clock_{body.action}_photo"] = ref
     if body.captured_at:
         sets[f"clock_{body.action}_queued"] = {"captured_at": body.captured_at, "received_at": now(), "age_s": skew}
     if sets:
         await db.attendance.update_one({"_id": att["_id"]}, {"$set": sets})
+        att = await db.attendance.find_one({"_id": att["_id"]})
+    if ref and body.action == "in" and photo_bytes:  # P18C: never blocks; a doubtful result goes to HR
+        await face_check.check(att, emp, user, ref, photo_bytes, getattr(photo, "filename", None))
         att = await db.attendance.find_one({"_id": att["_id"]})
     await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
                         title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,

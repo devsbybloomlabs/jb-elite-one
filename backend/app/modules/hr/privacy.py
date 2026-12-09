@@ -21,13 +21,16 @@ from app.rules import get, seed
 
 router = APIRouter(prefix="/me/privacy", tags=["hr"])
 
+OLD_TEXT = ("When you clock in, JB Elite One saves a photo of you and your location with its accuracy. We use them only to "
+            "confirm attendance for payroll. You, HR and your managers can see them; your colleagues see only that you "
+            "are clocked in. Clock-in photos are deleted after 2 years. You can ask HR for a copy or a correction at any "
+            "time (Data Privacy Act of 2012).")
+FACE_SENTENCE = (" Your clock-in photo may be checked against your profile photo by an AI service to catch mix-ups; the "
+                 "photos are sent only to that service, and a person at HR always decides on a doubtful match.")
 DEFAULT_NOTICE = {
-    "version": "2026-12-08",
+    "version": "2026-12-09",
     "retention_days": 730,
-    "text": ("When you clock in, JB Elite One saves a photo of you and your location with its accuracy. We use them only to "
-             "confirm attendance for payroll. You, HR and your managers can see them; your colleagues see only that you "
-             "are clocked in. Clock-in photos are deleted after 2 years. You can ask HR for a copy or a correction at any "
-             "time (Data Privacy Act of 2012)."),
+    "text": OLD_TEXT + FACE_SENTENCE,
 }
 
 
@@ -35,6 +38,9 @@ async def seed_rules(db_):
     await seed(db_, "privacy_notice", DEFAULT_NOTICE, category="hr", label="Clock-in privacy notice",
                description="What clock-in collects, who sees it and how long photos are kept (RA 10173, P13e). Change the "
                            "version to ask everyone again.", placeholder=True)
+    # P18C: the stored default notice gains the selfie-check sentence (a notice an admin edited is left alone)
+    await db_.rules.update_one({"_id": "privacy_notice", "value.text": OLD_TEXT},
+                               {"$set": {"value.text": DEFAULT_NOTICE["text"], "value.version": DEFAULT_NOTICE["version"]}})
 
 
 async def notice() -> dict:

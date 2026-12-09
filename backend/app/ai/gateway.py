@@ -68,6 +68,9 @@ DEFAULT_MATRIX = {
                            "route_to_role": "sales_manager"},
     "market_brief": {"label": "Market research briefs", "mode": "auto", "route_to_role": "sales_manager"},
     "management_advice": {"label": "Management advisor answers", "mode": "auto", "route_to_role": "ceo"},
+    # P18C clock-in selfie check: doubtful photos always go to HR, and never block the clock-in
+    "clockin_face_check": {"label": "Clock-in photo does not match the profile photo", "mode": "human_required",
+                           "route_to_role": "hr_officer"},
     # AI-07 locked
     **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
            "locked": True} for k, v in ALWAYS_HUMAN.items()},
