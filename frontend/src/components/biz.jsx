@@ -192,7 +192,7 @@ export function KeyVals({ items, narrow }) {
 
 const FIGURE_TONE = { red: "text-red-300", blue: "text-jb-soft", green: "text-emerald-300", amber: "text-amber-300" };
 const FIGURE_SIZE = {
-  lg: "truncate text-[1.65rem] sm:text-4xl", // headline dashboards (KPI, finance)
+  lg: "text-[clamp(1.15rem,5.6vw,1.65rem)] [overflow-wrap:anywhere] sm:text-4xl", // headline dashboards (KPI, finance): shrinks on a phone, wraps at the space, never cut with an ellipsis
   md: "whitespace-nowrap text-lg sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
   sm: "text-xl sm:text-2xl",
 };
