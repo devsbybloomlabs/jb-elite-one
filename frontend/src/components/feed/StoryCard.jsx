@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { isNetworkError, offlineNote, removeItem, retryItem, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import { useLive } from "@/lib/live";
 import { useAvatarUrl } from "@/lib/avatars";
+import { OutboxChip } from "@/components/layout/OfflineBar";
 
 
 const DOT = { online: "bg-emerald-400", clocked_in: "bg-jb", away: "bg-amber-300" };
@@ -35,6 +36,14 @@ export function Avatar({ name, size = 40, userId }) {
       {dot && <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-ink-800 ${dot}`} aria-label={STATE_LABEL[p.state]} role="img" />}
     </span>
   );
+}
+
+/** The first ~`n` characters of a text on one line, cut at a word, for outbox labels ("Comment: Thanks, see you at..."). */
+export function snippet(text, n = 40) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  return `${(cut.lastIndexOf(" ") > n * 0.6 ? cut.slice(0, cut.lastIndexOf(" ")) : cut).replace(/[\s.,;:!?-]+$/, "")}...`;
 }
 
 export const tagHref = (slug) => `/tags/${encodeURIComponent(slug)}`;
@@ -140,7 +149,7 @@ export function Comments({ post, onCount }) {
     if (!body.trim() && !quicktag) return;
     setBusy(true);
     try {
-      const r = await sendOrQueue({ label: "Comment", path: `/activity/posts/${post.id}/comments`, form: { body, quicktag }, kind: "comment",
+      const r = await sendOrQueue({ label: `Comment: ${snippet(body || quicktag)}`, path: `/activity/posts/${post.id}/comments`, form: { body, quicktag }, kind: "comment",
         local: { post_id: post.id, body, quicktag, author: { id: user?.id, name: user?.name } } });
       if (r.conflict) setError(r.conflict);
       else if (r.data?.id) setItems((xs) => [...(xs || []).filter((x) => x.id !== r.data.id), r.data]);
@@ -167,7 +176,7 @@ export function Comments({ post, onCount }) {
           <Avatar name={it.local.author?.name} size={28} userId={it.local.author?.id} />
           <div className="min-w-0">
             <p className="text-[13px]"><span className="font-semibold text-white">{it.local.author?.name}</span>{" "}
-              <span className={it.status === "failed" ? "text-red-300" : "text-amber-300"}>{it.status === "failed" ? "Not accepted" : "Waiting to send"}</span></p>
+              <OutboxChip item={it} className="ml-1 align-middle" /></p>
             {it.local.quicktag && <span className="mr-2 inline-block rounded-full bg-jb/15 px-2.5 py-0.5 text-[13px] font-semibold text-jb-soft">{it.local.quicktag}</span>}
             <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={it.local.body} /></p>
             {it.status === "failed" && (
@@ -199,6 +208,9 @@ const QUICK = ["Noted", "Follow up", "Approved", "Great job", "Call me", "Needs 
 const REACTIONS = [{ type: "like", label: "Like", Icon: ThumbsUp }, { type: "celebrate", label: "Celebrate", Icon: PartyPopper },
   { type: "noted", label: "Noted", Icon: CheckCheck }];
 
+/** "Reaction on Paolo Garcia's post", or on the post's first words when it has no author. */
+const reactionLabel = (post) => (post.actor?.name ? `Reaction on ${post.actor.name}'s post` : `Reaction on "${snippet(post.title || post.body, 30) || "a post"}"`);
+
 /** Like, celebrate or mark as noted (P13a). One tap toggles; the count updates from the server. */
 export function Reactions({ post, large = false }) {
   const [counts, setCounts] = useState(post.reactions || {});
@@ -211,7 +223,7 @@ export function Reactions({ post, large = false }) {
     setCounts((c) => ({ ...c, [type]: Math.max(0, (c[type] || 0) + (on ? 1 : -1)) }));
     try {
       // offline it stays as tapped (and sends later, in order); online the server's count and state win
-      const r = (await sendOrQueue({ label: "Reaction", path: `/activity/posts/${post.id}/reactions`, form: { type }, kind: "reaction", local: { post_id: post.id, type } })).data;
+      const r = (await sendOrQueue({ label: reactionLabel(post), path: `/activity/posts/${post.id}/reactions`, form: { type }, kind: "reaction", local: { post_id: post.id, type } })).data;
       if (r?.reactions) {
         setCounts(r.reactions);
         setMine((m) => (r.on ? [...new Set([...m, type])] : m.filter((t) => t !== type)));
@@ -262,6 +274,8 @@ export default function StoryCard({ post }) {
   const [count, setCount] = useLiveCount(post);
   const linked = (post.tags || []).filter((t) => t.type !== "activity");
   const activity = (post.tags || []).filter((t) => t.type === "activity");
+  // tags already written in the text are not repeated (and an empty row would leave a gap)
+  const shownTags = activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`));
   const verb = VERB[post.kind] ?? "";
   const [SeeIcon, seeLabel] = SEE[post.visibility] || SEE.everyone;
   const position = post.actor?.role || post.actor?.department;
@@ -289,10 +303,10 @@ export default function StoryCard({ post }) {
         {post.title && <h3 className="text-[17px] font-semibold leading-snug text-white">{post.title}</h3>}
         {post.report?.label && post.kind === "story" && <p className="-mb-1 text-[13px] text-white/55">{post.report.label}</p>}
         {post.body && <p className="whitespace-pre-line text-[15px] leading-relaxed text-white"><TagText text={post.body} /></p>}
-        {(linked.length > 0 || activity.length > 0) && (
+        {(linked.length > 0 || shownTags.length > 0) && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-[14px]">
             {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link>)}
-            {activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`)).map((t) => (
+            {shownTags.map((t) => (
               <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">#{t.label}</Link>
             ))}
           </p>

@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ChevronRight, Circle, XCircle } from "luci
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { fmtMoney, localToday } from "@/lib/format";
+import { offlineNote } from "@/lib/offline";
 import { Badge } from "@/components/ui";
 import { Card, Status, label } from "@/components/biz";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,8 @@ export function useCategories() {
 const SETTLE = { reimbursement: "Payroll reimbursement", advance: "Cash advance", petty_cash: "Petty cash" };
 export const settleLabel = (s) => SETTLE[s] || label(s);
 
-/** One claim as a tappable row: merchant and amount on top, number, date and flags below. Works at 390px. */
+/** One claim as a tappable row: merchant and amount on top, number, date and flags below, and "Sent offline, delivered
+ * ..." when it was filed offline (P20). Works at 390px. */
 export function ClaimRow({ c, showWho }) {
   return (
     <li>
@@ -53,6 +55,7 @@ export function ClaimRow({ c, showWho }) {
               <Status value={c.status} />
             </div>
           </div>
+          {c.offline && <p data-testid="offline-note" className="mt-0.5 text-xs text-white/45">{offlineNote(c)}</p>}
         </div>
         <ChevronRight size={16} className="shrink-0 text-white/30" />
       </Link>

@@ -58,8 +58,9 @@ export default function MorningBrief({ className = "" }) {
           <>
             {shown.length > 0 && (
               <ul className="mt-3 grid gap-1 pl-11">
-                {shown.map((h) => (
-                  <li key={`${h.kind}-${h.text}`}>
+                {shown.map((h, i) => (
+                  // two visits can read the same ("Visit at 01:59: Cavite Test Services"), so the place in the list keeps keys unique
+                  <li key={`${i}-${h.kind}-${h.text}`}>
                     <Link to={h.link} className="-mx-2 block rounded-xl px-2 py-1.5 text-[14px] leading-snug text-white/70 transition hover:text-white active:bg-white/[0.06]">{h.text}</Link>
                   </li>
                 ))}
