@@ -63,6 +63,7 @@ function CheckIn({ visit, reload }) {
         <Button className="w-full sm:w-auto" disabled={!photo || !pos} busy={busy === "in"} onClick={submit}>
           <Check size={15} /> Check in
         </Button>
+        {(!photo || !pos) && <p className="-mt-2 text-xs text-white/50">{!pos ? "Allow your location first, then add an arrival photo." : "Add an arrival photo to check in."}</p>}
       </div>
     </Card>
   );
@@ -279,6 +280,9 @@ function Created({ v }) {
   return (
     <Card title="Created from this visit">
       <div className="space-y-3 text-sm">
+        {!v.opportunities.length && !v.tasks.length && !v.forecast_signals.length && (
+          <p className="text-white/55">The minutes are confirmed. This meeting had no action items, quotation requests or forecast signals, so nothing was created.</p>
+        )}
         {v.opportunities.map((o) => (
           <p key={o.id}><Link className="text-jb-soft hover:underline" to={`/sales/customers/${v.customer_code}`}>{o.number}</Link> {o.title} · <Status value={o.stage} /> {o.value_minor ? fmtMoney(o.value_minor, o.currency) : ""}</p>
         ))}
@@ -356,13 +360,13 @@ export default function VisitDetail() {
               ["GPS accuracy", v.checkin?.accuracy_m != null ? `${v.checkin.accuracy_m} m` : null],
               ["Checked out", v.checkout_at ? fmtDateTime(v.checkout_at) : null],
               ["Address", c.address],
-              ["Customer", <Link className="text-jb-soft hover:underline" to={`/sales/customers/${v.customer_code}`}>{v.customer_code}</Link>],
+              ["Customer", <Link className="text-jb-soft hover:underline" to={`/sales/customers/${v.customer_code}`}>{v.customer_name}</Link>],
             ]} />
             {v.cancel_reason && <p className="mt-3 text-xs text-white/50">Cancelled: {v.cancel_reason}</p>}
           </Card>
           {v.checkin?.photo && (
             <Card title="Arrival photo">
-              <img src={fileUrl(v.checkin.photo.id)} alt={`Arrival at ${v.customer_name}`} className="w-full rounded-xl object-cover" />
+              <img src={fileUrl(v.checkin.photo.id)} alt={`Arrival at ${v.customer_name}`} className="max-h-64 w-full rounded-xl object-cover" />
               <div className="mt-2 text-xs"><FileLink file={v.checkin.photo} /></div>
             </Card>
           )}
@@ -372,7 +376,7 @@ export default function VisitDetail() {
           )}
         </div>
       </div>
-      <FormDialog open={cancelOpen} onOpenChange={setCancelOpen} title="Cancel this visit" submitLabel="Cancel visit"
+      <FormDialog open={cancelOpen} onOpenChange={setCancelOpen} title="Cancel this visit" submitLabel="Cancel visit" cancelLabel="Keep visit"
         busy={busy === "cancel"} onSubmit={cancel} description="The rep and managers see the reason on the visit.">
         <Input label="Reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormDialog>

@@ -20,7 +20,9 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
   const { can } = useAuth();
   const manager = can("field", "approve");
   const { data: reps } = useApi(open && manager ? "/field/visits/reps" : null);
-  const [f, setF] = useState({ customer_code: "", planned_at: localInput(new Date()), purpose: "", rep_id: "" });
+  const fresh = () => ({ customer_code: "", planned_at: localInput(new Date()), purpose: "", rep_id: "" });
+  const [f, setF] = useState(fresh);
+  useEffect(() => { if (open) setF(fresh()); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- a new visit starts blank, with the time now
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {

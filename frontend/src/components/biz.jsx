@@ -101,10 +101,10 @@ function focusFirstField(e) {
   e.preventDefault();
   if (window.matchMedia?.("(pointer: coarse)").matches) return;
   const root = e.currentTarget;
-  root.querySelector("input:not([type=hidden]):not([disabled]):not([type=checkbox]):not([type=radio]), textarea:not([disabled]), select:not([disabled])")?.focus();
+  root.querySelector("input:not([type=hidden]):not([disabled]):not([type=checkbox]):not([type=radio]), textarea:not([disabled]), select:not([disabled]), button[aria-haspopup=dialog]:not([disabled]), button[role=combobox]:not([disabled])")?.focus();
 }
 
-export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled }) {
+export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled, cancelLabel = "Cancel" }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent onOpenAutoFocus={focusFirstField} className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
@@ -116,7 +116,7 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
           {children}
           <DialogFooter className="gap-2">
             {secondaryAction && <div className="sm:mr-auto">{secondaryAction}</div>}
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
             <Button type="submit" busy={busy} disabled={submitDisabled}>{submitLabel}</Button>
           </DialogFooter>
         </form>
@@ -213,7 +213,7 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
     let live = true; // a slower, older search must not overwrite the newer one's results
     const t = setTimeout(() => {
       api.get("/catalog", { params: { q, company_id: companyId, currency } })
-        .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
+        .then((r) => live && setItems(rowsOf(r.data))).catch(() => live && setItems([]));
     }, 180);
     return () => { live = false; clearTimeout(t); };
   }, [q, open, companyId, currency]);
@@ -258,6 +258,8 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
  * Customer picker that searches on the server as you type (the customer list is too long to load whole).
  * value is the customer code; onChange receives the chosen customer row.
  */
+const rowsOf = (d) => (Array.isArray(d) ? d : d?.items || []);  // some endpoints answer with a bare list
+
 export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer", disabled, placeholder = "Search customer name or code",
   path = "/customers", params }) {
   // `path`/`params`: Finance searches /accounting/customers (its own access) instead of the sales customer list
@@ -269,7 +271,7 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
     if (!value) { setPicked(null); return; }
     if (picked?.code === value) return;
     api.get(path, { params: { ...params, q: value, limit: 10 } })
-      .then((r) => setPicked(r.data.items.find((c) => c.code === value) || { code: value, name: value }))
+      .then((r) => setPicked(rowsOf(r.data).find((c) => c.code === value) || { code: value, name: value }))
       .catch(() => setPicked({ code: value, name: value }));
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

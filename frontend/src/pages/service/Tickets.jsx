@@ -3,25 +3,21 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { useApi, useDebounced, usePagedApi } from "@/lib/useApi";
+import { useApi, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog, Status, TextArea, useAction } from "@/components/biz";
+import { CustomerPicker, FormDialog, Status, TextArea, useAction } from "@/components/biz";
 import { PRIORITIES, Priority, SlaChip, STATUSES, listOf, slaOf, useIsManager } from "./common";
 
 /** SVC-01: open a ticket for a customer's machine (staff, email or phone). */
 export function NewTicket({ open, onOpenChange, onDone }) {
-  const [q, setQ] = useState("");
-  const deb = useDebounced(q);
-  const { data: customers } = useApi(open ? "/service/customers" : null, { q: deb || undefined });
   const empty = { customer_code: "", serial_no: "", subject: "", description: "", priority: "normal", source: "staff" };
   const [f, setF] = useState(empty);
   const { data: machines } = useApi(open && f.customer_code ? `/service/customers/${encodeURIComponent(f.customer_code)}/machines` : null);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  useEffect(() => { if (!open) { setF(empty); setQ(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const custs = listOf(customers);
+  useEffect(() => { if (!open) { setF(empty); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
     if (!f.customer_code) { await run("v", () => Promise.reject(new Error("Choose a customer first."))); return; }
     const r = await run("save", () => api.post("/service/tickets", { ...f, serial_no: f.serial_no || null }),
@@ -31,10 +27,7 @@ export function NewTicket({ open, onOpenChange, onDone }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New service ticket" busy={busy === "save"} onSubmit={submit}
       submitLabel="Open ticket" description="The SLA clock starts now. The AI suggests troubleshooting steps once it is open.">
-      <Input label="Find customer" placeholder="Name or code" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Select label="Customer" value={f.customer_code} placeholder={custs.length ? "Choose a customer" : "No customers found"}
-        onChange={(e) => setF({ ...f, customer_code: e.target.value, serial_no: "" })}
-        options={custs.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))} />
+      <CustomerPicker path="/service/customers" value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c.code, serial_no: "" })} />
       <Select label="Machine" value={f.serial_no} onChange={set("serial_no")} disabled={!f.customer_code}
         placeholder={f.customer_code ? (listOf(machines).length ? "Choose a machine" : "No machines on record") : "Choose a customer first"}
         options={[{ value: "", label: "Not machine specific" }, ...listOf(machines).map((m) => ({ value: m.serial_no, label: `${m.serial_no} · ${m.model}` }))]} />
