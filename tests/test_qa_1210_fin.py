@@ -118,3 +118,20 @@ def test_fin13_insights_follow_the_business_picker():
     assert "variance_threshold_pct" in ins["flags"]
     # an accountant cannot widen their view through the picker
     assert requests.get(f"{BASE}/finance/overview", headers=h("accountant"), params={"company_id": "JBE-TH"}).status_code == 403
+
+
+# ---------- FIN-17 ----------
+
+def test_fin17_my_leave_gives_the_balance_of_the_year_asked_for():
+    user, me = _new_staff()
+    this_year = date.today().year
+    now_ = ok(requests.get(f"{BASE}/hr/me/leave", headers=me))
+    assert now_["year"] == this_year
+    d = _weekday(5)
+    lv = ok(requests.post(f"{BASE}/hr/me/leave", headers=me, json={"type": "vacation", "start": d.isoformat(), "end": d.isoformat()}))
+    nxt = ok(requests.get(f"{BASE}/hr/me/leave", headers=me, params={"year": d.year + 1}))
+    vac = lambda r: next(b for b in r["balances"] if b["type"] == "vacation")  # noqa: E731
+    assert nxt["year"] == d.year + 1 and vac(nxt)["pending"] == 0 and vac(nxt)["balance"] == vac(nxt)["entitled"]
+    assert vac(ok(requests.get(f"{BASE}/hr/me/leave", headers=me, params={"year": d.year})))["pending"] == 1
+    assert requests.get(f"{BASE}/hr/me/leave", headers=me, params={"year": 1}).status_code == 422
+    ok(requests.post(f"{BASE}/hr/me/leave/{lv['id']}/cancel", headers=me))

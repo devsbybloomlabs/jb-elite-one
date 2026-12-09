@@ -4,6 +4,7 @@ import { Status } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { fmtDay } from "../dayText";
 import { Figure as BizFigure } from "@/components/biz";
+import { useCompanies } from "@/lib/companies";
 
 export const money = (m, c) => fmtMoney(m, c || "PHP");
 export const whole = fmtWhole;
@@ -21,6 +22,16 @@ export const cycleLabel = (r) => (r.cycle === 1 ? "1st to 15th" : r.cycle === 2 
 
 export { default as CompanySelect } from "@/components/CompanySelect";
 export { useMyCompanies } from "@/lib/companies";
+
+/** FIN-26: a company's name ("JB Elite Philippines") for its code, wherever HR pages showed "JBE-PH". */
+export function useCompanyName() {
+  const all = useCompanies();
+  return (id) => all.find((c) => c.value === id)?.label || id || "";
+}
+
+/** FIN-24: payroll input kinds in words. */
+const INPUT_KIND = { reimbursement: "Reimbursement", commission: "Commission", advance_deduction: "Cash advance deduction", adjustment: "Adjustment" };
+export const inputKind = (k) => INPUT_KIND[k] || (k ? k[0].toUpperCase() + k.slice(1).replace(/_/g, " ") : "");
 
 export const Figure = (p) => <BizFigure size="md" {...p} />;
 

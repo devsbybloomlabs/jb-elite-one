@@ -11,6 +11,7 @@ import { useApi } from "@/lib/useApi";
 import { Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Figure } from "@/components/biz";
+import { useCompanyName } from "./common";
 
 const REPORTS = [
   { value: "sss", label: "SSS remittance", kind: "month" },
@@ -27,6 +28,7 @@ export default function Statutory() {
   const [period, setPeriod] = useState(lastMonth());
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [company, setCompany] = useState("JBE-PH");
+  const coName = useCompanyName();
   const r = REPORTS.find((x) => x.value === report);
   const path = ["sss", "philhealth", "pagibig"].includes(report) ? "/hr/statutory/remittance" : `/hr/statutory/${report}`;
   const params = { company_id: company, ...(r.kind === "month" ? { period } : { year }), ...(path.endsWith("remittance") ? { form: report } : {}) };
@@ -50,7 +52,7 @@ export default function Statutory() {
         <Select label="Report" className="w-80" value={report} onChange={(e) => setReport(e.target.value)} options={REPORTS} />
         {r.kind === "month" ? <Input label="Month" type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
           : <Input label="Year" type="number" className="w-32" value={year} onChange={(e) => setYear(e.target.value)} />}
-        <Select label="Company" className="w-40" value={company} onChange={(e) => setCompany(e.target.value)} options={["JBE-PH"]} />
+        <Select label="Company" className="w-56" value={company} onChange={(e) => setCompany(e.target.value)} options={[{ value: "JBE-PH", label: coName("JBE-PH") }]} />
       </div>
       {data?.totals && (
         <section className="card mb-5 grid grid-cols-1 gap-6 p-6 sm:grid-cols-3">

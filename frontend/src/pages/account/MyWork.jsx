@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction, useConfirm } from "@/components/biz";
-import { Figure, Figures, WaitingOn, cycleLabel, money, thisMonth, timeOf, todayIso } from "@/pages/hr/common";
+import { Figure, Figures, WaitingOn, cycleLabel, money, thisMonth, timeOf, todayIso, useCompanyName } from "@/pages/hr/common";
 import { PayslipDialog } from "@/pages/hr/Payroll";
 import { ClockFlags, ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
@@ -93,6 +93,7 @@ function NoRecord({ me }) {
 
 function Profile({ me }) {
   const { state, minutesIn } = useClock();
+  const coName = useCompanyName();
   const ids = [...Object.entries(me.gov_ids || {}), ...Object.entries(me.bank || {})];
   const asks = [["coe", "Certificate of employment"], ["id_replacement", "ID replacement"], ["other", "Update my details"]];
   const clocked = state?.time_in;
@@ -113,7 +114,7 @@ function Profile({ me }) {
         <Link to="/account/work/attendance" className="inline-flex min-h-11 items-center text-sm font-semibold text-jb-soft active:opacity-60 hover:underline">Open attendance</Link>
       </section>
       <Card title="My record" className="lg:col-span-2">
-        <KeyVals items={[["Employee number", me.employee_no], ["Position", me.position], ["Department", me.department], ["Company", me.company_id],
+        <KeyVals items={[["Employee number", me.employee_no], ["Position", me.position], ["Department", me.department], ["Company", coName(me.company_id)],
           ["Manager", me.manager?.name], ["Hire date", fmtDate(me.hire_date)], ["Employment type", cap(me.employment_type)], ["Email", me.email]]} />
         <div className="mt-5 border-t border-white/10 pt-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-white/40">Government IDs and bank (masked)</p>
@@ -241,6 +242,9 @@ function MyLeave() {
   const [run, busy] = useAction();
   const [confirmUi, ask] = useConfirm();
   const [f, setF] = useState(null);
+  // FIN-17: leave in another year (filed now for January) is checked against that year's balance, as the server does
+  const fYear = f?.start ? Number(f.start.slice(0, 4)) : null;
+  const other = useApi(fYear && data?.year && fYear !== data.year ? "/hr/me/leave" : null, { year: fYear });
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
   const start = () => {
@@ -248,7 +252,9 @@ function MyLeave() {
     const first = data.balances.find((b) => b.balance == null || b.balance > 0) || data.balances[0];
     setF({ type: first?.type || data.types[0]?.type, start: d, end: d, reason: "" });
   };
-  const bal = f && data.balances.find((b) => b.type === f.type);
+  const balances = fYear && data.year && fYear !== data.year ? (other.data?.year === fYear ? other.data.balances : []) : data.balances;
+  const balYear = fYear && data.year && fYear !== data.year ? ` for ${fYear}` : "";
+  const bal = f && balances.find((b) => b.type === f.type);
   const days = f ? weekdays(f.start, f.end) : 0;
   const over = bal && bal.balance != null && days > bal.balance;
   const file = async () => {
@@ -259,7 +265,7 @@ function MyLeave() {
   return (
     <>
       {confirmUi}
-      <PageHeader title="My leave" sub={`Balances for ${new Date().getFullYear()}.`} actions={<Button onClick={start}><Plus size={15} /> File leave</Button>} />
+      <PageHeader title="My leave" sub={`Balances for ${data.year || new Date().getFullYear()}.`} actions={<Button onClick={start}><Plus size={15} /> File leave</Button>} />
       <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4" aria-label="Leave balances">
         {data.balances.map((b) => (
           <Figure key={b.type} label={b.label} value={b.balance == null ? "-" : b.balance} tone={b.balance === 0 ? "red" : "blue"}
@@ -278,14 +284,17 @@ function MyLeave() {
         <FormDialog open onOpenChange={() => setF(null)} title="File leave" busy={busy === "f"} onSubmit={file} submitDisabled={!days}
           submitLabel={days ? `File ${days} day${days === 1 ? "" : "s"}` : "File"} description="Your department head approves it. You can cancel it until then.">
           <Select label="Leave type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}
-            options={data.types.map((t) => ({ value: t.type, label: `${t.label}${data.balances.find((b) => b.type === t.type)?.balance != null ? ` (${data.balances.find((b) => b.type === t.type).balance} left)` : ""}` }))} />
+            options={data.types.map((t) => {
+              const b = balances.find((x) => x.type === t.type);
+              return { value: t.type, label: `${t.label}${b?.balance != null ? ` (${b.balance} left${balYear})` : ""}` };
+            })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="From" type="date" required value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end < e.target.value ? e.target.value : f.end })} />
             <Input label="To" type="date" required min={f.start} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
           </div>
           <p className={`text-sm ${over ? "text-red-300" : "text-white/60"}`} aria-live="polite">
-            {!days ? "Those dates fall on a weekend. Pick a working day." : over ? `That is ${days} working days and you have ${bal.balance} left. The server will not accept it.`
-              : `About ${days} working day${days === 1 ? "" : "s"}${bal?.balance != null ? `, ${bal.balance - days} left afterwards` : ""}. Holidays are taken off when you file.`}
+            {!days ? "Those dates fall on a weekend. Pick a working day." : over ? `That is ${days} working days and you have ${bal.balance} left${balYear}. The server will not accept it.`
+              : `About ${days} working day${days === 1 ? "" : "s"}${bal?.balance != null ? `, ${bal.balance - days} left${balYear} afterwards` : ""}. Holidays are taken off when you file.`}
           </p>
           <TextArea label="Reason (optional)" rows={2} value={f.reason} maxLength={500} onChange={(e) => setF({ ...f, reason: e.target.value })} />
         </FormDialog>
@@ -314,7 +323,7 @@ function MyOvertime() {
         actions={<Button onClick={() => setF({ date: todayIso(), hours: "2", kind: "regular", reason: "" })}><Plus size={15} /> File overtime</Button>} />
       <DataTable rows={data?.items} loading={!data} empty="No overtime filed yet. Tap File overtime after a long day."
         columns={[
-          { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums" }, { key: "kind", label: "Kind", render: (r) => cap(r.kind) },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums" }, { key: "kind", label: "Day", render: (r) => ({ regular: "Regular day", rest_day: "Rest day", holiday: "Holiday" }[r.kind] || cap(r.kind)) },
           { key: "reason", label: "Reason", render: (r) => r.reason || "-" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
@@ -381,7 +390,7 @@ function MyExpenses() {
       {error && <Alert>{error}</Alert>}
       <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:grid-cols-4" aria-label="Expense totals">
         <ExpFigure value={m.submitted?.count || 0} name="Waiting for approval" tone={m.submitted?.count ? "amber" : undefined} />
-        <ExpFigure value={sumOf(waiting)} name="Approved, in next payroll" />
+        <ExpFigure value={sumOf(waiting)} name="Approved, to be paid in payroll" />
         <ExpFigure value={m.draft?.count || 0} name="Drafts" />
         <ExpFigure value={open.length} name="Open cash advances" />
       </section>

@@ -10,6 +10,9 @@ import { fmtDay, fmtRange } from "../dayText";
 const STATUS = [{ value: "pending", label: "Waiting for approval" }, { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "All" }];
 
+// FIN-24: the overtime kind in words (the same as the form)
+const OT_KIND = { regular: "Regular day", rest_day: "Rest day", holiday: "Holiday" };
+
 export default function Leave() {
   const [company, setCompany] = useState("");
   const [status, setStatus] = useState("pending");
@@ -46,7 +49,7 @@ export default function Leave() {
             { key: "employee_name", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.number}</span></> },
             { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },
             { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums" },
-            { key: "kind", label: "Kind", render: (r) => r.kind?.replace("_", " ") },
+            { key: "kind", label: "Day", render: (r) => OT_KIND[r.kind] || r.kind },
             { key: "reason", label: "Reason", render: (r) => <span className="line-clamp-2">{r.reason || "-"}</span> },
             { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
             { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
