@@ -29,7 +29,7 @@ function SectionTab({ t }) {
   const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end }) || !!t.also?.some((p) => here === p || here.startsWith(`${p}/`));
   const ref = useRef(null);
   // a tab row that scrolls sideways (phones) brings the open tab into view
-  useEffect(() => { if (active) ref.current?.scrollIntoView?.({ inline: "center", block: "nearest" }); }, [active]);
+  useEffect(() => { if (active) ref.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" }); }, [active]);
   return (
     <NavLink ref={ref} to={t.to} end={t.end} aria-current={active ? "page" : undefined} className={() => tabClass(active)}>
       {t.label}

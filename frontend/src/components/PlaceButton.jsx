@@ -132,7 +132,7 @@ export default function PlaceButton({ geo, photoUrl, who, when, title, className
       <button type="button" onClick={() => setOpen(true)} aria-label={`Show on map: ${placeLine(geo)}`}
         className={`inline-flex max-w-full items-center gap-1 text-left text-[13px] text-white/55 hover:text-white ${className}`}>
         <MapPin size={13} className="shrink-0" aria-hidden />
-        <span className="truncate">{placeLine(geo)}</span>
+        <span className="min-w-0 truncate">{placeLine(geo)}</span>
         {acc && <span className={acc.vague ? "shrink-0 text-amber-300" : "shrink-0"}>· {acc.text.replace(" accuracy", "")}</span>}
       </button>
       {open && <LocationDialog open onOpenChange={setOpen} geo={geo} photoUrl={photoUrl} who={who} when={when} title={title} />}

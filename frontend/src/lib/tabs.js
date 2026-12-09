@@ -9,4 +9,5 @@ export const TAB_OFF = "text-white/55 hover:bg-white/5 hover:text-white";
 export const tabClass = (active, extra) => cn(TAB_BASE, active ? TAB_ON : TAB_OFF, extra);
 
 /** The scrolling row the pills sit in. */
-export const TAB_ROW = "-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+// the right edge fades out, so a row that runs past the screen shows there is more to swipe to; pr-7 lets the last tab clear the fade
+export const TAB_ROW = "-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 pr-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)] [-webkit-mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)]";
