@@ -1,13 +1,13 @@
 /**
  * Search (Cmd/Ctrl+K, the top-bar Search button and the phone's Search tab). One box that finds every page a person can
- * open (sub-pages, tabs, rules, help guides, tax forms, ledger accounts), things to do, and customers. Typo tolerant;
+ * open (sub-pages, tabs, rules, help guides, tax forms, ledger accounts), things to do, customers, and records by number or name. Typo tolerant;
  * with nothing typed it shows recent pages first. The last row hands the question to JB AI.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight, Bell, BookOpen, CalendarPlus, Clock, Compass, CornerDownLeft, FilePlus2, FileText, Hash, House, IdCard, LifeBuoy,
-  ListPlus, Moon, Receipt, Search, SlidersHorizontal, Sparkles, Sun, UserCog, Users, X,
+  ListPlus, LogOut, Moon, Receipt, Search, SlidersHorizontal, Sparkles, Sun, UserCog, Users, X,
 } from "lucide-react";
 import Spotlight from "@/components/layout/Spotlight";
 import { openAce } from "@/components/layout/AceLauncher";
@@ -36,6 +36,7 @@ const ACTIONS = [
 ];
 
 const GROUP_ICON = { "Rules": SlidersHorizontal, "Help guides": BookOpen, "Tax forms": FileText, "Ledger accounts": Hash };
+const RECORD_ICON = { Quotations: FilePlus2, Deals: Compass, Contacts: Users, Parts: Hash, "Service tickets": LifeBuoy, "Purchase orders": Receipt, "Sales orders": Receipt, Invoices: FileText };
 const OWN_ICON = { home: House, me: IdCard, help: LifeBuoy, notifications: Bell, account: UserCog };
 const iconFor = (e) => e.icon && typeof e.icon !== "string" ? e.icon : GROUP_ICON[e.group] || MODULE_META[e.module]?.icon || OWN_ICON[e.module] || ArrowRight;
 
@@ -90,7 +91,7 @@ function Row({ item, active, id, onPick, onHover, mobile }) {
 }
 
 export default function CommandPalette({ lastPaths = {} }) {
-  const { modules, user, can } = useAuth();
+  const { modules, user, can, logout } = useAuth();
   const nav = useNavigate();
   const { pathname, search } = useLocation();
   const { start: startTour } = useTour();
@@ -99,6 +100,7 @@ export default function CommandPalette({ lastPaths = {} }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState([]);
+  const [records, setRecords] = useState([]);
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState(readRecent);
   const listRef = useRef(null);
@@ -119,7 +121,7 @@ export default function CommandPalette({ lastPaths = {} }) {
     window.addEventListener("jb:open-search", onOpen);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("jb:open-search", onOpen); };
   }, []);
-  useEffect(() => { if (!open) { setQuery(""); setCustomers([]); setActive(0); } }, [open]);
+  useEffect(() => { if (!open) { setQuery(""); setCustomers([]); setRecords([]); setActive(0); } }, [open]);
 
   const roles = user?.role_ids;
   const entries = useMemo(() => [
@@ -149,6 +151,17 @@ export default function CommandPalette({ lastPaths = {} }) {
     return () => { live = false; clearTimeout(t); };
   }, [query, open, can]);
 
+  // quotes, deals, contacts, parts, tickets, orders and invoices by number or name (the server checks access per group)
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < 2) { setRecords([]); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      api.get("/search", { params: { q } }).then((r) => live && setRecords(r.data.groups || [])).catch(() => live && setRecords([]));
+    }, 220);
+    return () => { live = false; clearTimeout(t); };
+  }, [query, open]);
+
   const close = useCallback(() => setOpen(false), []);
   const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
 
@@ -156,7 +169,8 @@ export default function CommandPalette({ lastPaths = {} }) {
     ...ACTIONS.filter((a) => can(...a.need)).map((a) => ({ ...makeEntry({ to: a.to, title: a.title, group: "Do something", keys: a.keys }), Icon: a.icon })),
     { ...makeEntry({ to: "#tour", title: "Take the tour", group: "Do something", keys: "help walkthrough guide intro learn" }), Icon: Compass, run: startTour },
     { ...makeEntry({ to: "#theme", title: theme === "light" ? "Switch to dark mode" : "Switch to light mode", group: "Do something", keys: "theme appearance dark light night day display" }), Icon: theme === "light" ? Moon : Sun, run: () => setPref(theme === "light" ? "dark" : "light") },
-  ], [can, startTour, theme, setPref]);
+    { ...makeEntry({ to: "#signout", title: "Sign out", group: "Do something", keys: "log out logout sign off leave exit" }), Icon: LogOut, run: logout },
+  ], [can, startTour, theme, setPref, logout]);
 
   // what the list shows, as headings and rows
   const { rows, items } = useMemo(() => {
@@ -177,6 +191,7 @@ export default function CommandPalette({ lastPaths = {} }) {
       if (acts.length) sections.push(["Do something", acts.map((e) => toItem(e))]);
       if (pages.length) sections.push(["Pages", pages.map((e) => toItem(e, e.group === "Modules" ? { to: lastPaths[e.module] || e.to } : {}))]);
       if (customers.length) sections.push(["Customers", customers.map((c) => ({ key: `c-${c.code}`, title: c.name, sub: c.code, to: `/sales/customers/${c.code}`, Icon: Users }))]);
+      records.forEach((g) => sections.push([g.group, g.items.map((r) => ({ key: `rec-${g.group}-${r.id}`, title: r.title, sub: r.sub, to: r.link, Icon: RECORD_ICON[g.group] || ArrowRight }))]));
       if (ai) sections.push(["JB AI", [ai]]);
     }
     const flat = [];
@@ -186,7 +201,7 @@ export default function CommandPalette({ lastPaths = {} }) {
       list.forEach((it) => { out.push({ item: it, index: flat.length }); flat.push(it); });
     });
     return { rows: out, items: flat };
-  }, [query, entries, doActions, customers, recent, lastPaths, can]);
+  }, [query, entries, doActions, customers, records, recent, lastPaths, can]);
 
   useEffect(() => { setActive(0); }, [query]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [active]);

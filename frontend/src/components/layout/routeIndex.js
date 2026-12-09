@@ -12,8 +12,8 @@ const M = {
     ["/dashboard", "Overview", "ceo dashboard headline digest ask forecast cash health"],
   ],
   sales: [
-    ["/sales", "Pipeline", "deals opportunities board kanban stages funnel crm leads"],
-    ["/sales/quotations", "Quotations", "quotes quote price offer proposals"],
+    ["/sales", "Sales pipeline", "deals opportunities board kanban stages funnel crm leads"],
+    ["/sales/quotations", "Quotations", "quotes quote price offer proposals quotation"],
     ["/sales/quotations/new", "New quotation", "create quote build quote price list discount"],
     ["/sales/customers", "Customers", "clients accounts companies contacts crm"],
     ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
@@ -21,10 +21,10 @@ const M = {
     ["/sales?bloom=engage", "Bloom Engage", "campaigns outbound outreach linkedin messaging"],
   ],
   field: [
-    ["/field", "Visits", "check in check-in minutes sales calls reps itinerary"],
-    ["/field/map", "Heat map", "territory map coverage gps locations"],
-    ["/field/matching", "PO matching", "purchase order visit match windfall worked"],
-    ["/field/targets", "Targets", "visit targets quota goals reps"],
+    ["/field", "Customer visits", "check in check-in minutes sales calls reps itinerary"],
+    ["/field/map", "Customer heat map", "territory map coverage gps locations"],
+    ["/field/matching", "Visit-to-PO matching", "purchase order visit match windfall worked"],
+    ["/field/targets", "Fieldwork targets", "visit targets quota goals reps"],
   ],
   inventory: [
     ["/inventory", "Stock", "stock levels sku items warehouse reservations on hand"],
@@ -35,7 +35,7 @@ const M = {
     ["/purchasing", "Requests", "purchase requests requisition buy"],
     ["/purchasing/rfqs", "Supplier RFQs", "request for quotation supplier quotes bids"],
     ["/purchasing/orders", "Purchase orders", "po orders suppliers receiving"],
-    ["/purchasing/invoices", "Invoices", "supplier invoices bills payable three way match"],
+    ["/purchasing/invoices", "Supplier invoices", "supplier invoices bills payable three way match"],
     ["/purchasing/lead-times", "Lead times", "delivery delay buffer supplier days"],
     ["/purchasing/scorecards", "Scorecards", "supplier rating performance reliability"],
   ],
@@ -52,7 +52,7 @@ const M = {
     ["/finance/payments", "Payments", "supplier payments money out pay bills"],
     ["/finance/transfers", "Transfers", "move money between accounts"],
     ["/finance/bank-reconciliations", "Bank reconciliations", "statement match unmatched bank lines reconcile"],
-    ["/finance/customers", "Customers", "customer balances receivable accounts"],
+    ["/finance/customers", "Customer balances", "customer balances receivable accounts"],
     ["/finance/sales-invoices", "Sales invoices", "ar receivables invoices billing aged overdue collections"],
     ["/finance/sales-invoices/new", "New sales invoice", "create invoice bill customer"],
     ["/finance/suppliers", "Suppliers", "vendors payables parties"],
@@ -97,7 +97,7 @@ const M = {
   kpi: [
     ["/kpi", "Dashboard", "scoreboard kpis targets scores departments"],
     ["/kpi/people", "People", "individual scores team performance"],
-    ["/kpi/targets", "Targets", "kpi targets goals set"],
+    ["/kpi/targets", "KPI targets", "kpi targets goals set"],
     ["/kpi/funnel", "Funnel", "conversion sales funnel"],
     ["/kpi/commissions", "Commissions", "commission runs payouts"],
     ["/kpi/performance", "Performance", "performance review ratings"],
@@ -111,7 +111,7 @@ const M = {
     ["/intel/competitors", "Competitors", "rivals market watch"],
     ["/intel/comparison", "Comparison", "compare competitors products price"],
     ["/intel/markets", "Markets", "market signals prices feed fx"],
-    ["/intel/targets", "Targets", "intelligence targets goals"],
+    ["/intel/targets", "Radar targets", "intelligence targets goals"],
     ["/intel/briefs", "Briefs", "daily brief summary report"],
   ],
   marketing: [
@@ -126,11 +126,11 @@ const M = {
   ],
   support: [
     ["/support", "Conversations", "teams chats clients messages"],
-    ["/support/tickets", "Tickets", "client tickets issues"],
+    ["/support/tickets", "Client tickets", "client tickets issues"],
     ["/support/knowledge", "Knowledge", "knowledge base answers faq"],
   ],
   service: [
-    ["/service", "Tickets", "service tickets repair faults", "manager"],
+    ["/service", "Service tickets", "service tickets repair faults", "manager"],
     ["/service/map", "Dispatch and map", "dispatch engineers assign map jobs", "manager"],
     ["/service/work-orders", "Work orders", "jobs engineers check in report"],
     ["/service/pm", "PM and contracts", "preventive maintenance schedule contracts", "manager"],
@@ -138,7 +138,7 @@ const M = {
     ["/service/machines", "Machines", "fleet serial diagnosis installed", "manager"],
     ["/service/assistant", "Service assistant", "ai manuals diagnose help engineer"],
     ["/service/my", "My jobs", "assigned jobs today engineer", "engineer"],
-    ["/service/tickets", "Tickets", "service tickets", "engineer"],
+    ["/service/tickets", "Service tickets", "service tickets", "engineer"],
   ],
   admin: [
     ["/admin/users", "Users", "accounts people access invite deactivate"],
@@ -168,7 +168,7 @@ const OWN = [
   ["me", "/account/work/attendance", "Attendance clock", "clock in out my attendance time"],
   ["me", "/account/work/leave", "Leave", "my leave vacation request"],
   ["me", "/account/work/overtime", "Overtime", "my overtime ot request"],
-  ["me", "/account/work/payslips", "Payslips", "my pay salary slip"],
+  ["me", "/account/work/payslips", "Payslips", "my pay payroll salary slip"],
   ["me", "/account/work/requests", "Requests", "my admin requests certificate"],
   ["me", "/account/work/kpis", "My KPIs", "my score targets"],
   ["help", "/help", "Guides", "help center how to documentation"],
@@ -203,7 +203,8 @@ export function makeEntry({ to, title, module, group, keys = "", extra = "", dyn
   return {
     id: `${to}|${title}`, to, title, module, group, dynamic, icon,
     sub: group === "Modules" ? (brand.plain && brand.plain !== brand.name ? brand.plain : brand.blurb || "") : names.length ? (brand.plain && brand.plain !== brand.name ? `${brand.name} · ${brand.plain}` : brand.name) : "",
-    tw: words(title), nw: words(`${names.join(" ")} ${group || ""}`), kw: words(`${keys} ${extra}`),
+    // the module's brand and plain names match only its door entry, else every sub-page would match "payroll" or "marketing"
+    tw: words(title), nw: words(group === "Modules" ? names.join(" ") : ""), kw: words(`${keys} ${extra}`),
   };
 }
 
@@ -310,7 +311,8 @@ export function rank(entries, query, recent = []) {
     // every word matching beats some words matching; a lone stray word is not enough
     if (!hit || (qs.length > 1 && hit < Math.ceil(qs.length / 2))) continue;
     let score = total / qs.length + (hit === qs.length ? 100 : 0);
-    if (e.dynamic) score -= 16;
+    if (e.dynamic) score -= e.group === "Rules" ? 40 : 16;  // rules and guides sit below the pages people use
+    else if (e.group !== "Modules") score += 20;
     if (e.tw.startsWith(q)) score += 30;
     else if (e.tw.includes(q)) score += 15;
     if (e.group === "Modules") score += 6;
