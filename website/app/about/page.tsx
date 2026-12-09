@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { about } from "@/content/about";
 import { PageHero } from "@/components/PageHero";
 import { ImageSlot } from "@/components/ImageSlot";
+import { Timeline } from "@/components/motion/Timeline";
 
 export const metadata: Metadata = {
   title: "About",
@@ -23,6 +24,10 @@ export default function AboutPage() {
         <div className="md:col-span-4 md:col-start-9">
           <ImageSlot label="PLACEHOLDER: team or facility photograph (client to supply)" alt={about.imageAlt} ratio="3/4" />
         </div>
+      </section>
+      <section className="mx-auto max-w-[1440px] px-4 pb-16 md:px-10 md:pb-24" aria-labelledby="history-heading">
+        <h2 id="history-heading" className="mb-12 text-4xl font-bold tracking-display md:mb-16 md:text-6xl">{about.historyTitle}</h2>
+        <Timeline entries={about.history} label="Company milestones" />
       </section>
       <section className="bg-mist" aria-labelledby="values-heading">
         <div className="mx-auto max-w-[1440px] px-4 py-16 md:px-10 md:py-24">
