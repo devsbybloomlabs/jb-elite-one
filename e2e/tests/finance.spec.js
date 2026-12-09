@@ -49,7 +49,7 @@ test.describe("Finance: receivables and payables", () => {
   test("FIN-01 a project order bills its down payment on acceptance, shown with the milestone", async ({ page, request }) => {
     const so = await acceptedOrder(request, "KIT-CHG-QFN55", 1);
     await loginAs(page, request, "usr_acct", "/finance/sales-invoices?status=draft");
-    await page.getByLabel("Search").fill(so.number);
+    await page.getByPlaceholder("Invoice, customer or order").fill(so.number);
     await expect(page.getByRole("cell", { name: `${so.number} · 30%` })).toBeVisible();
   });
 
@@ -71,14 +71,21 @@ test.describe("Finance: receivables and payables", () => {
   test("FIN-02 recording receipts moves an invoice to partly paid then paid", async ({ page, request }) => {
     const inv = await issuedInvoice(request, 1000000);
     await loginAs(page, request, "usr_acct", `/finance/sales-invoices/${inv.id}`);
+    // "Record receipt" opens a prefilled receipt form (customer and invoice chosen, full balance allocated)
     await page.getByRole("button", { name: "Record receipt" }).click();
-    await page.getByLabel("Amount (PHP)").fill("4000");
-    await page.getByLabel("Reference").fill("CHK-1001");
-    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await expect(page).toHaveURL(/\/finance\/receipts\/new/);
+    await page.getByLabel(`Amount for ${inv.number}`).fill("4000");
+    await page.getByLabel("Reference", { exact: true }).fill("CHK-1001");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /^Receipt / })).toBeVisible();
+    await page.goto(`/finance/sales-invoices/${inv.id}`);
     await expect(page.getByText("partially paid")).toBeVisible();
     await page.getByRole("button", { name: "Record receipt" }).click();
-    await page.getByLabel("Reference").fill("CHK-1002");
-    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await expect(page.getByLabel(`Amount for ${inv.number}`)).toHaveValue("6000.00");
+    await page.getByLabel("Reference", { exact: true }).fill("CHK-1002");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /^Receipt / })).toBeVisible();
+    await page.goto(`/finance/sales-invoices/${inv.id}`);
     await expect(page.getByText("Paid in full")).toBeVisible();
     await expect(page.getByRole("button", { name: "Record receipt" })).toHaveCount(0);
   });
@@ -169,7 +176,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
     await loginAs(page, request, "usr_acct", "/finance/journal-entries");
     await page.getByRole("tab", { name: "Manual journals" }).click();
     await page.getByRole("button", { name: "New journal" }).click();
-    await page.getByLabel("Memo").fill(memo);
+    await page.getByLabel("Memo", { exact: true }).fill(memo);
     const accounts = page.getByRole("dialog").getByLabel("Account", { exact: true });
     await accounts.nth(0).click();
     await page.getByRole("option", { name: "6200 Rent and utilities" }).click();
@@ -186,7 +193,7 @@ test.describe("Finance: ledger, statements, budgets", () => {
     await approve(request, reqs.body.items.find((r) => r.memo === memo).id);
     // finance manager reverses it from the journal
     await loginAs(page, request, "usr_fin", "/finance/journal-entries");
-    await page.getByLabel("Search").fill(memo);
+    await page.getByRole("textbox", { name: "Search" }).fill(memo);
     await page.getByRole("row").filter({ hasText: memo }).first().click();
     await expect(page.getByText(/can't be edited or deleted/)).toBeVisible();
     await page.getByLabel("Reason for reversing").fill("Accrued twice");

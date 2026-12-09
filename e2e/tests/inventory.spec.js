@@ -6,7 +6,7 @@ test.describe("Inventory", () => {
     const sku = `E2E-${uid().toUpperCase()}`;
     await loginAs(page, request, "usr_purmgr", "/inventory");
     await page.getByRole("button", { name: "Adjust" }).click();
-    await page.getByLabel("SKU").fill(sku);
+    await page.getByLabel("SKU", { exact: true }).fill(sku);
     await page.getByLabel("Change in quantity").fill("6");
     await page.getByLabel("Reason").fill("e2e count");
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
@@ -16,16 +16,16 @@ test.describe("Inventory", () => {
     await expect(page.getByRole("dialog").getByText(/adjustment at MNL-WH1/)).toBeVisible();
     // Adjust from the part's panel comes preset with that part and warehouse
     await page.getByRole("button", { name: `Adjust ${sku} at MNL-WH1` }).click();
-    await expect(page.getByRole("dialog", { name: "Adjust stock" }).getByLabel("SKU")).toHaveValue(sku);
+    await expect(page.getByRole("dialog", { name: "Adjust stock" }).getByLabel("SKU", { exact: true })).toHaveValue(sku);
     await expect(page.getByRole("dialog", { name: "Adjust stock" }).getByLabel("Location")).toContainText("MNL-WH1");
     await page.keyboard.press("Escape");
     await page.getByRole("cell", { name: sku }).first().click();
     await page.getByRole("button", { name: `Transfer ${sku} from MNL-WH1` }).click();
-    await expect(page.getByRole("dialog", { name: "Transfer stock" }).getByLabel("SKU")).toHaveValue(sku);
+    await expect(page.getByRole("dialog", { name: "Transfer stock" }).getByLabel("SKU", { exact: true })).toHaveValue(sku);
     await expect(page.getByRole("dialog", { name: "Transfer stock" }).getByLabel("From")).toContainText("MNL-WH1");
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Movements" }).click();
-    await page.getByLabel("SKU").fill(sku);
+    await page.getByLabel("SKU", { exact: true }).fill(sku);
     await expect(page.getByRole("row").filter({ hasText: sku }).filter({ hasText: "+6" })).toBeVisible();
   });
 

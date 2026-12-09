@@ -42,7 +42,7 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
     await d.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Supplier quote saved")).toBeVisible();
   }
-  await expect(page.getByText("best total")).toBeVisible();
+  await expect(page.getByText("best total").first()).toBeVisible();
   await page.getByRole("listitem").filter({ hasText: "Metro Industrial Supply" }).getByRole("button", { name: "Award" }).click();
   await expect(page.getByRole("heading", { name: /Purchase order PO-/ })).toBeVisible();
   await page.getByRole("button", { name: "Submit for approval" }).click();

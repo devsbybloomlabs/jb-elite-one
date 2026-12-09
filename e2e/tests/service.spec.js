@@ -37,7 +37,7 @@ test.describe("P6 service", () => {
     await expect(page).toHaveURL(/\/service\/tickets\/tkt_/);
     await expect(page.getByRole("heading", { name: new RegExp(subject) })).toBeVisible();
     await expect(page.getByText(/SLA .*left/).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Machine", exact: true })).toBeVisible();
+    await expect(page.locator("h2").filter({ hasText: /^Machine$/ })).toBeVisible();
     await expect(page.getByText(CUSTOMER.serial).first()).toBeVisible();
     // it is in the list and searchable
     await page.goto("/service");

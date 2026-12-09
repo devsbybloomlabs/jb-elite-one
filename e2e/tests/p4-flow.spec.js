@@ -25,7 +25,7 @@ test("P4 FIN-01 FIN-02 FIN-03 FIN-04 FIN-05 FIN-06 FIN-09 INT-05 invoice to ledg
   // FIN-01: the delivery milestone raised a draft; the accountant finds and issues it
   await loginAs(page, request, "usr_acct", "/finance");
   await page.getByRole("link", { name: /invoices to issue/ }).click();
-  await page.getByLabel("Search").fill(so.number);
+  await page.getByRole("textbox", { name: "Search" }).fill(so.number);
   await page.getByRole("row").filter({ hasText: so.number }).first().click();
   await page.getByRole("button", { name: "Issue invoice" }).click();
   const heading = page.getByRole("heading", { name: /Invoice INV-PH-\d{4}-\d{4}/ });
@@ -65,7 +65,7 @@ test("P4 FIN-01 FIN-02 FIN-03 FIN-04 FIN-05 FIN-06 FIN-09 INT-05 invoice to ledg
 
   // FIN-05: the journal holds the invoice, cost of sales and both receipts, all from documents
   await page.getByRole("link", { name: "Journal entries", exact: true }).click();
-  await page.getByLabel("Search").fill(number);
+  await page.getByRole("textbox", { name: "Search" }).fill(number);
   await expect(page.getByRole("row").filter({ hasText: `Invoice ${number}` })).toBeVisible();
   await expect(page.getByRole("cell", { name: `receipt ${number}`, exact: true })).toHaveCount(2);
   await page.getByRole("tab", { name: "Trial balance" }).click();

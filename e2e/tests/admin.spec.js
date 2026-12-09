@@ -6,7 +6,7 @@ test.describe("PLT-03 super admin", () => {
     await loginAs(page, request, "usr_admin", "/admin");
     await expect(page).toHaveURL(/\/admin\/users$/);
     const nav = page.getByRole("navigation", { name: "Admin sections" });
-    for (const [path, name] of [["roles", "Roles"], ["rules", "Rules & approvals"], ["audit", "Audit trail"],
+    for (const [path, name] of [["roles", "Roles"], ["rules", "Rules and approvals"], ["audit", "Audit trail"],
       ["jobs", "Jobs"], ["users", "Users"]]) {
       await nav.getByRole("link", { name, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));

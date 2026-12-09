@@ -14,11 +14,13 @@ test.describe("AI-07 / AI-08 / AI-09 AI gateway", () => {
     const r = await admin.post("/ai/decide", { action: "categorize_message", confidence: 0.3, summary, proposed: { category: "rfq" } });
     expect(r.body.assigned_to).toBe("usr_salesmgr");
 
-    await loginAs(page, request, "usr_salesmgr", "/ai/reviews");
-    const card = page.locator(".card", { hasText: summary });
-    await expect(card).toContainText("below");
-    await card.getByRole("button", { name: "Approve" }).click();
-    await expect(card).toHaveCount(0);
+    // the queue shows what the AI wants to do, not the free-text summary, so open this item by its link
+    await loginAs(page, request, "usr_salesmgr", `/ai/reviews/${r.body.review_id}`);
+    const detail = page.getByRole("region").filter({ hasText: "AI confidence" });
+    await expect(detail).toContainText("acts alone at");
+    await detail.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible();
+    await expect.poll(async () => (await admin.get(`/ai/reviews/${r.body.review_id}`)).body.status).toBe("approved");
   });
 
   test("always-human actions are locked in the automation editor", async ({ page, request }) => {

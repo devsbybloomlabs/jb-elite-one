@@ -71,8 +71,8 @@ test.describe("Expenses", () => {
     await item.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByTestId("approval-item").filter({ hasText: c.number }).getByRole("button", { name: "Approve" })).toHaveCount(0);
     const fin = await apiAs(request, "usr_fin");
-    const d = await fin.get(`/expenses/claims/${c.id}`);
-    expect(d.body.approval.steps[0].status).toBe("approved");
+    // approving runs behind a ~6 s Undo toast, so the server hears about it a moment later
+    await expect.poll(async () => (await fin.get(`/expenses/claims/${c.id}`)).body.approval.steps[0].status, { timeout: 20000 }).toBe("approved");
   });
 
   test("EXP-02 EXP-05 a receipt the AI is unsure of lands in Finance's review queue", async ({ page, request }) => {
@@ -154,9 +154,9 @@ test.describe("Expenses", () => {
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Name").fill(name);
     await dlg.getByRole("button", { name: "Custodian" }).click();
-    await page.getByPlaceholder("Search staff by name, email or department").fill("QA Tester");
-    await page.getByRole("option", { name: /QA Tester/ }).click();
-    await expect(dlg.getByRole("button", { name: "Custodian" })).toContainText("QA Tester");
+    await page.getByPlaceholder("Search staff by name, email or department").fill("Dana Ramos");
+    await page.getByRole("option", { name: /Dana Ramos/ }).click();
+    await expect(dlg.getByRole("button", { name: "Custodian" })).toContainText("Dana Ramos");
     await dlg.getByLabel("Amount").fill("1000");
     await dlg.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Fund opened")).toBeVisible();

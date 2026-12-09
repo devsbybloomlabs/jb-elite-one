@@ -171,14 +171,15 @@ test.describe("Customer portal (P8a)", () => {
     await expect(portalNav(page).getByRole("link", { name: "Machines" })).toHaveCount(0);
     await expect(portalNav(page).getByRole("link", { name: "Tickets" })).toHaveCount(0);
     await expect(portalNav(page).getByRole("link", { name: "Users" })).toHaveCount(0);
+    const notice = (p) => p.getByRole("status").filter({ hasText: /is not available for your role/ });
     await page.goto("/portal/machines");
-    await expect(page).toHaveURL(/\/portal\/orders$/);
+    await expect(notice(page)).toBeVisible();  // a hidden section says so in place instead of bouncing
     await page.goto("/portal/tickets/new");
-    await expect(page).toHaveURL(/\/portal\/orders$/);
+    await expect(notice(page)).toBeVisible();
 
     const eng = await page.context().newPage();
     await portalAs(eng, request, "engineer", "/portal/quotes");
-    await expect(eng).toHaveURL(/\/portal\/orders$/);
+    await expect(notice(eng)).toBeVisible();
     await expect(portalNav(eng).getByRole("link", { name: "Quotes & RFQs" })).toHaveCount(0);
     await expect(portalNav(eng).getByRole("link", { name: "Machines" })).toBeVisible();
   });

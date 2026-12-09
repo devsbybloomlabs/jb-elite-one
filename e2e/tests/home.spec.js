@@ -77,7 +77,7 @@ test.describe("P11 Home feed", () => {
   test("P11 SAL-03 pipeline shows Won, Lost, Active and the pass-through rate", async ({ page, request }) => {
     await loginAs(page, request, "usr_rep_ph", "/sales");
     const s = page.getByRole("region", { name: "Pipeline summary" });
-    for (const t of ["Won", "Lost", "Active", "Total pass-through rate"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
+    for (const t of ["Won", "Lost", "Active", "Passed"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
     await expect(s.getByRole("list", { name: "Pass-through by stage" })).toContainText("RFQ received", { timeout: 20000 });
     await expect(s.getByRole("link", { name: "Export to XLS" })).toHaveAttribute("href", /export\/opportunities\?format=xlsx/);
   });
@@ -109,7 +109,7 @@ test.describe("P11 Home feed", () => {
     const page = await ctx.newPage();
     await page.addInitScript((t) => localStorage.setItem("jb_token", t), token);
     await page.goto("/home");
-    await page.getByRole("button", { name: "Clock in with photo" }).click();
+    await page.getByTestId("feed-clock-in").click();
     const dlg = page.getByRole("dialog", { name: "Clock in" });
     await expect(dlg.getByText(/Exact location · accuracy 18 m/)).toBeVisible({ timeout: 20000 });
     await expect(dlg.getByRole("button", { name: "Clock in" })).toBeDisabled();  // photo required for reps
@@ -150,7 +150,7 @@ test.describe("P11 Home feed", () => {
       await page.mouse.up();
     };
     await drag("Quoted");
-    await expect(page.getByText(`Moved "${title}" to Quoted`)).toBeVisible();
+    await expect(page.getByText(`${title} moved to Quoted`)).toBeVisible();
     await expect.poll(async () => (await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("quoted");
     await expect(page.getByRole("region", { name: "Quoted", exact: true }).getByText(title)).toBeVisible();
     await drag("PO received");
