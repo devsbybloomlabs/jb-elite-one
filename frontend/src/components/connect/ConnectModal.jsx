@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw, X } from "lucide-react";
 import { useRuntime } from "@/lib/runtimeConfig";
+import { useScrollLock } from "@/lib/scrollLock";
 
 export const CONNECT_ORIGIN = "https://app.connect.bybloomlabs.com";
 // Where the iframe loads from. Defaults to the real app. Save an embed address in Control Room > Integrations > Bloom
@@ -31,10 +32,10 @@ export default function ConnectModal({ path, onClose }) {
     return () => clearTimeout(t);
   }, [path, nonce]);
 
-  // Keyboard: Esc, arrows, focus trap. Lock body scroll. Restore focus on close.
+  useScrollLock(true);
+
+  // Keyboard: Esc, arrows, focus trap. Restore focus on close.
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
     const opener = returnFocus.current;
     const onKey = (e) => {
@@ -51,7 +52,6 @@ export default function ConnectModal({ path, onClose }) {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
       opener?.focus?.();
     };
   }, [onClose]);

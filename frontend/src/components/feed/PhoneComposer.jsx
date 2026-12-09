@@ -12,6 +12,7 @@ import { errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
 import { sendOrQueue, useOnline } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
+import { useScrollLock } from "@/lib/scrollLock";
 import { Avatar } from "@/components/feed/StoryCard";
 import { hashAt, useTagSearch } from "@/components/feed/Composer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
@@ -121,12 +122,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
   const suggestions = useTagSearch(hashQ, "activity");
 
   useEffect(() => { if (open) setTemplateKey(initialTemplate); }, [open, initialTemplate]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [open]);
+  useScrollLock(open);
 
   const reset = () => { setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setCompany(null); };
   const hasContent = !!(body.trim() || photos.length || company || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v || "").trim())));

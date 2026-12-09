@@ -10,6 +10,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Megaphone, MessageSquare, X } from "lucide-react";
 import BloomEmbed from "@/components/bloom/BloomEmbed";
 import { api } from "@/lib/api";
+import { ScrollLock } from "@/lib/scrollLock";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui";
 
@@ -45,6 +46,7 @@ export default function BloomLaunchers() {
       {showEngage && <Button variant="ghost" data-testid="bloom-engage-open" title="Bloom Engage: outbound campaigns" onClick={() => setEngage(true)}><Megaphone size={15} /> Bloom Engage</Button>}
       <Dialog.Root open={engage} onOpenChange={setEngage}>
         <Dialog.Portal>
+          <ScrollLock />
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
           <Dialog.Content aria-describedby={undefined}
             className="fixed inset-0 z-50 flex flex-col bg-ink-950 outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 md:inset-[5vh_5vw] md:overflow-hidden md:rounded-3xl md:ring-1 md:ring-white/10">
