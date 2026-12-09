@@ -1,7 +1,7 @@
 // P14E: Intelligence and the AI assistants work end to end on the mock, and JB AI (the global assistant) reads as the
 // signed-in user, proposes changes and runs them only after Confirm.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, settle } = require("../support/helpers");
 
 const INTEL_PAGES = ["/intel", "/intel/deals", "/intel/shortfalls", "/intel/cross-sell", "/intel/competitors", "/intel/comparison",
   "/intel/markets", "/intel/targets", "/intel/briefs"];
@@ -15,7 +15,7 @@ test.describe("P14E Intelligence and AI assistants", () => {
     for (const path of INTEL_PAGES) {
       await page.goto(path);
       await expect(page.getByRole("heading").first()).toBeVisible();
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       await expect(page.getByRole("alert"), path).toHaveCount(0);
     }
     expect(problems).toEqual([]);

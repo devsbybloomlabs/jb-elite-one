@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { apiAs, loginAs } = require("../support/helpers");
+const { apiAs, loginAs, settle } = require("../support/helpers");
 
 const blocking = (r) => r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
 const describe = (vs) => vs.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target}`).join("\n");
@@ -27,7 +27,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     "/purchasing/scorecards"]) {
     test(`app page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_admin", path);
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, describe(v)).toEqual([]);
     });
@@ -43,7 +43,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     await loginAs(page, request, "usr_fse_ph", paths[0]);
     for (const p of paths) {
       await page.goto(p);
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, `${p}\n${describe(v)}`).toEqual([]);
     }
@@ -54,7 +54,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     test(`self-service page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_qa", path);
       await expect(page.getByRole("heading", { name: /^My Space · / })).toBeVisible();
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, describe(v)).toEqual([]);
     });

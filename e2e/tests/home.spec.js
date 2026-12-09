@@ -1,7 +1,7 @@
 // P11 Home and feed (Squadzip reference): everyone lands on Home, posts a report with ziptags and a company,
 // and finds it on the tag page.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, settle } = require("../support/helpers");
 
 test.describe("P11 Home feed", () => {
   test("P11 rep lands on Home with tiles, attendance and today, and the feed", async ({ page, request }) => {
@@ -139,7 +139,7 @@ test.describe("P11 Home feed", () => {
     const card = page.locator("li").filter({ hasText: title }).first();
     await expect(card).toBeVisible({ timeout: 20000 });
     const drag = async (stage) => {
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       await card.scrollIntoViewIfNeeded();
       const box = await card.boundingBox();
       const target = await page.getByRole("region", { name: stage, exact: true }).boundingBox();

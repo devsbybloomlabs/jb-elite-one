@@ -3,7 +3,7 @@
 // lifetime licence (MKT-05, MKT-06). Each run makes its own demo lead (unique name and email domain).
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { apiAs, loginAs } = require("../support/helpers");
+const { apiAs, loginAs, settle } = require("../support/helpers");
 
 const MGR = "usr_salesmgr";
 const blocking = (r) => r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
@@ -77,7 +77,7 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
   test("MKT-04 CEO has full marketing access", async ({ page, request }) => {
     await loginAs(page, request, "usr_ceo", "/marketing/leads");
     await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     await expect(page.getByRole("button", { name: "Simulate lead" })).toBeVisible();
   });
 
@@ -97,7 +97,7 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const p of ["/marketing", "/marketing/leads", "/marketing/credits"]) {
       await loginAs(page, request, MGR, p);
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, p).toBeLessThanOrEqual(1);
     }

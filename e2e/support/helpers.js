@@ -42,8 +42,20 @@ async function loginWithForm(page, email, password) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+/**
+ * Wait until the page has stopped fetching. The app keeps one live-updates stream (SSE) open for good, so Playwright's
+ * "networkidle" never fires on signed-in pages; this waits for load plus a quiet spell with no finished request.
+ */
+async function settle(page, quietMs = 600) {
+  await page.waitForLoadState("load");
+  await page.waitForFunction((q) => {
+    const last = performance.getEntriesByType("resource").reduce((m, e) => Math.max(m, e.responseEnd), 0);
+    return performance.now() - last > q;
+  }, quietMs, { timeout: 20_000 });
+}
+
 const sidebarTabs = (page) => page.getByRole("navigation", { name: "Modules" }).getByRole("link");
 
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-module.exports = { API, tokenFor, apiAs, loginAs, loginWithForm, sidebarTabs, uid };
+module.exports = { API, tokenFor, apiAs, loginAs, loginWithForm, sidebarTabs, uid, settle };
