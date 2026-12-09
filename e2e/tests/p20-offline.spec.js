@@ -7,29 +7,8 @@
 // SKEW before acting offline (so `captured_at` is SKEW in the past) and puts it back to the real time before
 // reconnecting. That is exactly "done SKEW ago, sent now".
 const { test, expect } = require("@playwright/test");
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
 const { API, apiAs, loginAs, uid } = require("../support/helpers");
 
-// The config asks for installed Google Chrome. Where it is missing, use E2E_CHROME_PATH or the newest Chrome for
-// Testing / Chromium in Playwright's browser cache, so the spec still runs on that machine.
-function fallbackBrowser() {
-  if (process.env.E2E_CHROME_PATH) return process.env.E2E_CHROME_PATH;
-  if (process.platform !== "darwin" || fs.existsSync("/Applications/Google Chrome.app")) return null;
-  const cache = path.join(os.homedir(), "Library/Caches/ms-playwright");
-  const dirs = fs.existsSync(cache) ? fs.readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => b.split("-")[1] - a.split("-")[1]) : [];
-  for (const d of dirs) {
-    for (const app of ["chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-      "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"]) {
-      const exe = path.join(cache, d, app);
-      if (fs.existsSync(exe)) return exe;
-    }
-  }
-  return null;
-}
-const exe = fallbackBrowser();
-if (exe) test.use({ channel: undefined, launchOptions: { executablePath: exe } });
 
 const SKEW = 5 * 60_000;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
