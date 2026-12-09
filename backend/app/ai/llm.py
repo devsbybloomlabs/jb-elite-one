@@ -143,11 +143,17 @@ FAILURE_WINDOW = timedelta(minutes=15)
 
 
 async def _record(task: str, res: dict | None, *, company_id: str | None, ref: str | None, error: str | None = None,
-                  redactions: int = 0):
+                  redactions: int = 0, hops: list[dict] | None = None):
+    """One ai_usage row per call. With routing (P14E) `provider` is the one that answered (or the last one tried
+    when all failed) and `hops` lists the providers that failed first, each {provider, error}."""
     p = get_provider()
     usage = (res or {}).get("usage") or {}
+    hops = hops if hops is not None else (res or {}).get("hops") or []
+    provider = (res or {}).get("provider") or (hops[-1]["provider"] if hops else p.name)
     await db.ai_usage.insert_one({
-        "_id": new_id("aiu"), "task": task, "provider": p.name, "model": (res or {}).get("model", getattr(p, "model", None)),
+        "_id": new_id("aiu"), "task": task, "provider": provider, "hops": hops, "fallbacks": len(hops) if res else max(len(hops) - 1, 0),
+        "category": (res or {}).get("category"),
+        "model": (res or {}).get("model", getattr(p, "model", None)),
         "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
         "ok": error is None, "error": error, "company_id": company_id, "ref": ref, "redactions": redactions, "at": now(),
     })
@@ -172,7 +178,7 @@ async def structured(task: str, system: str, prompt: str, schema: dict, *, fast:
         extra = {"images": images} if images else {}
         res = await get_provider().structured(task, system, prompt, schema, fast=fast, **extra)
     except ProviderError as e:
-        await _record(task, None, company_id=company_id, ref=ref, error=str(e), redactions=n)
+        await _record(task, None, company_id=company_id, ref=ref, error=str(e), redactions=n, hops=getattr(e, "hops", None))
         await record_failure("model", str(e), {"task": task, "ref": ref})
         return None
     await _record(task, res, company_id=company_id, ref=ref, redactions=n)
@@ -183,9 +189,10 @@ async def complete(task: str, system: str, prompt: str, *, fast: bool = False, c
                    ref: str | None = None) -> str | None:
     (system, prompt), n = await _protect(system, prompt)
     try:
-        res = await get_provider().complete(system, prompt, fast=fast)
+        p = get_provider()
+        res = await p.complete(system, prompt, fast=fast, **({"task": task} if getattr(p, "routed", False) else {}))
     except ProviderError as e:
-        await _record(task, None, company_id=company_id, ref=ref, error=str(e), redactions=n)
+        await _record(task, None, company_id=company_id, ref=ref, error=str(e), redactions=n, hops=getattr(e, "hops", None))
         await record_failure("model", str(e), {"task": task, "ref": ref})
         return None
     await _record(task, res, company_id=company_id, ref=ref, redactions=n)
@@ -198,7 +205,7 @@ async def tool_call(task: str, system: str, messages: list[dict], tools: list[di
     try:
         res = await get_provider().tool_call(task, system, messages, tools)
     except ProviderError as e:
-        await _record(task, None, company_id=company_id, ref=ref, error=str(e), redactions=n)
+        await _record(task, None, company_id=company_id, ref=ref, error=str(e), redactions=n, hops=getattr(e, "hops", None))
         await record_failure("model", str(e), {"task": task, "ref": ref})
         return None
     await _record(task, res, company_id=company_id, ref=ref, redactions=n)
@@ -216,6 +223,31 @@ async def usage_summary(days: int = 30) -> dict:
         {"$sort": {"calls": -1}},
     ])]
     p = get_provider()
-    return {"provider": p.name, "days": days,
+    return {"provider": p.name, "days": days, "providers": await _provider_summary(since),
             "rows": [{"task": r["_id"]["task"], "model": r["_id"]["model"], **{k: v for k, v in r.items() if k != "_id"}}
                      for r in rows]}
+
+
+async def _provider_summary(since) -> list[dict]:
+    """Per provider: calls it answered, calls that failed on it (including hops that then fell back), and calls it
+    answered after another provider failed first (fallbacks)."""
+    acc: dict[str, dict] = {}
+
+    def row(key: str) -> dict:
+        return acc.setdefault(key, {"provider": key, "calls": 0, "failed": 0, "fallbacks": 0,
+                                    "input_tokens": 0, "output_tokens": 0})
+
+    async for r in db.ai_usage.find({"at": {"$gte": since}}, {"provider": 1, "ok": 1, "hops": 1, "input_tokens": 1,
+                                                              "output_tokens": 1}):
+        for h in r.get("hops") or []:
+            row(h["provider"])["failed"] += 1
+        a = row(r.get("provider") or "mock")
+        if r.get("ok", True):
+            a["calls"] += 1
+            a["input_tokens"] += r.get("input_tokens", 0)
+            a["output_tokens"] += r.get("output_tokens", 0)
+            if r.get("hops"):
+                a["fallbacks"] += 1
+        elif not r.get("hops"):  # a single-provider failure has no hop list
+            a["failed"] += 1
+    return sorted(acc.values(), key=lambda x: -(x["calls"] + x["failed"]))

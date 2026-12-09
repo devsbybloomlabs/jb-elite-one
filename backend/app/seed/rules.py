@@ -1,4 +1,5 @@
 from app.ai.gateway import DEFAULT_MATRIX as AI_MATRIX, DEFAULT_THRESHOLD
+from app.ai.router import DEFAULT_ROUTING
 from app.core.notifications import DEFAULT_CHANNELS
 from app.modules.support.matrix import DEFAULT_SUPPORT_MATRIX
 from app.modules.comms.routing import DEFAULT_ROUTING
@@ -72,6 +73,10 @@ async def seed_rules(db):
     await seed(db, "ai_redaction", {"enabled": True}, category="ai", label="AI data protection: redaction",
                description="Mask government ids, bank account and card numbers, and passwords/tokens in text before "
                            "it is sent to the AI provider (AI-11). Turn off only to troubleshoot.", placeholder=False)
+    await seed(db, "ai_routing", DEFAULT_ROUTING, category="ai", label="AI provider routing",
+               description="Which AI provider handles each kind of task, in the order to try them (claude, openai, "
+                           "opencode; add ':fast' for the quick model). A provider without a key is skipped and a "
+                           "failing one falls back to the next. Used when AI_PROVIDER=auto.", placeholder=True)
     await seed(db, "support_sla_seconds", 180, category="ai", label="Teams first-reply target (seconds)",
                description="First-reply time target for Teams support conversations (TMS-11).", placeholder=False)
     # P3 field sales (placeholders until the client rulebook, input 3)
