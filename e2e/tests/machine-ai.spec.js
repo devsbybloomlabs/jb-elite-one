@@ -2,7 +2,7 @@
 // prediction, recommendations and the fleet list (MAI-01..06, INT-08), plus courier tracking (INT-07, API level until
 // the tracking card is mounted on the order page).
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs } = require("../support/helpers");
+const { apiAs, loginAs, pick } = require("../support/helpers");
 
 const MGR = "usr_svcmgr";
 
@@ -93,7 +93,7 @@ test.describe("P7 machine AI", () => {
       subject: `E2E vacuum alarm ${Date.now()}`, description: "E-114 every shift", priority: "normal", source: "staff" });
     expect(t.status, JSON.stringify(t.body)).toBe(200);
     await loginAs(page, request, MGR, `/service/machines/${m.serial_no}`);
-    await page.getByLabel("Attach to ticket").selectOption(t.body.id);
+    await pick(page, page.getByLabel("Attach to ticket"), t.body.id);
     await page.getByRole("button", { name: "Run diagnosis" }).click();
     await expect(page.getByText("Diagnosis ready and saved on the ticket")).toBeVisible();
     const card = page.getByRole("region", { name: "Remote diagnosis" });

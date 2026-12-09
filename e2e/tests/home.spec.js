@@ -1,7 +1,7 @@
 // P11 Home and feed (Squadzip reference): everyone lands on Home, posts a report with ziptags and a company,
 // and finds it on the tag page.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid, settle } = require("../support/helpers");
+const { apiAs, loginAs, uid, settle, pick } = require("../support/helpers");
 
 test.describe("P11 Home feed", () => {
   test("P11 rep lands on Home with tiles, attendance and today, and the feed", async ({ page, request }) => {
@@ -24,7 +24,7 @@ test.describe("P11 Home feed", () => {
     const word = `Ziptest_${uid()}`;
     await loginAs(page, request, "usr_rep_ph", "/home");
     await page.getByLabel("What's happening?").fill(`Called the plant about spares #${word}`);
-    await page.getByLabel("Report template").selectOption("sales_activity");
+    await pick(page, page.getByLabel("Report template"), "sales_activity");
     await page.getByPlaceholder("Search a company").fill("Visayas");   // the report needs a company
     await page.getByRole("option", { name: /Visayas Circuit Works/ }).click();
     await page.getByRole("button", { name: "Phone call" }).click();
