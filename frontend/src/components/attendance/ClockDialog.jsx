@@ -63,6 +63,8 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   const [locating, setLocating] = useState(false);
   const [skipLoc, setSkipLoc] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [noFace, setNoFace] = useState(false);   // the device's face detector saw no face in the photo (P18C)
+  const [faceOk, setFaceOk] = useState(false);   // "Use anyway" was chosen
   const secure = typeof window !== "undefined" && window.isSecureContext;
   const canSkipLoc = action === "out" || !locationRequired;
 
@@ -96,7 +98,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   }, []);
 
   useEffect(() => {
-    if (!open) { stop(); setBlob(null); setPreview(null); setGeo(null); setLocReason(null); setSkipLoc(false); setFence(null); setReason(""); setCamBlocked(false); return undefined; }
+    if (!open) { stop(); setNoFace(false); setFaceOk(false); setBlob(null); setPreview(null); setGeo(null); setLocReason(null); setSkipLoc(false); setFence(null); setReason(""); setCamBlocked(false); return undefined; }
     let alive = true;
     start();
     (async () => {
@@ -132,6 +134,14 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
     setBlob(b);
     setPreview(URL.createObjectURL(b));
     stop();
+    setNoFace(false); setFaceOk(false);
+    // P18C: ask the browser's face detector (where it has one) whether a face is in the picture; no detector, no check
+    if (action === "in" && typeof window !== "undefined" && "FaceDetector" in window) {
+      try {
+        const faces = await new window.FaceDetector({ fastMode: true, maxDetectedFaces: 1 }).detect(source);
+        if (!faces.length) setNoFace(true);
+      } catch { /* detector failed: carry on without the check */ }
+    }
   };
 
   const snap = () => video.current && keep(video.current);
@@ -141,12 +151,13 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
     img.onload = () => { keep(img); URL.revokeObjectURL(img.src); };
     img.src = URL.createObjectURL(f);
   };
-  const retake = () => { setBlob(null); setPreview(null); start(); };
+  const retake = () => { setBlob(null); setPreview(null); setNoFace(false); setFaceOk(false); start(); };
 
   const noLocation = !geo && !skipLoc;
   const mustWaitForLocation = action === "in" && locationRequired && !geo;
   // clocking in needs an answer about location first: a fix, or an explicit "without location" (when the role allows it)
-  const blocked = (photoRequired && !blob) || (needAck && !agreed) || (needReason && !reason.trim()) || mustWaitForLocation
+  const faceBlocked = noFace && !faceOk;
+  const blocked = (photoRequired && !blob) || faceBlocked || (needAck && !agreed) || (needReason && !reason.trim()) || mustWaitForLocation
     || (action === "in" && noLocation);
 
   const submit = async () => {
@@ -219,6 +230,12 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
             </div>
           )}
         </div>
+        {preview && faceBlocked && (
+          <div role="alert" className="rounded-xl bg-amber-400/10 p-3 text-[14px] text-amber-200" data-testid="no-face">
+            <p>We could not see a face in this photo. Retake it facing the camera in good light.</p>
+            <button type="button" onClick={() => setFaceOk(true)} className="mt-2 min-h-11 text-[14px] font-semibold underline underline-offset-2">Use anyway</button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {!preview && live && (
             <button type="button" onClick={snap} className="inline-flex h-11 items-center gap-2 rounded-full bg-jb px-5 text-[15px] font-semibold text-black transition active:scale-[0.97]">

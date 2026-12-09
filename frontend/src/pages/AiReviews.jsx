@@ -3,7 +3,7 @@ import { tabClass } from "@/lib/tabs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorText } from "@/lib/api";
+import { api, errorText, photoUrl } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader } from "@/components/ui";
@@ -46,6 +46,31 @@ function Proposal({ p }) {
           </dl>
         ) : <p className="text-[14px] text-white/50">No details were attached.</p>}
         {p.note && <p className="mt-2 text-[13px] text-white/55">{p.note}</p>}
+      </>
+    );
+  }
+  if (p.kind === "photos") {
+    return (
+      <>
+        {p.label && <p className="mb-1.5 text-[13px] text-white/55">{p.label}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          {(p.images || []).map((im) => (
+            <figure key={im.path}>
+              <img src={photoUrl(im.path)} alt={im.label} className="aspect-[4/3] w-full rounded-2xl bg-white/[0.06] object-cover" />
+              <figcaption className="mt-1.5 text-[13px] text-white/60">{im.label}</figcaption>
+            </figure>
+          ))}
+        </div>
+        {p.rows?.length > 0 && (
+          <dl className="mt-3 divide-y divide-white/[0.07] rounded-2xl bg-white/[0.06] px-4">
+            {p.rows.map((r, i) => (
+              <div key={i} className="flex items-baseline justify-between gap-4 py-2.5">
+                <dt className="text-[13px] text-white/60">{r.label}</dt>
+                <dd className="min-w-0 break-words text-right text-[14px] text-white">{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </>
     );
   }

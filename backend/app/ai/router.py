@@ -45,7 +45,7 @@ DEFAULT_ROUTING: dict[str, Any] = {
         "categorize_message": "classify", "ticket_triage": "classify", "carrier_email": "classify",
         "rfq_extract": "extract", "supplier_update_extract": "extract", "competitor_extract": "extract",
         "visit_minutes": "extract", "comparison_summary": "extract", "receipt_validation": "extract",
-        "receipt_ocr": "vision",
+        "receipt_ocr": "vision", "clockin_face_check": "vision",
         "machine_diagnosis": "reasoning", "management_advice": "reasoning", "market_brief": "reasoning",
         "finance_insights": "reasoning", "forecast_shortfall": "forecast",
         "draft_reply": "chat", "help_answer": "chat", "support_turn": "chat", "agent_chat": "chat",

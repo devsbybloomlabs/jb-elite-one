@@ -355,6 +355,12 @@ def structured(task: str, prompt: str) -> dict:
         return supplier_update(prompt)
     if task == "visit_minutes":
         return visit_minutes(prompt)
+    if task == "clockin_face_check":  # the file name carries the test marker: "mismatch" or "unsure" in it
+        low = prompt.lower()
+        res = "mismatch" if "mismatch" in low else "unsure" if "unsure" in low else "match"
+        return {"result": res, "confidence": {"match": 0.96, "unsure": 0.55, "mismatch": 0.12}[res],
+                "note": {"match": "Looks like the same person.", "unsure": "The face is hard to compare.",
+                         "mismatch": "This looks like a different person."}[res]}
     if task == "receipt_ocr":
         return receipt_ocr(prompt)
     if task == "receipt_validation":

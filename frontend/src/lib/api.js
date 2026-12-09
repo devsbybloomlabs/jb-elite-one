@@ -133,6 +133,9 @@ portalApi.interceptors.response.use(
 export const avatarUrl = (userId, version) =>
   `${API}/activity/avatars/${userId}?v=${version}&token=${encodeURIComponent(getToken() || "")}`;
 
+/** A photo the API serves by path (profile photo or clock-in photo), with the token for <img>. */
+export const photoUrl = (path) => `${API}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(getToken() || "")}`;
+
 /** A clock-in or clock-out photo on an attendance row, for HR and managers (P14B). */
 export const attendancePhotoUrl = (attendanceId, which = "in") =>
   `${API}/hr/attendance/${attendanceId}/photo/${which}?token=${encodeURIComponent(getToken() || "")}`;

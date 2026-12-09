@@ -11,6 +11,18 @@ import { Route, Routes } from "react-router-dom";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
 import { fmtDay } from "../dayText";
 
+const CHECK = {
+  match: ["green", "Photo matched"], accepted: ["green", "Photo accepted"], unsure: ["amber", "Photo unsure"],
+  mismatch: ["amber", "Photo unsure"], flagged: ["red", "Photo flagged"],
+};
+
+/** P18C: how the clock-in photo compared with the profile photo. Only a result worth a word is shown. */
+function PhotoCheck({ fc }) {
+  const c = fc && CHECK[fc.status];
+  if (!c) return null;
+  return <span title="Photo check"><Badge tone={c[0]}>{c[1]}</Badge></span>;
+}
+
 /** P11.1: the geo-tagged clock-in photo and where it was taken. The place opens an in-app map with the photo (P14B). */
 export function ClockProof({ rec, name }) {
   const photo = rec?.clock_in_photo;
@@ -25,6 +37,7 @@ export function ClockProof({ rec, name }) {
         </a>
       )}
       {geo && <PlaceButton geo={geo} photoUrl={url} who={name || rec.employee_name} when={`Clock-in ${timeOf(rec.time_in)}, ${fmtDay(rec.date)}`} title="Where they clocked in" />}
+      <PhotoCheck fc={rec.face_check} />
     </span>
   );
 }

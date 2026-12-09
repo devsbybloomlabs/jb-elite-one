@@ -20,6 +20,7 @@ COLLECTION = {
     "visit": ("visits", "Field visit", "/field/visits/{id}"),
     "shipment": ("shipments", "Shipment", None),
     "po": ("purchase_orders", "Purchase order", "/purchasing/orders/{id}"),
+    "attendance": ("attendance", "Attendance", "/hr/attendance"),
 }
 
 
@@ -436,6 +437,30 @@ async def _p_management_advice(r, p, ctx):
     }
 
 
+async def _p_clockin_face_check(r, p, ctx):
+    p = p or {}
+    a = await _get("attendance", ctx.get("attendance_id"), {"employee_name": 1, "date": 1, "time_in": 1, "clock_in_geo": 1})
+    who = (a or {}).get("employee_name") or "this person"
+    geo = (a or {}).get("clock_in_geo") or {}
+    t = (a or {}).get("time_in")
+    verdict = {"mismatch": "Does not look like the same person", "unsure": "Could not tell"}.get(p.get("result") or ctx.get("result"), "Doubtful")
+    return {
+        "title": f"Check {who}'s clock-in photo",
+        "proposal": {"kind": "photos", "label": "Profile photo and clock-in photo",
+                     "images": _clean([
+                         {"label": "Profile photo", "path": f"/activity/avatars/{ctx['user_id']}"} if ctx.get("user_id") else None,
+                         {"label": "Clock-in photo", "path": f"/hr/attendance/{ctx['attendance_id']}/photo/in"} if ctx.get("attendance_id") else None]),
+                     "rows": _clean([_row("AI verdict", verdict), _row("Date", (a or {}).get("date")),
+                                     _row("Time", t.strftime("%H:%M") if hasattr(t, "strftime") else None),
+                                     _row("Place", geo.get("near") or (f"{geo['lat']:.4f}, {geo['lng']:.4f}" if geo.get("lat") is not None else None)),
+                                     _row("AI note", p.get("note"))])},
+        "editable": None,
+        "sources": _clean([_src("attendance", a, f"Attendance {a.get('date')}", who) if a else None]),
+        "on_approve": "The photo is accepted. The attendance row shows the photo check as accepted.",
+        "on_reject": "The row is flagged for HR and HR is notified. The clock-in itself stays as it is.",
+    }
+
+
 async def _p_always_human(r, p, ctx):
     return {"title": r.get("summary") or r.get("label") or "A decision that always needs a person",
             "proposal": {"kind": "json", "label": "The AI's proposal", "data": p} if p is not None else {"kind": "none", "label": "No details were attached."},
@@ -451,6 +476,7 @@ PRESENTERS = {
     "carrier_tracking": _p_carrier_tracking, "machine_diagnosis": _p_machine_diagnosis,
     "forecast_shortfall": _p_forecast_shortfall, "competitor_extract": _p_competitor_extract,
     "market_brief": _p_market_brief, "management_advice": _p_management_advice,
+    "clockin_face_check": _p_clockin_face_check,
 }
 
 
