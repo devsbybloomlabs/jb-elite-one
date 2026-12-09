@@ -99,6 +99,20 @@ async def add_geofences(db):
                                        "active": True, "created_by": {"id": "usr_hr", "name": "Grace Lim"}, "created_at": now()})
 
 
+async def free_today_for_demo_buttons(db) -> int:
+    """The one-click demo accounts start today not clocked in, so a presenter can show clock-in (Angelo, 2026-12-09).
+    Their earlier days and everyone else's today stay, so Who's in still looks alive."""
+    from app.core.dates import local_today
+    from app.seed.org import DEMO_ACCOUNTS
+    today = local_today().isoformat()
+    rows = [a async for a in db.attendance.find({"user_id": {"$in": DEMO_ACCOUNTS}, "date": today}, {"_id": 1})]
+    for a in rows:
+        await db.activity.delete_many({"kind": "clock", "key": {"$regex": f"^clock:{a['_id']}:"}})
+    if rows:
+        await db.attendance.delete_many({"_id": {"$in": [a["_id"] for a in rows]}})
+    return len(rows)
+
+
 async def add_profile_photos(db, media) -> int:
     import base64
     n = 0
@@ -313,9 +327,11 @@ async def main(argv: list[str]):
     # No generated profile pictures: avatars show initials until a person uploads a real photo (Angelo, 2026-12-09)
     clocks = await add_clockins(db, media)
     feed = await build_feed(db, media)
+    freed = await free_today_for_demo_buttons(db)
     from app.rules import clear_cache
     clear_cache()
     print("\nDemo database ready")
+    print(f"  demo buttons      {freed} cleared for today, so clock-in can be shown")
     print(f"  database          {name}")
     print(f"  users / employees {await db.users.count_documents({})} / {await db.employees.count_documents({})}"
           f" (admin has an employee record: {'yes' if admin or await db.employees.find_one({'user_id': 'usr_admin'}) else 'no'})")
