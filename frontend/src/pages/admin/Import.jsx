@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { Download } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import FileDrop from "@/components/ui/motion/FileDrop";
+import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
 
 const STATUS = { validated: "amber", committed: "green", rolled_back: "neutral" };
 
@@ -18,6 +20,7 @@ export default function Import() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
+  const [steps, track] = useSteps();
 
   const download = async () => {
     const r = await api.get(`/import/${entity}/template`, { responseType: "blob" });
@@ -32,14 +35,14 @@ export default function Import() {
     setBusy(true); setErr(""); setReport(null); setDone("");
     const fd = new FormData();
     fd.append("file", file);
-    try { setReport((await api.post(`/import/${entity}/validate`, fd)).data); batches.reload(); }
+    try { setReport((await track(["Reading the file", "Checking every row", "Matching existing records"], () => api.post(`/import/${entity}/validate`, fd), `Checking ${file.name}`)).data); batches.reload(); }
     catch (e) { setErr(errorText(e)); }
     finally { setBusy(false); }
   };
   const commit = async () => {
     setBusy(true);
     try {
-      const r = (await api.post(`/import/batches/${report.batch_id}/commit`, { mode })).data;
+      const r = (await track(["Saving new records", "Updating existing ones", "Writing the import log"], () => api.post(`/import/batches/${report.batch_id}/commit`, { mode }), `Importing ${report.valid} rows`)).data;
       setDone(`Imported: ${r.inserted} new, ${r.updated} updated, ${r.skipped} skipped.`);
       setReport(null); batches.reload();
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
@@ -50,17 +53,15 @@ export default function Import() {
 
   return (
     <div className="space-y-4">
+      <MultiStepLoader {...steps} />
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-end gap-2">
           <Select className="min-w-[220px]" label="What are you importing?" value={entity}
                   onChange={(e) => { setEntity(e.target.value); setReport(null); }}
                   options={(entities.data?.items || []).map((e) => ({ value: e.name, label: e.label }))} />
           <Button variant="ghost" onClick={download}><Download size={15} /> Template</Button>
-          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl bg-jb px-4 py-2 text-sm font-semibold text-black transition hover:bg-jb-soft ${busy ? "opacity-50" : ""}`}>
-            <Upload size={15} /> {busy ? "Checking…" : "Upload .xlsx or .csv"}
-            <input type="file" accept=".xlsx,.csv" className="sr-only" disabled={busy}
-                   onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} />
-          </label>
+          <FileDrop label="Upload .xlsx or .csv" accept=".xlsx,.csv" disabled={busy} busy={busy} busyText="Checking…" file={null}
+            onFile={(f) => f && upload(f)} hint="Drop the filled template here, or choose it" className="min-w-[260px] flex-1" inputProps={{ resetAfter: true }} />
         </div>
         <p className="text-xs text-white/40">Nothing is saved until you review the check and press Import. Import customers before contacts and equipment.</p>
         <Alert>{err}</Alert>

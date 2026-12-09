@@ -285,3 +285,45 @@ body[data-jb-lock] :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) { o
 @keyframes jb-ph-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .jb-ph-in { animation: jb-ph-in 0.3s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .jb-ph-in { animation: none; } }
+/* File Upload (components/ui/motion/FileDrop.jsx): the icon lifts on hover or while a file is held over it */
+.jb-drop-icon { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.group:hover .jb-drop-icon, [data-over] .jb-drop-icon { transform: translateY(-3px) scale(1.06); }
+@keyframes jb-slide-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+.jb-drop-name { animation: jb-slide-in 0.25s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .jb-drop-icon { transition: none; transform: none !important; } .jb-drop-name { animation: none; } }
+/* Timeline (components/ui/motion/Timeline.jsx): the rail draws down, then each dot pops in turn */
+.jb-timeline-rail { transform: scaleY(0); transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.jb-timeline[data-seen] .jb-timeline-rail { transform: none; }
+.jb-timeline-dot { transform: scale(0); }
+.jb-timeline[data-seen] .jb-timeline-dot { animation: jb-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-now { 0%, 100% { box-shadow: 0 0 0 0 rgb(31 153 221 / 0.45); } 50% { box-shadow: 0 0 0 5px rgb(31 153 221 / 0); } }
+.jb-timeline[data-seen] .jb-timeline-now { animation: jb-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both, jb-now 2s ease-in-out 0.6s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .jb-timeline-rail, .jb-timeline-dot { transform: none; transition: none; }
+  .jb-timeline[data-seen] .jb-timeline-dot, .jb-timeline[data-seen] .jb-timeline-now { animation: none; }
+}
+/* Card Spotlight (components/ui/motion/Spotlight.js): dark mode only, follows the pointer */
+.jb-spotlight { position: relative; isolation: isolate; }
+.jb-spotlight::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(31 153 221 / 0.13), transparent 70%);
+  transition: opacity 0.3s ease-out;
+}
+.jb-spotlight::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; padding: 1px;
+  background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgb(31 153 221 / 0.55), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity 0.3s ease-out;
+}
+html:not(.light) .jb-spotlight[data-lit]::before, html:not(.light) .jb-spotlight[data-lit]::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .jb-spotlight::before, .jb-spotlight::after { transition: none; } }
+/* a progress bar grows from the left the first time it shows */
+@keyframes jb-bar-grow { from { transform: scaleX(0); } to { transform: none; } }
+.jb-bar-grow { transform-origin: left; animation: jb-bar-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+@media (prefers-reduced-motion: reduce) { .jb-bar-grow { animation: none; } }
+/* World Map (components/ui/motion/WorldMap.jsx): lines between the offices draw in, then each office pulses */
+@keyframes jb-arc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.jb-arc { stroke-dasharray: 1; stroke-dashoffset: 1; animation: jb-arc-draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes jb-pin { 0% { transform: scale(0.35); opacity: 0.55; } 100% { transform: scale(1.6); opacity: 0; } }
+.jb-pin-pulse { transform-box: fill-box; transform-origin: center; animation: jb-pin 2.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .jb-arc { animation: none; stroke-dashoffset: 0; } .jb-pin-pulse { animation: none; opacity: 0; } }

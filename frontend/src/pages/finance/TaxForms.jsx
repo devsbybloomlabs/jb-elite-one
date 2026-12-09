@@ -23,6 +23,7 @@ import { Panel, amt, useFinance } from "./kit";
 import BirSheet, { BirPrint } from "./BirSheet";
 import { fmtDay } from "../dayText";
 import "./document.css";
+import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
 
 const BASE = "/accounting/bir";
 const STATUS = { not_started: ["Not started", "neutral"], draft: ["Draft", "amber"], filed: ["Filed", "green"] };
@@ -287,6 +288,7 @@ function FormPage({ form, period, subject, companyId }) {
   const [pending, setPending] = useState({});
   const [filing, setFiling] = useState(null);
   const [run, busy] = useAction();
+  const [steps, track] = useSteps();  // rebuilding a form walks through where its figures come from
   useEffect(() => { setPending({}); }, [form, period, subject, companyId]);
   if (error) return <Alert>{error}</Alert>;
   if (loading && !v) return <p className="text-sm text-white/50">Loading the form...</p>;
@@ -302,7 +304,11 @@ function FormPage({ form, period, subject, companyId }) {
     setPending(({ [key]: _, ...rest }) => rest);
     if (v.overrides?.[key] !== undefined && await post("draft", { overrides: { [key]: null } }, "Back to the computed value")) reload();
   };
-  const recalc = async (clear) => { if (await post("recalculate", { clear }, clear ? "Recalculated, edits cleared" : "Recalculated")) { setPending({}); reload(); } };
+  const recalc = async (clear) => {
+    const ok = await track(["Reading payslips and the books", "Totalling by schedule", "Filling the form lines", "Checking the gaps"],
+      () => post("recalculate", { clear }, clear ? "Recalculated, edits cleared" : "Recalculated"), `Rebuilding BIR ${form}`);
+    if (ok) { setPending({}); reload(); }
+  };
   const markFiled = async () => { if (await post("file", { filed_on: filing.filed_on, reference_no: filing.reference_no }, "Marked as filed")) { setFiling(null); reload(); } };
   const reopen = async () => {
     const reason = window.prompt("Why reopen this filed form? (kept in the audit trail)");
@@ -311,6 +317,7 @@ function FormPage({ form, period, subject, companyId }) {
   const hasEdits = Object.keys(v.overrides || {}).length > 0;
   return (
     <>
+      <MultiStepLoader {...steps} />
       <div className="mb-3 print:hidden"><Link to={subject ? `/finance/tax-forms/${form}/${period}` : "/finance/tax-forms"} className="inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> {subject ? "Back to the list" : "All tax forms"}</Link></div>
       <PageHeader title={<span className="inline-flex items-center gap-2">BIR {form}<InfoTip label={form} text={tipText(v.info)} size={16} /></span>}
         sub={`${v.title}. ${v.period_label}${v.subject_label ? `, ${v.subject_label}` : ""}. Due ${fmtDay(v.due_date)}.`}

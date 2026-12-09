@@ -15,6 +15,9 @@ import {
 } from "@/components/ui/shadcn/dialog";
 import { fmtDay } from "../dayText";
 import { downloadPayslipCsv, printPayslip } from "./payslipExport";
+import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
+
+const PAY_STEPS = ["Reading attendance and leave", "Adding overtime, allowances and claims", "Working out SSS, PhilHealth and Pag-IBIG", "Withholding tax", "Writing the payslips"];
 
 export function PayslipDialog({ path, onClose }) {
   const { data, error } = useApi(path);
@@ -39,6 +42,7 @@ function RunDetail({ id }) {
   const { can } = useAuth();
   const { data: r, error, reload } = useApi(`/hr/payroll/runs/${id}`);
   const [run, busy] = useAction();
+  const [steps, track] = useSteps();  // the long compute walks through its steps (Multi Step Loader)
   const [slip, setSlip] = useState(null);
   const [paidOn, setPaidOn] = useState(null);
   const [cancelReason, setCancelReason] = useState(null); // HR-03: cancelling asks for a reason first
@@ -46,10 +50,14 @@ function RunDetail({ id }) {
   if (!r) return null;
   const cur = r.currency;
   const t = r.totals;
-  const act = async (key, path, msg, body = {}) => { if (await run(key, () => api.post(`/hr/payroll/runs/${id}/${path}`, body), msg)) reload(); };
+  const act = async (key, path, msg, body = {}) => {
+    const call = () => api.post(`/hr/payroll/runs/${id}/${path}`, body);
+    if (await run(key, path === "compute" ? () => track(PAY_STEPS, call, `Computing ${r.number}`) : call, msg)) reload();
+  };
   const edit = can("hr", "edit");
   return (
     <>
+      <MultiStepLoader {...steps} />
       <Link to="/hr/payroll" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Payroll runs</Link>
       <PageHeader title={<><span className="whitespace-nowrap">{r.number}</span> · {fmtDay(r.period)}</>} sub={`${r.company_id} · ${cycleLabel(r)} (${fmtDay(r.start)} to ${fmtDay(r.end)}) · pay date ${fmtDay(r.pay_date)}${r.kind === "partial" ? " · selected employees" : ""}`}
         actions={edit && (
@@ -171,6 +179,7 @@ export default function Payroll() {
   const { data, loading, error } = useApi(id ? null : "/hr/payroll/runs", { company_id: company || undefined });
   const pending = useApi(id ? null : "/hr/payroll/inputs", { company_id: company || undefined, status: "pending" });
   const [run, busy] = useAction();
+  const [steps, track] = useSteps();
   const [f, setF] = useState(null);
   const [showQueued, setShowQueued] = useState(false);
   const cfg = useApi(f?.company_id ? `/hr/payroll/config/${f.company_id}` : null);
@@ -183,16 +192,17 @@ export default function Payroll() {
       body.employee_ids = f.employee_ids;
     }
     // compute at once: a freshly created run with PHP 0 and no payslips looks broken (Recompute stays on the run)
-    const r = await run("n", async () => {
+    const r = await run("n", () => track(["Creating the run", ...PAY_STEPS], async () => {
       const made = await api.post("/hr/payroll/runs", body);
       try { await api.post(`/hr/payroll/runs/${made.data.id}/compute`, {}); } catch (e) { toast.error(`Run created but not computed yet: ${errorText(e)}`); }
       return made;
-    }, "Run created and computed");
+    }, "New payroll run"), "Run created and computed");
     if (r) nav(`/hr/payroll/${r.data.id}`);
   };
   const queued = pending.data?.items || [];
   return (
     <>
+      <MultiStepLoader {...steps} />
       <PageHeader title="Payroll" sub="Runs per company and period: attendance, leave, overtime, reimbursements and commissions, then approval and the ledger."
         actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}><Plus size={15} /> New payroll run</Button>} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
