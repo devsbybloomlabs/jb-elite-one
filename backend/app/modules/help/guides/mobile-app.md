@@ -5,6 +5,9 @@ roles: sales_rep, sales_manager, service_engineer, service_manager
 ---
 The JB Elite One phone app is for field staff. Sales reps and managers use it for customer visits; service engineers use it for their jobs and after-work reports. Everyone can see approvals, expenses and alerts. The app works with no signal and sends your changes when you are back online. Your super admin tells you where to install it.
 
+## How to install the web app on your phone
+Besides the store app, JB Elite One can be installed from the browser. Open it on your phone and look for the card **Put JB Elite One on your home screen** on **Home**. On Android tap **Install**; on an iPhone tap **Share** in Safari, **Add to Home Screen**, then **Add**. It opens full screen and works like an app. Clock-in needs camera and location: allow them when asked (the Home guide explains what to do if they are blocked). On an iPhone, push alerts only work once the app is on the Home Screen.
+
 ## How to sign in to the mobile app
 1. Open the app. Enter your **Work email** and **Password** (the same as the web app) and tap **Sign in**.
 2. If your account uses two-step sign-in, enter the 6-digit code from your authenticator app as the **Authentication code** and tap **Verify**.

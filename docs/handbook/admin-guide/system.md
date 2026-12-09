@@ -102,16 +102,20 @@ The full schedule is in the [scheduler cheat sheet](README.md#scheduler-cheat-sh
 - **Route:** `/admin/fx`. **Code:** `backend/app/modules/fx/router.py`, `backend/app/core/fx.py`.
 - **What:** BSP reference rates (PHP per unit), a converter and **Pull latest rates**; converted figures keep their rate date.
 
+## Integrations and keys
+- **Route:** `/admin/integrations`. **Code:** `backend/app/modules/admin/integrations.py`, `app/core/integrations.py`, `app/core/settings_store.py`, `frontend/src/pages/admin/Integrations.jsx` and `integrations/`.
+- **What:** one card per connection (AI providers, Microsoft 365 mail and Teams, Bloom, email, Expo and web push, maps and place names, banks, couriers, payroll tools, market feed, machine exports, FX, speech to text). Each card has setup steps, fields for keys (saved encrypted, shown masked, effective within seconds, **Clear saved value** to fall back to the server file), **Save**, **Test** and **Monitoring** (uptime, latency, history kept 30 days). Web push has **Generate keys**. A live connection that fails twice in a row alerts every super admin once, and again on recovery; the interval and threshold are the `integration_monitoring` rule (PLACEHOLDER). Steps for staff: [integrations guide](../help-center/integrations.md). Developer detail: [integrations](../developer/integrations.md).
+
 ## AI settings and usage
-- **Route:** `/admin/ai`. **Code:** `backend/app/ai/llm.py`, `modules/admin` (usage), `frontend/src/pages/admin/AiUsage.jsx`.
-- **What:** provider (`AI_PROVIDER` mock or claude, `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_MODEL_FAST`, `AI_FALLBACKS`), calls, failures and tokens per task for 7, 30 or 90 days. Three failures from one source within 15 minutes raise an urgent "Repeated failures" notice. Model calls bill to JB Elite's own provider account. Details: `docs/ai-data-protection.md`.
+- **Route:** `/admin/ai`. **Code:** `backend/app/ai/llm.py`, `backend/app/ai/router.py`, `modules/admin` (usage), `frontend/src/pages/admin/AiUsage.jsx`.
+- **What:** provider mode (`AI_PROVIDER` mock, claude or auto) and the keys (Anthropic, OpenAI, OpenCode, OpenRouter) are set in Integrations; which provider handles which kind of work is the `ai_routing` rule (PLACEHOLDER) with automatic fallback. This page shows calls, failures, tokens and the answering provider per task for 7, 30 or 90 days. Three failures from one source within 15 minutes raise an urgent "Repeated failures" notice. Model calls bill to JB Elite's own provider account. Details: `docs/ai-data-protection.md`.
 
 ## Help center admin
 - **Route:** `/help` (read-only for staff). **Code:** `backend/app/modules/help/` (`/api/help/guides`, `/search`, `/ask`).
 - **What:** there is no editing screen. Guides are markdown in `backend/app/modules/help/guides/*.md` (with `img/`), loaded at startup, so restart the backend after changing one. They live under `backend/` because Emergent deploys only `backend/` and `frontend/`. "Ask" answers cite `doc` sources.
 
 ## Devices and location consent
-- **Code:** `backend/app/modules/devices/` (`/api/devices`, Expo push tokens), `backend/app/modules/location/` (`/api/location/consent`, `/pings`, `/me`), rules `mobile_push`, `location_tracking` (PLACEHOLDER), `PUSH_MODE` (mock or expo).
+- **Code:** `backend/app/modules/devices/` (`/api/devices`, Expo push tokens and web push subscriptions; people can remove their own phones under Account > Settings), `backend/app/modules/location/` (`/api/location/consent`, `/pings`, `/me`), rules `mobile_push`, `location_tracking` (PLACEHOLDER), `PUSH_MODE` (mock or expo).
 - **What:** staff opt in on the phone ([mobile app guide](../help-center/mobile-app.md)); work-hours pings are thinned by the rule's interval. Writes from the app carry an `Idempotency-Key`; never remove that middleware (`core/idempotency.py`). Confirm `location_tracking` with JB Elite and local privacy rules before go-live.
 
 ## Security and secrets

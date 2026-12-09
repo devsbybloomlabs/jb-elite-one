@@ -1,8 +1,8 @@
 # Admin guide: HR & Payroll (sidebar "HR & Payroll")
 
-Employee records, attendance, leave and overtime, payroll runs and payslips, skills, recruitment, assets, the payroll parallel run, and every person's own self-service ("My HR").
+Employee records, attendance, leave and overtime, payroll runs and payslips, skills, recruitment, assets, the payroll parallel run, and every person's own self-service (Account > My work).
 
-Roles: the `hr` module is LEAD for HR Officer and Finance Manager, CEO level for the CEO. Everyone signed in can open **My HR** at `/me` (no module needed, it only shows their own data). HR Officer also holds `approvals` LEAD because HR is the department head for leave, overtime and admin requests.
+Roles: the `hr` module is LEAD for HR Officer and Finance Manager, CEO level for the CEO. Everyone signed in can open **Account > My work** at `/account/work` (no module needed, it only shows their own data; `/me/*` redirects there). HR Officer also holds `approvals` LEAD because HR is the department head for leave, overtime and admin requests.
 
 How-to for users: [HR & Payroll guide](../help-center/hr-payroll.md).
 
@@ -69,11 +69,11 @@ How-to for users: [HR & Payroll guide](../help-center/hr-payroll.md).
 - **Code:** `backend/app/modules/hr/parallel.py` (`/parallel/import`, `/pull`, `/compare`)
 - **What:** compares JB Elite One payroll against the current payroll tool, flagging net differences above `parallel_run.tolerance_minor` (100 = 1.00). Used from go-live until Full Transition ([runbook](../../runbook.md)).
 
-## My HR (self-service)
-- **Route:** `/me/*`.
+## Account > My work (self-service)
+- **Route:** `/account/work/*` (attendance, leave, overtime, payslips, expenses, requests, kpis); the old `/me/*` redirects. Account settings are at `/account/settings`.
 - **Roles:** everyone.
-- **Code:** `backend/app/modules/hr/me.py` (`/api/me`), `frontend/src/pages/hr/Me.jsx`
-- **What:** profile, attendance clock, leave, overtime, payslips, requests, My KPIs ([kpi-commissions.md](kpi-commissions.md)).
+- **Code:** `backend/app/modules/hr/me.py` (`/api/me`), `frontend/src/pages/account/` (`Account.jsx`, `MyWork.jsx`, `Settings.jsx`). The Me sheet (`components/layout/MeSheet.jsx`) sits behind every avatar.
+- **What:** attendance with the clock card, leave, overtime, payslips (print or save as PDF, CSV), expenses, requests, My KPIs ([kpi-commissions.md](kpi-commissions.md)). Clock-in photo, location and the selfie check are described under Attendance and in [home feed](../help-center/home-feed.md).
 
 ## Rules (all PLACEHOLDER until confirmed)
 `leave_policy`, `attendance_policy`, `payroll_config`, `hr_alerts`, `onboarding_template`, `admin_request_types`, `parallel_run`, `department_heads`, and the `leave`, `overtime`, `payroll`, `admin_request` chains.

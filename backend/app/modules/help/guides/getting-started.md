@@ -44,19 +44,22 @@ Anyone else can turn it on from the account page (see below). If you get "Wrong 
 | Freight Hub | Logistics |
 | Treasury | Finance |
 | People Hub | HR and payroll |
-| My Space | My HR |
 | Control Room | Super admin |
 | Help Desk | Help center |
 - You only see the tabs your role allows. A sales representative, for example, sees **Deal Room** and **Fieldwork** but not **Finance**. If a tab you need is missing, ask your manager or super admin to check your role.
 - Most tabs have section links across the top of the page (for example **Pipeline**, **Quotations**, **Customers** in Deal Room).
-- **My Space** sits under the module list for everyone. It holds your own HR record: **Profile**, **Attendance clock**, **Leave**, **Overtime**, **Payslips**, **Requests** and **My KPIs**.
-- On a phone, tap the menu button at the top left to open the sidebar.
-- The header at the top right shows the notification bell, the account button, your name and role, and the sign-out button.
+- Your own work lives under **Account** (tap your photo or initials, then **Account**). **My work** holds your attendance, leave, overtime, payslips, expenses, requests and KPIs. **Settings** holds your profile, security, devices, notifications, appearance and privacy.
+- On a phone, tap the menu button at the top left to open the sidebar. The bar at the bottom has five places: **Home**, the area your role works in most, **JB AI**, **Alerts** and **Me**.
+- Your photo or initials (top right, the **Me** tab on a phone, and the profile row at the bottom of the sidebar) open the **Me** sheet. It shows whether you are clocked in, with a **Clock in** button, today's visits and jobs, and links to **Account** and **Sign out**. Until you upload a photo you see your initials.
+- The header also has the notification bell and the clock button.
+
+## How to search
+Press **Ctrl+K** (**Cmd+K** on a Mac), or tap the **Search** bar at the top of the phone. Type a page, a section, a report, a rule or a help guide, for example "tax forms", "payslips" or "geofences", and press Enter. Search only lists pages your role can open. Some results are actions, such as starting a new quotation.
 
 ![Notifications, filtered by tier](img/getting-started-2.jpg)
 
 ## How to read the "i" buttons
-A small **i** sits next to figures, headings, tabs, table column headings, filters and key buttons. Hover over it, tab to it with the keyboard, or tap it on a phone. The box that opens has a bold title, what the item means, how it is worked out, and what to do about it. Tab "i" buttons appear when you hover a tab, and on the tab you are on.
+A small **i** sits next to figures, headings, tabs, table column headings, filters and key buttons. Hover over it, tab to it with the keyboard, or tap it on a phone. The box that opens has a bold title, what the item means, how it is worked out, and what to do about it. Tabs do not carry an "i"; the page title does.
 
 ## How to read and clear notifications
 Notifications come in three tiers:
@@ -77,10 +80,11 @@ Notifications come in three tiers:
 ## How to approve or reject a request
 Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and other requests go to approvers in order, following JB Elite's authority matrix (who approves what, by amount).
 1. Open **Sign-off Desk** in the sidebar. **Waiting on me** lists what needs your decision.
-2. Click a row to open it. You see the amount, who asked, why, and each approval step with its status.
-3. Click **Open the document** to see the full record if you need more detail.
-4. Click **Approve**, or type a reason in **Comment (required to reject)** and click **Reject**.
-5. If it says "Waiting for ... to decide this step", an earlier approver must decide first.
+2. On a phone you can swipe a row right to approve or left to reject. A message with **Undo** shows for a few seconds; tap **Undo** to take it back. The decision is only sent when that time is up, so you cannot undo after the message disappears.
+3. Or click a row to open it. You see the amount, who asked, why, and each approval step with its status.
+4. Click **Open the document** to see the full record if you need more detail.
+5. Click **Approve**, or type a reason in **Comment (required to reject)** and click **Reject**. You can press **Undo** on the message that follows.
+6. If it says "Waiting for ... to decide this step", an earlier approver must decide first.
 
 Click **My requests** to follow the requests you raised. You can never approve your own request. If nobody acts, a reminder goes out after 24 hours and the request escalates to the CEO after 48 hours. The limits and timings are PLACEHOLDER rules that your super admin sets before go-live.
 
@@ -100,11 +104,14 @@ Many lists (customers, quotations, stock, purchase orders, approvals and more) h
 Exports only include data your role can see.
 
 ## How to change your password or turn on multi-factor sign-in
-1. Click the account button (the person icon) at the top right. The **Account and security** page opens.
-2. Under **Change password**, enter your **Current password** and a **New password** of at least 10 characters, then click **Change password**. Your other sessions are signed out.
-3. Under **Multi-factor sign-in**, follow the steps to scan the QR code and click **Turn on**. If it is already on you see "Multi-factor sign-in is on for your account."
+1. Open the **Me** sheet (your photo or initials), tap **Account**, then **Settings**.
+2. Under **Sign-in and security** > **Password**, enter your **Current password** and a **New password** of at least 10 characters, then click **Change password**. Your other sessions are signed out.
+3. Under **Two-factor sign-in**, follow the steps to scan the QR code and click **Turn on**. If it is already on you see "Multi-factor sign-in is on for your account."
 
 ![Help center: Ask how to answers from the guides and links the sections it used](img/help-1.jpg)
+
+## How to put the app on your phone
+On **Home** on a phone you see **Put JB Elite One on your home screen**. On Android, tap **Install**. On an iPhone, tap **Share** at the bottom of Safari, then **Add to Home Screen**, then **Add**. The app then opens full screen like any other app. Allow notifications when it asks so approvals and reminders reach you.
 
 ## How to use the Help center
 1. Click **Help** in the sidebar, or the **?** button in the header.

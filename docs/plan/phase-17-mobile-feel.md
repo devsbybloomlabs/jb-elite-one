@@ -27,3 +27,10 @@ From Angelo's phone review, 2026-12-09. Bar: Apple-quality, gestures work, nothi
 ## Notes
 - Camera and GPS only work on secure origins (https or localhost). Testing clock-in on a phone over the LAN address
   needs https.
+
+## Status (documented 2026-12-09)
+Built and merged: 17A (attached top bar, five-tab bottom bar, swipe to dismiss for every sheet, Bloom Connect and Engage
+buttons in the Deal Room), 17B (clock-in everywhere with permission help, place line and map preview on posts, composer
+sheets in place), 17C (My Space pages fixed, then moved into Account > My work by P19). 17D was a polish pass, not a
+checklist. The "My day" entry and the My Space sidebar entry are gone; the Me sheet (P19A) replaced them.
+Page scroll behind open sheets is frozen by one shared lock (`lib/scrollLock.js`, added after this phase).

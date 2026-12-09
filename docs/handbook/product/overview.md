@@ -20,7 +20,7 @@ Roles are seeded in `backend/app/seed/roles.py` and are placeholders until JB El
 | Logistics manager, officer | Orders to delivery, shipments, carrier tracking, proof of delivery | Logistics |
 | Service manager, field service engineer | Tickets, dispatch, work orders, reports, maintenance, machine data | Service, mobile app |
 | HR officer | Employees, attendance, leave, payroll runs, recruitment | HR & Payroll |
-| Staff | Own expenses, own HR record, approvals they are assigned | My HR, Expenses |
+| Staff | Own expenses, own HR record, approvals they are assigned | Account (My work), Expenses |
 | Customers (portal users) | Own orders, quotes and RFQs, machines, tickets, company users (by portal role) | `/portal/*` |
 | Website visitors | Browse and send a contact or RFQ form | `website/` |
 

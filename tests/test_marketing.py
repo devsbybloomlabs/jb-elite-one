@@ -307,12 +307,13 @@ def test_mkt01_campaigns_with_stats():
 
 # ---- RBAC and export ----
 
-def test_mkt_rbac_ceo_view_only():
+def test_mkt_rbac_ceo_full_others_forbidden():
     lid = ok(post(event("lead.created", lead())))["lead_id"]
+    # PLT-02: the CEO has full rights, so the view-only check uses the finance role (no marketing access at all)
     assert requests.get(f"{M}/leads", headers=h("ceo")).status_code == 200
-    assert requests.post(f"{M}/leads/{lid}/convert", headers=h("ceo"), json={}).status_code == 403
-    assert requests.post(f"{M}/leads/{lid}/discard", headers=h("ceo"), json={}).status_code == 403
-    assert requests.post(f"{M}/mock/event", headers=h("ceo"), json={"type": "lead.created"}).status_code == 403
+    assert requests.post(f"{M}/leads/{lid}/convert", headers=h("finance"), json={}).status_code == 403
+    assert requests.post(f"{M}/leads/{lid}/discard", headers=h("finance"), json={}).status_code == 403
+    assert requests.post(f"{M}/mock/event", headers=h("finance"), json={"type": "lead.created"}).status_code == 403
 
 
 def test_mkt_rbac_finance_forbidden():

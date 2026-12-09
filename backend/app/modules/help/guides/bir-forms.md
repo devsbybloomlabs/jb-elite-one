@@ -5,6 +5,8 @@ roles: finance_manager, accountant, ceo
 ---
 **Finance** > **Tax forms (BIR)** fills the BIR forms for you from paid payslips, the books and a list of the tax you withheld from suppliers. You check each form, fix what is flagged, then file it with BIR and record the reference number here. Each form is drawn on its own paper with the official item numbers and boxes, and prints or exports to PDF on 8.5 x 13 inch paper. Still compare it with the official form before you file.
 
+> The company details (TIN, RDO, address, signatory) and the rates are **placeholders** until JB Elite's accountant confirms them. The badge on **Company details** says Placeholder or Confirmed. Do not file a form while it still says Placeholder.
+
 ## How to read the list
 Open **Finance** > **Tax forms (BIR)**. Pick the year. Each row is one form for one period, with its due date and a status: **Not started**, **Draft**, **Filed**, or **Overdue** (past its due date and not filed). Click the "i" next to a form number to see what it is, who files it and the deadline. Click a row to open the form.
 
@@ -47,6 +49,9 @@ The books do not record withholding tax on supplier payments yet, so the 0619-E,
 3. Entries for the same supplier are grouped on its 2307. Add the supplier's TIN and address, or the form shows a gap.
 
 An entry can't be added or removed once the 0619-E, 1601-EQ or 2307 for that period is filed. Reopen the form first.
+
+## On a phone
+The paper form is wide. Tap **Enlarge to read** above it to zoom in and scroll around, and **Fit to screen** to go back.
 
 ## How to export and print
 - **Export PDF** makes a printable copy on a BIR-style layout, with the form number, period and TIN at the top.

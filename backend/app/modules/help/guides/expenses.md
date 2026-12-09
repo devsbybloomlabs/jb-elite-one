@@ -49,6 +49,7 @@ You never approve your own claim. The limits are PLACEHOLDER rules until JB Elit
 2. Each item shows **receipt OK** or **AI unsure** (with the reasons) and **within budget** or **over budget**.
 3. Click the item to see the receipt photo, the AI check and the budget.
 4. Click **Approve**, or **Reject** and enter a **Reason**. The person sees your reason.
+5. A message with **Undo** shows for a few seconds. Tap it to take the decision back; after that the decision is sent. On a phone you can also swipe a claim right to approve or left to reject.
 
 You can also approve from **Sign-off Desk** in the sidebar.
 

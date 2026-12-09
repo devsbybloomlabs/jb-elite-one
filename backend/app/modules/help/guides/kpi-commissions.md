@@ -3,7 +3,7 @@ title: KPI & Commissions
 summary: KPI dashboards, targets against actuals, the sales funnel, performance, commission runs from draft to payroll, worked and windfall deals, the incentive report and your own KPIs.
 roles: finance_manager, sales_manager, service_manager, hr_officer, ceo, super_admin, sales_rep, service_engineer, staff
 ---
-The **Scoreboard** tab shows how people, departments and companies perform against their targets, and is where commission is calculated each month. Everyone can see their own figures under **My Space** > **My KPIs**.
+The **Scoreboard** tab shows how people, departments and companies perform against their targets, and is where commission is calculated each month. Everyone can see their own figures under **Account** > **My work** > **My KPIs**.
 
 ![KPI dashboard](img/kpi-commissions-1.jpg)
 
@@ -20,7 +20,7 @@ Money is shown in PHP at today's BSP rate. You only see the companies and depart
 2. Click a row. The KPI card shows sales, service work, attendance and tasks, how they did **Against targets**, their **Commission** and the **Last six months** trend.
 
 ## How to see your own KPIs
-1. Open **My Space** > **My KPIs**.
+1. Open **Account** > **My work** > **My KPIs**.
 2. Choose the **Period**. You see only your own measures, targets and the commission **Earned (approved runs)**.
 
 ## How to compare targets with actuals
@@ -98,7 +98,7 @@ No visit to that customer was found in the match window before the PO. Ask your 
 **Earned (approved runs)** only counts approved runs. Draft and submitted runs are not final.
 
 ### Why can I only see my own department?
-KPI views follow your role and companies. Managers see the people they look after; everyone sees their own KPIs in **My Space**.
+KPI views follow your role and companies. Managers see the people they look after; everyone sees their own KPIs in **Account** > **My work**.
 
 ## Who to ask
 Your Finance Manager for commission runs, rates and approvals. Your Sales Manager for worked or windfall questions and sales targets. Your HR Officer for attendance figures. For system problems, your super admin or Bloom DevLabs support.
