@@ -37,9 +37,9 @@ function Pipeline({ req, onChange, edit }) {
                   {c.source && <p className="truncate text-xs text-white/45">{c.source}</p>}
                   {edit && (
                     <div className="mt-1 flex flex-wrap gap-2 text-xs">
-                      {NEXT[s] && <button className="text-jb-soft hover:underline" disabled={busy === c.id} onClick={() => move(c, NEXT[s])}>To {NEXT[s]}</button>}
-                      {s === "offer" && <button className="text-jb-soft hover:underline" onClick={() => setDlg({ kind: "hire", c, hire_date: todayIso(), base: "" })}>Hire</button>}
-                      {!["hired", "rejected"].includes(s) && <button className="text-red-300 hover:underline" disabled={busy === c.id} onClick={() => move(c, "rejected")}>Reject</button>}
+                      {NEXT[s] && <button className="inline-flex min-h-8 items-center rounded-md px-2 text-jb-soft hover:bg-white/5 max-sm:min-h-11" disabled={busy === c.id} onClick={() => move(c, NEXT[s])}>To {NEXT[s]}</button>}
+                      {s === "offer" && <button className="inline-flex min-h-8 items-center rounded-md px-2 text-jb-soft hover:bg-white/5 max-sm:min-h-11" onClick={() => setDlg({ kind: "hire", c, hire_date: todayIso(), base: "" })}>Hire</button>}
+                      {!["hired", "rejected"].includes(s) && <button className="inline-flex min-h-8 items-center rounded-md px-2 text-red-300 hover:bg-white/5 max-sm:min-h-11" disabled={busy === c.id} onClick={() => move(c, "rejected")}>Reject</button>}
                     </div>
                   )}
                 </li>

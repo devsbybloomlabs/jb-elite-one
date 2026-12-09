@@ -53,7 +53,7 @@ export default function Statutory() {
         <Select label="Company" className="w-40" value={company} onChange={(e) => setCompany(e.target.value)} options={["JBE-PH"]} />
       </div>
       {data?.totals && (
-        <section className="card mb-5 grid grid-cols-3 gap-6 p-6">
+        <section className="card mb-5 grid grid-cols-1 gap-6 p-6 sm:grid-cols-3">
           <Figure label="Employee share" value={money(data.totals.ee_minor)} info="What employees paid through payroll this month." />
           <Figure label="Employer share" value={money(data.totals.er_minor)} info="What the company adds on top, per the statutory table." />
           <Figure label="Total to remit" value={money(data.totals.total_minor)} tone="blue" info="Employee plus employer share: the amount to pay the agency." />
