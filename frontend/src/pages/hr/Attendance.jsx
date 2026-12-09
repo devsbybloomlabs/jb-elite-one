@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, SectionTabs, useAction } from "@/components/biz";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useSearchParams } from "react-router-dom";
 import { offlineNote } from "@/lib/offline";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
 import { fmtDay } from "../dayText";
@@ -44,7 +44,7 @@ export function ClockProof({ rec, name }) {
 }
 
 // P20: why a clock was flagged, in plain words (the hover title says more)
-const FLAG = {
+export const FLAG = {
   offline_on_time: ["On time only offline", "Sent offline before the shift start but reached the server after it"],
   offline_late: ["Sent very late", "It reached the server days after it happened"],
   clock_skew: ["Phone clock ahead", "The phone's clock was ahead, so the time it arrived is kept"],
@@ -79,7 +79,8 @@ export const ST = ({ v }) => <Badge tone={ATT_TONE[v] || "neutral"}>{(v || "").r
 
 function Board() {
   const { can } = useAuth();
-  const [day, setDay] = useState(todayIso());
+  const [sp] = useSearchParams();
+  const [day, setDay] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(sp.get("on") || "") ? sp.get("on") : todayIso()));  // P21 C: the Overview links to a day
   const [company, setCompany] = useState("");
   const { data, loading, error, reload } = useApi("/hr/attendance/board", { on: day, company_id: company || undefined });
   // P20: offline clock events waiting for HR (held, on time only offline, very late)
@@ -181,12 +182,53 @@ function Summary() {
   );
 }
 
+/** P21 C: clock-ins with a flag in the last days (GET /hr/attendance/flagged), the Overview's "Flagged clock-ins". */
+function Flagged() {
+  const [days, setDays] = useState("7");
+  const [company, setCompany] = useState("");
+  const { data, loading, error } = useApi("/hr/attendance/flagged", { days, company_id: company || undefined });
+  const { data: checks } = useApi("/ai/reviews", { action: "clockin_face_check", limit: 100 });
+  const open = checks?.items?.length || 0;
+  const total = data?.total ?? 0;
+  return (
+    <>
+      <PageHeader title="Flagged clock-ins" sub={data ? `${total} in the last ${data.days} ${data.days === 1 ? "day" : "days"}. Open a day to correct the record.` : ""} />
+      {open > 0 && (
+        <Link to="/ai/reviews?kind=clockin_face_check" className="mb-4 flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-amber-400/10 px-4 py-2.5 text-[14px] text-amber-200 light:text-amber-800 hover:bg-amber-400/15">
+          <span>{open === 1 ? "1 clock-in photo to check" : `${open >= 100 ? "100+" : open} clock-in photos to check`}</span>
+          <ArrowRight size={16} aria-hidden className="shrink-0" />
+        </Link>
+      )}
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Select label="Show" className="w-44" value={days} onChange={(e) => setDays(e.target.value)}
+          options={[{ value: "1", label: "Today" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }]} />
+        <CompanySelect all value={company} onChange={setCompany} />
+      </div>
+      {total > (data?.items?.length || 0) && <p className="mb-3 text-sm text-white/55">Showing the newest {data.items.length}.</p>}
+      <DataTable rows={data?.items} loading={loading} error={error} empty="No flagged clock-ins in this period."
+        columns={[
+          { key: "employee_name", label: "Employee", render: (r) => <><span className="text-white">{r.employee_name}</span><span className="block text-xs text-white/45">{r.department}</span></> },
+          { key: "date", label: "Day", className: "whitespace-nowrap", render: (r) => <Link to={`/hr/attendance?on=${r.date}`} className="text-jb-soft hover:underline">{fmtDay(r.date)}</Link> },
+          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => timeOf(r.time_in) },
+          { key: "why", label: "Why it is flagged", render: (r) => (
+            <span className="flex flex-col gap-1.5">
+              <ClockFlags rec={r} forHr />
+              {r.out_of_fence_reason && <span className="text-xs text-white/55">Reason given: {r.out_of_fence_reason}</span>}
+            </span>
+          ) },
+          { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r} name={r.employee_name} /> },
+        ]} />
+    </>
+  );
+}
+
 export default function Attendance() {
   return (
     <>
-      <SectionTabs tabs={[{ to: "/hr/attendance", label: "Daily board", end: true }, { to: "/hr/attendance/summary", label: "Monthly summary" }]} />
+      <SectionTabs tabs={[{ to: "/hr/attendance", label: "Daily board", end: true }, { to: "/hr/attendance/flagged", label: "Flagged clock-ins" }, { to: "/hr/attendance/summary", label: "Monthly summary" }]} />
       <Routes>
         <Route index element={<Board />} />
+        <Route path="flagged" element={<Flagged />} />
         <Route path="summary" element={<Summary />} />
       </Routes>
     </>

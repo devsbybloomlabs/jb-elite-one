@@ -21,7 +21,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     "/field/targets", "/finance", "/finance/sales-invoices", "/finance/purchase-invoices", "/finance/bank-reconciliations", "/finance/journal-entries", "/finance/receipts", "/finance/payments", "/finance/reports", "/finance/settings",
     "/finance/statements", "/finance/budget", "/expenses", "/expenses/new", "/expenses/approvals", "/expenses/advances",
     "/expenses/review", "/expenses/liquidation", "/kpi", "/kpi/people", "/kpi/targets", "/kpi/funnel", "/kpi/commissions",
-    "/kpi/performance", "/kpi/incentives", "/hr", "/hr/org", "/hr/attendance", "/hr/leave", "/hr/payroll", "/hr/skills",
+    "/kpi/performance", "/kpi/incentives", "/hr", "/hr/employees", "/hr/org", "/hr/attendance", "/hr/attendance/flagged", "/hr/leave", "/hr/payroll", "/hr/skills",
     "/hr/recruitment", "/hr/assets", "/hr/parallel", "/service", "/service/map", "/service/work-orders", "/service/pm",
     "/service/metrics", "/service/assistant", "/service/machines", "/intel", "/intel/deals", "/intel/shortfalls",
     "/intel/cross-sell", "/intel/competitors", "/intel/comparison", "/intel/markets", "/intel/targets", "/intel/briefs",

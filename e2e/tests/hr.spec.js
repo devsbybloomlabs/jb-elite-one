@@ -12,7 +12,7 @@ function farWeekday() {
 
 test.describe("HR and payroll", () => {
   test("HR-01 employee list, record with government IDs shown in full to HR", async ({ page, request }) => {
-    await loginAs(page, request, "usr_hr", "/hr");
+    await loginAs(page, request, "usr_hr", "/hr/employees");
     await page.getByRole("textbox", { name: "Search" }).fill("Arnel");
     await page.getByRole("cell", { name: /Arnel Torres/ }).click();
     await expect(page.getByRole("heading", { name: "Arnel Torres" })).toBeVisible();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Download, Plus, Printer } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -75,7 +75,12 @@ function RunDetail({ id }) {
         {r.rejected_comment && <span className="text-red-300">Rejected: {r.rejected_comment}</span>}
         {r.status === "cancelled" && r.cancel_reason && <span className="text-white/60">Cancelled: {r.cancel_reason}</span>}
       </div>
-      {r.warnings?.length > 0 && <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}</Alert></div>}
+      {r.warnings?.length > 0 && (
+        <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}
+          {/* FIN-23: say which inputs, not just how many */}
+          {r.warnings.some((w) => w.includes("no employee record")) && <> <Link to="/hr/payroll?held=1" className="font-semibold text-jb-soft hover:underline">See which inputs</Link></>}
+        </Alert></div>
+      )}
       <Figures label="Run totals">
         {/* FIN-32: exact amounts, the same as the payslip table below */}
         <Figure label="Net pay" value={money(t.net_minor, cur)} tone="blue" note={`${r.employee_count} ${r.employee_count === 1 ? "employee" : "employees"}`} />
@@ -188,7 +193,8 @@ export default function Payroll() {
   const [run, busy] = useAction();
   const [steps, track] = useSteps();
   const [f, setF] = useState(null);
-  const [showQueued, setShowQueued] = useState(false);
+  const [sp] = useSearchParams();
+  const showQueued = sp.get("held") === "1";
   const cfg = useApi(f?.company_id ? `/hr/payroll/config/${f.company_id}` : null);
   if (id) return <RunDetail id={id} />;
   const semi = cfg.data?.frequency === "semi_monthly";
@@ -207,6 +213,7 @@ export default function Payroll() {
     if (r) nav(`/hr/payroll/${r.data.id}`);
   };
   const queued = pending.data?.items || [];
+  const held = queued.filter((i) => i.held).length;
   return (
     <>
       <MultiStepLoader {...steps} />
@@ -214,19 +221,23 @@ export default function Payroll() {
         actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}><Plus size={15} /> New payroll run</Button>} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
       {queued.length > 0 && (
-        <div className="mb-4">
+        <div className="mb-4" id="queued-inputs">
+          {/* FIN-23: the banner is a link to the list (also opened by ?held=1 from the Overview and a run's warning) */}
           <p className="text-sm text-white/70">{queued.length} payroll {queued.length === 1 ? "input" : "inputs"} waiting for the next run
-            ({[...new Set(queued.map((i) => inputKind(i.kind).toLowerCase()))].join(", ")}).{" "}
-            <button type="button" className="text-jb-soft hover:underline" aria-expanded={showQueued} onClick={() => setShowQueued((v) => !v)}>{showQueued ? "Hide the list" : "See which"}</button></p>
+            ({[...new Set(queued.map((i) => inputKind(i.kind).toLowerCase()))].join(", ")}).
+            {held > 0 && <span className="text-amber-300 light:text-amber-700"> {held} held back: no run can pay {held === 1 ? "it" : "them"} until the employee record is fixed.</span>}{" "}
+            <Link to={showQueued ? "/hr/payroll" : "/hr/payroll?held=1"} replace className="inline-flex min-h-11 items-center font-semibold text-jb-soft hover:underline sm:min-h-0" aria-expanded={showQueued}>{showQueued ? "Hide the list" : "See which"}</Link></p>
           {showQueued && (
             <div className="mt-2">
               <DataTable rows={queued} empty="Nothing queued."
                 columns={[
-                  { key: "who", label: "Employee", render: (i) => i.employee?.name || "-" },
+                  { key: "who", label: "Employee", render: (i) => (i.employee_record_id
+                    ? <Link to={`/hr/employees/${i.employee_record_id}`} onClick={(e) => e.stopPropagation()} className="text-jb-soft hover:underline">{i.employee?.name || "Employee"}</Link>
+                    : <>{i.employee?.name || "-"}{can("hr", "create") && <Link to="/hr/employees" className="block text-xs text-jb-soft hover:underline">Add or link a record</Link>}</>) },
                   { key: "kind", label: "Kind", render: (i) => inputKind(i.kind) },
                   { key: "label", label: "What", render: (i) => i.label },
                   { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.amount_minor, i.currency) },
-                  { key: "why", label: "Why it is held", render: (i) => <span className={i.held_reason?.startsWith("No employee") ? "text-amber-300" : "text-white/70"}>{i.held_reason}</span> },
+                  { key: "why", label: "Why it is held", render: (i) => <span className={i.held ? "text-amber-300 light:text-amber-700" : "text-white/70"}>{i.held_reason}</span> },
                 ]} />
             </div>
           )}

@@ -1,6 +1,11 @@
-"""HR-01 employee records and organisation structure: departments per company, the manager tree, org chart."""
+"""HR-01 employee records and organisation structure: departments per company, the manager tree, org chart.
 
-from datetime import date
+P21 C: `probation_end` and `contract_end` (YYYY-MM-DD) on the record. A probationary employee with no end typed in gets
+hire date + `hr_probation_months` months (PLACEHOLDER rule), marked `probation_end_default` so it moves with the hire
+date until HR types a date. `ending_soon` is the one list of probations and contracts ending (Overview, `?ending=`)."""
+
+import calendar
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -55,6 +60,8 @@ class EmployeeIn(BaseModel):
     pay: Pay | None = None
     gov_ids: dict[str, str] | None = None
     bank: dict[str, str] | None = None
+    probation_end: str | None = None
+    contract_end: str | None = None
 
 
 class EmployeePatch(BaseModel):
@@ -72,6 +79,8 @@ class EmployeePatch(BaseModel):
     pay: Pay | None = None
     gov_ids: dict[str, str] | None = None
     bank: dict[str, str] | None = None
+    probation_end: str | None = None  # "" clears it (a probationary one then goes back to the rule's default)
+    contract_end: str | None = None   # "" clears it
 
 
 class DepartmentIn(BaseModel):
@@ -87,7 +96,68 @@ async def ensure_departments(company_id: str):
                                                           "created_at": now()}}, upsert=True)
 
 
-async def _check(body: dict, company_id: str, eid: str | None = None):
+def add_months(d: date, n: int) -> date:
+    y, m = divmod(d.month - 1 + n, 12)
+    y, m = d.year + y, m + 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+async def default_probation_end(hire_date: str | None) -> str | None:
+    """Hire date + the `hr_probation_months` rule (PLACEHOLDER, 6 months)."""
+    if not hire_date:
+        return None
+    from app.modules.hr.rules import probation_rule
+    return add_months(date.fromisoformat(hire_date), int((await probation_rule())["months"])).isoformat()
+
+
+async def _probation(body: dict, current: dict | None = None) -> dict:
+    """Fill or move the defaulted probation end. A typed date always wins; "" clears a typed one (back to the default
+    for a probationary employee); a default follows the hire date and the employment type."""
+    cur = current or {}
+    upd: dict = {}
+    if "contract_end" in body and not body["contract_end"]:
+        upd["contract_end"] = None
+    if body.get("probation_end"):
+        return {**upd, "probation_end": body["probation_end"], "probation_end_default": False}
+    if cur.get("probation_end") and not cur.get("probation_end_default") and "probation_end" not in body:
+        return upd  # a date HR typed stays until HR changes it
+    if (body.get("employment_type") or cur.get("employment_type")) == "probationary":
+        end = await default_probation_end(body.get("hire_date") or cur.get("hire_date"))
+        upd.update({"probation_end": end, "probation_end_default": bool(end)})
+    elif cur.get("probation_end") or "probation_end" in body:
+        upd.update({"probation_end": None, "probation_end_default": False})
+    return upd
+
+
+async def ending_soon(scope: dict, days: int | None = None, company_id: str | None = None,
+                      on: date | None = None) -> list[dict]:
+    """Active employees whose probation or contract ends between today and today + `days` (default: the rule's
+    `ending_within_days`), soonest first. One row per date, so a person on a fixed-term contract that is also on
+    probation shows twice."""
+    from app.core.dates import local_today
+    from app.modules.hr.rules import probation_rule
+    if days is None:
+        days = int((await probation_rule())["ending_within_days"])
+    start = on or local_today()
+    end = (start + timedelta(days=days)).isoformat()
+    f = {**scope, "status": "active", "$or": [{"probation_end": {"$gte": start.isoformat(), "$lte": end}},
+                                              {"contract_end": {"$gte": start.isoformat(), "$lte": end}}]}
+    if company_id:
+        f["company_id"] = company_id
+    rows = []
+    async for e in db.employees.find(f, {"name": 1, "employee_no": 1, "department": 1, "company_id": 1, "position": 1,
+                                         "employment_type": 1, "probation_end": 1, "contract_end": 1, "hire_date": 1}):
+        for k, what in (("probation_end", "probation"), ("contract_end", "contract")):
+            d = e.get(k)
+            if d and start.isoformat() <= d <= end:
+                rows.append({"employee_id": e["_id"], "name": e["name"], "employee_no": e.get("employee_no"),
+                             "department": e.get("department"), "company_id": e["company_id"],
+                             "employment_type": e.get("employment_type"), "what": what, "ends": d,
+                             "days_left": (date.fromisoformat(d) - start).days})
+    return sorted(rows, key=lambda r: (r["ends"], r["name"]))
+
+
+async def _check(body: dict, company_id: str, eid: str | None = None, current: dict | None = None):
     if body.get("department") and not await db.departments.find_one({"company_id": company_id, "name": body["department"]}):
         await ensure_departments(company_id)
         if not await db.departments.find_one({"company_id": company_id, "name": body["department"]}):
@@ -96,12 +166,16 @@ async def _check(body: dict, company_id: str, eid: str | None = None):
         raise HTTPException(400, f"employment_type must be one of {TYPES}")
     if body.get("status") and body["status"] not in STATUSES:
         raise HTTPException(400, f"status must be one of {STATUSES}")
-    for k in ("hire_date", "birth_date"):
+    for k in ("hire_date", "birth_date", "probation_end", "contract_end"):
         if body.get(k):
             try:
                 date.fromisoformat(body[k])
-            except ValueError:
+            except (TypeError, ValueError):
                 raise HTTPException(400, f"{k} must be YYYY-MM-DD")
+    hire = body.get("hire_date") or (current or {}).get("hire_date")
+    for k, what in (("probation_end", "Probation"), ("contract_end", "The contract")):
+        if body.get(k) and hire and body[k] < hire:
+            raise HTTPException(400, f"{what} can't end before the hire date ({hire})")
     if body.get("manager_id"):
         if body["manager_id"] == eid:
             raise HTTPException(400, "An employee can't manage themselves")
@@ -131,7 +205,8 @@ async def create_employee(body: dict, user: dict | None, *, seed: str | None = N
     await _check(body, cid)
     pay = body.get("pay") or {"basis": "monthly", "base_minor": 0, "allowances": []}
     pay["currency"] = await company_currency(cid)
-    doc = {k: v for k, v in body.items() if k not in ("gov_ids", "bank", "pay")}
+    doc = {k: v for k, v in body.items() if k not in ("gov_ids", "bank", "pay") and not (k.endswith("_end") and not v)}
+    doc.update(await _probation(body))
     doc.update({"_id": new_id("emp"), "employee_no": body.get("employee_no") or await seq.next_number("EMP", cid),
                 "country": COUNTRY_OF[cid], "pay": pay, "gov_ids_enc": encrypt_fields(body.get("gov_ids")),
                 "bank_enc": encrypt_fields(body.get("bank")), "created_at": now(), "updated_at": now()})
@@ -151,6 +226,12 @@ async def list_departments(user: dict = Depends(require("hr")), company_id: str 
     if company_id:
         ensure_company(user, company_id)
         f["company_id"] = company_id
+    return {"items": await department_rows(f)}
+
+
+async def department_rows(f: dict) -> list[dict]:
+    """Departments in the filter with their active headcount and head: `/hr/departments` and the Overview's Headcount
+    (P21 C) read this one function, so the numbers match."""
     counts = {}
     async for r in db.employees.aggregate([{"$match": {**f, "status": "active"}},
                                            {"$group": {"_id": {"c": "$company_id", "d": "$department"}, "n": {"$sum": 1}}}]):
@@ -160,7 +241,7 @@ async def list_departments(user: dict = Depends(require("hr")), company_id: str 
         head = d.get("head_employee_id") and await db.employees.find_one({"_id": d["head_employee_id"]}, {"name": 1})
         items.append(out(d) | {"headcount": counts.get((d["company_id"], d["name"]), 0),
                                "head": {"id": head["_id"], "name": head["name"]} if head else None})
-    return {"items": items}
+    return items
 
 
 @router.post("/departments")
@@ -179,11 +260,14 @@ async def add_department(body: DepartmentIn, user: dict = Depends(require("hr", 
 @router.get("/employees")
 async def list_employees(user: dict = Depends(require("hr")), company_id: str | None = None,
                          department: str | None = None, status: str | None = "active", q: str | None = None,
-                         limit: int = Query(500, ge=1, le=2000)):
+                         limit: int = Query(500, ge=1, le=2000),
+                         ending: int | None = Query(None, ge=1, le=365, description="probation or contract ends within N days")):
     f = {**scope_filter(user), **search(q, "name", "employee_no", "email", "position", "department")}
     if company_id:
         ensure_company(user, company_id)
         f["company_id"] = company_id
+    if ending:  # P21 C: the Overview card's "See all" (same list as `ending_soon`)
+        f["_id"] = {"$in": list({r["employee_id"] for r in await ending_soon(scope_filter(user), ending, company_id)})}
     if department:
         f["department"] = department
     if status and status != "all":
@@ -195,6 +279,16 @@ async def list_employees(user: dict = Depends(require("hr")), company_id: str | 
         d["manager_name"] = names.get(e.get("manager_id"))
         items.append(d)
     return {"items": items, "total": await db.employees.count_documents(f)}
+
+
+@router.get("/employees/ending")
+async def employees_ending(user: dict = Depends(require("hr")), days: int | None = Query(None, ge=1, le=365),
+                           company_id: str | None = None):
+    """P21 C: probations and contracts ending within `days` (default: the `hr_probation_months` rule's
+    `ending_within_days`, 30), soonest first."""
+    if company_id:
+        ensure_company(user, company_id)
+    return {"items": await ending_soon(scope_filter(user), days, company_id)}
 
 
 @router.get("/employees/{eid}")
@@ -221,7 +315,7 @@ async def add_employee(body: EmployeeIn, user: dict = Depends(require("hr", "cre
 
 
 SELF_LOCKED = ("pay", "position", "status", "employment_type", "department", "manager_id", "hire_date", "user_id",
-               "bank")  # nobody redirects their own salary without a second person
+               "bank", "probation_end", "contract_end")  # nobody redirects their own salary without a second person
 
 
 def _differs(key: str, new, old) -> bool:
@@ -231,6 +325,8 @@ def _differs(key: str, new, old) -> bool:
             (old.get("basis") or "monthly", int(old.get("base_minor") or 0), old.get("allowances") or [])
     if key == "bank":  # compare against the decrypted values; masked echoes from the form are not changes
         return any(v and "\u2022" not in str(v) and (old or {}).get(k) != v for k, v in (new or {}).items())
+    if key.endswith("_end"):  # "" (blank in the form) and no date are the same
+        return (new or None) != (old or None)
     return new != old
 
 
@@ -248,7 +344,9 @@ async def update_employee(eid: str, body: EmployeePatch, user: dict = Depends(re
                                      "ask another HR officer")
     if upd.get("user_id") == user["_id"] and e.get("user_id") != user["_id"]:
         raise HTTPException(403, "You can't link your own login to an employee record; ask another HR officer")
-    await _check(upd, e["company_id"], eid)
+    await _check(upd, e["company_id"], eid, e)
+    ends = await _probation(upd, e)
+    upd = {k: v for k, v in upd.items() if k not in ("probation_end", "contract_end") or v} | ends
     for f in ("gov_ids", "bank"):
         if f in upd:  # merge: blank values clear a key, others replace it
             enc = dict(e.get(f"{f}_enc") or {})

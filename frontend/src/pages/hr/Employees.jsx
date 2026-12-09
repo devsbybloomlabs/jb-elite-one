@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/useApi";
@@ -41,6 +41,13 @@ function EmployeeForm({ f, setF, isNew }) {
         <Select label="Employment type" value={f.employment_type || "regular"} onChange={set("employment_type")} options={TYPES} />
         <Select label="Pay basis" value={f.basis || "monthly"} onChange={set("basis")} options={[{ value: "monthly", label: "Monthly" }, { value: "daily", label: "Daily" }]} />
         <Input label={f.basis === "daily" ? "Daily rate" : "Monthly base pay"} inputMode="decimal" value={f.base || ""} onChange={set("base")} />
+        {/* P21 C: blank probation end = hire date + the probation length rule, for probationary staff */}
+        <Input label="Probation ends" type="date" min={f.hire_date || undefined} value={f.probation_end || ""} onChange={set("probation_end")}
+          hint={f.probation_end ? undefined : f.employment_type === "probationary"
+            ? (f.default_probation_end ? `Blank: ${fmtDay(f.default_probation_end)}, from the hire date and the probation rule.` : "Blank: the hire date plus the probation length in the rules.")
+            : "For probationary staff."} />
+        <Input label="Contract ends" type="date" min={f.hire_date || undefined} value={f.contract_end || ""} onChange={set("contract_end")}
+          hint={f.contract_end ? undefined : "For fixed-term or project contracts."} />
       </div>
       <fieldset className="grid gap-3 rounded-xl border border-white/10 p-3 sm:grid-cols-2">
         <legend className="px-1 text-xs text-white/50">Encrypted at rest. Leave blank to keep what is stored.</legend>
@@ -53,16 +60,25 @@ function EmployeeForm({ f, setF, isNew }) {
   );
 }
 
-function body(f) {
+// The probation and contract end dates go only when they changed ("" clears one): an untouched default probation
+// end keeps following the hire date, and HR editing their own record never trips the "not your own dates" guard.
+const ENDS = ["probation_end", "contract_end"];
+
+function body(f, orig = {}) {
   const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
   const b = {
     name: f.name, email: f.email || undefined, department: f.department || undefined, position: f.position || undefined,
     manager_id: f.manager_id || undefined, hire_date: f.hire_date || undefined, employment_type: f.employment_type || "regular",
     gov_ids: clean({ tin: f.tin, sss: f.sss }), bank: clean({ bank_name: f.bank_name, account_no: f.account_no }),
   };
+  for (const k of ENDS) if ((f[k] || "") !== (orig[k] || "")) b[k] = f[k] || "";
   if (f.base) b.pay = { basis: f.basis || "monthly", base_minor: toMinor(f.base), allowances: f.allowances || [] };
   return b;
 }
+
+/** The form starts with the stored dates; a probation end that is still the rule's default shows as blank. */
+const formEnds = (e) => ({ probation_end: e.probation_end_default ? "" : (e.probation_end || ""), contract_end: e.contract_end || "",
+  default_probation_end: e.probation_end_default ? e.probation_end : null });
 
 function EmployeeDetail({ id }) {
   const { can } = useAuth();
@@ -70,20 +86,22 @@ function EmployeeDetail({ id }) {
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
   const coName = useCompanyName();
-  if (error) return <LoadError error={error} to="/hr" back="Employees" />;
+  if (error) return <LoadError error={error} to="/hr/employees" back="Employees" />;
   if (!e) return null;
   const save = async () => {
-    if (await run("s", () => api.patch(`/hr/employees/${id}`, body(f)), "Saved")) { setF(null); reload(); }
+    if (await run("s", () => api.patch(`/hr/employees/${id}`, body(f, formEnds(e))), "Saved")) { setF(null); reload(); }
   };
-  const edit = () => setF({ ...e, basis: e.pay?.basis, base: fromMinor(e.pay?.base_minor), allowances: e.pay?.allowances });
+  const edit = () => setF({ ...e, ...formEnds(e), basis: e.pay?.basis, base: fromMinor(e.pay?.base_minor), allowances: e.pay?.allowances });
+  const ends = [e.probation_end && ["Probation ends", `${fmtDay(e.probation_end)}${e.probation_end_default ? " (from the probation rule)" : ""}`],
+    e.contract_end && ["Contract ends", fmtDay(e.contract_end)]].filter(Boolean);
   return (
     <>
-      <Link to="/hr" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Employees</Link>
+      <Link to="/hr/employees" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Employees</Link>
       <PageHeader title={e.name} sub={`${e.employee_no} · ${e.position || "No position"} · ${e.department} · ${coName(e.company_id)}`}
         actions={can("hr", "edit") && <Button onClick={edit}>Edit</Button>} />
       <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
         <Card title="Employment" className="lg:col-span-2">
-          <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", typeText(e.employment_type)], ["Hire date", fmtDay(e.hire_date)],
+          <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", typeText(e.employment_type)], ["Hire date", fmtDay(e.hire_date)], ...ends,
             ["Manager", e.manager?.name], ["Email", e.email], ["Phone", e.phone], ["Country", e.country],
             ["Pay", e.pay ? `${money(e.pay.base_minor, e.pay.currency)} ${e.pay.basis === "daily" ? "a day" : "a month"}` : "-"],
             ["Platform login", e.user?.email || "Not linked"]]} />
@@ -173,7 +191,10 @@ export default function Employees() {
   const [status, setStatus] = useState("active");
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
-  const { data, loading, error, reload } = useApi(id ? null : "/hr/employees", { company_id: company || undefined, status, q: dq || undefined });
+  // P21 C: the Overview's "Contracts and probations ending" opens this list with ?ending=30
+  const [sp, setSp] = useSearchParams();
+  const ending = /^\d{1,3}$/.test(sp.get("ending") || "") ? sp.get("ending") : null;
+  const { data, loading, error, reload } = useApi(id ? null : "/hr/employees", { company_id: company || undefined, status, q: dq || undefined, ending: ending || undefined });
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
   if (id) return <EmployeeDetail id={id} />;
@@ -191,12 +212,19 @@ export default function Employees() {
           options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }, { value: "all", label: "All" }]} />
         <Input label="Search" className="w-full sm:w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, number, position" />
       </div>
+      {ending && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-[14px] text-white/75">
+          <span className="rounded-full bg-jb/15 px-3 py-1.5 font-semibold text-jb-soft">Probation or contract ends in the next {ending} days</span>
+          <button type="button" className="inline-flex min-h-11 items-center px-2 font-semibold text-jb-soft hover:underline" onClick={() => setSp({}, { replace: true })}>Show everyone</button>
+        </div>
+      )}
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="employees" onRowClick={(r) => nav(`/hr/employees/${r.id}`)}
         empty="No employees match."
         columns={[
           { key: "name", label: "Name", render: (r) => <><span className="font-medium text-white">{r.name}</span><span className="block text-xs text-white/45">{r.employee_no}</span></> },
           { key: "position", label: "Position" }, { key: "department", label: "Department" }, { key: "company_id", label: "Company", className: "whitespace-nowrap", render: (r) => coName(r.company_id) },
           { key: "manager_name", label: "Manager", render: (r) => r.manager_name || "-" },
+          ...(ending ? [{ key: "ends", label: "Ends", render: (r) => [r.probation_end && `Probation ${fmtDay(r.probation_end)}`, r.contract_end && `Contract ${fmtDay(r.contract_end)}`].filter(Boolean).join(", ") || "-" }] : []),
           { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "active" ? "green" : "neutral"}>{r.status}</Badge> },
         ]} />
       {f && (

@@ -143,6 +143,15 @@ def register_screen(roles: tuple[str, ...] | list[str], screen: dict, priority: 
     ROLE_ORDER[:] = sorted(SCREENS, key=lambda r: (_PRIORITY.get(r, 50), r))
 
 
+# Pages built from the same sections for anyone who can open their module, whatever their role's own screen is
+# (P21 C: People Hub's Overview). `module` is checked on top of each section's own check.
+PAGES: dict[str, dict] = {}
+
+
+def register_page(name: str, page: dict, module: str, action: str = "view"):
+    PAGES[name] = {**page, "module": module, "perm": action}
+
+
 def screen_for(user: dict) -> tuple[str | None, dict]:
     _load()
     roles = user.get("role_ids") or []

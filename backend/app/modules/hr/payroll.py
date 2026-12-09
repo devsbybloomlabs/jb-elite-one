@@ -530,13 +530,28 @@ async def list_inputs(user: dict = Depends(require("hr")), company_id: str | Non
     if status and status != "all":
         f["status"] = status
     items = [out(i) async for i in db.payroll_inputs.find(f).sort("created_at", -1).limit(1000)]
-    if status == "pending" and items:  # why each one is still queued (what HR can act on)
-        eids = {i.get("employee_id") for i in items if i.get("employee_id")}
-        uids = {(i.get("employee") or {}).get("id") for i in items if (i.get("employee") or {}).get("id")}
-        known = set(await db.employees.distinct("_id", {"_id": {"$in": list(eids)}})) | \
-                set(await db.employees.distinct("user_id", {"user_id": {"$in": list(uids)}}))
-        for i in items:
-            ok = i.get("employee_id") in known or (i.get("employee") or {}).get("id") in known
-            i["held_reason"] = (f"Waits for the next payroll run (period {i.get('period')})" if ok
-                                else "No employee record for this person, so no run can pick it up")
-    return {"items": items}
+    if status == "pending":
+        await held_reasons(items)
+    return {"items": items, "held": sum(1 for i in items if i.get("held"))}
+
+
+async def held_reasons(items: list[dict]) -> list[dict]:
+    """FIN-23: why each pending input is still queued, in words HR can act on. `held` marks the ones no run will pick up
+    until HR fixes something (no employee record, or the employee is inactive); the rest just wait for the next run."""
+    if not items:
+        return items
+    eids = {i.get("employee_id") for i in items if i.get("employee_id")}
+    uids = {(i.get("employee") or {}).get("id") for i in items if (i.get("employee") or {}).get("id")}
+    emps = await db.employees.find({"$or": [{"_id": {"$in": list(eids)}}, {"user_id": {"$in": list(uids)}}]},
+                                   {"status": 1, "user_id": 1, "name": 1}).to_list(5000)
+    by_key = {e["_id"]: e for e in emps} | {e["user_id"]: e for e in emps if e.get("user_id")}
+    for i in items:
+        e = by_key.get(i.get("employee_id")) or by_key.get((i.get("employee") or {}).get("id"))
+        i["employee_record_id"] = e["_id"] if e else None
+        if not e:
+            i["held"], i["held_reason"] = True, "No employee record for this person, so no run can pick it up"
+        elif e.get("status") != "active":
+            i["held"], i["held_reason"] = True, "The employee record is inactive, so no run includes them"
+        else:
+            i["held"], i["held_reason"] = False, f"Waits for the next payroll run (period {i.get('period')})"
+    return items

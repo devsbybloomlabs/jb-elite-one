@@ -144,22 +144,61 @@ def _at(d: date, hhmm: str | None) -> datetime | None:
 async def board(user: dict = Depends(require("hr")), on: str | None = None, company_id: str | None = None):
     """HR daily board: every active employee and their record for the day."""
     d = parse_day(on) if on else local_today()
-    f = {**scope_filter(user), "status": "active"}
     if company_id:
         ensure_company(user, company_id)
+    items, counts = await day_board(scope_filter(user), d, company_id)
+    return {"date": d.isoformat(), "items": items, "counts": counts}
+
+
+async def day_board(scope: dict, d: date, company_id: str | None = None) -> tuple[list[dict], dict]:
+    """Every active employee in scope with their record for the day, and counts per status. `clocked_out` counts the
+    records closed with a time out (P21 C: "in and out today"). The board and the Overview read this one function."""
+    f = {**scope, "status": "active"}
+    if company_id:
         f["company_id"] = company_id
     emps = await db.employees.find(f, {"name": 1, "employee_no": 1, "department": 1, "company_id": 1}).sort("name", 1).to_list(2000)
     recs = {a["employee_id"]: a async for a in db.attendance.find({"employee_id": {"$in": [e["_id"] for e in emps]},
                                                                     "date": d.isoformat()})}
-    items, counts = [], {s: 0 for s in STATUSES + ("no_record",)}
+    items, counts = [], {s: 0 for s in STATUSES + ("no_record", "clocked_out")}
     for e in emps:
         a = recs.get(e["_id"])
         st = a["status"] if a else "no_record"
         counts[st] += 1
+        if a and a.get("time_out"):
+            counts["clocked_out"] += 1
         items.append({"employee_id": e["_id"], "name": e["name"], "employee_no": e.get("employee_no"),
                       "department": e.get("department"), "company_id": e["company_id"], "status": st,
                       "record": att_out(a)})
-    return {"date": d.isoformat(), "items": items, "counts": counts}
+    return items, counts
+
+
+FLAGGED = {"$or": [{"clock_in_status": "flagged"}, {"face_check.status": "flagged"}]}
+
+
+async def flagged_clockins(scope: dict, days: int = 7, company_id: str | None = None, on: date | None = None,
+                           limit: int = 200) -> tuple[list[dict], int]:
+    """P21 C: clock-ins of the last `days` days (today included) that carry a flag (outside the office area, rough or
+    faked location, sent offline late...) or whose photo HR flagged after the face check. Newest first."""
+    end = on or local_today()
+    f = {**scope, **FLAGGED, "date": {"$gte": (end - timedelta(days=days - 1)).isoformat(), "$lte": end.isoformat()}}
+    if company_id:
+        f["company_id"] = company_id
+    keep = {"employee_id": 1, "employee_name": 1, "employee_no": 1, "department": 1, "company_id": 1, "date": 1,
+            "time_in": 1, "status": 1, "clock_in_flags": 1, "clock_in_status": 1, "face_check": 1, "inside_fence": 1,
+            "out_of_fence_reason": 1, "clock_in_geo": 1, "clock_in_photo": 1, "offline_events": 1}
+    rows = [att_out(a) async for a in db.attendance.find(f, keep).sort([("date", -1), ("time_in", -1)]).limit(limit)]
+    return rows, await db.attendance.count_documents(f)
+
+
+@router.get("/attendance/flagged")
+async def attendance_flagged(user: dict = Depends(require("hr")), days: int = Query(7, ge=1, le=92),
+                             company_id: str | None = None):
+    """Flagged clock-ins for HR to look at (People Hub Overview). Face-check reviews still waiting on a person are
+    in `/ai/reviews?action=clockin_face_check`."""
+    if company_id:
+        ensure_company(user, company_id)
+    items, total = await flagged_clockins(scope_filter(user), days, company_id)
+    return {"days": days, "items": items, "total": total}
 
 
 @router.get("/attendance/{aid}/photo/{which}")

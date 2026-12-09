@@ -76,6 +76,19 @@ async def team_workload(user: dict = Depends(current_user)):
     return {"departments": depts, "items": rows, "total": len(rows)}
 
 
+@router.get("/pages/{name}")
+async def page(name: str, user: dict = Depends(current_user)):
+    """A module's overview built from registry sections (e.g. `hr_overview`, People Hub's Overview tab). 403 when the
+    person cannot open the page's module; each section still checks its own module and action."""
+    registry._load()
+    p = registry.PAGES.get(name)
+    if not p:
+        raise HTTPException(404, "No such page")
+    if not await can(user, p["module"], p.get("perm") or "view"):
+        raise HTTPException(403, f"You don't have {p.get('perm') or 'view'} access to {p['module']}")
+    return {"page": name, **await assemble(user, p)}
+
+
 @router.get("/sections")
 async def sections(user: dict = Depends(current_user), kind: str | None = Query(None, pattern="^(figure|needs|list)$")):
     """The sections this person may see (for the lead studio's chips and tests)."""
