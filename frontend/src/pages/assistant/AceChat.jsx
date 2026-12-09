@@ -1,12 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUp, Check, Eye, ExternalLink, Pencil, Plus, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Eye, ExternalLink, MessageSquare, Pencil, Plus, Sparkles, X } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 
 export const ACE_TIP = "JB AI reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
 const EXAMPLES = ["Show overdue invoices", "What is the forecast?", "List my open tasks", "Open service tickets", "Create a task to follow up on the pending quotes", "Clock me in"];
+const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** The answer appears word by word, like it is being written (a short beat, never slower than about a second). */
+function Typed({ text, onDone }) {
+  const words = text.split(/(\s+)/);
+  const [n, setN] = useState(() => (reduced() ? words.length : 0));
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    if (n >= words.length) { done.current?.(); return undefined; }
+    const step = Math.max(1, Math.ceil(words.length / 40));
+    const t = setTimeout(() => setN((x) => Math.min(words.length, x + step)), 22);
+    return () => clearTimeout(t);
+  }, [n, words.length]);
+  return <>{words.slice(0, n).join("")}</>;
+}
 
 /** One tool the assistant used: what it read (a read), or what it wants to do (a change, with Confirm / Cancel). */
 function StepCard({ step, onConfirm, onCancel, onNavigate }) {
@@ -15,7 +31,7 @@ function StepCard({ step, onConfirm, onCancel, onNavigate }) {
   const Icon = step.write ? Pencil : Eye;
   const failed = step.ok === false || state === "failed";
   return (
-    <div className={`rounded-xl bg-ink-800 p-3 text-sm ${failed ? "ring-1 ring-red-400/30" : ""}`} data-testid="ace-step">
+    <div className={`rounded-xl bg-ink-900 p-3 text-sm ${failed ? "ring-1 ring-red-400/30" : ""}`} data-testid="ace-step">
       <div className="flex items-start gap-2">
         <Icon size={15} className={`mt-0.5 shrink-0 ${step.write ? "text-amber-300" : "text-jb"}`} aria-hidden />
         <div className="min-w-0 flex-1">
@@ -25,10 +41,10 @@ function StepCard({ step, onConfirm, onCancel, onNavigate }) {
           {step.error && <p className="mt-1.5 text-xs text-red-300">{step.error}</p>}
           {proposed && state === "proposed" && (
             <div className="mt-2.5 flex gap-2">
-              <button type="button" onClick={() => onConfirm(step)} className="inline-flex items-center gap-1.5 rounded-full bg-jb px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-jb-soft">
+              <button type="button" onClick={() => onConfirm(step)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-jb px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-jb-soft active:scale-95">
                 <Check size={13} aria-hidden /> Confirm
               </button>
-              <button type="button" onClick={() => onCancel(step)} className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:bg-white/10">
+              <button type="button" onClick={() => onCancel(step)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/5 px-4 py-1.5 text-xs text-white/70 transition hover:bg-white/10 active:scale-95">
                 <X size={13} aria-hidden /> Cancel
               </button>
             </div>
@@ -48,16 +64,21 @@ function StepCard({ step, onConfirm, onCancel, onNavigate }) {
   );
 }
 
-function Turn({ turn, ...handlers }) {
+function Turn({ turn, onSettled, ...handlers }) {
+  const [shown, setShown] = useState(!turn.fresh);
   if (turn.role === "user") {
-    return <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-jb/15 px-4 py-2.5 text-sm text-white">{turn.text}</div>;
+    return <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-jb/15 px-4 py-2.5 text-[15px] text-white">{turn.text}</div>;
   }
   return (
-    <div className="mr-auto w-full max-w-[92%] space-y-2">
-      {turn.text && <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-ink-900 px-4 py-3 text-sm leading-relaxed text-white/90">{turn.text}</div>}
-      {(turn.steps || []).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} {...handlers} />)}
-      {turn.notice && <p className="text-xs text-amber-300">{turn.notice}</p>}
-      {turn.sources?.length > 0 && (
+    <div className="mr-auto w-full max-w-[94%] space-y-2">
+      {turn.text && (
+        <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-ink-900 px-4 py-3 text-[15px] leading-relaxed text-white/90">
+          {turn.fresh && !shown ? <Typed text={turn.text} onDone={() => { setShown(true); onSettled?.(); }} /> : turn.text}
+        </div>
+      )}
+      {(shown || !turn.text) && (turn.steps || []).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} {...handlers} />)}
+      {shown && turn.notice && <p className="text-xs text-amber-300">{turn.notice}</p>}
+      {shown && turn.sources?.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-white/50">
           <span>Sources:</span>
           {turn.sources.map((s, i) => (
@@ -69,8 +90,13 @@ function Turn({ turn, ...handlers }) {
   );
 }
 
-/** The chat itself. `compact` is the drawer opened from the top bar; the /assistant page uses the roomy layout. */
-export default function AceChat({ compact = false, sessionId, onSession, onNavigate, autoFocus = true }) {
+const suggestionRow = "flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-[16px] text-white/85 transition-colors hover:bg-white/[0.06] active:bg-white/[0.08] sm:min-h-[44px] sm:text-[15px]";
+
+/** The chat itself. `layout` is "page" (the /assistant page, roomy), "drawer" (compact) or "modal" (the popup: a big input
+ *  on top, suggestions and recent chats when empty, answers and confirm cards below). */
+export default function AceChat({ layout = "page", sessionId, onSession, onNavigate, autoFocus = true, initialQuestion, sessions = [], onPickSession }) {
+  const modal = layout === "modal";
+  const compact = layout === "drawer";
   const [turns, setTurns] = useState([]);
   const [sid, setSid] = useState(sessionId || null);
   const [text, setText] = useState("");
@@ -78,31 +104,41 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
   const [err, setErr] = useState("");
   const [mock, setMock] = useState(false);
   const endRef = useRef(null);
+  const sent = useRef(false);
+  const own = useRef(null); // a session this chat started itself: its turns are already on screen
 
   useEffect(() => {
     setSid(sessionId || null);
-    if (!sessionId) { setTurns([]); return; }
+    if (!sessionId) { own.current = null; setTurns([]); return; }
+    if (sessionId === own.current) return;
     api.get(`/ai/agent/sessions/${sessionId}`).then((r) => setTurns(r.data.turns || [])).catch((e) => setErr(errorText(e)));
   }, [sessionId]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
+  const toEnd = useCallback(() => endRef.current?.scrollIntoView({ block: "end" }), []);
+  useEffect(() => { toEnd(); }, [turns, busy, toEnd]);
 
   const patchStep = (actionId, patch) => setTurns((ts) => ts.map((t) => ({
     ...t, steps: (t.steps || []).map((s) => (s.action_id === actionId ? { ...s, ...patch } : s)),
   })));
 
-  const send = async (message) => {
+  const send = useCallback(async (message) => {
     const m = message.trim();
     if (!m || busy) return;
     setErr(""); setText(""); setBusy(true);
     setTurns((ts) => [...ts, { role: "user", text: m }]);
     try {
       const { data } = await api.post("/ai/agent/chat", { message: m, session_id: sid });
+      own.current = data.session_id;
       setSid(data.session_id); onSession?.(data.session_id); setMock(!!data.mock);
-      setTurns((ts) => [...ts, { role: "assistant", text: data.answer, steps: data.steps, sources: data.sources, notice: data.notice }]);
+      setTurns((ts) => [...ts, { role: "assistant", fresh: true, text: data.answer, steps: data.steps, sources: data.sources, notice: data.notice }]);
     } catch (e) {
       setErr(errorText(e));
     } finally { setBusy(false); }
-  };
+  }, [busy, sid, onSession]);
+
+  // a question handed over from Search is asked as soon as the popup opens
+  useEffect(() => {
+    if (initialQuestion && !sent.current) { sent.current = true; send(initialQuestion); }
+  }, [initialQuestion, send]);
 
   const confirm = async (step) => {
     patchStep(step.action_id, { status: "running" });
@@ -121,6 +157,76 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
   };
 
   const fresh = () => { setSid(null); setTurns([]); setErr(""); onSession?.(null); };
+  const handlers = { onConfirm: confirm, onCancel: cancel, onNavigate, onSettled: toEnd };
+  const inputId = modal ? "ace-input-modal" : compact ? "ace-input-drawer" : "ace-input";
+
+  const thread = (
+    <>
+      {turns.map((t, i) => <Turn key={i} turn={t} {...handlers} />)}
+      {busy && (
+        <p role="status" className="flex items-center gap-2 text-sm text-white/55">
+          <span className="flex gap-1" aria-hidden>{[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-jb" style={{ animationDelay: `${d * 160}ms` }} />)}</span>
+          JB AI is working
+        </p>
+      )}
+      <div ref={endRef} />
+    </>
+  );
+  const notes = (
+    <>
+      {err && <div className="mt-2"><Alert>{err}</Alert></div>}
+      {mock && <p className="mt-2 text-[11px] text-white/40">Demo mode: JB AI is using built-in matching until an AI provider key is connected.</p>}
+    </>
+  );
+
+  if (modal) {
+    const empty = turns.length === 0 && !busy;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-1 sm:px-5">
+          <Sparkles size={22} className="shrink-0 text-jb" aria-hidden />
+          <label htmlFor={inputId} className="sr-only">Message JB AI</label>
+          <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000} autoComplete="off" enterKeyHint="send" data-testid="ace-input"
+                 placeholder="Ask JB AI anything" className="h-12 min-w-0 flex-1 bg-transparent text-[18px] font-medium text-white placeholder:text-white/40 focus:outline-none sm:text-[20px]" />
+          {turns.length > 0 && (
+            <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/70 transition active:scale-90"><Plus size={17} /></button>
+          )}
+          <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-jb text-black transition active:scale-90 disabled:opacity-35"><ArrowUp size={18} /></button>
+        </form>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 pt-2 sm:px-5" aria-live="polite" data-testid="ace-thread">
+          {empty ? (
+            <div>
+              <p className="pb-1 text-[13px] font-semibold text-white/45">Try asking</p>
+              <ul>
+                {EXAMPLES.map((q) => (
+                  <li key={q}>
+                    <button type="button" onClick={() => send(q)} className={suggestionRow}>
+                      <ArrowRight size={16} className="shrink-0 text-jb-soft" aria-hidden /><span className="min-w-0 flex-1">{q}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {sessions.length > 0 && (
+                <>
+                  <p className="pb-1 pt-4 text-[13px] font-semibold text-white/45">Recent chats</p>
+                  <ul>
+                    {sessions.slice(0, 4).map((s) => (
+                      <li key={s.id}>
+                        <button type="button" onClick={() => onPickSession?.(s.id)} className={suggestionRow}>
+                          <MessageSquare size={16} className="shrink-0 text-white/40" aria-hidden /><span className="min-w-0 flex-1 truncate">{s.title}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : thread}
+          {notes}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`flex min-h-0 flex-col ${compact ? "h-full" : "h-[calc(100dvh-18rem)] min-h-[420px]"}`}>
@@ -139,15 +245,12 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
             </div>
           </div>
         )}
-        {turns.map((t, i) => <Turn key={i} turn={t} onConfirm={confirm} onCancel={cancel} onNavigate={onNavigate} />)}
-        {busy && <p role="status" className="text-sm text-white/50">JB AI is working…</p>}
-        <div ref={endRef} />
+        {thread}
       </div>
-      {err && <div className="mt-2"><Alert>{err}</Alert></div>}
-      {mock && <p className="mt-2 text-[11px] text-white/40">Demo mode: JB AI is using built-in matching until an AI provider key is connected.</p>}
+      {notes}
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="mt-3 flex items-center gap-2 rounded-full bg-ink-900 py-1.5 pl-4 pr-1.5">
-        <label htmlFor={compact ? "ace-input-drawer" : "ace-input"} className="sr-only">Message JB AI</label>
-        <input id={compact ? "ace-input-drawer" : "ace-input"} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000}
+        <label htmlFor={inputId} className="sr-only">Message JB AI</label>
+        <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000}
                placeholder="Ask JB AI, for example: show overdue invoices"
                className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-white placeholder:text-white/45 focus:outline-none" />
         {turns.length > 0 && (

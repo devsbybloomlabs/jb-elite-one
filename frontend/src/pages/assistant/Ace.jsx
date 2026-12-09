@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -11,7 +11,8 @@ import AceChat, { AceTitle } from "./AceChat";
 /** /assistant: JB AI, the global assistant (P14E). Chat on the left, earlier chats and the review queue link beside it. */
 export default function Ace() {
   const { can } = useAuth();
-  const [sid, setSid] = useState(null);
+  const [params] = useSearchParams();
+  const [sid, setSid] = useState(params.get("s")); // opened from the popup's "Open full page"
   const { data, reload } = useApi("/ai/agent/sessions");
   const sessions = data?.items || [];
   const remove = async (id) => {
