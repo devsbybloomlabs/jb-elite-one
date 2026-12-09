@@ -128,7 +128,7 @@ export default function ClaimDetail() {
       </section>
       <div className="grid gap-5 lg:grid-cols-2">
         <AiVerdict ai={c.ai} categoryLabel={cats.label} />
-        {c.budget ? <BudgetPanel budget={c.budget} /> : <Card title="Budget check"><p className="text-sm text-white/50">Checked against the budgets when you submit.</p></Card>}
+        {c.budget ? <BudgetPanel budget={c.budget} /> : !mine && <Card title="Budget check"><p className="text-sm text-white/50">Checked against the budgets when the claim is submitted.</p></Card>}
         <ApprovalChain approval={c.approval} />
         {c.journal && <LedgerEntry journal={c.journal} />}
       </div>

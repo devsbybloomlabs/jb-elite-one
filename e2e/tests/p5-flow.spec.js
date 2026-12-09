@@ -90,7 +90,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   const claimId = page.url().split("/").pop();
   await expect(page.getByRole("heading", { name: "AI receipt check" })).toBeVisible();
   await expect(page.getByText(/Category: Meals and representation · confidence \d+%/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Budget check/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Budget check/ })).toHaveCount(0); // the filer does not see budget positions (FIN-14)
 
   // EXP-04: each approver on the chain approves from their Approvals tab
   const fin = await apiAs(request, "usr_fin");

@@ -58,7 +58,7 @@ test.describe("Expenses", () => {
     await expect(page.getByRole("heading", { name: new RegExp(`Jollibee ${t}`) })).toBeVisible();
     await expect(page.getByText("Meals and representation").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "AI receipt check" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Budget check/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Budget check/ })).toHaveCount(0); // the filer does not see budget positions (FIN-14)
     await expect(page.getByText("Sales Manager")).toBeVisible();
     await expect(page.getByText("President")).toBeVisible();
   });

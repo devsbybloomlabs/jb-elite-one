@@ -409,6 +409,14 @@ async def _payroll_status(inp: dict, status: str):
 
 # ---------- lists, detail, review ----------
 
+def _own_view(d: dict, user: dict) -> dict:
+    """Budget positions (department and business unit totals include other people's claims) are for approvers and
+    finance; the person who filed the claim sees its status only."""
+    if d.get("employee", {}).get("id") == user["_id"] and not (is_finance(user) or "ceo" in user.get("role_ids", [])):
+        d["budget"] = None
+    return d
+
+
 @router.get("/claims")
 async def list_claims(user: dict = Depends(require("expenses")), scope: str = Query("all", pattern="^(mine|team|all)$"),
                       status: str | None = None, company_id: str | None = None, q: str | None = None,
@@ -427,7 +435,7 @@ async def list_claims(user: dict = Depends(require("expenses")), scope: str = Qu
                       "ai.verified_by": {"$exists": False}})
     q_ = {"$and": parts}
     total = await db.expense_claims.count_documents(q_)
-    items = [out(c) async for c in db.expense_claims.find(q_, {"history": 0}).sort("created_at", -1).limit(limit)]
+    items = [_own_view(out(c), user) async for c in db.expense_claims.find(q_, {"history": 0}).sort("created_at", -1).limit(limit)]
     return {"items": items, "total": total}
 
 
@@ -440,7 +448,7 @@ async def get_claim(cid: str, user: dict = Depends(require("expenses"))):
         if not apr or not set(s["role"] for s in apr["steps"]) & set(user.get("role_ids", [])):
             raise HTTPException(404, "Claim not found")
         c = await db.expense_claims.find_one({"_id": cid})
-    d = out(c)
+    d = _own_view(out(c), user)
     d["approval"] = out(await db.approvals.find_one({"_id": c.get("approval_id")})) if c.get("approval_id") else None
     if c.get("advance_id"):
         a = await db.cash_advances.find_one({"_id": c["advance_id"]}, {"number": 1})
