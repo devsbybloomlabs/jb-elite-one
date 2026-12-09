@@ -12,7 +12,8 @@ import Breadcrumb from "@/components/layout/Breadcrumb";
 import CommandPalette from "@/components/layout/CommandPalette";
 import NotificationBell from "@/components/layout/NotificationBell";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
-import { buildSections } from "@/components/layout/nav";
+import { buildSections, isModuleActive } from "@/components/layout/nav";
+import { brandName } from "@/lib/brand";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
@@ -73,6 +74,11 @@ function Shell() {
   // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden; the
   // sidebar's "Report a bug" opens a short form that can send the report or start pinning on the page.
   // The signed-in user is passed so the widget never asks for a name.
+  // the browser tab names the part of the app (brand name first)
+  useEffect(() => {
+    const key = (modules || []).find((m) => isModuleActive(m.key, pathname))?.key || { me: "me", help: "help", home: "home" }[pathname.split("/")[1]];
+    document.title = key ? `${brandName(key)} | JB Elite One` : "JB Elite One";
+  }, [modules, pathname]);
   useEffect(() => { adopt(user?.prefs?.theme); }, [adopt, user?.prefs?.theme]);  // a saved choice from another device
   useEffect(() => startBugSmash(process.env, user && { name: user.name, email: user.email }), [user?.name, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reportOpen, setReportOpen] = useState(false);

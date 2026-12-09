@@ -23,7 +23,7 @@ The tabs at the bottom depend on your role: **Today**, **Visits** (sales), **Job
 ## How to take notes and record a meeting
 1. On a checked-in visit, type in **Meeting notes** and tap **Save notes**.
 2. To record, first ask the customer. Only if they agree, tick **The customer agreed to recording**, then tap **Start recording**.
-3. Tap **Stop and upload** when the meeting ends. The AI turns the audio into draft minutes, shown as **Summary (AI draft)**. You review the draft and click **Confirm and create follow-ups** on the visit in the web app (**Field Sales**) before any follow-up is created.
+3. Tap **Stop and upload** when the meeting ends. The AI turns the audio into draft minutes, shown as **Summary (AI draft)**. You review the draft and click **Confirm and create follow-ups** on the visit in the web app (**Fieldwork**) before any follow-up is created.
 
 ## How to check out or cancel a visit
 - When you leave, tap **Check out** on the visit.

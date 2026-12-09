@@ -4,13 +4,14 @@ import { Bell, IdCard, LifeBuoy, UserCog, Users } from "lucide-react";
 import { MODULE_META, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { brandWithPlain } from "@/lib/brand";
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/shadcn/command";
 
 const PAGES = [
-  { label: "My HR", to: "/me", icon: IdCard },
-  { label: "Help center", to: "/help", icon: LifeBuoy },
+  { label: "My Space (My HR)", to: "/me", icon: IdCard },
+  { label: "Help Desk (Help center)", to: "/help", icon: LifeBuoy },
   { label: "Notifications", to: "/notifications", icon: Bell },
   { label: "Account and security", to: "/account", icon: UserCog },
 ];
@@ -49,9 +50,9 @@ export default function CommandPalette({ open, onOpenChange, lastPaths = {} }) {
           {mods.map((m) => {
             const Icon = MODULE_META[m.key]?.icon;
             return (
-              <CommandItem key={m.key} value={`module ${m.label}`} onSelect={() => go(lastPaths[m.key] || modulePath(m.key))}>
+              <CommandItem key={m.key} value={`module ${brandWithPlain(m.key, m.label)}`} onSelect={() => go(lastPaths[m.key] || modulePath(m.key))}>
                 {Icon && <Icon className="mr-2" />}
-                {m.label}
+                {brandWithPlain(m.key, m.label)}
               </CommandItem>
             );
           })}

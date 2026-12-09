@@ -3,19 +3,19 @@ title: Sales & CRM
 summary: How to manage customers and contacts, track deals in the pipeline, build and send quotations, get discount approvals and turn a customer PO into a sales order.
 roles: sales_manager, sales_rep, ceo, super_admin
 ---
-The **Sales & CRM** tab holds your customers, the sales pipeline and quotations. Its sections are **Pipeline**, **Quotations**, **Customers** and **Equipment due**.
+The **Deal Room** tab holds your customers, the sales pipeline and quotations. Its sections are **Pipeline**, **Quotations**, **Customers** and **Equipment due**.
 
-![Sales & CRM: the pipeline by stage](img/sales-crm-1.jpg)
+![Deal Room: the pipeline by stage](img/sales-crm-1.jpg)
 
 ## How to add a new customer
-1. Open **Sales & CRM** > **Customers** and click **New customer**.
+1. Open **Deal Room** > **Customers** and click **New customer**.
 2. Fill in **Name**, **JB Elite company** (the JB Elite entity that sells to them), **Country**, **Industry**, **Quote currency** and **Payment terms (days)**.
 3. Click **Save**. The customer page opens with a new customer code.
 
 Search the list by name, code or industry in the search box. Click a row to open the customer.
 
 ## How to add a contact or decision-maker
-1. Open the customer from **Sales & CRM** > **Customers**.
+1. Open the customer from **Deal Room** > **Customers**.
 2. On the **Contacts** tab, click **Add contact**.
 3. Enter **Name**, **Email**, **Phone** and **Job title**.
 4. Tick **Decision-maker** if this person signs off purchases, and **Primary contact** if quotations should go to them by default.
@@ -27,13 +27,13 @@ Search the list by name, code or industry in the search box. Click a row to open
 3. If you know when the unit should be replaced or upgraded, set **Replace or upgrade by** and describe it in **Upgrade plan**.
 4. Click **Save**.
 
-**Sales & CRM** > **Equipment due** lists units due for replacement or upgrade in the **Next 6 months**, **Next 12 months** or **Next 2 years**. Click a row to open the customer and start a deal.
+**Deal Room** > **Equipment due** lists units due for replacement or upgrade in the **Next 6 months**, **Next 12 months** or **Next 2 years**. Click a row to open the customer and start a deal.
 
 ## How customers are grouped into territories
-Territories group customers and give them an owner rep. A sales manager creates them on **Field Sales** > **Heat map** with **New territory**. A customer belongs to one territory only: adding it to a new territory moves it out of the old one. See the Field Sales guide for details.
+Territories group customers and give them an owner rep. A sales manager creates them on **Fieldwork** > **Heat map** with **New territory**. A customer belongs to one territory only: adding it to a new territory moves it out of the old one. See the Fieldwork guide for details.
 
 ## How to log a new opportunity or customer RFQ
-1. Open **Sales & CRM** > **Pipeline** and click **New opportunity**.
+1. Open **Deal Room** > **Pipeline** and click **New opportunity**.
 2. Choose the **Customer** and type a **Title** (for example "Change kits for Line 3").
 3. Add an **Estimated value** and **Currency** if you know them.
 4. If the customer sent an RFQ, add the **Customer RFQ reference (optional)** and click **Add item** for each SKU and quantity they asked for.
@@ -44,7 +44,7 @@ Click **All deals** to switch to **My deals** (only yours). Each column shows it
 ![New quotation: items, discounts and the summary](img/sales-crm-2.jpg)
 
 ## How to create a quotation and reserve stock
-1. Click **New quotation** on **Sales & CRM** > **Quotations**, or on the customer page.
+1. Click **New quotation** on **Deal Room** > **Quotations**, or on the customer page.
 2. Choose the **Customer**, the **Contact** (the primary contact by default) and, if it belongs to a deal, the **Deal (optional)**.
 3. For each line, search the **Part** by SKU or description. You see the list price and how many are in stock.
 4. Set **Qty**. Leave **Discount %** and **Price** empty to quote the approved list price.

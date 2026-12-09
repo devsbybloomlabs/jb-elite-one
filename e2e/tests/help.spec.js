@@ -8,7 +8,7 @@ const describe = (vs) => vs.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0
 test.describe("SUP-04 help center: guides, search and Ask how to", () => {
   test("SUP-04 every staff user reaches the guide list from the sidebar and the header", async ({ page, request }) => {
     await loginAs(page, request, "usr_qa", "/expenses");
-    await page.getByRole("navigation", { name: "Personal" }).getByRole("link", { name: "Help" }).click();
+    await page.getByRole("navigation", { name: "Personal" }).getByRole("link", { name: "Help Desk" }).click();
     await expect(page).toHaveURL(/\/help$/);
     await expect(page.getByRole("heading", { name: "Help center" })).toBeVisible();
     const guides = page.getByRole("region", { name: "Guides" }).getByRole("link");

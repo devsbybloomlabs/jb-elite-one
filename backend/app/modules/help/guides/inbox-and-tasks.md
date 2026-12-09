@@ -3,7 +3,7 @@ title: Inbox & Tasks
 summary: How the AI sorts incoming email and messages, routes them to the right person, drafts replies and quotations, and how you work your tasks.
 roles: sales_manager, sales_rep, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, finance_manager, accountant, ceo
 ---
-Every email and message sent to JB Elite (email, WhatsApp, Viber, WeChat) lands in one inbox. The AI reads each one, sorts it, sends it to the right person as a task and drafts a reply. A person always sends the reply. Open **Inbox & Tasks** in the sidebar. It has two tabs: **Inbox** and **Tasks**.
+Every email and message sent to JB Elite (email, WhatsApp, Viber, WeChat) lands in one inbox. The AI reads each one, sorts it, sends it to the right person as a task and drafts a reply. A person always sends the reply. Open **The Desk** in the sidebar. It has two tabs: **Inbox** and **Tasks**.
 
 ![Inbox: messages sorted by AI category](img/inbox-and-tasks-1.jpg)
 
@@ -24,10 +24,10 @@ Default routing (a PLACEHOLDER rule the admin will confirm before go-live):
 | Invoice | Accountant |
 | General | Sales Manager |
 
-If the AI is unsure about the category (below the confidence threshold, 80% by default), the message is marked **in review** and a person checks it in **AI Assistant** > **AI review queue**. Spam is set aside only when the AI is confident.
+If the AI is unsure about the category (below the confidence threshold, 80% by default), the message is marked **in review** and a person checks it in **Ace (AI)** > **AI review queue**. Spam is set aside only when the AI is confident.
 
 ## How to find a message in the inbox
-1. Open **Inbox & Tasks** > **Inbox**.
+1. Open **The Desk** > **Inbox**.
 2. Click a category button (**All**, **RFQ**, **Order status** and so on) to filter. The small number on each button is how many messages it holds.
 3. Type in **Search subject, sender**, or use the status filter (**Open and recent** by default).
 4. Tick **Assigned to me** to see only your messages.
@@ -58,7 +58,7 @@ The AI never sends a reply on its own. Supplier updates and spam get no draft.
 ## How sensitive replies are approved
 A draft is marked **needs review** when it is a reply to a complaint, or when it mentions prices, discounts or commitments. Then:
 1. You can read it but cannot edit or send it.
-2. A manager (Sales, Purchasing, Logistics or Service Manager) approves it in **AI Assistant** > **AI review queue**, or opens the message, edits the reply and sends it.
+2. A manager (Sales, Purchasing, Logistics or Service Manager) approves it in **Ace (AI)** > **AI review queue**, or opens the message, edits the reply and sends it.
 3. Once approved, the draft becomes **ready** and anyone working the message can click **Send reply**.
 
 ## How to turn an RFQ email into a draft quotation
@@ -68,7 +68,7 @@ If there is no draft yet:
 1. Open the RFQ message.
 2. In the **Quotation** card, click **Draft quotation with AI**. (You need Sales access to create quotations.)
 3. If every item matches the catalog, the draft is created. If something is unclear, it is sent to a person for review with the extracted lines attached.
-4. Click the quotation number to check prices and send it from **Sales & CRM**. Discounts and price exceptions still need the normal approval.
+4. Click the quotation number to check prices and send it from **Deal Room**. Discounts and price exceptions still need the normal approval.
 
 ## How supplier update emails are handled
 When a supplier emails a new delivery or ship date, the AI finds the PO number and records the new commitment on the purchase order. The customer's ETA moves with it and delay risk is checked again. The PO appears in the **Purchase order** card on the message. A supplier can only update its own POs; anything unclear goes to the Purchasing Manager.
@@ -76,7 +76,7 @@ When a supplier emails a new delivery or ship date, the AI finds the PO number a
 ![Tasks assigned to you](img/inbox-and-tasks-2.jpg)
 
 ## How to work your tasks
-1. Open **Inbox & Tasks** > **Tasks**. **Mine only** is ticked and the filter shows **Open** tasks.
+1. Open **The Desk** > **Tasks**. **Mine only** is ticked and the filter shows **Open** tasks.
 2. Untick **Mine only** to see your team's tasks, or switch the filter to **Done** or **All**. Use **Search tasks** to find one.
 3. Click a task to open the message (or field visit) it came from.
 4. When finished, click **Done** on the task row.

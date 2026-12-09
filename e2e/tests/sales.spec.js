@@ -218,7 +218,7 @@ test.describe("Sales & CRM", () => {
 
   test("RBAC: logistics officer has no sales tab, sales rep cannot approve", async ({ page, request }) => {
     await loginAs(page, request, "usr_logofc", "/dashboard");
-    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "Sales & CRM" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "Deal Room" })).toHaveCount(0);
     const rep = await apiAs(request, "usr_rep_ph");
     expect((await rep.post("/purchasing/requests/x/decide", { approve: true })).status).toBe(403);
   });

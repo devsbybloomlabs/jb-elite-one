@@ -1,20 +1,20 @@
 const { test, expect, request: pwRequest } = require("@playwright/test");
 const { apiAs, loginAs, sidebarTabs } = require("../support/helpers");
 
-const ALL = ["CEO Dashboard", "Sales & CRM", "Field Sales", "Inventory", "Purchasing", "Logistics", "Finance", "Expenses",
-  "HR & Payroll", "KPI & Commissions", "Service", "Intelligence", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals", "Super Admin"];
+const ALL = ["Command Deck", "Deal Room", "Fieldwork", "Stockroom", "Sourcing", "Freight Hub", "Treasury", "Expenses",
+  "People Hub", "Scoreboard", "Service Bay", "Radar", "Spotlight", "The Desk", "Care Line", "Ace (AI)", "Sign-off Desk", "Control Room"];
 
 const EXPECTED = {
   usr_admin: ALL,
-  // PLT-02: the CEO reads every business module but not Super Admin
-  usr_ceo: ALL.filter((t) => t !== "Super Admin"),
-  usr_rep_ph: ["Sales & CRM", "Field Sales", "Inventory", "Logistics", "Expenses", "Intelligence", "Marketing", "Inbox & Tasks", "Client Support", "AI Assistant"],
+  // PLT-02: the CEO reads every business module but not Control Room
+  usr_ceo: ALL.filter((t) => t !== "Control Room"),
+  usr_rep_ph: ["Deal Room", "Fieldwork", "Stockroom", "Freight Hub", "Expenses", "Radar", "Spotlight", "The Desk", "Care Line", "Ace (AI)"],
   usr_qa: ["Expenses"],
-  usr_hr: ["Expenses", "HR & Payroll", "KPI & Commissions", "Approvals"],
-  usr_fin: ["CEO Dashboard", "Purchasing", "Logistics", "Finance", "Expenses", "HR & Payroll", "KPI & Commissions",
-    "Inbox & Tasks", "AI Assistant", "Approvals"],
-  usr_svcmgr: ["Inventory", "Expenses", "KPI & Commissions", "Service", "Intelligence", "Inbox & Tasks", "Client Support", "AI Assistant", "Approvals"],
-  usr_fse_ph: ["Inventory", "Expenses", "Service", "Inbox & Tasks", "Client Support", "AI Assistant"],
+  usr_hr: ["Expenses", "People Hub", "Scoreboard", "Sign-off Desk"],
+  usr_fin: ["Command Deck", "Sourcing", "Freight Hub", "Treasury", "Expenses", "People Hub", "Scoreboard",
+    "The Desk", "Ace (AI)", "Sign-off Desk"],
+  usr_svcmgr: ["Stockroom", "Expenses", "Scoreboard", "Service Bay", "Radar", "The Desk", "Care Line", "Ace (AI)", "Sign-off Desk"],
+  usr_fse_ph: ["Stockroom", "Expenses", "Service Bay", "The Desk", "Care Line", "Ace (AI)"],
 };
 
 test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
@@ -48,7 +48,7 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
     expect((await rep.get("/admin/users")).status).toBe(403);
   });
 
-  test("PLT-02 the CEO is kept out of Super Admin in the app and the API", async ({ page, request }) => {
+  test("PLT-02 the CEO is kept out of Control Room in the app and the API", async ({ page, request }) => {
     await loginAs(page, request, "usr_ceo", "/admin/users");
     await expect(page).not.toHaveURL(/\/admin/);
     const ceo = await apiAs(request, "usr_ceo");
@@ -79,8 +79,8 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
     await admin.put("/admin/rules/feature_flags", { value: { ...flags, service: false }, reason: "e2e" });
     try {
       await loginAs(page, request, "usr_admin");
-      await expect(sidebarTabs(page)).not.toContainText(["Service"]);
-      await expect(sidebarTabs(page)).toContainText(["Super Admin"]);
+      await expect(sidebarTabs(page)).not.toContainText(["Service Bay"]);
+      await expect(sidebarTabs(page)).toContainText(["Control Room"]);
       await page.goto("/service/tickets");
       await expect(page).not.toHaveURL(/\/service/);
       expect((await admin.get("/service/tickets")).status).toBe(403);

@@ -60,17 +60,17 @@ Click **Comment** under a post, type and click **Send**.
 - **KPI dashboard**: **Team activity** shows posts and comments per day and the most used ziptags.
 
 ## How to use the task score card
-Open **Inbox & Tasks > Tasks**. The **Task score card** shows your completion rate, how many tasks are not started, in progress, completed, late, on hold or abandoned, and the average time to respond and to complete. Click **New task** to add one, and change a task's status from its row.
+Open **The Desk > Tasks**. The **Task score card** shows your completion rate, how many tasks are not started, in progress, completed, late, on hold or abandoned, and the average time to respond and to complete. Click **New task** to add one, and change a task's status from its row.
 
 ## What the pipeline summary shows
-**Sales & CRM > Pipeline** starts with **Won**, **Lost**, **Active** and the **Total pass-through rate** (deals that reached a PO out of all deals created in the range), with how many passed each stage. Deals with no update for 14 days are tinted amber and say "Not updated". Use **Export to XLS** for the full list.
+**Deal Room > Pipeline** starts with **Won**, **Lost**, **Active** and the **Total pass-through rate** (deals that reached a PO out of all deals created in the range), with how many passed each stage. Deals with no update for 14 days are tinted amber and say "Not updated". Use **Export to XLS** for the full list.
 
 ## What the leaderboard shows
-**KPI & Commissions > Targets** shows the top three reps by target attainment on a podium, then every rep from highest attainment down.
+**Scoreboard > Targets** shows the top three reps by target attainment on a podium, then every rep from highest attainment down.
 
 ## FAQ
 ### Do I have to clock in from Home?
-No. Home and **My HR > Attendance clock** do the same thing. Home also records where you clocked in.
+No. Home and **My Space > Attendance clock** do the same thing. Home also records where you clocked in.
 
 ### Who can see what I post?
 **Everyone** reaches staff who can open that area in your company. **My team** reaches your department (and managers for automatic posts such as clock-ins). **Only me and tagged** reaches you and the people you tag.

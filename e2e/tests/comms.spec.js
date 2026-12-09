@@ -117,6 +117,6 @@ test.describe("AI comms inbox", () => {
 
   test("COM-02 staff without comms access don't see the inbox", async ({ page, request }) => {
     await loginAs(page, request, "usr_qa", "/dashboard");
-    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "Inbox & Tasks" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "The Desk" })).toHaveCount(0);
   });
 });

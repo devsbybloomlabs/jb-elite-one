@@ -20,7 +20,7 @@ test.describe("PLT-03 super admin", () => {
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Name", { exact: true }).fill("E2E Rep");
     await page.getByLabel("Department").click();
-    await page.getByRole("option", { name: "Logistics" }).click(); // LOG-01: Logistics, not Delivery
+    await page.getByRole("option", { name: "Freight Hub" }).click(); // LOG-01: Freight Hub (Logistics), not Delivery
     await page.getByRole("button", { name: "Sales Representative" }).click();
     await page.getByRole("button", { name: "Create user" }).click();
     await expect(page.getByText("It is shown once")).toBeVisible();

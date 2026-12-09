@@ -53,7 +53,7 @@ test.describe("Accessibility (axe, serious/critical)", () => {
   for (const path of ["/me", "/me/attendance", "/me/leave", "/me/overtime", "/me/payslips", "/me/requests", "/me/kpis"]) {
     test(`self-service page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_qa", path);
-      await expect(page.getByRole("heading", { name: /^My HR · / })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^My Space · / })).toBeVisible();
       await page.waitForLoadState("networkidle");
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, describe(v)).toEqual([]);
@@ -69,7 +69,7 @@ test("@mobile menu opens as a focus-trapped sheet and closes on Escape", async (
   await expect(sheet).toBeVisible();
   await page.keyboard.press("Tab");
   expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBeTruthy();
-  await sheet.getByRole("link", { name: "Approvals" }).click();
+  await sheet.getByRole("link", { name: "Sign-off Desk" }).click();
   await expect(page).toHaveURL(/\/approvals/);
   await expect(sheet).toBeHidden();
   await page.getByRole("button", { name: "Open menu" }).click();
