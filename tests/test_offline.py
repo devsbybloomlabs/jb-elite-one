@@ -30,7 +30,9 @@ def batch(headers, kind, data, captured_at=None, cid=None):
 
 
 def new_task(who="rep.ph") -> dict:
-    return ok(requests.post(f"{BASE}/comms/tasks", headers=h(who), json={"title": f"Offline task {uuid.uuid4().hex[:6]}"}))
+    # written two hours ago (offline), so the offline ticks below come after it, as they would on a phone
+    return ok(requests.post(f"{BASE}/comms/tasks", headers=h(who), json={"title": f"Offline task {uuid.uuid4().hex[:6]}",
+                                                                       "captured_at": ago(hours=2)}))
 
 
 def test_p20_task_done_offline_keeps_its_time_and_says_so():
