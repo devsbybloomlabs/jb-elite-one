@@ -42,20 +42,22 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
     await d.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Supplier quote saved")).toBeVisible();
   }
-  await expect(page.getByText("best total")).toBeVisible();
+  await expect(page.getByText("best total").locator("visible=true").first()).toBeVisible();
   await page.getByRole("listitem").filter({ hasText: "Metro Industrial Supply" }).getByRole("button", { name: "Award" }).click();
   await expect(page.getByRole("heading", { name: /Purchase order PO-/ })).toBeVisible();
+  const poNumber = (await page.getByRole("heading", { name: /Purchase order PO-/ }).innerText()).match(/PO-[\w-]+/)[0];
   await page.getByRole("button", { name: "Submit for approval" }).click();
   await expect(page.getByText("pending approval").first()).toBeVisible();
   // the API refuses supplier invoices until the PO is approved, so the action waits too (PUR-06)
-  await expect(page.getByRole("button", { name: "Record supplier invoice (after approval)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Record supplier invoice/ })).toHaveCount(0);  // the action stays hidden until the PO is approved
   const poUrl = page.url();
 
   // Purchasing manager approves (PUR-05)
   const ctx = await browser.newContext();
   const boss = await ctx.newPage();
   await loginAs(boss, request, "usr_purmgr", "/approvals");
-  await boss.getByRole("cell", { name: /Metro Industrial Supply/ }).first().click();
+  await boss.getByLabel("Search approvals").fill(poNumber);   // the approvals list piles up with older orders
+  await boss.getByText(poNumber).first().click();
   await boss.getByRole("button", { name: "Approve" }).click();
   await expect(boss.getByText(/^Approved: /)).toBeVisible();
   await boss.waitForTimeout(7000);  // the decision is sent after the Undo toast times out

@@ -42,10 +42,9 @@ test("P6 flow SVC-01 SVC-02 SVC-03 SVC-05 SVC-06 SVC-07 SVC-09: ticket to dispat
     await d.getByLabel("Reason").fill("Engineer who knows this site");
     await d.getByRole("button", { name: "Assign anyway" }).click();
   }
-  await expect(page.getByText(`Assigned to ${ENGINEER.name}`)).toBeVisible();
+  await expect(page.getByText(`Assigned to ${ENGINEER.name}`).first()).toBeVisible();
 
-  // 4. work order scheduled
-  await page.getByRole("button", { name: "Schedule work order" }).click();
+  // 4. work order scheduled (assigning opens the Schedule dialog by itself)
   await page.getByRole("dialog").getByRole("button", { name: "Schedule", exact: true }).click();
   await expect(page.getByText(/Work order .* scheduled/)).toBeVisible();
   const wo = (await mgr.get(`/service/tickets/${ticketId}`)).body.work_orders[0];

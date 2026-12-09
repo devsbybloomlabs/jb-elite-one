@@ -71,7 +71,7 @@ test.describe("P13 unified spec", () => {
     await loginAs(page, request, "usr_fin", "/hr/statutory");
     await expect(page.getByRole("heading", { name: "Statutory reports" })).toBeVisible();
     await expect(page.getByText("Total to remit")).toBeVisible();
-    await page.getByLabel("Report").click();
+    await page.getByLabel("Report", { exact: true }).click();
     await page.getByRole("option", { name: /BIR 1601-C/ }).click();
     await expect(page.getByText("Tax withheld", { exact: true })).toBeVisible();
   });

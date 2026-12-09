@@ -34,7 +34,7 @@ test.describe("AI comms inbox", () => {
     await expect(page.getByLabel("Reply")).toHaveValue(new RegExp(number));
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(page.getByText("Reply sent", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Sent .* by Sales Manager/)).toBeVisible();
+    await expect(page.getByText(/^Sent .* by Marco Dela Cruz/)).toBeVisible();
 
     await quoteLink.click();
     await expect(page.getByRole("heading", { name: new RegExp(number) })).toBeVisible();

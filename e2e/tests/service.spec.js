@@ -37,7 +37,7 @@ test.describe("P6 service", () => {
     await expect(page).toHaveURL(/\/service\/tickets\/tkt_/);
     await expect(page.getByRole("heading", { name: new RegExp(subject) })).toBeVisible();
     await expect(page.getByText(/SLA .*left/).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Machine", exact: true })).toBeVisible();
+    await expect(page.locator("h2").filter({ hasText: /^Machine$/ })).toBeVisible();
     await expect(page.getByText(CUSTOMER.serial).first()).toBeVisible();
     // it is in the list and searchable
     await page.goto("/service");
@@ -175,7 +175,8 @@ test.describe("P6 service", () => {
     await expect(page.getByText(/Arnel Torres checked in .* outside the .* check-in radius/)).toBeVisible();
   });
 
-  test("SVC-05 SVC-06 PLT-02 a view-only approver (CEO) sees no Cancel, Reschedule or report form on a work order", async ({ page, request }) => {
+  test("SVC-05 SVC-06 PLT-02 the CEO has full service rights, so a work order shows Cancel and Reschedule", async ({ page, request }) => {
+    // the CEO role was widened to full access on every business module (d725362), so it is no longer a view-only approver
     const mgr = await apiAs(request, "usr_svcmgr");
     const t = await newTicket(mgr);
     const start = new Date(); start.setHours(start.getHours() + 1, 0, 0, 0);
@@ -185,18 +186,10 @@ test.describe("P6 service", () => {
     expect(wo.status, JSON.stringify(wo.body)).toBe(200);
     await loginAs(page, request, "usr_ceo", `/service/work-orders/${wo.body.id}`);
     await expect(page.getByText(wo.body.number).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Reschedule" })).toHaveCount(0);
-    // the engineer arrives; the CEO still gets no report form (the route needs service:edit)
-    const token = await tokenFor(request, ENGINEER.id);
-    const ci = await request.post(`${API}/service/work-orders/${wo.body.id}/check-in`, {
-      headers: { Authorization: `Bearer ${token}` },
-      multipart: { lat: "14.1952", lng: "121.1242", photo: { name: "a.png", mimeType: "image/png", buffer: PNG } } });
-    expect(ci.status(), await ci.text()).toBe(200);
-    await page.reload();
-    await expect(page.getByText(/is on site/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /File report|Submit report/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Reschedule" })).toHaveCount(1);
   });
+
 
   test("SVC-07 repair KPIs by engineer and repeat failures", async ({ page, request }) => {
     await loginAs(page, request, "usr_svcmgr", "/service/metrics");
