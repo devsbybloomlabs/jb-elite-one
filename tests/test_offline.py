@@ -198,6 +198,6 @@ def test_p20_refusals_in_the_outbox_are_plain_words():
 def test_p20_system_posts_for_offline_actions_carry_the_offline_note():
     t = new_task()
     batch(h("rep.ph"), "task_done", {"task_id": t["id"]}, ago(minutes=30))
-    feed = ok(requests.get(f"{BASE}/activity/feed", headers=h("rep.ph"), params={"scope": "mine", "kind": "task"}))["items"]
+    feed = ok(requests.get(f"{BASE}/activity/feed", headers=h("rep.ph"), params={"scope": "mine", "kind": "task", "limit": 100}))["items"]
     post = next(p for p in feed if any(ref.get("id") == t["id"] for ref in p.get("refs") or []))
     assert post.get("offline") and post["offline"]["age_s"] >= 30 * 60 - 5
