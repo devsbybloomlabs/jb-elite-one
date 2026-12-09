@@ -1,7 +1,7 @@
 // MKT-03: BloomEngage / BloomConnect opened inside JB Elite. Generalises ConnectModal's iframe handling (skeleton while
 // loading, timeout to an error state with Retry, always an "Open in new tab" escape) as an inline panel.
 // PLT-11: every Bloom view carries the "Powered by Bloom DevLabs" line.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { CONNECT_ORIGIN } from "@/components/connect/ConnectModal";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,8 @@ export function bloomProducts({ engageEmbed, connectEmbed }) {
   };
 }
 
-const LOAD_TIMEOUT_MS = 30000;
+// PLAT-12: a frame the other side refuses (CSP frame-ancestors) never fires `load`, so no load within this long means "couldn't load"
+const LOAD_TIMEOUT_MS = 10000;
 const READY_DELAY_MS = 9000; // Bloom's SPAs render (or redirect to sign-in) several seconds after load
 
 export function PoweredBy({ text = "Powered by Bloom DevLabs", className }) {
@@ -30,11 +31,13 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
   const p = bloomProducts(useRuntime())[product];
   const [state, setState] = useState("loading"); // loading | ready | error
   const [nonce, setNonce] = useState(0);
+  const loaded = useRef(false);
   const openUrl = `${p.open}${path}`;
 
   useEffect(() => {
     setState("loading");
-    const t = setTimeout(() => setState((s) => (s === "loading" ? "error" : s)), LOAD_TIMEOUT_MS);
+    loaded.current = false;
+    const t = setTimeout(() => { if (!loaded.current) setState((s) => (s === "loading" ? "error" : s)); }, LOAD_TIMEOUT_MS);
     return () => clearTimeout(t);
   }, [product, path, nonce]);
 
@@ -51,7 +54,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
         <button type="button" className={btn} onClick={() => setNonce((n) => n + 1)}><RefreshCw size={13} aria-hidden="true" /> Reload</button>
         <a className={btn} href={openUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden="true" /> Open in new tab</a>
       </div>
-      <div className={cn("relative bg-black", fill ? "min-h-0 flex-1" : "h-[60vh] min-h-[360px]")}>
+      <div className={cn("relative bg-black", fill ? "min-h-0 flex-1" : state === "error" ? "min-h-[180px]" : "h-[60vh] min-h-[360px]")}>
         {state === "loading" && (
           <div className="absolute inset-0 animate-pulse space-y-3 p-6" role="status" aria-busy="true" aria-label={`Loading ${p.name}`}>
             <div className="h-8 w-1/3 rounded-lg bg-ink-800" />
@@ -61,12 +64,12 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
           </div>
         )}
         {state === "error" && (
-          <div role="alert" className="absolute inset-0 grid place-items-center p-6 text-center">
+          <div role="alert" className={cn("grid place-items-center p-6 text-center", fill ? "absolute inset-0" : "min-h-[180px]")}>
             <div className="max-w-sm">
-              <h3 className="text-base font-semibold">{p.name} didn't load in the frame</h3>
+              <h3 className="text-base font-semibold">{p.name} couldn't load here</h3>
               <p className="mt-2 text-sm text-white/55">
-                It may block being embedded or need you to sign in. Open it in a new tab, or set its embed URL to an
-                embeddable origin.
+                It may refuse to be shown inside another site, or need you to sign in. Open it in a new tab, or ask an
+                admin to allow this site (Control Room, Integrations).
               </p>
               <div className="mt-4 flex justify-center gap-2">
                 <button type="button" onClick={() => setNonce((n) => n + 1)} className={btn}><RefreshCw size={13} aria-hidden="true" /> Retry</button>
@@ -79,10 +82,10 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
           key={`${product}-${path}-${nonce}`}
           title={title}
           src={`${p.embed}${path}`}
-          onLoad={() => setTimeout(() => setState((s) => (s === "loading" ? "ready" : s)), READY_DELAY_MS)}
+          onLoad={() => { loaded.current = true; setTimeout(() => setState((s) => (s === "loading" ? "ready" : s)), READY_DELAY_MS); }}
           referrerPolicy="strict-origin"
           allow="clipboard-write"
-          className={cn("h-full w-full border-0", state === "ready" ? "" : "invisible")}
+          className={cn("h-full w-full border-0", state === "ready" ? "" : state === "error" && !fill ? "hidden" : "invisible")}
         />
       </div>
     </section>
