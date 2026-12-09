@@ -5,11 +5,11 @@ daily digest and the CEO dashboard."""
 
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pymongo.errors import DuplicateKeyError
 
-from app.core import audit, files, seq
+from app.core import audit, files, offline, seq
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -55,6 +55,7 @@ class ReportIn(BaseModel):
     follow_up: str | None = Field(None, max_length=2000)
     customer_signoff_name: str = Field(..., min_length=2, max_length=120)
     repair_end: datetime | None = None
+    captured_at: datetime | None = None  # P20: when the engineer finished the report, if it waited offline
 
     @field_validator("findings", "actions", mode="before")
     @classmethod
@@ -106,7 +107,7 @@ async def _parts(lines: list[PartIn]) -> list[dict]:
 
 
 async def _resolve_ticket(wo: dict, rpt: dict, user: dict):
-    tid, t = wo["ticket_id"], now()
+    tid, t = wo["ticket_id"], rpt.get("created_at") or now()
     event = {"at": t, "by": actor(user), "type": "report", "report_id": rpt["_id"], "number": rpt["number"],
              "fixed": rpt["fixed"]}
     await db.tickets.update_one({"_id": tid}, {"$addToSet": {"report_ids": rpt["_id"]}, "$push": {"events": event}})
@@ -141,24 +142,36 @@ async def file_report(wid: str, body: ReportIn, user: dict = Depends(require("se
     wo = await get_wo(wid, user)
     if wo["engineer"]["id"] != user["_id"] and not is_manager(user):
         raise HTTPException(403, f"Only {wo['engineer']['name']} or a service manager can file this report")
+    occ = await offline.when(body.captured_at, "wo_report")
     if wo.get("report_id") or wo["status"] == "completed":
+        if occ.offline:
+            return await _keep_report_conflict(wo, user, occ, body, "a report was already filed for this work order")
         raise HTTPException(409, "A report is already filed for this work order")
     if wo["status"] not in WO_OPEN:
+        if occ.offline:
+            return await _keep_report_conflict(wo, user, occ, body, f"the work order was {wo['status'].replace('_', ' ')}")
         raise HTTPException(409, f"Work order is {wo['status']}")
-    await ticket_still_open(wo)
+    try:
+        await ticket_still_open(wo)
+    except HTTPException as e:
+        if not occ.offline:
+            raise
+        return await _keep_report_conflict(wo, user, occ, body, str(e.detail)[:1].lower() + str(e.detail)[1:])
     parts = await _parts(body.parts_used)
-    t = now()
+    t = occ.at
     start = wo.get("repair_start") or wo["scheduled_start"]
     end = utc(body.repair_end) if body.repair_end else t
     if end < start:
-        raise HTTPException(400, "The repair can't end before it started")
-    if end > t:
+        if not occ.offline:
+            raise HTTPException(400, "The repair can't end before it started")
+        end = start  # a queued report is never refused for its times; the reviewer sees it
+    if end > occ.received_at:
         raise HTTPException(400, "The repair end can't be in the future")
     rid = new_id("rpt")
     claim = await db.work_orders.update_one(
         {"_id": wid, "status": {"$in": list(WO_OPEN)}, "report_id": None},
         {"$set": {"status": "completed", "report_id": rid, "repair_start": start, "repair_end": end,
-                  "completed_at": t, "updated_at": t}})
+                  "completed_at": t, "updated_at": occ.received_at}})
     if not claim.modified_count:
         raise HTTPException(409, "A report is already filed for this work order")
     rpt = {"_id": rid, "number": None, "work_order_id": wid, "work_order_number": wo["number"], "type": wo["type"],
@@ -169,7 +182,8 @@ async def file_report(wid: str, body: ReportIn, user: dict = Depends(require("se
            "duration_minutes": int((end - start).total_seconds() // 60), "findings": body.findings,
            "actions": body.actions, "root_cause": body.root_cause, "severity": body.severity, "parts_used": parts,
            "fixed": body.fixed, "follow_up": body.follow_up, "customer_signoff_name": body.customer_signoff_name,
-           "photos": [], "digest_date": local_day(t), "created_at": t}
+           "photos": [], "digest_date": local_day(t), "created_at": t, **occ.sets(),
+           **({"received_at": occ.received_at} if occ.stamp() else {})}
     rpt["summary"] = _summary(rpt)
     try:
         rpt["number"] = await seq.next_number("SR", wo["company_id"])
@@ -187,11 +201,30 @@ async def file_report(wid: str, body: ReportIn, user: dict = Depends(require("se
         await _resolve_ticket(wo, rpt, user)
     if body.fixed and wo.get("serial_no") and wo["type"] in ("repair", "pm"):
         await pm.after_service(wo, user, done_on=local_day(end))
+    await offline.review(occ, user, module="service", entity="service_report", entity_id=rid,
+                         summary=f"{user.get('name')}'s report {rpt['number']} on {wo['number']} was sent offline",
+                         link="/service/reports", company_id=wo["company_id"])
     return out(await db.service_reports.find_one({"_id": rid}))
 
 
+async def _keep_report_conflict(wo: dict, user: dict, occ, body: ReportIn, why: str) -> dict:
+    """P20: an offline report that no longer fits (a report is already filed, the job or its ticket was closed): keep
+    the whole report as a note on the work order and for the service manager, answer 200 with `conflict`."""
+    note = {"action": "report", "by": actor(user), "at": occ.at, "offline": occ.stamp("conflict"), "reason": why,
+            "kept_at": now(), "report": body.model_dump(mode="json", exclude={"captured_at"})}
+    await db.work_orders.update_one({"_id": wo["_id"]}, {"$push": {"offline_notes": note}})
+    await audit.log(user, "service_report.conflict", "work_order", wo["_id"], company_id=wo["company_id"], reason=why)
+    await offline.review(occ, user, module="service", entity="work_order", entity_id=wo["_id"],
+                         summary=f"{user.get('name')}'s offline report on {wo['number']} needs a look",
+                         link="/service/work-orders", company_id=wo["company_id"], conflict=why)
+    return {"id": None, "work_order_id": wo["_id"], "work_order_number": wo["number"],
+            "conflict": why[:1].upper() + why[1:] + ". Your report was kept as a note on the work order.",
+            "offline": note["offline"]}
+
+
 @router.post("/work-orders/{wid}/report/photos")
-async def add_photo(wid: str, photo: UploadFile = File(...), user: dict = Depends(require("service", "edit"))):
+async def add_photo(wid: str, photo: UploadFile = File(...), captured_at: str | None = Form(None),
+                    user: dict = Depends(require("service", "edit"))):
     wo = await get_wo(wid, user)
     if wo["engineer"]["id"] != user["_id"] and not is_manager(user):
         raise HTTPException(403, f"Only {wo['engineer']['name']} or a service manager can add photos")
@@ -202,6 +235,8 @@ async def add_photo(wid: str, photo: UploadFile = File(...), user: dict = Depend
         raise HTTPException(409, f"A report holds at most {MAX_PHOTOS} photos")
     ref = await files.save(photo, user=user, module="service", entity="service_report", entity_id=rpt["_id"],
                            kind="report_photo", company_id=wo["company_id"], allowed=PHOTO_TYPES)
+    occ = await offline.when(captured_at, "wo_report_photo")
+    ref = {**ref, "at": occ.at, **({"offline": occ.stamp()} if occ.stamp() else {})}
     res = await db.service_reports.update_one({"_id": rpt["_id"], f"photos.{MAX_PHOTOS - 1}": {"$exists": False}},
                                               {"$push": {"photos": ref}})
     if not res.modified_count:
