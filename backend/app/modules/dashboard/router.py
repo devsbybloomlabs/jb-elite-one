@@ -19,9 +19,8 @@ from app.modules.common import PhpConverter
 from app.modules.inventory.stock import tier
 
 router = APIRouter(tags=["dashboard"])
-OPEN_Q = ["draft", "pending_approval", "approved", "sent"]
-OPEN_PO = ["draft", "pending_approval", "approved", "sent", "partially_received"]
-OPEN_SO = ["awaiting_stock", "ready", "partially_shipped", "shipped"]
+# P21: one definition each, in dashboard/common (quotations' own from sales/quotations.REPORT_OPEN)
+from app.modules.dashboard.common import OPEN_PO, OPEN_Q, OPEN_SO  # noqa: E402,F401
 
 
 

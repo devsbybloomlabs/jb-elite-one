@@ -45,30 +45,30 @@ async def _facts(user: dict, home: dict, stale_days: int) -> dict:
     for v in visits:
         add("visit", f"Visit at {_t(v['planned_at'])}: {v.get('customer_name')}", f"/field/visits/{v['_id']}", "visit", v["_id"],
             v.get("customer_name") or "Visit")
-    jobs = [w async for w in db.work_orders.find({"engineer.id": me, "status": {"$in": ["scheduled", "in_progress"]},
+    from app.modules.comms.tasks import ACTIVE  # late imports: P21 one definition each
+    from app.modules.sales.pipeline import OPEN_STAGES
+    from app.modules.service.common import WO_OPEN
+    # P21: an open job is scheduled, en route or on site (WO_OPEN); "in_progress" is not a work order status
+    jobs = [w async for w in db.work_orders.find({"engineer.id": me, "status": {"$in": list(WO_OPEN)},
                                                   "scheduled_start": {"$gte": day_start, "$lt": day_end}}).sort("scheduled_start", 1).limit(5)]
     for w in jobs:
         label = w.get("number") or w.get("customer_name") or "Job"
         add("job", f"Job {label}" + (f" at {_t(w['scheduled_start'])}" if w.get("scheduled_start") else ""), f"/service/work-orders/{w['_id']}",
             "work_order", w["_id"], label)
     t = now()
-    late = [x async for x in db.tasks.find({"assigned_to.id": me, "status": {"$in": ["open", "in_progress", "on_hold"]},
+    late = [x async for x in db.tasks.find({"assigned_to.id": me, "status": {"$in": ACTIVE},
                                            "due_at": {"$ne": None, "$lt": t}}).sort("due_at", 1).limit(3)]
     for x in late:
         add("overdue", f"Overdue task: {x['title']}", "/comms/tasks", "task", x["_id"], x["title"])
-    due = [x async for x in db.tasks.find({"assigned_to.id": me, "status": {"$in": ["open", "in_progress", "on_hold"]},
+    due = [x async for x in db.tasks.find({"assigned_to.id": me, "status": {"$in": ACTIVE},
                                           "due_at": {"$gte": t, "$lt": day_end}}).sort("due_at", 1).limit(3)]
     for x in due:
         add("due", f"Task due at {_t(x['due_at'])}: {x['title']}", "/comms/tasks", "task", x["_id"], x["title"])
-    roles = user.get("role_ids") or []
-    waiting = []
-    async for d in db.approvals.find({"status": "pending", **scope_filter(user)}).sort("step_started_at", 1):
-        step = (d.get("steps") or [{}])[d.get("current", 0)]
-        if (step.get("role") in roles or "super_admin" in roles) and d["requester"]["id"] != me:
-            waiting.append(d)
+    from app.core.approvals import waiting_on
+    waiting = sorted(await waiting_on(user, scope_filter(user)), key=lambda d: d.get("step_started_at") or d["created_at"])
     for d in waiting[:3]:
         add("approval", f"Waiting for your sign-off: {d['title']}", f"/approvals/{d['_id']}", "approval", d["_id"], d["title"])
-    quiet = [o async for o in db.opportunities.find({"owner.id": me, "stage": {"$nin": ["won", "lost"]},
+    quiet = [o async for o in db.opportunities.find({"owner.id": me, "stage": {"$in": list(OPEN_STAGES)},
                                                      "updated_at": {"$lt": t - timedelta(days=stale_days)}}).sort("updated_at", 1).limit(3)]
     for o in quiet:
         label = o.get("title") or o.get("customer_name") or "Deal"

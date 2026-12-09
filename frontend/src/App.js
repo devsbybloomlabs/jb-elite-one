@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import AppShell from "@/components/layout/AppShell";
 import KpiEntry from "@/pages/kpi/KpiEntry";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { landingPath } from "@/lib/landing";
 import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
@@ -59,7 +60,6 @@ function Protected() {
   return <AppShell />;
 }
 
-// Every role lands on Home (P11, the Squadzip-style feed staff already know).
 function AccountingMoved() {
   const { pathname, search } = useLocation();
   return <Navigate to={`${pathname.replace(/^\/accounting/, "/finance")}${search}`} replace />;
@@ -71,8 +71,10 @@ function MeMoved() {
   return <Navigate to={`${pathname.replace(/^\/me/, "/account/work")}${search}`} replace />;
 }
 
+// P21: each role lands on its own first screen (lib/landing.js); everyone else on Home.
 function Home() {
-  return <Navigate to="/home" replace />;
+  const { user, can } = useAuth();
+  return <Navigate to={landingPath(user?.role_ids, can)} replace />;
 }
 
 // A module opens only when the role may view it and its feature flag is on (/meta/nav lists exactly those).

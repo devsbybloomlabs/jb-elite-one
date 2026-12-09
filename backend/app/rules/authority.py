@@ -41,10 +41,13 @@ DEFAULT_MATRIX = {
         {"up_to": 100_000, "approver_role": "finance_manager"},
         {"up_to": None, "approver_role": "ceo"},
     ],
-    "leave": [{"up_to": None, "approver_role": DEPT_MANAGER}],
-    "overtime": [{"up_to": None, "approver_role": DEPT_MANAGER}],
+    # P21 (2026-12-10, "keep HR and/or CEO as approver"): the department head, then HR. A tier with "always" signs
+    # whatever the amount and the walk goes on to the next. Nobody approves their own request, so a department
+    # head's leave goes to HR only and HR's own leave falls through to the CEO.
+    "leave": [{"always": True, "approver_role": DEPT_MANAGER}, {"up_to": None, "approver_role": "hr_officer"}],
+    "overtime": [{"always": True, "approver_role": DEPT_MANAGER}, {"up_to": None, "approver_role": "hr_officer"}],
     # FIN-18: HR issues certificates of employment, IDs and the like, so HR decides admin requests (and then fulfils
-    # them). Leave and overtime stay with the department head; HR only views those.
+    # them).
     "admin_request": [{"up_to": None, "approver_role": "hr_officer"}],
     "payroll": [
         {"up_to": 1_000_000, "approver_role": "finance_manager"},
@@ -84,7 +87,9 @@ def _validate(value):
         if not isinstance(tiers, list) or not tiers:
             raise ValueError(f"{doc_type}: needs at least one tier")
         key = "up_to_pct" if doc_type == "discount" else "up_to"
-        limits = [t.get(key) for t in tiers]
+        limits = [t.get(key) for t in tiers if not t.get("always")]  # "always" tiers sign at any amount
+        if not limits:
+            raise ValueError(f"{doc_type}: needs a tier without \"always\"")
         if limits[-1] is not None:
             raise ValueError(f"{doc_type}: last tier must have no limit")
         nums = [x for x in limits[:-1]]
@@ -121,6 +126,8 @@ async def chain(doc_type: str, *, amount_minor: int | None = None, currency: str
             role = heads.get(department or "", "finance_manager")
         if role not in [s["role"] for s in steps]:
             steps.append({"role": role})
+        if t.get("always"):
+            continue
         if t.get(key) is None or measure <= t[key]:
             break
     return {"steps": steps, "basis": basis}

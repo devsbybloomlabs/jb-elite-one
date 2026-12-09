@@ -1,0 +1,37 @@
+/**
+ * A role's first screen (P21): today's few numbers, at most three things that need you, then shortcuts. Everything
+ * comes from `GET /api/today` (the section registry), so the numbers match Command Deck and Scoreboard.
+ */
+import { useApi } from "@/lib/useApi";
+import { useLive } from "@/lib/live";
+import { FigureRow } from "./TodayFigure";
+import NeedsYou from "./NeedsYou";
+import Shortcuts from "./Shortcuts";
+
+export const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
+
+export function TodaySkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true" data-testid="today-loading">
+      <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4">{[...Array(4)].map((_, i) => <div key={i} className="h-24 rounded-2xl bg-ink-800" />)}</div>
+      <div className="h-40 animate-pulse rounded-card bg-ink-800" />
+    </div>
+  );
+}
+
+export default function TodayScreen({ path = "/today", intro, children, before }) {
+  const { data: d, error, reload } = useApi(path);
+  useLive(["approval", "task", "visit"], () => reload?.());
+  if (error) return <div role="alert" className="card p-6 text-sm text-white/70">{error}</div>;
+  if (!d) return <TodaySkeleton />;
+  return (
+    <div className="space-y-5 sm:space-y-8" data-testid="today-screen">
+      <p className="text-[15px] leading-snug text-white/60">{intro ?? `${dayName(d.date)}.`}</p>
+      {before}
+      <FigureRow figures={d.figures} />
+      <NeedsYou items={d.needs} more={Math.max(0, (d.needs_total || 0) - (d.needs?.length || 0))} moreLink="/approvals" />
+      {children}
+      <Shortcuts items={d.shortcuts} />
+    </div>
+  );
+}

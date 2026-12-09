@@ -352,16 +352,10 @@ async def stats(user: dict = Depends(current_user), days: int = Query(30, ge=1, 
 
 
 async def _approvals_waiting(user: dict) -> tuple[int, int]:
-    """(all approvals waiting on me, of which expense claims). Same test as the approvals inbox."""
-    roles = user.get("role_ids") or []
-    total = expenses = 0
-    async for d in db.approvals.find({"status": "pending", **scope_filter(user)},
-                                     {"steps": 1, "current": 1, "requester": 1, "doc_type": 1}):
-        step = (d.get("steps") or [{}])[d.get("current", 0)]
-        if (step.get("role") in roles or "super_admin" in roles) and d["requester"]["id"] != user["_id"]:
-            total += 1
-            expenses += d.get("doc_type") in ("expense", "cash_advance")  # approvals store claims as "expense"
-    return total, expenses
+    """(all approvals waiting on me, of which expense claims). P21: the one "waiting on me" test, core/approvals."""
+    from app.core.approvals import waiting_on
+    rows = await waiting_on(user, scope_filter(user))
+    return len(rows), sum(d.get("doc_type") in ("expense", "cash_advance") for d in rows)  # claims are stored as "expense"
 
 
 async def _privacy_state(user: dict) -> dict:
@@ -403,8 +397,10 @@ async def home(user: dict = Depends(current_user)):
         itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
                           "done": t["status"] == "done", "link": "/comms/tasks"})
 
-    open_tasks = await db.tasks.count_documents({"assigned_to.id": me, "status": {"$nin": ["done", "abandoned"]}})
-    deals_q = {"owner.id": me, "stage": {"$nin": ["won", "lost"]}}
+    from app.modules.comms.tasks import ACTIVE  # late imports: P21 one definition of an open task and an open deal
+    from app.modules.sales.pipeline import OPEN_STAGES
+    open_tasks = await db.tasks.count_documents({"assigned_to.id": me, "status": {"$in": ACTIVE}})
+    deals_q = {"owner.id": me, "stage": {"$in": list(OPEN_STAGES)}}
     deals = await db.opportunities.count_documents(deals_q)
     stale = await db.opportunities.count_documents({**deals_q, "updated_at": {"$lt": stale_before}})
     approvals_n, expenses_n = await _approvals_waiting(user)

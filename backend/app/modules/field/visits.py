@@ -146,6 +146,15 @@ def _own(v: dict, user: dict):
         raise HTTPException(403, f"Only {v['rep']['name']} can update this visit")
 
 
+def is_overdue(v: dict, at=None) -> bool:
+    """P21 (SALES-19): a visit still planned whose planned time has passed and that nobody checked in to."""
+    when = v.get("planned_at")
+    if v.get("status") != "planned" or not when:
+        return False
+    when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    return when < (at or now())
+
+
 async def _detail(v: dict) -> dict:
     cust = await db.customers.find_one({"code": v["customer_code"]},
                                        {"code": 1, "name": 1, "address": 1, "lat": 1, "lng": 1, "country": 1,
@@ -161,7 +170,7 @@ async def _detail(v: dict) -> dict:
     d = out(v)
     if cust:
         cust.pop("_id", None)
-    d.update(customer=cust, opportunities=opps, tasks=tasks, forecast_signals=signals)
+    d.update(customer=cust, opportunities=opps, tasks=tasks, forecast_signals=signals, overdue=is_overdue(v))
     return d
 
 
@@ -179,9 +188,11 @@ async def list_visits(user: dict = Depends(require("field")), q: str | None = No
     if mine:
         f["rep.id"] = user["_id"]
     res = await page("visits", f, [("planned_at", -1)], limit, skip)
+    t = now()
     for it in res["items"]:
         for k in LIST_FIELDS:
             it.pop(k, None)
+        it["overdue"] = is_overdue(it, t)
     return res
 
 

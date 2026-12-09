@@ -44,7 +44,7 @@ ROLES = [
 
 
 NEW_MODULES = ("comms", "support", "field")  # added in P2/P3; granted to existing seeded roles that lack them
-P5_GRANTS = {"hr_officer": {"hr": LEAD, "approvals": LEAD}}  # HR approves leave/overtime/admin requests (HR dept head)
+P5_GRANTS = {"hr_officer": {"hr": LEAD, "approvals": LEAD}}  # HR decides admin requests and is the second step on leave/overtime after the department head (P21)
 P6_GRANTS = {"service_manager": {"kpi": VIEW}}  # the Service head reads engineer KPIs (KPI-06), scoped to Service
 P7_GRANTS = {"sales_manager": {"intel": LEAD}, "sales_rep": {"intel": WORK}, "service_manager": {"intel": VIEW},
              "purchasing_manager": {"intel": VIEW}}  # P7 forecasting and market intelligence

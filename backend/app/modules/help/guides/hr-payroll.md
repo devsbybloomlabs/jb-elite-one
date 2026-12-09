@@ -59,7 +59,8 @@ Your own KPIs are under **Account** > **My work** > **My KPIs** (see the KPI and
 Late is counted from the shift start plus a grace period. That attendance policy is a PLACEHOLDER rule the admin sets before go-live.
 
 ## How to approve a leave or overtime request
-1. Department heads open **Sign-off Desk** and click the leave or overtime request.
+A leave or overtime request needs two sign-offs: the person's department head first, then HR. A department head's own request goes straight to HR, and a request from HR goes to the CEO.
+1. Open **Sign-off Desk** and click the leave or overtime request.
 2. Add a comment if you like (a comment is required to reject).
 3. Click **Approve** or **Reject**.
 

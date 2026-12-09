@@ -13,10 +13,14 @@ from app.core.db import db
 from app.core.dates import local_today, period_range
 
 PERIODS = ("month", "quarter", "year")
-OPEN_Q = ["draft", "pending_approval", "approved", "sent"]
+# P21: one definition each, read from where it lives (no local copies)
+from app.modules.sales.pipeline import OPEN_STAGES as _STAGES  # noqa: E402
+from app.modules.sales.quotations import REPORT_OPEN  # noqa: E402
+
+OPEN_Q = list(REPORT_OPEN)
 OPEN_PO = ["draft", "pending_approval", "approved", "sent", "partially_received"]
 OPEN_SO = ["awaiting_stock", "ready", "partially_shipped", "shipped"]
-OPEN_STAGES = ["lead", "rfq", "quoted"]
+OPEN_STAGES = list(_STAGES)
 
 # PLACEHOLDER until the client's targets arrive (input 3). Bookings targets come from the `sales_targets` rule
 # (per rep per month); revenue follows bookings, gross profit is revenue target x margin, cash target is the

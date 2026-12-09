@@ -40,12 +40,21 @@ function AuthorityEditor({ value, onChange, roles }) {
                     <span className="w-6 pb-2.5 text-xs text-white/40">{i + 1}.</span>
                     {last ? (
                       <p className="w-44 pb-2.5 text-sm text-white/60">{(value[doc] || []).length > 1 ? "Anything above" : "Every amount"}</p>
+                    ) : t.always ? (
+                      <p className="w-44 pb-2.5 text-sm text-white/60">Signs at every amount</p>
                     ) : (
                       <Input className="w-44" type="number" min="0" step="any" label={doc === "discount" ? "Up to %" : "Up to (PHP)"}
                              value={t[key] ?? ""} onChange={(e) => setTier(doc, i, { [key]: e.target.value === "" ? null : Number(e.target.value) })} />
                     )}
                     <Select className="min-w-[220px] flex-1" label={i === 0 ? "Approver" : undefined} aria-label={`${DOC_LABEL[doc]} tier ${i + 1} approver`} options={roleOpts}
                             value={t.approver_role} onChange={(e) => setTier(doc, i, { approver_role: e.target.value })} />
+                    {!last && doc !== "discount" && (
+                      <label className="flex min-h-11 items-center gap-2 pb-1 text-xs text-white/60">
+                        <Switch checked={!!t.always} aria-label={`${DOC_LABEL[doc]} tier ${i + 1} signs at every amount`}
+                                onCheckedChange={(on) => setTier(doc, i, on ? { always: true, [key]: undefined } : { always: undefined, [key]: 1000 })} />
+                        Always
+                      </label>
+                    )}
                     {!last && value[doc].length > 1 && <Button variant="ghost" onClick={() => removeTier(doc, i)}>Remove</Button>}
                   </div>
                 );

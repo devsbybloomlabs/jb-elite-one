@@ -27,7 +27,7 @@ How-to for users: [HR & Payroll guide](../help-center/hr-payroll.md).
 - **Roles:** HR Officer, Finance Manager.
 - **Module:** `hr`
 - **Code:** `hr/time.py` (`on_decided("leave")`, `on_decided("overtime")`), `rules.py`
-- **Approvals:** both use a single tier: the requester's department head (`dept_manager`, resolved from `department_heads`; HR resolves to `hr_officer`). Reminders after 24 h, escalation to the CEO after 48 h (`authority_matrix.reminders`, run by `approval_sweep` every 30 minutes). Entitlements come from `leave_policy`.
+- **Approvals:** two tiers: the requester's department head (`dept_manager`, resolved from `department_heads`), then HR (`hr_officer`). Nobody approves their own request, so a department head's request goes to HR only and an HR officer's own request goes to the CEO (P21, 2026-12-10). A stored matrix still on the old single tier is moved on startup unless someone edited it. Reminders after 24 h, escalation to the CEO after 48 h (`authority_matrix.reminders`, run by `approval_sweep` every 30 minutes). Entitlements come from `leave_policy`.
 
 ## Payroll
 - **Route:** `/hr/payroll`, run at `/hr/payroll/:id`.

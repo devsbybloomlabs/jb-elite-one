@@ -29,7 +29,11 @@ register(Dataset("quotations", "Quotations", "quotations", "sales",
 
 router = APIRouter(tags=["sales"])
 EDITABLE = ("draft", "rejected")
+# Still live for the system: holds stock reservations and can be edited or cancelled (a rejected quote can be revised)
 OPEN = ("draft", "pending_approval", "approved", "sent", "rejected")
+# P21: what every count of "open quotations" means: the customer can still get this price. A rejected quote is not
+# open until someone revises it, so it is left out (Command Deck, first screens and the lead studio all read this).
+REPORT_OPEN = ("draft", "pending_approval", "approved", "sent")
 
 
 class LineIn(BaseModel):
@@ -125,10 +129,15 @@ async def catalog(user: dict = Depends(require("sales")), q: str | None = None, 
 
 @router.get("/quotations")
 async def list_quotes(user: dict = Depends(require("sales")), q: str | None = None, status: str | None = None,
-                      customer_code: str | None = None, limit: int = Query(200, le=1000)):
+                      customer_code: str | None = None, mine: bool = False, open: bool | None = None,
+                      limit: int = Query(200, le=1000)):
     f = {**scope_filter(user), **search(q, "number", "customer_name")}
     if status:
         f["status"] = {"$in": status.split(",")}
+    elif open is not None:
+        f["status"] = {"$in" if open else "$nin": list(REPORT_OPEN)}
+    if mine:
+        f["created_by.id"] = user["_id"]
     if customer_code:
         f["customer_code"] = customer_code
     items = [out(d) async for d in db.quotations.find(f, {"lines.reserved": 0}).sort("created_at", -1).limit(limit)]

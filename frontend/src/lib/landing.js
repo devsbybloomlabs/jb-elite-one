@@ -1,0 +1,42 @@
+/**
+ * P21: the one map from role to where the person lands after sign-in and which module the phone's second tab opens.
+ * App.js (the index route) and BottomBar both read it, so landing and the phone tab never disagree.
+ *
+ * LANDING: role -> path. The first role the person holds that is listed wins; a path is used only when the person can
+ * open the module behind it (`module`), otherwise they land on Home. Roles get their own first screen as P21 A to D
+ * land (rep /today, department heads "My department today", HR the People Hub overview, CEO Command Deck); until then
+ * a role stays on Home.
+ */
+
+// What each role reaches for first on the phone's bottom bar. A role's own place wins; otherwise the first of
+// FIRST_PICKS the person can open.
+export const ROLE_FIRST = [
+  ["ceo", "dashboard"], ["super_admin", "dashboard"],
+  ["finance_manager", "finance"], ["accountant", "finance"],
+  ["hr_officer", "hr"], ["hr_manager", "hr"],
+  ["purchasing_manager", "purchasing"], ["purchasing_officer", "purchasing"],
+  ["logistics_manager", "logistics"], ["logistics_officer", "logistics"],
+  ["service_manager", "service"], ["service_engineer", "service"],
+  ["sales_manager", "sales"], ["sales_rep", "field"], ["field_rep", "field"],
+];
+// No role match: the first working module the person can open. Sign-off and The Desk come last because nearly
+// everyone can open them, so they would otherwise hide the module the person actually works in.
+export const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
+
+// role -> {path, module}: where the person lands. Empty roles fall through to HOME.
+export const LANDING = [];
+export const HOME = "/home";
+
+/** The module the phone's second tab opens for this person. */
+export function primaryModule(modules, roles, can) {
+  const keys = new Set((modules || []).map((m) => m.key));
+  const own = ROLE_FIRST.find(([r, k]) => (roles || []).includes(r) && keys.has(k));
+  if (own) return own[1];
+  return FIRST_PICKS.find((k) => keys.has(k) && can(k)) || (modules || []).find((m) => m.key !== "ai" && m.key !== "admin")?.key;
+}
+
+/** Where this person lands after sign-in (the index route). */
+export function landingPath(roles, can) {
+  const hit = LANDING.find(([r, l]) => (roles || []).includes(r) && (!l.module || can(l.module)));
+  return hit ? hit[1].path : HOME;
+}

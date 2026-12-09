@@ -16,32 +16,13 @@ import { openMe } from "@/components/layout/MeSheet";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
-
-// What each role reaches for first. A role's own place wins; otherwise the first of these the person can open.
-const ROLE_FIRST = [
-  ["ceo", "dashboard"], ["super_admin", "dashboard"],
-  ["finance_manager", "finance"], ["accountant", "finance"],
-  ["hr_officer", "hr"], ["hr_manager", "hr"],
-  ["purchasing_manager", "purchasing"], ["purchasing_officer", "purchasing"],
-  ["logistics_manager", "logistics"], ["logistics_officer", "logistics"],
-  ["service_manager", "service"], ["service_engineer", "service"],
-  ["sales_manager", "sales"], ["sales_rep", "field"], ["field_rep", "field"],
-];
-// No role match: the first working module the person can open. Sign-off and The Desk come last because nearly
-// everyone can open them, so they would otherwise hide the module the person actually works in.
-const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
+import { primaryModule } from "@/lib/landing";
 
 // Names that fit a tab; the full brand name shows everywhere else.
 const SHORT = { dashboard: "Deck", approvals: "Sign-off", service: "Service", hr: "People", comms: "The Desk", logistics: "Freight", purchasing: "Sourcing", finance: "Treasury", inventory: "Stock" };
 
 function usePrimary(modules, user, can) {
-  return useMemo(() => {
-    const keys = new Set((modules || []).map((m) => m.key));
-    const roles = user?.role_ids || [];
-    const own = ROLE_FIRST.find(([r, k]) => roles.includes(r) && keys.has(k));
-    if (own) return own[1];
-    return FIRST_PICKS.find((k) => keys.has(k) && can(k)) || (modules || []).find((m) => m.key !== "ai" && m.key !== "admin")?.key;
-  }, [modules, user, can]);
+  return useMemo(() => primaryModule(modules, user?.role_ids, can), [modules, user, can]);  // P21: lib/landing.js
 }
 
 function Tab({ icon: Icon, label, active, badge, onClick, to, children, ...rest }) {

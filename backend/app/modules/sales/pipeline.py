@@ -17,6 +17,9 @@ from app.rules import get
 
 STAGES = [("lead", "Lead"), ("rfq", "RFQ received"), ("quoted", "Quoted"), ("won", "PO received"), ("lost", "Lost")]
 STAGE_KEYS = [s for s, _ in STAGES]
+# P21: one definition of an open deal (still being worked); every count of "open deals" reads this
+CLOSED_STAGES = ("won", "lost")
+OPEN_STAGES = tuple(k for k in STAGE_KEYS if k not in CLOSED_STAGES)
 
 register(Dataset("opportunities", "Sales pipeline", "opportunities", "sales",
                  [("number", "No."), ("title", "Title"), ("customer_name", "Customer"), ("stage", "Stage"),
@@ -86,10 +89,15 @@ async def set_stage(opp_id: str | None, stage: str, by: dict | None, **extra):
 
 @router.get("")
 async def list_opps(user: dict = Depends(require("sales")), q: str | None = None, stage: str | None = None,
-                    customer_code: str | None = None, limit: int = Query(500, le=2000)):
+                    customer_code: str | None = None, mine: bool = False, open: bool | None = None,
+                    limit: int = Query(500, le=2000)):
     f = {**scope_filter(user), **search(q, "title", "customer_name", "number")}
     if stage:
-        f["stage"] = stage
+        f["stage"] = {"$in": stage.split(",")}
+    elif open is not None:
+        f["stage"] = {"$in" if open else "$nin": list(OPEN_STAGES)}
+    if mine:
+        f["owner.id"] = user["_id"]
     if customer_code:
         f["customer_code"] = customer_code
     items = [out(d) async for d in db.opportunities.find(f).sort("created_at", -1).limit(limit)]
@@ -121,7 +129,7 @@ async def board(user: dict = Depends(require("sales")), mine: bool = False):
             continue
         c["count"] += 1
         c["value_by_currency"][d["currency"]] = c["value_by_currency"].get(d["currency"], 0) + (d.get("value_minor") or 0)
-        stale = d["stage"] not in ("won", "lost") and (_aware(d.get("updated_at")) or stale_before) < stale_before
+        stale = d["stage"] in OPEN_STAGES and (_aware(d.get("updated_at")) or stale_before) < stale_before
         c["stale"] += stale
         if len(c["items"]) < 100:
             c["items"].append({**out(d), "stale": stale})

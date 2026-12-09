@@ -198,7 +198,7 @@ def test_hr02_hr08_leave_filing_approval_writes_attendance():
     mine = ok(requests.get(f"{BASE}/hr/me/requests", headers=me))["items"]
     item = next(i for i in mine if i["id"] == req["id"])
     assert item["approval"]["waiting_on"] == "sales_manager" and item["approval"]["link"].startswith("/approvals/")
-    approve_all(req["id"], ["salesmgr"])
+    approve_all(req["id"], ["salesmgr", "hr"])  # P21: department head, then HR
     assert ok(requests.get(f"{BASE}/hr/me/leave", headers=me))["items"][0]["status"] == "approved"
     a = MONGO.attendance.find_one({"employee_id": emp["id"], "date": start.isoformat()})
     assert a["status"] == "leave"
@@ -213,9 +213,51 @@ def test_hr02_overtime_and_cancel():
     apr = MONGO.approvals.find_one({"doc_id": ot["id"]})
     assert apr["status"] == "cancelled"
     ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d.isoformat(), "hours": 2.5}))
-    approve_all(ot["id"], ["salesmgr"])
+    approve_all(ot["id"], ["salesmgr", "hr"])
     items = ok(requests.get(f"{BASE}/hr/overtime?employee_id={emp['id']}", headers=h("hr")))["items"]
     assert any(i["id"] == ot["id"] and i["status"] == "approved" for i in items)
+
+
+def _chain(doc_id):
+    return [s["role"] for s in MONGO.approvals.find_one({"doc_id": doc_id})["steps"]]
+
+
+def _file_leave(me, days_ahead):
+    start = next_weekday(TODAY + timedelta(days=days_ahead))
+    return ok(requests.post(f"{BASE}/hr/me/leave", headers=me, json={
+        "type": "vacation", "start": start.isoformat(), "end": start.isoformat(), "reason": "Chain check"}))
+
+
+def test_p21_leave_and_overtime_chain_is_department_head_then_hr():
+    _, me = new_person()
+    assert _chain(_file_leave(me, 30)["id"]) == ["sales_manager", "hr_officer"]
+    d = next_weekday(TODAY - timedelta(days=2))
+    ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d.isoformat(), "hours": 1.5}))
+    assert _chain(ot["id"]) == ["sales_manager", "hr_officer"]
+
+
+def test_p21_department_head_leave_goes_to_hr_only():
+    _, me = new_person(roles=("sales_manager",))
+    assert _chain(_file_leave(me, 31)["id"]) == ["hr_officer"]
+
+
+def test_p21_hr_officer_leave_goes_to_the_ceo():
+    _, me = new_person(dept="HR", roles=("hr_officer",))
+    req = _file_leave(me, 32)
+    assert _chain(req["id"]) == ["ceo"]
+    approve_all(req["id"], ["ceo"])
+    assert MONGO.leave_requests.find_one({"_id": req["id"]})["status"] == "approved"
+
+
+def test_p21_migration_moves_only_untouched_leave_chains():
+    from app.seed.rules import DEFAULT_MATRIX, P21_OLD_LEAVE_CHAIN, p21_leave_chain_updates
+    edited = [{"up_to": None, "approver_role": "dept_manager"}, {"up_to": None, "approver_role": "ceo"}]
+    moves = p21_leave_chain_updates({"leave": P21_OLD_LEAVE_CHAIN, "overtime": edited})
+    assert moves == {"value.leave": DEFAULT_MATRIX["leave"]}
+    assert [t["approver_role"] for t in DEFAULT_MATRIX["leave"]] == ["dept_manager", "hr_officer"]
+    from app.rules.authority import _validate
+    _validate(DEFAULT_MATRIX)  # the matrix an admin saves back must pass the validator
+    assert p21_leave_chain_updates({"leave": DEFAULT_MATRIX["leave"], "overtime": edited}) == {}
 
 
 # ---------- HR-04 payroll sync ----------
@@ -294,7 +336,7 @@ def test_hr04_absence_and_overtime_flow_into_pay():
         upsert=True)
     d2 = next_weekday(d1 + timedelta(days=1))
     ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d2.isoformat(), "hours": 2}))
-    approve_all(ot["id"], ["salesmgr"])
+    approve_all(ot["id"], ["salesmgr", "hr"])
     run = _run_for(emp)
     ok(requests.post(f"{BASE}/hr/payroll/runs/{run['id']}/compute", headers=h("hr")))
     slip = ok(requests.get(f"{BASE}/hr/payroll/runs/{run['id']}", headers=h("hr")))["payslips"][0]

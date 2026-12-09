@@ -15,6 +15,17 @@ FEATURE_FLAGS_DESCRIPTION = ("Switch a module off in this environment by setting
                              "its API, exports and files are closed too (admin stays on).")
 OLD_FEATURE_FLAGS_DESCRIPTIONS = {"Hide a module tab in this environment by setting it to false."}
 
+P21_OLD_LEAVE_CHAIN = [{"up_to": None, "approver_role": "dept_manager"}]
+# an early P21 dev build stored this form (two open tiers), which the matrix validator rejects; move it too
+P21_DEV_LEAVE_CHAIN = [{"up_to": None, "approver_role": "dept_manager"}, {"up_to": None, "approver_role": "hr_officer"}]
+
+
+def p21_leave_chain_updates(matrix: dict) -> dict:
+    """The $set that moves leave and overtime to department head then HR, for chains still on the old single
+    department-head tier. A chain an admin edited is left alone."""
+    return {f"value.{t}": DEFAULT_MATRIX[t] for t in ("leave", "overtime")
+            if matrix.get(t) in (P21_OLD_LEAVE_CHAIN, P21_DEV_LEAVE_CHAIN)}
+
 
 async def seed_rules(db):
     await seed(db, "authority_matrix", DEFAULT_MATRIX, category="approvals", label="Authority matrix",
@@ -153,6 +164,9 @@ async def seed_rules(db):
         if auth["value"].get("admin_request") == [{"up_to": None, "approver_role": "dept_manager"}]:
             await db.rules.update_one({"_id": "authority_matrix"},
                                       {"$set": {"value.admin_request": DEFAULT_MATRIX["admin_request"]}})
+    # P21: leave and overtime gain HR after the department head; only chains nobody edited are moved
+    if auth and (moves := p21_leave_chain_updates(auth["value"])):
+        await db.rules.update_one({"_id": "authority_matrix"}, {"$set": moves})
     heads = await db.rules.find_one({"_id": "department_heads"}, {"value": 1})
     if heads and "HR" not in heads["value"]:
         await db.rules.update_one({"_id": "department_heads"}, {"$set": {"value.HR": DEFAULT_DEPT_HEADS["HR"]}})
