@@ -3,13 +3,14 @@
  * forecast, the offices map and the big figure. P21 D: the view itself is four slides, laid out in Deck.jsx.
  */
 import { lazy, Suspense, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useRiseSelf } from "@/lib/motion";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { fmtMonth, localToday } from "@/lib/format";
-import { Badge, Input, Select } from "@/components/ui";
+import { Badge, Button, Input, Select } from "@/components/ui";
+import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { label as nice } from "@/components/biz";
 import { php } from "./util";
 import InfoTip from "@/components/ui/InfoTip";
@@ -112,36 +113,60 @@ export const periodWords = (p) => {
 export const EMPTY_FILTERS ={ period: "month", start: "", company_id: "", country: "", department: "", supplier: "", product_line: "" };
 
 /** CEO-05: company, country, department, supplier, product line and period. */
-export function FilterBar({ filters, setFilters }) {
+function FilterFields({ filters, setFilters, className = "" }) {
   const { data: o } = useApi("/dashboard/ceo/options");
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const all = (label) => [{ value: "", label }];
-  const [open, setOpen] = useState(false);  // phones keep the filters folded until asked for
-  const active = ["company_id", "country", "department", "supplier", "product_line"].filter((k) => filters[k]).length;
   return (
-    <section className="card p-4" aria-label="CEO view filters">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-              className="flex min-h-11 w-full items-center justify-between text-left text-[15px] font-semibold sm:hidden">
-        <span>Filters{active ? ` (${active} on)` : ""}<span className="ml-2 font-normal text-white/55">{filters.period === "month" ? "This month" : filters.period === "quarter" ? "This quarter" : "This year"}</span></span>
-        <ChevronDown size={18} aria-hidden className={`text-white/55 transition ${open ? "rotate-180" : ""}`} />
-      </button>
-      <div className={`${open ? "mt-3 grid" : "hidden sm:grid"} grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7`}>
-        <Select label="Period" value={filters.period} onChange={set("period")}
-          options={[{ value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }, { value: "year", label: "Year" }]} />
-        {/* no empty mm/dd/yyyy box: until a date is picked the period is the one containing today */}
-        <Input label="Date in period" type="date" value={filters.start || localToday()} onChange={set("start")} />
-        <Select label="Company" value={filters.company_id} onChange={set("company_id")}
-          options={all("All companies").concat((o?.companies || []).map((c) => ({ value: c.id, label: c.name })))} />
-        <Select label="Country" value={filters.country} onChange={set("country")}
-          options={all("All countries").concat((o?.countries || []).map((c) => ({ value: c, label: c })))} />
-        <Select label="Department" value={filters.department} onChange={set("department")}
-          options={all("All departments").concat((o?.departments || []).map((d) => ({ value: d, label: d })))} />
-        <Select label="Supplier" value={filters.supplier} onChange={set("supplier")}
-          options={all("All suppliers").concat((o?.suppliers || []).map((s) => ({ value: s.code, label: s.name })))} />
-        <Select label="Product line" value={filters.product_line} onChange={set("product_line")}
-          options={all("All product lines").concat((o?.product_lines || []).map((p) => ({ value: p, label: nice(p) })))} />
-      </div>
+    <div className={`grid grid-cols-2 gap-3 ${className}`}>
+      <Select label="Period" value={filters.period} onChange={set("period")}
+        options={[{ value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }, { value: "year", label: "Year" }]} />
+      {/* no empty mm/dd/yyyy box: until a date is picked the period is the one containing today */}
+      <Input label="Date in period" type="date" value={filters.start || localToday()} onChange={set("start")} />
+      <Select label="Company" value={filters.company_id} onChange={set("company_id")}
+        options={all("All companies").concat((o?.companies || []).map((c) => ({ value: c.id, label: c.name })))} />
+      <Select label="Country" value={filters.country} onChange={set("country")}
+        options={all("All countries").concat((o?.countries || []).map((c) => ({ value: c, label: c })))} />
+      <Select label="Department" value={filters.department} onChange={set("department")}
+        options={all("All departments").concat((o?.departments || []).map((d) => ({ value: d, label: d })))} />
+      <Select label="Supplier" value={filters.supplier} onChange={set("supplier")}
+        options={all("All suppliers").concat((o?.suppliers || []).map((s) => ({ value: s.code, label: s.name })))} />
+      <Select label="Product line" value={filters.product_line} onChange={set("product_line")}
+        options={all("All product lines").concat((o?.product_lines || []).map((p) => ({ value: p, label: nice(p) })))} />
+    </div>
+  );
+}
+
+const FILTER_KEYS = ["company_id", "country", "department", "supplier", "product_line"];
+const periodName = (p) => (p === "quarter" ? "This quarter" : p === "year" ? "This year" : "This month");
+
+/** The filter bar from the sm breakpoint up; phones get FilterButton beside the slide title instead. */
+export function FilterBar({ filters, setFilters }) {
+  return (
+    <section className="card p-4 max-sm:hidden" aria-label="CEO view filters">
+      <FilterFields filters={filters} setFilters={setFilters} className="sm:grid-cols-4 lg:grid-cols-7" />
     </section>
   );
 }
 
+/** Phones (P21 H2): the filters fold into one pill that opens a bottom sheet, so every slide starts high on the screen. */
+export function FilterButton({ filters, setFilters }) {
+  const [open, setOpen] = useState(false);
+  const active = FILTER_KEYS.filter((k) => filters[k]).length;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} data-testid="deck-filters" aria-haspopup="dialog"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 text-[13px] font-semibold text-white transition active:scale-[0.97] sm:hidden">
+        <SlidersHorizontal size={15} aria-hidden /> Filters{active ? ` (${active})` : ""}
+        <span className="sr-only">, {periodName(filters.period)}</span>
+      </button>
+      <AdaptiveSheet open={open} onOpenChange={setOpen} title="Filters" description="Every slide follows these."
+        footer={<div className="flex gap-2">
+          <Button variant="ghost" className="flex-1" onClick={() => setFilters(EMPTY_FILTERS)}>Clear</Button>
+          <Button className="flex-1" onClick={() => setOpen(false)}>Done</Button>
+        </div>}>
+        <section aria-label="CEO view filters"><FilterFields filters={filters} setFilters={setFilters} /></section>
+      </AdaptiveSheet>
+    </>
+  );
+}
