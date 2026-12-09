@@ -2,6 +2,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { api, errorText } from "@/lib/api";
 import StoryCard from "@/components/feed/StoryCard";
+import PhonePost from "@/components/feed/PhonePost";
+import { usePhone } from "@/components/feed/phone";
 import { PresenceCtx, usePresence } from "@/lib/presence";
 import { useAuth } from "@/lib/auth";
 import { isNetworkError, recall, remember } from "@/lib/offline";
@@ -9,6 +11,8 @@ import { isNetworkError, recall, remember } from "@/lib/offline";
 const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." }, ref) {
   const key = JSON.stringify(params || {});
   const { user } = useAuth();
+  const phone = usePhone();
+  const Card = phone ? PhonePost : StoryCard;
   const [items, setItems] = useState([]);
   const [next, setNext] = useState(null);
   const [state, setState] = useState({ loading: true, error: null });
@@ -34,8 +38,8 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
   const presence = usePresence(items.map((p) => p.actor?.id));
   return (
     <PresenceCtx.Provider value={presence}>
-    <section aria-label="Activity feed" className="grid gap-4">
-      {items.map((p) => <StoryCard key={p.id} post={p} />)}
+    <section aria-label="Activity feed" className="grid gap-2 lg:gap-4">
+      {items.map((p) => <Card key={p.id} post={p} />)}
       {state.error && <p role="alert" className="text-[14px] text-red-300">{state.error}</p>}
       {!state.loading && !state.error && !items.length && <p className="py-10 text-center text-[15px] text-white/55">{empty}</p>}
       {state.loading && <p className="py-6 text-center text-[14px] text-white/55">Loading feed</p>}

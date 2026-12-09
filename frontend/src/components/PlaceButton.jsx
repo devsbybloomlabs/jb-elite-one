@@ -63,10 +63,28 @@ export function LocationDialog({ open, onOpenChange, geo, photoUrl, title = "Whe
 }
 
 /** Button-styled place line. `photoUrl` shows the photo beside the map. */
-export default function PlaceButton({ geo, photoUrl, who, when, title, className = "", showAccuracy = true }) {
+export default function PlaceButton({ geo, photoUrl, who, when, title, className = "", showAccuracy = true, variant }) {
   const [open, setOpen] = useState(false);
   if (!geo || geo.lat == null) return null;
   const acc = showAccuracy ? accuracyNote(geo) : null;
+  if (variant === "link") {
+    // phone feed: "Near" in plain text, then a pin and the place as a JB-blue link, then the accuracy in brackets
+    const line = placeLine(geo);
+    const m = /^(Near|At) (.*)$/.exec(line);
+    return (
+      <>
+        <span className={`text-[13px] leading-snug text-white/70 ${className}`}>
+          {m ? `${m[1]} ` : ""}
+          <button type="button" onClick={() => setOpen(true)} aria-label={`Show on map: ${line}`}
+            className="inline-flex max-w-full items-baseline gap-1 text-left font-semibold text-jb-soft active:opacity-60">
+            <MapPin size={13} className="relative top-[2px] shrink-0" aria-hidden /><span>{m ? m[2] : line}</span>
+          </button>
+          {acc && <span className={acc.vague ? "text-amber-300" : "text-white/55"}> (accuracy: {Math.round(geo.accuracy_m)}m)</span>}
+        </span>
+        {open && <LocationDialog open onOpenChange={setOpen} geo={geo} photoUrl={photoUrl} who={who} when={when} title={title} />}
+      </>
+    );
+  }
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={`Show on map: ${placeLine(geo)}`}

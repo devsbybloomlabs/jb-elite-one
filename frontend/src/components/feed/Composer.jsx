@@ -18,7 +18,7 @@ const AUDIENCE = [
   { value: "private", label: "Only me and people I tag" },
 ];
 
-function useTagSearch(q, type) {
+export function useTagSearch(q, type) {
   const dq = useDebounced(q, 200);
   const [items, setItems] = useState([]);
   useEffect(() => {
@@ -95,7 +95,7 @@ function TemplateFields({ template, answers, setAnswers }) {
   );
 }
 
-function hashAt(text, caret) {
+export function hashAt(text, caret) {
   if (caret < 0) return null;  // Escape closed the suggestions until the next keystroke
   const m = /(?:^|\s)#([A-Za-z0-9_]*)$/.exec(text.slice(0, caret));
   return m ? m[1] : null;
