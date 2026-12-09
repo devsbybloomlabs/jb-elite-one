@@ -14,6 +14,7 @@ import ClockFeedCard from "@/components/attendance/ClockFeedCard";
 import { useQuickActions } from "@/pages/home/QuickActions";
 import { useApi } from "@/lib/useApi";
 import DayCards from "@/pages/home/DayCards";
+import { useClock } from "@/lib/clock";
 
 const SCOPES = [{ value: "all", label: "All" }, { value: "people", label: "People" }, { value: "system", label: "System" },
   { value: "department", label: "My department" }, { value: "mine", label: "Mine" }];
@@ -21,15 +22,17 @@ const SCOPES = [{ value: "all", label: "All" }, { value: "people", label: "Peopl
 function Tile({ n, of, label, to }) {
   const inner = (
     <>
-      <span className="block text-[30px] font-bold leading-none tracking-tight tabular-nums text-white">{n}</span>
-      <span className="mt-1.5 block text-[12px] leading-tight text-white/65">{of != null ? `of ${of} ` : ""}{label}</span>
+      <span className="block text-[26px] font-bold leading-none tracking-tight tabular-nums text-white">{n}{of != null && <span className="ml-1 text-[15px] font-semibold text-white/45">/ {of}</span>}</span>
+      <span className="mt-2 block truncate text-[13px] leading-none text-white/65">{label}</span>
     </>
   );
-  const cls = "flex h-full min-h-[92px] flex-col items-center justify-center rounded-2xl bg-ink-800 px-2 py-3 text-center transition active:scale-[0.97]";
-  return <li data-metric="" className="flex flex-col [&>*]:flex-1">{to ? <Link to={to} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>}</li>;
+  const cls = "flex h-full min-h-[84px] flex-col justify-center rounded-2xl bg-ink-800 px-3.5 py-3 text-left transition active:scale-[0.97]";
+  return <li data-metric="" className="flex min-w-0 flex-col [&>*]:flex-1">{to ? <Link to={to} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>}</li>;
 }
 
 const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope, setScope, params }, feedRef) {
+  const { state: clock } = useClock();
+  const notIn = !!clock?.has_employee && clock.status !== "leave" && !clock.time_in && !clock.time_out;
   const [composer, setComposer] = useState(false);
   const [tpl, setTpl] = useState("");
   const { data: tplData } = useApi("/activity/templates");
@@ -49,8 +52,11 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
 
   return (
     <ItineraryCtx.Provider value={itinerary}>
-      <div className="-mt-1 pb-[calc(1rem+var(--bottom-bar-h,0px))]">
-        <section aria-label="Write a post" data-tour="composer" className="-mx-4 bg-ink-800 px-4 pb-1.5 pt-3.5 sm:-mx-6 sm:px-6">
+      <div className="-mt-1 pb-[calc(1.5rem+var(--bottom-bar-h,0px))]">
+        {notIn && <ClockFeedCard className="mt-1" />}
+        <DayCards className="mt-3 first:mt-1" hasReason={!!t && (t.approvals > 0 || t.open_tasks > 0)} />
+        {!notIn && <ClockFeedCard className="mt-3" />}
+        <section aria-label="Write a post" data-tour="composer" className="mt-3 rounded-[20px] bg-ink-800 px-3.5 pb-1.5 pt-3.5">
           <div className="flex items-center gap-3">
             <button type="button" onClick={openMyDay} aria-label="Open your profile and clock" className="rounded-full transition active:scale-95">
               <Avatar name={user?.name} size={46} userId={user?.id} />
@@ -65,20 +71,18 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
           </div>
         </section>
 
-        <DayCards className="mt-2" hasReason={!!t && (t.approvals > 0 || t.open_tasks > 0)} />
-        <ClockFeedCard className="mt-2" />
-
         {t && (
-          <ul className="mt-2 grid grid-cols-3 gap-2" aria-label="Summary">
-            <Tile n={t.open_tasks} label={t.open_tasks === 1 ? "Unfinished task" : "Unfinished tasks"} to={can("comms") ? "/comms/tasks" : null} />
+          <ul className="mt-3 grid grid-cols-3 gap-2.5" aria-label="Summary">
+            <Tile n={t.open_tasks} label="Open tasks" to={can("comms") ? "/comms/tasks" : null} />
             {can("sales")
-              ? <Tile n={t.stale_deals} of={t.deals} label={`deals not updated in ${t.stale_deal_days} days`} to="/sales" />
-              : <Tile n={t.approvals} label={t.approvals === 1 ? "Approval waiting" : "Approvals waiting"} to="/approvals" />}
-            <Tile n={t.expense_approvals} label="Expenses for approval" to={can("expenses") ? "/expenses/approvals" : "/approvals"} />
+              ? <Tile n={t.stale_deals} of={t.deals} label={`Stale ${t.stale_deal_days}d+`} to="/sales" />
+              : <Tile n={t.approvals} label="To approve" to="/approvals" />}
+            <Tile n={t.expense_approvals} label="Expenses" to={can("expenses") ? "/expenses/approvals" : "/approvals"} />
           </ul>
         )}
 
-        <div role="group" aria-label="Show posts" className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
+        <div role="group" aria-label="Show posts" style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)" }}
+             className="-mx-4 mt-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
           {SCOPES.map((s) => (
             <button key={s.value} type="button" aria-pressed={scope === s.value} onClick={() => setScope(s.value)}
                     className={`shrink-0 rounded-full px-3.5 py-2 text-[14px] font-semibold transition active:scale-[0.97] ${scope === s.value ? "bg-jb text-black" : "bg-ink-800 text-white/70"}`}>
@@ -87,7 +91,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
           ))}
         </div>
 
-        <div className="mt-2">
+        <div className="mt-3">
           <Feed ref={feedRef} params={params} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
         </div>
       </div>
