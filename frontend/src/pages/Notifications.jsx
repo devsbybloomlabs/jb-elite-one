@@ -22,7 +22,7 @@ export default function Notifications() {
       <PageHeader title="Notifications" sub="Admin, urgent and standard alerts sent to you."
         actions={<>
           {["", "admin", "urgent", "standard"].map((t) => (
-            <Button key={t || "all"} variant={tier === t ? "primary" : "ghost"} onClick={() => setTier(t)}>{t || "All"}</Button>
+            <Button key={t || "all"} variant={tier === t ? "primary" : "ghost"} onClick={() => setTier(t)} className="capitalize">{t || "All"}</Button>
           ))}
           <Button variant="ghost" onClick={() => api.post("/notifications/read-all").then(reload, (e) => toast.error(errorText(e)))}>Mark all read</Button>
         </>} />
