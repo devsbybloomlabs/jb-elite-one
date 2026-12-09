@@ -178,7 +178,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       if (geo?.source) fd.append("source", geo.source);
       if (!geo && locReason === "denied") fd.append("permission", "denied");
       if (reason.trim()) fd.append("reason", reason.trim());
-      const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form: fd });
+      const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", kind: "clock", local: { action }, form: fd });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
       else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out"); }
       onOpenChange(false);

@@ -23,6 +23,7 @@ export default function ClockFeedCard({ className = "" }) {
         <p className="min-w-0 flex-1 truncate text-[15px] text-white">
           <span className="font-semibold">Done for today</span>{" "}
           <span className="tabular-nums text-white/70">{state.time_in ? `${hhmm(state.time_in)} to ` : "out at "}{hhmm(state.time_out)}</span>
+          {state.pending && <span className="text-amber-300"> · Waiting to send</span>}
         </p>
         <Link to="/account/work/attendance" className="inline-flex h-11 shrink-0 items-center rounded-full px-4 text-[14px] font-semibold text-jb-soft">Log</Link>
       </section>
@@ -36,6 +37,7 @@ export default function ClockFeedCard({ className = "" }) {
         <p className="min-w-0 flex-1 truncate text-[15px] text-white">
           <span className="font-semibold">Clocked in</span>{" "}
           <span className="tabular-nums text-white/70">{minutesIn < 1 ? "just now" : fmtMinutes(minutesIn)}<span className="hidden min-[400px]:inline"> · since {hhmm(state.time_in)}</span></span>
+          {state.pending && <span className="text-amber-300"> · Waiting to send</span>}
         </p>
         <button type="button" disabled={busy} onClick={() => begin("out")} data-testid="feed-clock-out"
           className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.1] px-4 text-[14px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-50">

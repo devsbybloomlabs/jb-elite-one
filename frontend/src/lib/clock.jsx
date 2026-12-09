@@ -8,7 +8,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { geoPermission, locateChecked } from "@/lib/geo";
-import { sendOrQueue } from "@/lib/offline";
+import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import { useAuth } from "@/lib/auth";
 import ClockDialog from "@/components/attendance/ClockDialog";
@@ -33,7 +33,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
 
 export function ClockProvider({ children }) {
   const { user } = useAuth();
-  const [state, setState] = useState(null);
+  const [server, setServer] = useState(null);
   const [version, setVersion] = useState(0);
   const [dialog, setDialog] = useState(null); // { action, note }
   const [busy, setBusy] = useState(false);
@@ -44,9 +44,21 @@ export function ClockProvider({ children }) {
   const reload = useCallback(async () => {
     try {
       const r = await api.get("/hr/me/clock");
-      if (live.current) setState(r.data);
+      if (live.current) setServer(r.data);
     } catch { /* keep the last state; offline */ }
   }, []);
+
+  // P20: what was clocked offline shows at once, with the time it was done, until it is delivered
+  const queued = usePending("clock");
+  const pending = useMemo(() => queued.filter((it) => it.status !== "failed"), [queued]);
+  const state = useMemo(() => {
+    if (!server || !pending.length) return server;
+    const out = { ...server, pending: true };
+    pending.forEach((it) => {
+      if (it.local?.action === "in") { out.time_in = it.captured_at; out.time_out = null; } else out.time_out = it.captured_at;
+    });
+    return out;
+  }, [server, pending]);
 
   useEffect(() => {
     reload();
@@ -57,9 +69,11 @@ export function ClockProvider({ children }) {
   }, [reload]);
 
   const changed = useCallback(async () => { await reload(); setVersion((v) => v + 1); }, [reload]);
+  useSentRefresh("clock", changed);
 
   const begin = useCallback(async (action) => {
     if (!state || busy) return;
+    if (state.pending && ((action === "in" && state.time_in) || (action === "out" && state.time_out))) return; // already saved offline
     if (action === "in" && state.photo_required) { setDialog({ action }); return; }
     const perm = await geoPermission();
     const mustAsk = window.isSecureContext && !!navigator.geolocation && (perm === "prompt" || perm === "unknown");
@@ -77,7 +91,7 @@ export function ClockProvider({ children }) {
         if (out?.fenced && out.inside === false) { setDialog({ action }); return; }
       }
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
-        form: { action, via: "web", captured_at: new Date().toISOString(), ...g } });
+        kind: "clock", local: { action }, form: { action, via: "web", captured_at: new Date().toISOString(), ...g } });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
       else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined); }
       await changed();
