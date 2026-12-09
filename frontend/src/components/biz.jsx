@@ -128,6 +128,27 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
   );
 }
 
+/** Ask before a request is withdrawn or something is undone. `const [confirmUi, ask] = useConfirm()`; render `{confirmUi}` once and
+ *  call `ask({ title, text, action }, () => doIt())`. The dialog says what happens and names the button for it. */
+export function useConfirm() {
+  const [req, setReq] = useState(null);
+  const ui = (
+    <Dialog open={!!req} onOpenChange={(o) => !o && setReq(null)}>
+      <DialogContent className="border-white/10 bg-ink-800 text-white sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{req?.title}</DialogTitle>
+          {req?.text && <DialogDescription className="text-white/60">{req.text}</DialogDescription>}
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="ghost" onClick={() => setReq(null)}>{req?.keep || "Keep it"}</Button>
+          <Button type="button" variant="danger" onClick={() => { const go = req.go; setReq(null); go(); }}>{req?.action || "Yes, cancel it"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+  return [ui, (opts, go) => setReq({ ...opts, go })];
+}
+
 /** Runs an API call, toasts the result. Returns [run, busyKey]. */
 export function useAction() {
   const [busy, setBusy] = useState(null);

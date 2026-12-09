@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction, useConfirm } from "@/components/biz";
 import { Figure, Figures, LEVEL_TONE, cycleLabel, money, thisMonth, timeOf, todayIso } from "./common";
 import { PayslipDialog } from "./Payroll";
 import { ClockProof, ST } from "./Attendance";
@@ -86,12 +86,13 @@ function Clock() {
 }
 
 function ApprovalLink({ id }) {
-  return id ? <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${id}`}>Approval</Link> : null;
+  return id ? <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${id}`}>Approval</Link> : null;
 }
 
 function MyLeave() {
   const { data, error, reload } = useApi("/hr/me/leave");
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const [f, setF] = useState(null);
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
@@ -101,6 +102,7 @@ function MyLeave() {
   const cancel = async (r) => { if (await run(r.id, () => api.post(`/hr/me/leave/${r.id}/cancel`), "Cancelled")) reload(); };
   return (
     <>
+      {confirmUi}
       <PageHeader title="My leave" sub={`Balances for ${new Date().getFullYear()}.`} actions={<Button onClick={() => setF({ type: data.types[0]?.type, start: todayIso(), end: todayIso(), reason: "" })}><Plus size={15} /> File leave</Button>} />
       <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4" aria-label="Leave balances">
         {data.balances.map((b) => (
@@ -114,7 +116,7 @@ function MyLeave() {
           { key: "days", label: "Days", className: "whitespace-nowrap text-right tabular-nums" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} />
-              {r.status === "pending" && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(r)}>Cancel</Button>}</span>) },
+              {r.status === "pending" && <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id} onClick={() => ask({ title: "Cancel this request?", text: "Your approver will no longer see it.", action: "Cancel the request" }, () => cancel(r))}>Cancel</Button>}</span>) },
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="File leave" busy={busy === "f"} onSubmit={file} submitLabel="File">
@@ -133,6 +135,7 @@ function MyLeave() {
 function MyOvertime() {
   const { data, error, reload } = useApi("/hr/me/overtime");
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const [f, setF] = useState(null);
   if (error) return <Alert>{error}</Alert>;
   const file = async () => {
@@ -141,6 +144,7 @@ function MyOvertime() {
   const cancel = async (r) => { if (await run(r.id, () => api.post(`/hr/me/overtime/${r.id}/cancel`), "Cancelled")) reload(); };
   return (
     <>
+      {confirmUi}
       <PageHeader title="My overtime" sub="Approved overtime is paid on the next payroll."
         actions={<Button onClick={() => setF({ date: todayIso(), hours: "2", kind: "regular", reason: "" })}><Plus size={15} /> File overtime</Button>} />
       <DataTable rows={data?.items} empty="No overtime filed yet."
@@ -149,7 +153,7 @@ function MyOvertime() {
           { key: "reason", label: "Reason", render: (r) => r.reason || "-" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} />
-              {r.status === "pending" && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(r)}>Cancel</Button>}</span>) },
+              {r.status === "pending" && <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id} onClick={() => ask({ title: "Cancel this request?", text: "Your approver will no longer see it.", action: "Cancel the request" }, () => cancel(r))}>Cancel</Button>}</span>) },
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="File overtime" busy={busy === "f"} onSubmit={file} submitLabel="File">

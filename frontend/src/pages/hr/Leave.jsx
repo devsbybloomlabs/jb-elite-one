@@ -5,7 +5,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Status, useAction } from "@/components/biz";
+import { Status, useAction, useConfirm } from "@/components/biz";
 import { CompanySelect } from "./common";
 import { fmtDay, fmtRange } from "../dayText";
 
@@ -20,19 +20,22 @@ export default function Leave() {
   const lv = useApi("/hr/leave", params);
   const ot = useApi("/hr/overtime", params);
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const cancel = async (kind, r) => {
     if (await run(r.id, () => api.post(`/hr/${kind}/${r.id}/cancel`), "Cancelled")) { lv.reload(); ot.reload(); }
   };
   const actions = (kind) => ({
     key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
       <span className="inline-flex gap-2">
-        {r.approval_id && <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${r.approval_id}`}>Approval</Link>}
-        {r.status === "pending" && can("hr", "edit") && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(kind, r)}>Cancel</Button>}
+        {r.approval_id && <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${r.approval_id}`}>Approval</Link>}
+        {r.status === "pending" && can("hr", "edit") && <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id}
+          onClick={() => ask({ title: `Cancel ${r.employee_name || "this"} ${kind === "leave" ? "leave" : "overtime"} request?`, text: "The employee is told, and the approval is closed.", action: "Cancel the request" }, () => cancel(kind, r))}>Cancel</Button>}
       </span>
     ),
   });
   return (
     <>
+      {confirmUi}
       <PageHeader title="Leave and overtime" sub="Filed by employees from self-service. Department heads approve in Approvals; approved leave marks attendance and approved overtime goes to payroll." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
