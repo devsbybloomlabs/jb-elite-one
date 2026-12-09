@@ -8,6 +8,10 @@ import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Status } from "@/components/biz";
 
+// SALES-22: what the rep does next with a quotation in this state
+const NEXT = { draft: (x) => (x.needs_approval ? "Request approval" : "Send to customer"), rejected: () => "Edit and resubmit",
+  pending_approval: () => "Waiting for the approver", approved: () => "Send to customer", sent: () => "Record the customer PO" };
+
 export default function Quotations() {
   const nav = useNavigate();
   const { can } = useAuth();
@@ -33,6 +37,7 @@ export default function Quotations() {
           { key: "number", label: "No.", className: "whitespace-nowrap font-mono text-xs" },
           { key: "customer_name", label: "Customer" },
           { key: "status", label: "Status", render: (x) => <span className="flex flex-wrap gap-1"><Status value={x.status} />{x.needs_approval && x.status === "draft" && <Badge tone="amber">approval not requested</Badge>}</span> },
+          { key: "next", label: "Next step", render: (x) => <span className="whitespace-nowrap text-xs text-white/60">{NEXT[x.status]?.(x) || ""}</span> },
           { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (x) => fmtMoney(x.total_minor, x.currency) },
           { key: "lead", label: "Lead time", render: (x) => (x.lead_time_days ? <span className="whitespace-nowrap">{`${x.lead_time_days} days`}</span> : "ex-stock") },
           { key: "valid_until", label: "Valid until", render: (x) => <span className="whitespace-nowrap">{x.valid_until ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(x.valid_until).slice(0, 10)}T00:00:00Z`)) : "-"}</span> },

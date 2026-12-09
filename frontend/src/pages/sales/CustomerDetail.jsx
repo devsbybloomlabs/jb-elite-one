@@ -136,7 +136,7 @@ export default function CustomerDetail() {
           {can("sales", "create") && <Button onClick={() => nav(`/sales/quotations/new?customer=${c.code}`)}><Plus size={15} /> New quotation</Button>}
         </>} />
       <Card className="mb-4">
-        <KeyVals items={[primary && ["Primary contact", <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <KeyVals items={[primary && ["Primary contact", <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>{primary.name}{primary.title ? `, ${primary.title}` : ""}</span>
             {primary.phone && <a className="text-jb-soft hover:underline" href={`tel:${primary.phone}`}>{primary.phone}</a>}
             {primary.email && <a className="text-jb-soft hover:underline" href={`mailto:${primary.email}`}>{primary.email}</a>}</span>],
