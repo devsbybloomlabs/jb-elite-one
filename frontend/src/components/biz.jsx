@@ -141,7 +141,7 @@ export function KeyVals({ items, narrow }) {
       {items.filter(Boolean).map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="flex items-center gap-1 text-xs text-white/40">{k}{typeof k === "string" && <InfoTip label={k} size={12} />}</dt>
-          <dd className="mt-0.5 truncate text-white/85">{v ?? "-"}</dd>
+          <dd className="mt-0.5 truncate text-white/85" title={typeof v === "string" || typeof v === "number" ? String(v) : undefined}>{v ?? "-"}</dd>
         </div>
       ))}
     </dl>
