@@ -1,44 +1,359 @@
-import { useState } from "react";
+/**
+ * Account and security (P15, BugSmash #11). Grouped like iOS Settings: one calm column of rounded groups, each row
+ * shows its state and opens its own small editor in place. Profile, sign-in and security (password, two-factor,
+ * signed-in devices), notifications, appearance, privacy and location, and signing out everywhere.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { Bell, Camera, ChevronDown, KeyRound, Laptop, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sun, UserRound } from "lucide-react";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { roleLabel } from "@/lib/format";
+import { roleLabel, timeAgo } from "@/lib/format";
+import { useTheme } from "@/lib/theme";
 import MfaSetup from "@/pages/MfaSetup";
-import { Alert, Button, Input, PageHeader } from "@/components/ui";
+import Avatar from "@/components/layout/Avatar";
+import { Alert, Button, Input } from "@/components/ui";
+import { Switch } from "@/components/ui/shadcn/switch";
 
-export default function Account() {
-  const { user } = useAuth();
+/* ---------- building blocks ---------- */
+
+function Section({ title, note, children }) {
+  return (
+    <section aria-label={title} className="mb-7">
+      <h2 className="mb-2 px-4 text-[13px] font-semibold text-white/50">{title}</h2>
+      <div className="flex flex-col gap-px rounded-3xl bg-white/[0.045] p-1.5">{children}</div>
+      {note && <p className="mt-2 px-4 text-xs leading-relaxed text-white/40">{note}</p>}
+    </section>
+  );
+}
+
+/** A settings row. With children it is a disclosure: the editor opens below it. */
+function Row({ icon: Icon, title, value, tone, children, defaultOpen = false, onToggle, id }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const expandable = children !== undefined;
+  const head = (
+    <>
+      <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-jb/15 text-jb-soft"><Icon size={18} strokeWidth={2.1} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">{title}</span>
+        {value && <span className={`mt-0.5 block text-[13px] ${tone === "good" ? "text-emerald-300" : tone === "warn" ? "text-amber-300" : "text-white/50"}`}>{value}</span>}
+      </span>
+      {expandable && <ChevronDown size={17} aria-hidden className={`shrink-0 text-white/30 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
+    </>
+  );
+  return (
+    <div id={id} className="rounded-2xl">
+      {expandable ? (
+        <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); onToggle?.(!open); }}
+                className="flex w-full items-center gap-3.5 rounded-2xl px-3 py-3 text-left transition-colors hover:bg-white/[0.05] active:scale-[0.99]">{head}</button>
+      ) : <div className="flex items-center gap-3.5 px-3 py-3">{head}</div>}
+      {expandable && (
+        <div className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+          <div className="overflow-hidden">
+            <div inert={open ? undefined : true} className="px-3 pb-4 pt-1">{children}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Toggle = ({ label, checked, onChange, disabled }) => (
+  <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-2 transition-colors hover:bg-white/[0.04]">
+    <span className="text-[15px]">{label}</span>
+    <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={label} />
+  </label>
+);
+
+/* ---------- profile ---------- */
+
+// a phone photo is megabytes; keep a 256 px square so it travels with the profile
+function squarePhoto(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(img.width, img.height);
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file is not a picture")); };
+    img.src = url;
+  });
+}
+
+function Profile() {
+  const { user, reload } = useAuth();
+  const [form, setForm] = useState({ name: user?.name || "", phone: user?.phone || "" });
+  const [busy, setBusy] = useState(false);
+  const file = useRef(null);
+  const dirty = form.name.trim() !== (user?.name || "") || form.phone.trim() !== (user?.phone || "");
+
+  const save = async (patch, ok) => {
+    setBusy(true);
+    try {
+      await api.patch("/auth/me/profile", patch);
+      await reload();
+      toast.success(ok);
+    } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
+  };
+  const pick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try { await save({ photo: await squarePhoto(f) }, "Photo updated"); } catch (err) { toast.error(err.message); }
+  };
+
+  return (
+    <section aria-label="Profile" className="mb-7 rounded-3xl bg-white/[0.045] p-5">
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={() => file.current?.click()} aria-label="Change photo"
+                className="group relative shrink-0 rounded-full transition-transform active:scale-95">
+          <Avatar user={user} size={84} />
+          <span className="absolute -bottom-0.5 -right-0.5 grid h-8 w-8 place-items-center rounded-full bg-jb text-black ring-4 ring-ink-800"><Camera size={15} /></span>
+        </button>
+        <input ref={file} type="file" accept="image/*" className="hidden" onChange={pick} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xl font-bold leading-tight">{user?.name}</p>
+          <p className="mt-0.5 truncate text-sm text-white/50">{user?.email}</p>
+          <p className="mt-0.5 text-sm text-white/50">{user?.role_ids?.map(roleLabel).join(", ")}</p>
+          {user?.photo && (
+            <button type="button" onClick={() => save({ photo: "" }, "Photo removed")} className="mt-1.5 text-xs font-semibold text-jb-soft hover:underline">Remove photo</button>
+          )}
+        </div>
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); save({ name: form.name, phone: form.phone }, "Profile saved"); }} className="mt-5 grid gap-3 sm:grid-cols-2">
+        <Input label="Name" required maxLength={80} autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <Input label="Mobile number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+63 9XX XXX XXXX" maxLength={40} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+        <div className="sm:col-span-2"><Button type="submit" busy={busy} disabled={!dirty}>Save</Button></div>
+      </form>
+    </section>
+  );
+}
+
+/* ---------- security ---------- */
+
+function PasswordEditor() {
   const [pw, setPw] = useState({ current_password: "", new_password: "" });
   const [msg, setMsg] = useState({});
-  const change = async (e) => {
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
     e.preventDefault();
+    setBusy(true);
     try {
       const { data } = await api.post("/auth/password", pw);
       setToken(data.access_token);
       setPw({ current_password: "", new_password: "" });
-      setMsg({ ok: "Password changed. Other sessions were signed out." });
-    } catch (err) {
-      setMsg({ err: errorText(err) });
-    }
+      setMsg({ ok: "Password changed. Your other devices were signed out." });
+    } catch (err) { setMsg({ err: errorText(err) }); } finally { setBusy(false); }
   };
   return (
-    <>
-      <PageHeader title="Account and security" sub={`${user?.email} · ${user?.role_ids?.map(roleLabel).join(", ")}`} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card p-5">
-          <h2 className="mb-4 font-semibold">Multi-factor sign-in</h2>
-          <MfaSetup embedded />
+    <form onSubmit={submit} className="space-y-3">
+      <Input label="Current password" type="password" autoComplete="current-password" required value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} />
+      <Input label="New password" type="password" autoComplete="new-password" minLength={10} required hint="At least 10 characters" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
+      <Alert>{msg.err}</Alert>
+      <Alert kind="info">{msg.ok}</Alert>
+      <Button type="submit" busy={busy}>Change password</Button>
+    </form>
+  );
+}
+
+function MfaEditor() {
+  const { user, reload } = useAuth();
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!user?.mfa_enabled) return <MfaSetup embedded />;
+  const off = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    try {
+      await api.post("/auth/mfa/disable", { code });
+      setCode("");
+      await reload();
+      toast.success("Two-factor sign-in is off. Set it up again to reset your authenticator.");
+    } catch (e2) { setErr(errorText(e2)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={off} className="space-y-3">
+      <p className="text-sm text-white/60">To reset your authenticator, turn two-factor sign-in off with a code from the app you use now, then set it up again with the new phone.</p>
+      <Input label="6-digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+      <Alert>{err}</Alert>
+      <Button type="submit" variant="danger" busy={busy}>Turn off to reset</Button>
+    </form>
+  );
+}
+
+function Devices() {
+  const [items, setItems] = useState(null);
+  const load = useCallback(() => api.get("/auth/sessions").then((r) => setItems(r.data.items)).catch(() => setItems([])), []);
+  useEffect(() => { load(); }, [load]);
+  const end = async (id) => {
+    try { await api.delete(`/auth/sessions/${id}`); toast.success("Signed out of that device"); load(); } catch (e) { toast.error(errorText(e)); }
+  };
+  const endOthers = async () => {
+    try {
+      const { data } = await api.post("/auth/sessions/end-others");
+      setToken(data.access_token);
+      toast.success("Signed out of every other device");
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+  };
+  const others = (items || []).filter((s) => !s.current).length;
+  return (
+    <div className="space-y-1">
+      {items === null && <p className="px-1 py-3 text-sm text-white/40">Loading</p>}
+      {(items || []).map((s) => {
+        const Icon = /iPhone|iPad|Android/.test(s.device) ? Smartphone : Laptop;
+        return (
+          <div key={s.id} className="flex items-center gap-3 rounded-xl px-1 py-2">
+            <Icon size={18} aria-hidden className="shrink-0 text-white/40" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14px] font-semibold">{s.device}{s.current && <span className="ml-2 rounded-full bg-jb/15 px-2 py-0.5 text-[11px] font-bold text-jb-soft">This device</span>}</p>
+              <p className="text-xs text-white/45">{s.current ? "Active now" : `Last active ${timeAgo(s.last_seen)}`}{s.ip ? ` · ${s.ip}` : ""}</p>
+            </div>
+            {!s.current && <button type="button" onClick={() => end(s.id)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/10 active:scale-95">Sign out</button>}
+          </div>
+        );
+      })}
+      {items && items.length === 0 && <p className="px-1 py-3 text-sm text-white/40">Nothing to show yet.</p>}
+      {others > 0 && <div className="pt-2"><Button variant="ghost" onClick={endOthers}>Sign out of the other {others === 1 ? "device" : `${others} devices`}</Button></div>}
+    </div>
+  );
+}
+
+/* ---------- notifications ---------- */
+
+const TIERS = [
+  { key: "urgent", title: "Urgent", note: "Things that cannot wait: approvals due, SLA breaches, stock-outs.", channels: [["email", "Email"], ["push", "Push to my phone"]] },
+  { key: "admin", title: "Announcements", note: "Notices from administrators.", channels: [["email", "Email"]] },
+];
+
+function Notifications() {
+  const { user, reload } = useAuth();
+  const prefs = user?.prefs?.notify || {};
+  const [devices, setDevices] = useState([]);
+  useEffect(() => { api.get("/devices/mine").then((r) => setDevices(r.data.items)).catch(() => {}); }, []);
+  const set = async (tier, ch, on) => {
+    try {
+      await api.patch("/auth/me/prefs", { notify: { ...prefs, [tier]: { ...(prefs[tier] || {}), [ch]: on } } });
+      await reload();
+    } catch (e) { toast.error(errorText(e)); }
+  };
+  return (
+    <Section title="Notifications" note="Everything always lands in your Notifications list in the app. These choices only change email and phone alerts.">
+      {TIERS.map((t) => (
+        <Row key={t.key} icon={Bell} title={t.title} value={t.note} defaultOpen>
+          <div className="flex flex-col">
+            {t.channels.map(([ch, label]) => <Toggle key={ch} label={label} checked={prefs[t.key]?.[ch] !== false} onChange={(on) => set(t.key, ch, on)} />)}
+          </div>
+        </Row>
+      ))}
+      <Row icon={Smartphone} title="Phones signed in for alerts" value={devices.length ? devices.map((d) => `${d.platform === "ios" ? "iPhone" : d.platform === "android" ? "Android" : "Browser"} · ${timeAgo(d.last_seen)}`).join("  ·  ") : "None yet. Open the JB Elite One app on your phone and allow notifications."} />
+    </Section>
+  );
+}
+
+/* ---------- appearance, privacy ---------- */
+
+function Appearance() {
+  const { pref, setPref } = useTheme();
+  const opts = [["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "Same as device", Monitor]];
+  return (
+    <Section title="Appearance">
+      <Row icon={Palette} title="Theme" value="JB Elite One remembers it on every device you sign in on.">
+        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
+          {opts.map(([v, label, I]) => (
+            <button key={v} type="button" role="radio" aria-checked={pref === v} onClick={() => setPref(v)}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-[13px] font-semibold transition-colors active:scale-[0.97] ${pref === v ? "bg-white/[0.14] text-white" : "text-white/55 hover:text-white"}`}>
+              <I size={15} aria-hidden /> <span className="truncate">{label}</span>
+            </button>
+          ))}
         </div>
-        <form onSubmit={change} className="card space-y-3 p-5">
-          <h2 className="font-semibold">Change password</h2>
-          <Input label="Current password" type="password" autoComplete="current-password" required value={pw.current_password}
-                 onChange={(e) => setPw({ ...pw, current_password: e.target.value })} />
-          <Input label="New password" type="password" autoComplete="new-password" minLength={10} required hint="At least 10 characters"
-                 value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
-          <Alert>{msg.err}</Alert>
-          <Alert kind="info">{msg.ok}</Alert>
-          <Button type="submit">Change password</Button>
-        </form>
-      </div>
-    </>
+      </Row>
+    </Section>
+  );
+}
+
+function Privacy() {
+  const [notice, setNotice] = useState(null);
+  const [loc, setLoc] = useState(null);
+  useEffect(() => {
+    api.get("/hr/me/privacy").then((r) => setNotice(r.data)).catch(() => {});
+    api.get("/location/consent").then((r) => setLoc(r.data)).catch(() => {});
+  }, []);
+  const accept = async () => {
+    try { await api.post("/hr/me/privacy/accept", { version: notice.version }); setNotice({ ...notice, accepted: true }); toast.success("Thank you. Saved."); } catch (e) { toast.error(errorText(e)); }
+  };
+  const setConsent = async (granted) => {
+    try { setLoc((await api.post("/location/consent", { granted, version: loc.version })).data); } catch (e) { toast.error(errorText(e)); }
+  };
+  if (!notice && !loc) return null;
+  return (
+    <Section title="Privacy and location" note="Your photo and location at clock-in are used only to confirm attendance. You can ask HR for a copy or a correction at any time.">
+      {notice && (
+        <Row icon={ShieldCheck} title="Clock-in privacy notice" value={notice.accepted ? "You accepted this notice" : "Waiting for your OK"} tone={notice.accepted ? "good" : "warn"}>
+          <p className="text-sm leading-relaxed text-white/65">{notice.text}</p>
+          {!notice.accepted && <div className="mt-3"><Button onClick={accept}>I have read it and accept</Button></div>}
+        </Row>
+      )}
+      {loc?.eligible && (
+        <Row icon={MapPin} title="Share my location while clocked in" value={loc.granted ? "On, only while you are clocked in" : "Off"} tone={loc.granted ? "good" : undefined}>
+          <p className="mb-2 text-sm leading-relaxed text-white/65">{loc.text}</p>
+          <Toggle label="Share my location while clocked in" checked={!!loc.granted} onChange={setConsent} />
+        </Row>
+      )}
+    </Section>
+  );
+}
+
+/* ---------- page ---------- */
+
+export default function Account() {
+  const { user, logout } = useAuth();
+  const nav = useNavigate();
+  const [confirm, setConfirm] = useState(false);
+  const everywhere = async () => {
+    try { await api.post("/auth/sessions/end-all"); } catch (e) { toast.error(errorText(e)); return; }
+    logout();
+    nav("/", { replace: true });
+  };
+  return (
+    <div className="mx-auto w-full max-w-2xl pb-6">
+      <h1 className="mb-5 text-[28px] font-bold leading-tight tracking-tight">Account and security</h1>
+      <Profile />
+
+      <Section title="Sign-in and security">
+        <Row icon={KeyRound} title="Password" value="Change it any time. Other devices are signed out when you do.">
+          <PasswordEditor />
+        </Row>
+        <Row icon={ShieldCheck} title="Two-factor sign-in" value={user?.mfa_enabled ? "On" : "Off. Add a second step to protect your account."} tone={user?.mfa_enabled ? "good" : "warn"}>
+          <MfaEditor />
+        </Row>
+        <Row icon={Laptop} title="Where you are signed in" value="Devices that can open your account right now." defaultOpen>
+          <Devices />
+        </Row>
+      </Section>
+
+      <Notifications />
+      <Appearance />
+      <Privacy />
+
+      <Section title="Sign out">
+        <Row icon={UserRound} title="Sign out everywhere" value="Ends every session, this device included. You will sign in again with your password.">
+          {confirm ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="danger" onClick={everywhere}><LogOut size={15} /> Yes, sign out everywhere</Button>
+              <Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+            </div>
+          ) : <Button variant="danger" onClick={() => setConfirm(true)}>Sign out everywhere</Button>}
+        </Row>
+      </Section>
+    </div>
   );
 }
