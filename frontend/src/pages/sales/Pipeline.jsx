@@ -108,7 +108,7 @@ function Segmented({ value, onChange, options }) {
     <div role="group" aria-label="Whose deals" className="inline-flex rounded-full bg-white/[0.07] p-0.5">
       {options.map((o) => (
         <button key={String(o.value)} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${value === o.value ? "bg-jb text-[#fff] shadow-sm" : "text-white/65 hover:text-white"}`}>
+          className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${value === o.value ? "bg-jb text-black shadow-sm" : "text-white/65 hover:text-white"}`}>
           {o.label}
         </button>
       ))}

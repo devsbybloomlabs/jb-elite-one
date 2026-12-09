@@ -52,7 +52,7 @@ const initials = (name) => (name || "").split(/\s+/).filter(Boolean).slice(0, 2)
 
 function Money({ byCurrency }) {
   const entries = Object.entries(byCurrency).filter(([, v]) => v > 0);
-  if (!entries.length) return <span className="text-white/35">No value yet</span>;
+  if (!entries.length) return <span className="text-white/55">No value yet</span>;
   return <span title={entries.map(([c, v]) => fmtMoney(v, c)).join(" + ")}>{entries.map(([c, v]) => fmtCompact(v, c)).join(" + ")}</span>;
 }
 
@@ -62,10 +62,10 @@ function CardFace({ o, staleDays, lifted, children, onOpen }) {
       <p className="truncate pr-[84px] [@media(pointer:coarse)]:pr-10 text-[12px] leading-4 text-white/50">{o.customer_name}</p>
       <p className="mt-1 line-clamp-2 [@media(pointer:coarse)]:pr-9 text-[14px] font-medium leading-[1.3] text-white">{o.title}</p>
       <div className="mt-2.5 flex items-center gap-2 text-[12px]">
-        <span className="text-[14px] font-semibold tabular-nums text-white">{o.value_minor ? fmtMoney(o.value_minor, o.currency) : <span className="font-normal text-white/35">No value</span>}</span>
+        <span className="text-[14px] font-semibold tabular-nums text-white">{o.value_minor ? fmtMoney(o.value_minor, o.currency) : <span className="font-normal text-white/55">No value</span>}</span>
         {o.rfq && <span className="rounded-full bg-jb/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-jb-soft">RFQ</span>}
       </div>
-      <div className="mt-2.5 flex items-center gap-2 text-[12px] text-white/45">
+      <div className="mt-2.5 flex items-center gap-2 text-[12px] text-white/55">
         {o.owner?.name && (
           <span title={o.owner.name} className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-jb/20 text-[10px] font-semibold text-jb-soft">{initials(o.owner.name)}</span>
         )}
