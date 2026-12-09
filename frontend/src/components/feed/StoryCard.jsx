@@ -9,6 +9,8 @@ import { api, activityFileUrl, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import PlaceButton, { PlacePreview } from "@/components/PlaceButton";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
+import { useAuth } from "@/lib/auth";
+import { useLive } from "@/lib/live";
 import { useAvatarUrl } from "@/lib/avatars";
 
 
@@ -174,6 +176,7 @@ const REACTIONS = [{ type: "like", label: "Like", Icon: ThumbsUp }, { type: "cel
 export function Reactions({ post, large = false }) {
   const [counts, setCounts] = useState(post.reactions || {});
   const [mine, setMine] = useState(post.my_reactions || []);
+  useLive("reaction", (e) => { if (e.post_id === post.id && e.reactions) setCounts(e.reactions); });  // P18A: others' reactions show at once
   const toggle = async (type) => {
     const on = !mine.includes(type);
     setMine((m) => (on ? [...m, type] : m.filter((t) => t !== type)));
@@ -215,9 +218,17 @@ export function whenShort(iso) {
   return `${day}, ${t}`;
 }
 
+/** The comment count of a post, kept current when someone else comments (P18A). */
+export function useLiveCount(post) {
+  const { user } = useAuth();
+  const [count, setCount] = useState(post.comment_count || 0);
+  useLive("comment", (e) => { if (e.post_id === post.id && e.actor_id !== user?.id) setCount((c) => c + 1); });
+  return [count, setCount];
+}
+
 export default function StoryCard({ post }) {
   const [open, setOpen] = useState(false);
-  const [count, setCount] = useState(post.comment_count || 0);
+  const [count, setCount] = useLiveCount(post);
   const linked = (post.tags || []).filter((t) => t.type !== "activity");
   const activity = (post.tags || []).filter((t) => t.type === "activity");
   const verb = VERB[post.kind] ?? "";

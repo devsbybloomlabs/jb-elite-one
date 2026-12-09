@@ -1,6 +1,7 @@
 /** The unread notification count, polled once for the whole shell (bell, avatar dot and the bottom bar all read it). */
 import { useEffect, useSyncExternalStore } from "react";
 import { api, getToken } from "@/lib/api";
+import { onLive } from "@/lib/live";
 
 let count = 0;
 let users = 0;
@@ -14,6 +15,10 @@ export async function refreshUnread() {
     if (next !== count) { count = next; listeners.forEach((l) => l()); }
   } catch { /* offline: keep the last count */ }
 }
+
+// a new notification (P18A) or a reconnect updates the count at once; the 30 second poll stays as the fallback
+onLive("notification", refreshUnread);
+onLive("resync", refreshUnread);
 
 const subscribe = (l) => {
   listeners.add(l);

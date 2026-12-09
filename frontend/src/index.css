@@ -190,6 +190,12 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
 .feed-in { animation: feed-in 0.18s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .feed-in { animation: none; } }
 
+/* P18A: the "N new posts" pill drops in with a small spring (the same curve as the sheets and swipe rows) */
+@keyframes pill-in { from { opacity: 0; transform: translateY(-14px) scale(0.92); } to { opacity: 1; transform: none; } }
+.pill-in { animation: pill-in 0.42s cubic-bezier(0.32, 0.72, 0, 1) both; }
+@media (prefers-reduced-motion: reduce) { .pill-in { animation: none; } }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+
 @keyframes composer-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @keyframes rise {

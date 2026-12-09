@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { presencePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
-import { PresenceCtx, STATE_LABEL } from "@/lib/presence";
+import { PresenceCtx, STATE_LABEL, usePresenceLive } from "@/lib/presence";
 import { Avatar } from "@/components/feed/StoryCard";
 import PlaceButton from "@/components/PlaceButton";
 import InfoTip from "@/components/ui/InfoTip";
@@ -14,7 +14,8 @@ const SHOWN = 8;
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 
 export default function WhosIn({ department, refreshKey }) {
-  const { data } = useApi("/activity/presence", { department, refreshKey });
+  const { data, reload } = useApi("/activity/presence", { department, refreshKey });
+  usePresenceLive(reload);  // someone came online or clocked in: update at once (P18A)
   const [all, setAll] = useState(false);
   const [broken, setBroken] = useState({});
   if (!data?.items?.length) return null;

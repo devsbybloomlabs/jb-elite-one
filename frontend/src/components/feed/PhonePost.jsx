@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/
 import { activityFileUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
-import { Attachments, Avatar, Comments, Reactions, Report, TagText, WhereMap, tagHref, whenShort } from "@/components/feed/StoryCard";
+import { Attachments, Avatar, Comments, Reactions, Report, TagText, WhereMap, tagHref, useLiveCount, whenShort } from "@/components/feed/StoryCard";
 import ItineraryRows, { useItinerary } from "@/components/feed/ItineraryRows";
 import PlaceButton, { LocationDialog } from "@/components/PlaceButton";
 
@@ -59,7 +59,7 @@ export default function PhonePost({ post }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [map, setMap] = useState(false);
-  const [count, setCount] = useState(post.comment_count || 0);
+  const [count, setCount] = useLiveCount(post);
   const itin = useItinerary();
   const linked = (post.tags || []).filter((t) => t.type !== "activity");
   const activity = (post.tags || []).filter((t) => t.type === "activity");
