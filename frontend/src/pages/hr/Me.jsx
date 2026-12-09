@@ -62,7 +62,7 @@ function Clock() {
         <div className="min-w-0">
           <p className="text-sm text-white/60">Today, {fmtDay(data.date)}</p>
           <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight">{t?.time_in ? timeOf(t.time_in) : "--:--"}<span className="text-white/30"> to </span>{t?.time_out ? timeOf(t.time_out) : "--:--"}</p>
-          <p className="mt-1 text-sm text-white/60">{t ? <><ST v={t.status} />{t.late_minutes ? ` ${t.late_minutes} min late` : ""}{t.hours ? ` · ${t.hours} h` : ""}</> : "Not clocked in yet"}</p>
+          <div className="mt-1 flex items-center gap-1.5 text-sm text-white/60">{t ? <><ST v={t.status} />{t.late_minutes ? ` ${t.late_minutes} min late` : ""}{t.hours ? ` · ${t.hours} h` : ""}</> : "Not clocked in yet"}</div>
         </div>
         <div className="flex gap-2">
           {!t?.time_in && t?.status !== "leave" && <Button busy={busy} onClick={() => clock("in")}><LogIn size={16} /> Clock in</Button>}
