@@ -3,6 +3,19 @@
  * { title, text, how, action } when the popover title must differ from the label. Keys are lower case labels.
  */
 const DATA = {
+  // P21 first screens (/today)
+  "my open tasks": ["Tasks assigned to you that are not done yet: not started, in progress or on hold.", "Counts your tasks in those three states; the line under it says how many are past their due time.", "Open the list and finish or reschedule the late ones first."],
+  "waiting for your approval": ["Approvals where you decide the step they are on now. Your own requests never count.", "The same list as Sign-off Desk > Waiting on me.", "Open Sign-off Desk and decide the oldest first."],
+  "my open deals": ["Your deals that are not won or lost yet.", "Deals you own in Lead, RFQ received or Quoted. Quiet ones have had no change for the feed rule's number of days (14 by default).", "Open the quiet deals and log what happened, or mark them lost with a reason."],
+  "my open quotations": ["Quotations you prepared that the customer can still accept: draft, waiting for approval, approved or sent.", "Counts your quotations in those states; drafts are the ones not sent yet.", "Send the drafts, and follow up on the ones already sent."],
+  "my visits today": ["Customer visits planned for you today.", "Visits with today's date, not cancelled. Overdue means the planned time has passed and nobody checked in.", "Check in when you arrive, or move the visit if plans changed."],
+  "my open jobs": ["Work orders assigned to you that are not finished.", "Counts your jobs that are scheduled, en route, on site or paused.", "Open My jobs and work through today's first."],
+  "target this month": ["Your PO value this month as a share of your monthly sales target.", "PO value (in PHP) from customer orders booked this month, divided by your target from the sales targets rule.", "Open My KPIs to see what is behind it and the trend."],
+  "today's visits": ["Your visits planned for today, earliest first.", "Overdue means the planned time has passed with no check-in; Checked in and Done follow the visit's status.", "Tap a visit to check in or move it."],
+  "deals waiting on you": ["Quotations and quoted deals where the next move is yours.", "Drafts not sent, approved quotations not sent, sent quotations with a follow-up due (rule quote_follow_up_days) and quoted deals gone quiet.", "Do the step the line names, oldest first."],
+  "quotations waiting on you": ["The oldest quotations whose next step is yours.", "Same rules as Deals waiting on you, top three.", "Open it and do the step it names."],
+  "tasks due": ["Your unfinished tasks due today or already late.", "Tasks assigned to you with a due time before tonight.", "Finish them, or move the due date if it changed."],
+  "what needs you": ["At most three things that need you now, most urgent first.", "Comes from your approvals, late visits, quotations and tasks; each opens the one record.", "Work down the list; the rest wait on their pages."],
   // ---- Home ----
   "unfinished tasks": ["Tasks assigned to you that are not completed or abandoned.", "Counts not started, in progress and on hold.", "Open The Desk > Tasks and finish or reschedule the oldest first. Mark a task on hold if you are waiting on someone."],
   "unfinished task": ["Tasks assigned to you that are not completed or abandoned.", "Counts not started, in progress and on hold.", "Open The Desk > Tasks and finish or reschedule the oldest first."],

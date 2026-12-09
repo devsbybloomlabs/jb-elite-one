@@ -20,6 +20,10 @@ def figure(d, key):
     return next((f for f in d["figures"] if f["key"] == key), None)
 
 
+def section(who, key):
+    return ok(requests.get(f"{BASE}/today/sections/{key}", headers=h(who)))
+
+
 def test_today_shape_for_every_role():
     for who in ROLES:
         d = today(who)
@@ -45,6 +49,12 @@ def test_today_sections_follow_rbac():
     assert "my_open_deals" not in hr
 
 
+def test_one_section_is_built_for_the_caller_and_hides_forbidden_ones():
+    assert section("hr", "waiting_on_me")["kind"] == "figure"
+    assert requests.get(f"{BASE}/today/sections/my_open_deals", headers=h("hr")).status_code == 404  # no sales access
+    assert requests.get(f"{BASE}/today/sections/nope", headers=h("admin")).status_code == 404
+
+
 def test_today_sections_kind_filter():
     items = ok(requests.get(f"{BASE}/today/sections?kind=needs", headers=h("admin")))["items"]
     assert items and all(s["kind"] == "needs" for s in items)
@@ -52,20 +62,19 @@ def test_today_sections_kind_filter():
 
 
 def test_today_tasks_are_the_callers_own():
-    rep_before = figure(today("rep.ph"), "my_open_tasks")["count"]
-    mgr_before = figure(today("salesmgr"), "my_open_tasks")["count"]
+    rep_before = section("rep.ph", "my_open_tasks")["count"]
+    mgr_before = section("salesmgr", "my_open_tasks")["count"]
     rep_id = ok(requests.get(f"{BASE}/auth/me", headers=h("rep.ph")))["user"]["id"]
     due = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     t = ok(requests.post(f"{BASE}/comms/tasks", headers=h("salesmgr"), json={
         "title": uniq("P21 today task"), "assignee_id": rep_id, "due_at": due}))
     try:
-        rep = today("rep.ph")
-        assert figure(rep, "my_open_tasks")["count"] == rep_before + 1
-        assert figure(rep, "my_open_tasks")["tone"] == "red"  # it is overdue
-        assert figure(today("salesmgr"), "my_open_tasks")["count"] == mgr_before
+        rep = section("rep.ph", "my_open_tasks")
+        assert rep["count"] == rep_before + 1 and rep["tone"] == "red"  # it is overdue
+        assert section("salesmgr", "my_open_tasks")["count"] == mgr_before
     finally:
         requests.post(f"{BASE}/comms/tasks/{t['id']}/status", headers=h("salesmgr"), json={"status": "abandoned"})
-    assert figure(today("rep.ph"), "my_open_tasks")["count"] == rep_before
+    assert section("rep.ph", "my_open_tasks")["count"] == rep_before
 
 
 def test_today_waiting_on_me_matches_the_ceo_simple_view():

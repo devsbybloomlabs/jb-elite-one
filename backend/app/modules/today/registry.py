@@ -29,18 +29,19 @@ class Section:
     build: Builder | None = None
     help: str = ""  # one line for the studio's suggestion chips and the glossary
     keywords: tuple[str, ...] = field(default_factory=tuple)  # the mock studio planner matches these
+    more: str = ""  # needs sections: the full list behind "N more"
 
 
 SECTIONS: dict[str, Section] = {}
 
 
 def section(key: str, label: str, kind: str, module: str, action: str = "view", help: str = "",
-            keywords: tuple[str, ...] = ()):
+            keywords: tuple[str, ...] = (), more: str = ""):
     if kind not in ("figure", "needs", "list"):
         raise ValueError("kind must be figure, needs or list")
 
     def wrap(fn: Builder) -> Builder:
-        SECTIONS[key] = Section(key, label, kind, module, action, fn, help, keywords)
+        SECTIONS[key] = Section(key, label, kind, module, action, fn, help, keywords, more)
         return fn
     return wrap
 

@@ -80,7 +80,7 @@ async def my_visits_today(user: dict, day: date):
     late = sum(is_overdue(v, t) for v in rows)
     done = sum(v["status"] in ("checked_in", "completed") for v in rows)
     return {"count": len(rows), "sub": f"{late} overdue" if late else f"{done} done",
-            "tone": "red" if late else None, "link": "/field?mine=1"}
+            "tone": "red" if late else None, "link": "/field"}
 
 
 @section("my_open_jobs", "My open jobs", "figure", "service", help="Work orders assigned to you that are not finished",
@@ -91,13 +91,13 @@ async def my_open_jobs(user: dict, day: date):
     q = {"engineer.id": user["_id"], "status": {"$in": list(WO_OPEN)}}
     n = await db.work_orders.count_documents(q)
     today = await db.work_orders.count_documents({**q, "scheduled_start": {"$gte": start, "$lt": end}})
-    return {"count": n, "sub": f"{today} today", "link": "/service/work-orders?mine=1"}
+    return {"count": n, "sub": f"{today} today", "link": "/service/my"}
 
 
 # ---------- needs you ----------
 
 @section("approvals_waiting", "Waiting for your sign-off", "needs", "approvals",
-         help="The oldest approvals where you decide the current step", keywords=("approval", "sign-off"))
+         help="The oldest approvals where you decide the current step", keywords=("approval", "sign-off"), more="/approvals")
 async def approvals_waiting(user: dict, day: date):
     rows = sorted(await approvals_core.waiting_on(user, scope_filter(user)),
                   key=lambda d: d.get("step_started_at") or d["created_at"])
@@ -109,7 +109,7 @@ async def approvals_waiting(user: dict, day: date):
 
 
 @section("overdue_tasks", "Overdue tasks", "needs", "comms", help="Your tasks past their due time",
-         keywords=("overdue", "late task"))
+         keywords=("overdue", "late task"), more="/comms/tasks")
 async def overdue_tasks(user: dict, day: date):
     from app.modules.comms.tasks import ACTIVE
     rows = [t async for t in db.tasks.find({"assigned_to.id": user["_id"], "status": {"$in": ACTIVE},
@@ -121,7 +121,7 @@ async def overdue_tasks(user: dict, day: date):
 
 
 @section("overdue_visits", "Overdue visits", "needs", "field", help="Planned visits whose time has passed with no check-in",
-         keywords=("overdue visit", "late visit", "missed visit"))
+         keywords=("overdue visit", "late visit", "missed visit"), more="/field")
 async def overdue_visits(user: dict, day: date):
     start, _ = _day(day)
     rows = [v async for v in db.visits.find({"rep.id": user["_id"], "status": "planned",

@@ -16,7 +16,9 @@ export default function TodayFigure({ n }) {
   const body = (
     <>
       <span className={`block text-[28px] font-bold leading-none tracking-tight tabular-nums sm:text-[34px] ${TONE[n.tone] || "text-white"}`}>
-        {n.count == null
+        {n.display != null
+          ? <CountUp value={n.display} />
+          : n.count == null
           ? <><span className="mr-1 text-[15px] font-semibold text-white/50">PHP</span><CountUp className="whitespace-nowrap" value={php(n.value_minor).replace("PHP ", "")} /></>
           : <CountUp value={n.count} />}
       </span>

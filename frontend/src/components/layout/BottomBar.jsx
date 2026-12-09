@@ -14,6 +14,7 @@ import { openAce } from "@/components/layout/AceLauncher";
 import Avatar from "@/components/layout/Avatar";
 import { openMe } from "@/components/layout/MeSheet";
 import { useAuth } from "@/lib/auth";
+import { landingPath } from "@/lib/landing";
 import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
 import { primaryModule } from "@/lib/landing";
@@ -95,7 +96,7 @@ export default function BottomBar({ lastPaths }) {
 
   const PrimaryIcon = MODULE_META[primary]?.icon;
   const tabs = [
-    { key: "home", active: pathname === "/home" || pathname.startsWith("/home/") },
+    { key: "home", active: pathname === "/home" || pathname.startsWith("/home/") || pathname === "/today" },
     primary && PrimaryIcon && { key: "primary", active: isModuleActive(primary, pathname) },
     can("ai") && { key: "ai", active: pathname.startsWith("/assistant") },
     { key: "alerts", active: pathname.startsWith("/notifications") },
@@ -112,7 +113,7 @@ export default function BottomBar({ lastPaths }) {
         <span aria-hidden data-testid="tab-indicator" data-index={at}
               className="pointer-events-none absolute inset-y-1.5 left-1.5 rounded-[20px] bg-jb/[0.16] transition-[transform,opacity] [transition-duration:420ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
               style={{ width: `calc((100% - 0.75rem) / ${tabs.length})`, transform: `translate3d(${Math.max(at, 0) * 100}%,0,0)`, opacity: at < 0 ? 0 : 1 }} />
-        <Tab to="/home" icon={House} label="Home" active={on("home")} />
+        <Tab to={landingPath(user?.role_ids, can)} icon={House} label="Home" active={on("home")} />
         {primary && PrimaryIcon && (
           <Tab to={lastPaths?.[primary] || modulePath(primary)} icon={PrimaryIcon} label={primary === "service" && (user?.role_ids || []).includes("service_engineer") ? "My jobs" : SHORT[primary] || brandName(primary)} active={on("primary")} data-tour={`tab-${primary}`} />
         )}

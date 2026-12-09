@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronDown, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { CalendarCheck, ChevronDown, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { brandName, plainOf } from "@/lib/brand";
 import { ProfileRow } from "@/components/layout/MeSheet";
+import { useAuth } from "@/lib/auth";
+import { HOME, landingPath } from "@/lib/landing";
 
 const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
@@ -224,6 +226,8 @@ function Flyout({ section, top, onClose, onNavigate }) {
 }
 
 export default function Sidebar({ modules, state, mobile, onNavigate }) {
+  const { user, can } = useAuth();
+  const landing = landingPath(user?.role_ids, can);  // P21: roles with their own first screen get a Today entry
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;
@@ -261,6 +265,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
 
         <div key={rail ? "rail" : "full"} className="nav-in min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
           <div className={`mb-2 flex flex-col ${rail ? "items-center" : ""}`}>
+            {landing !== HOME && <PersonalLink to={landing} label="Today" plain="Your first screen" icon={CalendarCheck} rail={rail} onNavigate={onNavigate} />}
             <PersonalLink to="/home" label={brandName("home")} plain={plainOf("home")} icon={House} rail={rail} onNavigate={onNavigate} />
           </div>
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>

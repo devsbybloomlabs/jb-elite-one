@@ -192,8 +192,8 @@ export default function Tasks() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
-  const [openId, setOpenId] = useState(null);
   const [sp, setSp] = useSearchParams();
+  const [openId, setOpenId] = useState(() => sp.get("task"));  // ?task= (first screens link one task)
   // ?new=1 (phone Home shortcut) opens the new-task dialog straight away
   useEffect(() => {
     if (sp.get("new") !== "1") return;

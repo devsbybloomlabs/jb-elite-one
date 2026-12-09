@@ -143,6 +143,8 @@ export default function Pipeline() {
   const { can, user } = useAuth();
   // a sales rep opens on their own deals; anyone's last choice is remembered
   const [mine, setMineRaw] = useState(() => {
+    const asked = new URLSearchParams(window.location.search).get("mine");  // ?mine=1 from a first screen wins
+    if (asked === "1" || asked === "0") return asked === "1";
     const saved = localStorage.getItem("jb_pipeline_mine");
     return saved === null ? (user?.role_ids || []).includes("sales_rep") : saved === "1";
   });

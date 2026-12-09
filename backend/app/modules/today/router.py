@@ -2,7 +2,7 @@
 and action it needs, and every list is the caller's own (or their departments'), so a role never sees a number it
 could not open."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.auth import current_user
 from app.core.dates import local_today
@@ -24,6 +24,8 @@ async def assemble(user: dict, screen: dict) -> dict:
                 seen.add(it["key"])
                 needs.append({**it, "section": s["key"]})
     needs.sort(key=lambda it: it.get("urgency", 5))
+    hidden = needs[NEEDS_MAX:]  # "N more" opens the list behind the first item that did not fit
+    more = registry.SECTIONS[hidden[0]["section"]].more or None if hidden else None
     lists = await registry.build(user, screen.get("lists", []), day)
     shortcuts = []
     for sc in screen.get("shortcuts", []):
@@ -37,7 +39,7 @@ async def assemble(user: dict, screen: dict) -> dict:
                 continue
         shortcuts.append(out)
     return {"date": day.isoformat(), "title": screen.get("title", "Today"), "intro": screen.get("intro"),
-            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "lists": lists,
+            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "needs_more_link": more, "lists": lists,
             "shortcuts": shortcuts}
 
 
@@ -52,3 +54,13 @@ async def sections(user: dict = Depends(current_user), kind: str | None = Query(
     """The sections this person may see (for the lead studio's chips and tests)."""
     return {"items": [{"key": s.key, "label": s.label, "kind": s.kind, "module": s.module, "help": s.help}
                       for s in await registry.visible(user, kind)]}
+
+
+@router.get("/sections/{key}")
+async def one_section(key: str, user: dict = Depends(current_user)):
+    """Build one section for the caller (the lead studio's cards, tests). 404 when the key is unknown or the person
+    may not see it, so a forbidden section's existence is not revealed."""
+    out = await registry.build(user, [key], local_today())
+    if not out:
+        raise HTTPException(404, "No such section")
+    return out[0]

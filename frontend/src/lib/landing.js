@@ -23,8 +23,10 @@ export const ROLE_FIRST = [
 // everyone can open them, so they would otherwise hide the module the person actually works in.
 export const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
 
-// role -> {path, module}: where the person lands. Empty roles fall through to HOME.
-export const LANDING = [];
+// [role, {path, module}]: where the person lands. A role not listed falls through to HOME.
+export const LANDING = [
+  ["sales_rep", { path: "/today" }], ["field_rep", { path: "/today" }],  // P21 A: the rep's day
+];
 export const HOME = "/home";
 
 /** The module the phone's second tab opens for this person. */

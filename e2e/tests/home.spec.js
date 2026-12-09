@@ -1,11 +1,11 @@
-// P11 Home and feed (Squadzip reference): everyone lands on Home, posts a report with ziptags and a company,
+// P11 Home and feed (Squadzip reference): most roles land on Home (P21: reps land on /today), posts a report with ziptags and a company,
 // and finds it on the tag page.
 const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, uid, settle } = require("../support/helpers");
 
 test.describe("P11 Home feed", () => {
-  test("P11 rep lands on Home with tiles, attendance and today, and the feed", async ({ page, request }) => {
-    await loginAs(page, request, "usr_rep_ph");
+  test("P11 rep's Home has tiles, attendance and today, and the feed", async ({ page, request }) => {
+    await loginAs(page, request, "usr_rep_ph", "/home");  // P21: reps land on /today; Home is one tap away
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Paolo");
     await expect(page.getByText("Unfinished tasks").or(page.getByText("Unfinished task"))).toBeVisible();

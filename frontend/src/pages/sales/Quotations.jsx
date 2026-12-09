@@ -19,7 +19,8 @@ export default function Quotations() {
   const [sp] = useSearchParams();  // Command Deck links here with ?status= (SVC-02)
   const [status, setStatus] = useState(sp.get("status") || "");
   const dq = useDebounced(q);
-  const { data, loading, error } = useApi("/quotations", { q: dq || undefined, status: status || undefined });
+  const mine = sp.get("mine") === "1" ? 1 : undefined;  // ?mine=1 from the rep's first screen
+  const { data, loading, error } = useApi("/quotations", { q: dq || undefined, status: status || undefined, mine });
   return (
     <>
       <PageHeader title="Quotations" sub="Priced from the approved list with live stock and lead times."
