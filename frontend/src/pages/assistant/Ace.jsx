@@ -1,0 +1,47 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { MessageSquare, Trash2 } from "lucide-react";
+import { api } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { PageHeader } from "@/components/ui";
+import { Card } from "@/components/biz";
+import AceChat, { AceTitle } from "./AceChat";
+
+/** /assistant: Ace, the global assistant (P14E). Chat on the left, earlier chats and the review queue link beside it. */
+export default function Ace() {
+  const { can } = useAuth();
+  const [sid, setSid] = useState(null);
+  const { data, reload } = useApi("/ai/agent/sessions");
+  const sessions = data?.items || [];
+  const remove = async (id) => {
+    await api.delete(`/ai/agent/sessions/${id}`);
+    if (id === sid) setSid(null);
+    reload?.();
+  };
+  return (
+    <>
+      <PageHeader title={<AceTitle />} sub="Ask in plain words. Ace looks things up as you and prepares changes for you to confirm."
+        actions={can("ai") && <Link to="/ai/reviews" className="rounded-full bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">AI review queue</Link>} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <Card className="min-w-0"><AceChat sessionId={sid} onSession={(id) => { setSid(id); reload?.(); }} /></Card>
+        <Card title="Earlier chats" className="h-fit">
+          {sessions.length === 0 ? <p className="text-sm text-white/50">Your chats with Ace appear here.</p> : (
+            <ul className="space-y-1">
+              {sessions.map((s) => (
+                <li key={s.id} className={`group flex items-center gap-1 rounded-lg ${s.id === sid ? "bg-white/10" : "hover:bg-white/5"}`}>
+                  <button type="button" onClick={() => setSid(s.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left text-sm text-white/80">
+                    <MessageSquare size={14} className="shrink-0 text-white/40" aria-hidden /><span className="truncate">{s.title}</span>
+                  </button>
+                  <button type="button" onClick={() => remove(s.id)} aria-label={`Delete chat ${s.title}`} className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/35 opacity-0 transition hover:bg-white/10 hover:text-red-300 focus:opacity-100 group-hover:opacity-100">
+                    <Trash2 size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

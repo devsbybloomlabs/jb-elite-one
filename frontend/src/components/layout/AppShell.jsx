@@ -9,6 +9,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import Breadcrumb from "@/components/layout/Breadcrumb";
+import AceLauncher from "@/components/layout/AceLauncher";
 import CommandPalette from "@/components/layout/CommandPalette";
 import NotificationBell from "@/components/layout/NotificationBell";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
@@ -116,6 +117,7 @@ function Shell() {
             <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/60">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
           </button>
           <ClockButton />
+          <AceLauncher />
           <ThemeToggle />
           <NavLink to="/help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <CircleQuestionMark size={18} />

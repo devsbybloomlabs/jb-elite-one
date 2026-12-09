@@ -11,6 +11,7 @@ const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const ModulePlaceholder = lazy(() => import("@/pages/ModulePlaceholder"));
 const Notifications = lazy(() => import("@/pages/Notifications"));
 const Approvals = lazy(() => import("@/pages/Approvals"));
+const Ace = lazy(() => import("@/pages/assistant/Ace"));
 const AiReviews = lazy(() => import("@/pages/AiReviews"));
 const Account = lazy(() => import("@/pages/Account"));
 const Admin = lazy(() => import("@/pages/admin/Admin"));
@@ -110,6 +111,7 @@ export default function App() {
               <Route path="m/:key" element={<ModulePlaceholder />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
+              <Route path="assistant" element={<Guard module="ai"><Ace /></Guard>} />
               <Route path="ai/reviews" element={<AiReviews />} />
               <Route path="account" element={<Account />} />
               <Route path="help/*" element={<Help />} />
