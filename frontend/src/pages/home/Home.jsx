@@ -17,6 +17,7 @@ import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import { recall, remember } from "@/lib/offline";
 import PhoneHome from "@/pages/home/PhoneHome";
+import DayCards from "@/pages/home/DayCards";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
 import { useQuickActions } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
@@ -194,6 +195,7 @@ export default function Home() {
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
+          <DayCards hasReason={!!data && (data.tiles.approvals > 0 || data.tiles.open_tasks > 0)} />
           <ClockFeedCard />
           <Composer user={user} presetTemplate={preset} onPosted={(p) => feed.current?.prepend(p)} />
           <div role="group" aria-label="Shortcuts" className="-mt-2 flex flex-wrap gap-1">
