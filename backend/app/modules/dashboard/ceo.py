@@ -333,36 +333,10 @@ async def _competitors(user: dict, f: Filters) -> dict | None:
     return await competitors.opportunity_summary(c.co_match(f))
 
 
-CONVERSION_DEFINITIONS = {
-    "visit_to_rfq_pct": "Visits checked in during the period that raised at least one quotation request, out of all those visits",
-    "rfq_to_quote_pct": "Quotation requests received in the period that have been quoted, out of all those requests",
-    "quote_to_po_pct": "Of those quoted requests, the share that became a customer PO",
-    "quote_win_rate_pct": "Quotations sent in the period that were accepted, out of those accepted or lost",
-}
-
-
 async def _conversion(f: Filters) -> dict:
-    """CEO-04 funnel as cohorts, so every ratio is bounded by 100%: each numerator is a subset of its denominator
-    (distinct visits and opportunities), unlike raw activity counts where quotes made without an RFQ inflate it."""
-    from app.modules.dashboard.common import utc_day
-    s, e = utc_day(date.fromisoformat(f.start)), utc_day(date.fromisoformat(f.end))
-    visits = with_rfq = 0
-    async for v in db.visits.find({**c.co_match(f), "status": {"$in": ["checked_in", "completed"]},
-                                   "checkin.at": {"$gte": s, "$lt": e}}, {"created_items.opportunity_ids": 1}):
-        visits += 1
-        with_rfq += bool(((v.get("created_items") or {}).get("opportunity_ids")))
-    rfqs = quoted = won = 0
-    async for o in db.opportunities.find({**c.co_match(f), "rfq": {"$ne": None},
-                                          "rfq.received_at": {"$gte": f.start, "$lt": f.end}},
-                                         {"stage": 1, "quotation_ids": 1, "sales_order_id": 1}):
-        rfqs += 1
-        is_won = o.get("stage") == "won" or bool(o.get("sales_order_id"))
-        is_quoted = is_won or o.get("stage") == "quoted" or bool(o.get("quotation_ids"))
-        quoted += is_quoted
-        won += is_won and is_quoted
-    return {"visits": visits, "visits_with_rfq": with_rfq, "rfqs": rfqs, "rfqs_quoted": quoted, "rfqs_won": won,
-            "visit_to_rfq_pct": c.pct(with_rfq, visits), "rfq_to_quote_pct": c.pct(quoted, rfqs),
-            "quote_to_po_pct": c.pct(won, quoted), "definitions": CONVERSION_DEFINITIONS}
+    """CEO-04 funnel as cohorts: the same function as the Scoreboard funnel (kpi.metrics.cohort_conversion)."""
+    from app.modules.kpi.metrics import cohort_conversion
+    return await cohort_conversion(f.start, f.end, f.company_ids)
 
 
 COMMISSION_EARNED = ("approved", "in_payroll", "paid")

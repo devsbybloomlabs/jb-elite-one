@@ -270,6 +270,8 @@ async def funnel(user: dict = Depends(require("kpi")), period: str | None = None
     for r in m.roll_up(facts, persons, "company", restrict):
         m.add(total, r)
     t = m.finish_sales(total)
+    cohort = await m.cohort_conversion(p["start"], p["end"], _companies(user, company_id))
+    t["conversion"].update({k: cohort[k] for k in ("visit_to_rfq_pct", "rfq_to_quote_pct", "quote_to_po_pct")})  # SVC-04
     stages = [{"key": "visits", "label": "Visits", "value": t["visits"]},
               {"key": "rfqs", "label": "RFQs", "value": t["rfqs"]},
               {"key": "quotes", "label": "Quotations", "value": t["quotes"]},
@@ -277,7 +279,9 @@ async def funnel(user: dict = Depends(require("kpi")), period: str | None = None
               {"key": "revenue_php_minor", "label": "Revenue", "value": t["revenue_php_minor"], "money": True},
               {"key": "gp_php_minor", "label": "Gross profit", "value": t["gp_php_minor"], "money": True}]
     return {"period": p, "by": by, "rows": rows, "total": t, "stages": stages,
-            "basis": "Revenue is issued invoices net of tax by issue date; gross profit takes off the cost of goods "
+            "definitions": cohort["definitions"],
+            "basis": "Conversion rates count cohorts (visits that raised a request, requests that were quoted, quoted requests "
+                     "that became a PO), so none is above 100%, and they match Command Deck. Revenue is issued invoices net of tax by issue date; gross profit takes off the cost of goods "
                      "posted on delivery in the same period. Both are credited to the order's rep, in PHP at "
                      "today's BSP rate."}
 

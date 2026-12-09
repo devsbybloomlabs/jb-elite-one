@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import KpiEntry from "@/pages/kpi/KpiEntry";
 import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
@@ -109,7 +110,7 @@ export default function App() {
               <Route path="expenses/*" element={<Guard module="expenses"><Expenses /></Guard>} />
               <Route path="hr/*" element={<Guard module="hr"><Hr /></Guard>} />
               <Route path="me/*" element={<MeMoved />} />
-              <Route path="kpi/*" element={<Guard module="kpi"><Kpi /></Guard>} />
+              <Route path="kpi/*" element={<KpiEntry><Kpi /></KpiEntry>} />
               <Route path="service/*" element={<Guard module="service"><Service /></Guard>} />
               <Route path="intel/*" element={<Guard module="intel"><Intel /></Guard>} />
               <Route path="marketing/*" element={<Guard module="marketing"><Marketing /></Guard>} />

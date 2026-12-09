@@ -166,7 +166,7 @@ export function PersonKpis({ data, commissionLink }) {
             <Figure label="PO value" value={compact(s.po_php_minor)} title={php(s.po_php_minor)} note={`${s.pos} POs`} tone="blue" />
             <Figure label="Revenue invoiced" value={compact(s.revenue_php_minor)} title={php(s.revenue_php_minor)} />
             <Figure label="Gross profit" value={compact(s.gp_php_minor)} title={php(s.gp_php_minor)} note={s.gp_margin_pct != null ? `${s.gp_margin_pct}% margin` : null} />
-            <Figure label="Target attainment" value={pct(s.attainment_pct)} note={s.target_php_minor ? `of ${compact(s.target_php_minor)}` : "No target set"}
+            <Figure label="Target attainment" value={pct(s.attainment_pct)} note={s.target_php_minor ? `of ${compact(s.target_php_minor)}${s.attainment_pct > 100 ? ", over target" : ""}` : "No target set"}
               tone={s.attainment_pct >= 100 ? "green" : undefined} />
           </div>
           {s.target_php_minor ? <Meter value={s.attainment_pct} className="mt-5" /> : null}

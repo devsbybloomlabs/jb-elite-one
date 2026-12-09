@@ -6,6 +6,8 @@ import { Filters, Loading, compact, num, pct, php, useFilters } from "./common";
 
 const STEP = [["visits", "rfqs", "visit_to_rfq_pct"], ["rfqs", "quotes", "rfq_to_quote_pct"], ["quotes", "pos", "quote_to_po_pct"]];
 
+const STEP_TEXT = ["of visits raised a request", "of requests were quoted", "of quoted requests became a PO"];
+
 /** KPI-03 visits -> RFQs -> quotations -> POs -> revenue -> gross profit, with conversion rates. */
 export default function Funnel() {
   const { params } = useFilters();
@@ -31,7 +33,7 @@ export default function Funnel() {
                       style={{ width: `${Math.max(8, (100 * s.value) / maxCount)}%` }}>{num(s.value)}</div>
                   </div>
                   <span className="col-start-2 text-xs text-white/50 sm:col-start-auto sm:text-right">
-                    {i < STEP.length ? `${pct(t.conversion[STEP[i][2]])} to ${counts[i + 1].label.replace("Quotations", "quotations")}` : ""}
+                    {i < STEP.length ? <span title={data.definitions?.[STEP[i][2]]}>{pct(t.conversion[STEP[i][2]])} {STEP_TEXT[i]}</span> : ""}
                   </span>
                 </li>
               ))}

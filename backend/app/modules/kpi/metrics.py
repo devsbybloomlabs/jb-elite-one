@@ -183,6 +183,38 @@ def finish_sales(f: dict) -> dict:
     return d
 
 
+CONVERSION_DEFINITIONS = {
+    "visit_to_rfq_pct": "Visits checked in during the period that raised at least one quotation request, out of all those visits",
+    "rfq_to_quote_pct": "Quotation requests received in the period that have been quoted, out of all those requests",
+    "quote_to_po_pct": "Of those quoted requests, the share that became a customer PO",
+    "quote_win_rate_pct": "Quotations sent in the period that were accepted, out of those accepted or lost",
+}
+
+
+async def cohort_conversion(start: str, end: str, company_ids: list[str] | None) -> dict:
+    """SVC-04: the one funnel conversion, as cohorts so every ratio is bounded by 100% (each numerator is a subset of
+    its denominator: distinct visits and opportunities), unlike raw activity counts where quotes made without an RFQ
+    inflate it. Scoreboard (/kpi/funnel) and Command Deck both read this. `end` is exclusive."""
+    cf = company_filter(company_ids)
+    visits = with_rfq = 0
+    async for v in db.visits.find({**cf, "status": {"$in": ["checked_in", "completed"]},
+                                   "checkin.at": {"$gte": utc_midnight(start), "$lt": utc_midnight(end)}},
+                                  {"created_items.opportunity_ids": 1}):
+        visits += 1
+        with_rfq += bool(((v.get("created_items") or {}).get("opportunity_ids")))
+    rfqs = quoted = won = 0
+    async for o in db.opportunities.find({**cf, "rfq": {"$ne": None}, "rfq.received_at": {"$gte": start, "$lt": end}},
+                                         {"stage": 1, "quotation_ids": 1, "sales_order_id": 1}):
+        rfqs += 1
+        is_won = o.get("stage") == "won" or bool(o.get("sales_order_id"))
+        is_quoted = is_won or o.get("stage") == "quoted" or bool(o.get("quotation_ids"))
+        quoted += is_quoted
+        won += is_won and is_quoted
+    return {"visits": visits, "visits_with_rfq": with_rfq, "rfqs": rfqs, "rfqs_quoted": quoted, "rfqs_won": won,
+            "visit_to_rfq_pct": pct(with_rfq, visits), "rfq_to_quote_pct": pct(quoted, rfqs),
+            "quote_to_po_pct": pct(won, quoted), "definitions": CONVERSION_DEFINITIONS}
+
+
 def add(into: dict, f: dict, keys=SALES_KEYS):
     for k in keys:
         into[k] = into.get(k, 0) + (f.get(k) or 0)
