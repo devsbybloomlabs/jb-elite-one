@@ -72,7 +72,7 @@ function RunDetail({ id }) {
         {/* FIN-32: exact amounts, the same as the payslip table below */}
         <Figure label="Net pay" value={money(t.net_minor, cur)} tone="blue" note={`${r.employee_count} ${r.employee_count === 1 ? "employee" : "employees"}`} />
         <Figure label="Gross pay" value={money(t.gross_minor, cur)} note="Basic, allowances, overtime" />
-        <Figure label="Commissions and reimbursements" value={money(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued inputs`} />
+        <Figure label="Commissions and reimbursements" value={money(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued ${r.inputs.length === 1 ? "input" : "inputs"}`} />
         <Figure label="Statutory and tax" value={money(t.employee_contrib_minor + t.employer_contrib_minor + t.withholding_minor, cur)} note="Employee + employer + withholding" />
       </Figures>
       <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">

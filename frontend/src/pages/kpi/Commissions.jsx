@@ -152,7 +152,7 @@ function RepLine({ ln, run, canEdit, onRemove, busy }) {
               <li key={d.so_id} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                 <span className="min-w-0 break-words"><span className="whitespace-nowrap font-medium text-white">{d.number}</span> <span className="text-white/50">{d.customer_name}</span></span>
                 <span className="text-right font-semibold tabular-nums sm:order-last">{money(d.commission_minor, cur)}</span>
-                <span className="flex items-center gap-2 text-white/60"><Status value={d.type} />{d.override && <span className="text-xs text-white/40">manual</span>}<span className="text-xs">{d.po_date}</span></span>
+                <span className="flex items-center gap-2 text-white/60"><Status value={d.type} />{d.override && <span className="text-xs text-white/40">type set by hand</span>}<span className="text-xs">PO {fmtDay(d.po_date)}</span></span>
                 <span className="text-xs text-white/55 sm:text-sm">{money(d.base_minor, cur)} · {d.treatment}</span>
               </li>
             ))}
