@@ -1,5 +1,6 @@
 // CSX-01 customer portal: its own shell, session (jb_portal_token) and routes, outside the staff app.
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { LogOut } from "lucide-react";
@@ -56,14 +57,14 @@ function Shell({ children }) {
             </button>
           </div>
         </div>
-        <nav aria-label="Portal sections" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <TabRow plain aria-label="Portal sections" className="mx-auto max-w-5xl px-3 pb-2">
           {nav.map((s) => (
             <NavLink key={s.key} to={s.to}
               className={({ isActive }) => tabClass(isActive)}>
               {s.label}
             </NavLink>
           ))}
-        </nav>
+        </TabRow>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
       <footer className="mx-auto max-w-5xl px-4 pb-8 text-xs text-white/60">

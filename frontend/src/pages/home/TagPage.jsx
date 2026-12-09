@@ -1,5 +1,6 @@
 /** A ziptag's own page (P11): its posts, and who uses it (User Dash), like Squadzip's tag pages. */
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
@@ -23,14 +24,14 @@ export default function TagPage() {
           {data.first_by ? ` · first used by ${data.first_by.name}` : ""}
         </p>
       )}
-      <div role="tablist" aria-label="Tag views" className="mt-6 flex gap-1">
+      <TabRow as="div" plain role="tablist" aria-label="Tag views" className="mt-6">
         {[["posts", "Posts"], ["users", "User dash"]].map(([k, label]) => (
           <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
                   className={tabClass(tab === k)}>
             {label}
           </button>
         ))}
-      </div>
+      </TabRow>
       <div className="mt-5">
         {tab === "posts" ? <Feed params={{ tag: slug }} empty="No posts with this tag yet." /> : (
           <ol className="grid gap-1">

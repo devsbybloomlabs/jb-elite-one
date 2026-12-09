@@ -17,6 +17,17 @@ export const home = {
     title: "What we supply", // PLACEHOLDER
     body: "PLACEHOLDER: one sentence linking the three product lines.",
   },
+  // PLACEHOLDER: customer quotes (WEB-03). Shown in the moving quote strip on Home. Replace with approved quotes and the
+  // customer's own wording, name and role, with written permission. Never publish these placeholder lines as real.
+  testimonials: {
+    title: "What customers say", // PLACEHOLDER
+    items: [
+      { quote: "PLACEHOLDER: customer quote about supply or lead time (client to supply, with permission).", name: "PLACEHOLDER name", title: "PLACEHOLDER role, company" },
+      { quote: "PLACEHOLDER: customer quote about service response (client to supply, with permission).", name: "PLACEHOLDER name", title: "PLACEHOLDER role, company" },
+      { quote: "PLACEHOLDER: customer quote about spare parts availability (client to supply, with permission).", name: "PLACEHOLDER name", title: "PLACEHOLDER role, company" },
+      { quote: "PLACEHOLDER: customer quote about installation or training (client to supply, with permission).", name: "PLACEHOLDER name", title: "PLACEHOLDER role, company" },
+    ],
+  },
   servicesTeaser: {
     title: "How we support it", // PLACEHOLDER
     body: "PLACEHOLDER: one sentence on service coverage.",

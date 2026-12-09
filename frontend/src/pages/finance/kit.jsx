@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
-import { TAB_ROW, tabClass } from "@/lib/tabs";
+import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { fmtDay } from "../dayText";
 import NativeSelect from "@/components/ui/NativeSelect";
 
@@ -107,23 +108,18 @@ export function FinanceNav() {
   const maxH = useFitBelow(rail);
   const { companyId, setCompanyId, companies, counts } = useFinance();
   const groups = FINANCE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => shown(i, counts)) })).filter((g) => g.items.length);
-  const strip = useRef(null);
   const { pathname } = useLocation();
-  // on a phone the current tab may sit past the edge of the strip: bring it into view
-  useEffect(() => {
-    const el = strip.current?.querySelector("[aria-current=page]");
-    if (el && strip.current.offsetParent) strip.current.scrollTo({ left: el.offsetLeft - 16, behavior: "smooth" });
-  }, [pathname]);
+  // TabRow brings the current tab into view on a phone and slides the highlight to it
   return (
     <>
-      <nav ref={strip} aria-label="Finance" className={`relative lg:hidden ${TAB_ROW}`}>
+      <TabRow aria-label="Finance" className="lg:hidden">
         {groups.flatMap((g) => g.items).map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end}
             className={({ isActive }) => tabClass(isActive || !!i.also?.some((p) => pathname.startsWith(p)))}>
             {i.label}
           </NavLink>
         ))}
-      </nav>
+      </TabRow>
       <aside ref={rail} className="hidden lg:block">
         <div style={maxH ? { maxHeight: maxH } : undefined} className="sticky top-4 space-y-5 overflow-y-auto overscroll-auto pb-4 pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
           {companies.length > 1 && (

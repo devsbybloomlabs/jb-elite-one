@@ -22,6 +22,9 @@ import { useClock } from "@/lib/clock";
 import { useMyCompanies } from "@/lib/companies";
 import { useTheme } from "@/lib/theme";
 import { useTour } from "@/lib/tour";
+import { CyclingPlaceholder } from "@/components/ui/motion/VanishInput";
+
+const SEARCH_HINTS = ["Search pages, people, actions", "Try a customer name", "Try an invoice or PO number", "Try \"leave\" or \"payslip\""];
 
 export const openSearch = (q) => window.dispatchEvent(new CustomEvent("jb:open-search", { detail: { q: typeof q === "string" ? q : "" } }));
 
@@ -244,10 +247,14 @@ export default function CommandPalette({ lastPaths = {} }) {
       onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus({ preventScroll: true }); }}>
       <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-0 sm:px-5 sm:pt-4">
         <Search size={22} className="shrink-0 text-white/45" aria-hidden />
-        <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} type="text" role="combobox" aria-expanded="true"
-          aria-controls="search-results" aria-activedescendant={items[active] ? `sr-${active}` : undefined} aria-label="Search JB Elite One" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
-          placeholder="Search pages, people, actions" data-testid="search-input"
-          className="h-12 min-w-0 flex-1 bg-transparent text-[18px] font-medium text-white placeholder:text-white/40 focus:outline-none sm:text-[20px]" />
+        {/* the placeholder cycles through what Search can find (Placeholders input); the input itself is unchanged */}
+        <div className="relative min-w-0 flex-1">
+          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} type="text" role="combobox" aria-expanded="true"
+            aria-controls="search-results" aria-activedescendant={items[active] ? `sr-${active}` : undefined} aria-label="Search JB Elite One" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+            placeholder="Search pages, people, actions" data-testid="search-input"
+            className="h-12 w-full bg-transparent text-[18px] font-medium text-white placeholder:text-transparent focus:outline-none sm:text-[20px]" />
+          <CyclingPlaceholder items={SEARCH_HINTS} show={!query} className="text-[18px] font-medium text-white/40 sm:text-[20px]" />
+        </div>
         {query && <button type="button" onClick={() => { setQuery(""); inputRef.current?.focus(); }} aria-label="Clear" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/60 active:scale-90"><X size={15} /></button>}
         <button type="button" onClick={close} className="shrink-0 rounded-full px-1 py-2 text-[16px] font-semibold text-jb-soft active:opacity-60 sm:hidden">Cancel</button>
         <kbd className="hidden shrink-0 rounded-md bg-white/[0.08] px-2 py-1 text-[11px] font-semibold text-white/50 sm:block">esc</kbd>

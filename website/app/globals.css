@@ -64,3 +64,72 @@
     animation: none;
   }
 }
+
+/* ---- Motion components (components/motion). Each has a still fallback under reduced motion. ---- */
+
+/* Hero beams arrive after load; fade them so they never pop. */
+@keyframes beams-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.beams-fade-in {
+  animation: beams-in 1.2s ease-out both;
+}
+
+/* Scroll reveal (useReveal): only elements armed by the script are hidden, so no-JS and SSR show everything. */
+[data-reveal].is-armed {
+  opacity: 0;
+  transform: translateY(24px);
+}
+[data-reveal].is-armed.is-in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms),
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
+}
+
+/* Infinite moving cards. The track holds two copies, so -50% (minus half the 1rem gap) lands on the seam. */
+@keyframes marquee {
+  to {
+    transform: translateX(calc(-50% - 0.5rem));
+  }
+}
+.marquee-viewport {
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.marquee-track {
+  animation: marquee var(--marquee-duration, 80s) linear infinite;
+  animation-direction: var(--marquee-direction, normal);
+}
+.marquee:hover .marquee-track,
+.marquee:focus-within .marquee-track,
+.marquee[data-paused] .marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+    width: auto;
+    flex-wrap: wrap;
+  }
+  .marquee-viewport {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .marquee-dup,
+  .marquee-toggle {
+    display: none;
+  }
+}
+
+/* Compare slider: the range input is invisible, so its focus ring shows on the knob. */
+.compare:has(.compare-range:focus-visible) .compare-knob {
+  outline: 3px solid #ffffff;
+  outline-offset: 3px;
+}

@@ -251,3 +251,137 @@ html body[data-jb-lock="hard"] {
 }
 html:has(body[data-jb-lock]) { overscroll-behavior: none; }
 body[data-jb-lock] :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) { overscroll-behavior: contain; }
+
+/* Tab rows (components/ui/motion/TabRow.jsx): one pill slides to the open tab; the open tab drops its own background
+   once the pill has measured. Edges fade only on the side that still has tabs past it. */
+[data-tab-row] > :not([data-tab-pill]) { position: relative; z-index: 1; }
+.jb-tab-pill {
+  position: absolute; left: 0; top: 0; z-index: 0; opacity: 0; pointer-events: none;
+  border-radius: 0.75rem; background-color: rgb(31 153 221 / 0.15);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s;
+}
+[data-tab-slide="ready"] > .jb-tab-on, [data-tab-slide="ready"] > [data-state="active"] { background-color: transparent !important; }
+[data-fade="right"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+[data-fade="left"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px); mask-image: linear-gradient(90deg, transparent, #000 32px); }
+[data-fade="both"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+@media (prefers-reduced-motion: reduce) { .jb-tab-pill { transition: none; } }
+
+/* Stateful Button (components/ui/index.jsx Button `state`): the tick draws in and pops; the label fades back afterwards. */
+@keyframes jb-tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes jb-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.jb-tick { stroke-dasharray: 24; animation: jb-tick-draw 0.32s cubic-bezier(0.65, 0, 0.35, 1) both, jb-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.jb-state-label { transition: opacity 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .jb-tick { animation: none; stroke-dasharray: none; } }
+
+/* Text Generate Effect (components/ui/motion/TextGenerate.jsx): each word fades up out of a light blur. */
+@keyframes jb-word-in { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+.jb-word { display: inline; animation: jb-word-in 0.38s ease-out both; }
+/* Shiny Text (components/ui/motion/ShinyText.jsx): a light sweep across a status line */
+@keyframes jb-shine { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+.jb-shiny {
+  color: rgb(var(--fg) / 0.55);
+  background: linear-gradient(100deg, rgb(var(--fg) / 0.5) 40%, rgb(var(--fg) / 0.95) 50%, rgb(var(--fg) / 0.5) 60%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: jb-shine 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jb-word { animation: none; }
+  .jb-shiny { animation: none; -webkit-text-fill-color: currentColor; background: none; }
+}
+/* Cycling placeholder (components/ui/motion/VanishInput.jsx): each example rises in */
+@keyframes jb-ph-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.jb-ph-in { animation: jb-ph-in 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .jb-ph-in { animation: none; } }
+/* File Upload (components/ui/motion/FileDrop.jsx): the icon lifts on hover or while a file is held over it */
+.jb-drop-icon { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.group:hover .jb-drop-icon, [data-over] .jb-drop-icon { transform: translateY(-3px) scale(1.06); }
+@keyframes jb-slide-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+.jb-drop-name { animation: jb-slide-in 0.25s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .jb-drop-icon { transition: none; transform: none !important; } .jb-drop-name { animation: none; } }
+/* Timeline (components/ui/motion/Timeline.jsx): the rail draws down, then each dot pops in turn */
+.jb-timeline-rail { transform: scaleY(0); transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.jb-timeline[data-seen] .jb-timeline-rail { transform: none; }
+.jb-timeline-dot { transform: scale(0); }
+.jb-timeline[data-seen] .jb-timeline-dot { animation: jb-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-now { 0%, 100% { box-shadow: 0 0 0 0 rgb(31 153 221 / 0.45); } 50% { box-shadow: 0 0 0 5px rgb(31 153 221 / 0); } }
+.jb-timeline[data-seen] .jb-timeline-now { animation: jb-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both, jb-now 2s ease-in-out 0.6s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .jb-timeline-rail, .jb-timeline-dot { transform: none; transition: none; }
+  .jb-timeline[data-seen] .jb-timeline-dot, .jb-timeline[data-seen] .jb-timeline-now { animation: none; }
+}
+/* Card Spotlight (components/ui/motion/Spotlight.js): dark mode only, follows the pointer */
+.jb-spotlight { position: relative; isolation: isolate; }
+.jb-spotlight::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(31 153 221 / 0.13), transparent 70%);
+  transition: opacity 0.3s ease-out;
+}
+.jb-spotlight::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; padding: 1px;
+  background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgb(31 153 221 / 0.55), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity 0.3s ease-out;
+}
+html:not(.light) .jb-spotlight[data-lit]::before, html:not(.light) .jb-spotlight[data-lit]::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .jb-spotlight::before, .jb-spotlight::after { transition: none; } }
+/* a progress bar grows from the left the first time it shows */
+@keyframes jb-bar-grow { from { transform: scaleX(0); } to { transform: none; } }
+.jb-bar-grow { transform-origin: left; animation: jb-bar-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+@media (prefers-reduced-motion: reduce) { .jb-bar-grow { animation: none; } }
+/* World Map (components/ui/motion/WorldMap.jsx): lines between the offices draw in, then each office pulses */
+@keyframes jb-arc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.jb-arc { stroke-dasharray: 1; stroke-dashoffset: 1; animation: jb-arc-draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes jb-pin { 0% { transform: scale(0.35); opacity: 0.55; } 100% { transform: scale(1.6); opacity: 0; } }
+.jb-pin-pulse { transform-box: fill-box; transform-origin: center; animation: jb-pin 2.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .jb-arc { animation: none; stroke-dashoffset: 0; } .jb-pin-pulse { animation: none; opacity: 0; } }
+/* Code Slots (components/ui/motion/CodeSlots.jsx): each digit pops in, the caret blinks in the next box */
+@keyframes jb-slot-in { from { transform: translateY(6px) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.jb-slot-in { animation: jb-slot-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-blink { 50% { opacity: 0; } }
+.jb-caret { animation: jb-blink 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .jb-slot-in, .jb-caret { animation: none; } }
+/* Aurora Background on the sign-in page (components/ui/motion/AuroraBackdrop.jsx): JB blue only. It drifts on wide
+   screens with motion allowed; phones, reduced motion and Save-Data see the same bands standing still. */
+.jb-aurora {
+  --aurora: repeating-linear-gradient(100deg, #1F99DD 10%, #5bb8ec 15%, #0e6fa6 20%, #8fd0f3 25%, #1F99DD 30%);
+  --veil: repeating-linear-gradient(100deg, hsl(var(--background)) 0%, hsl(var(--background)) 7%, transparent 10%, transparent 12%, hsl(var(--background)) 16%);
+  background-image: var(--veil), var(--aurora);
+  background-size: 300%, 200%;
+  background-position: 50% 50%, 50% 50%;
+  filter: blur(14px);
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000 10%, transparent 72%);
+  mask-image: radial-gradient(ellipse at 100% 0%, #000 10%, transparent 72%);
+}
+html.light .jb-aurora { opacity: 0.28; }
+@keyframes jb-aurora { from { background-position: 50% 50%, 50% 50%; } to { background-position: 350% 50%, 350% 50%; } }
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .jb-aurora:not([data-lite]) { animation: jb-aurora 60s linear infinite; will-change: background-position; }
+}
+/* SpringCheck (components/feed/ItineraryRows.jsx Box): a ticked box springs, the tick draws in (.jb-tick) */
+@keyframes jb-spring { 0% { transform: scale(0.7); } 45% { transform: scale(1.2); } 70% { transform: scale(0.94); } 100% { transform: none; } }
+.jb-spring { animation: jb-spring 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) { .jb-spring { animation: none; } }
+/* Animated List (components/ui/motion/useArrivals.js): a row that arrives at the top slides down and grows in */
+@keyframes jb-arrive { from { opacity: 0; transform: translateY(-10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.jb-arrive { animation: jb-arrive 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .jb-arrive { animation: none; } }
+/* Moving Border (components/ui/motion/MovingBorder.jsx): a light runs round the one call to action of an empty page */
+@property --jb-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.jb-moving-border::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 0; pointer-events: none;
+  background: conic-gradient(from var(--jb-angle), transparent 0 62%, rgb(31 153 221 / 0.35) 75%, #8fd0f3 85%, #1F99DD 90%, transparent 100%);
+  animation: jb-angle 3.2s linear infinite;
+}
+.jb-moving-border > * { position: relative; z-index: 1; }
+@keyframes jb-angle { to { --jb-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .jb-moving-border::before { animation: none; background: rgb(31 153 221 / 0.5); } }
+/* Gradual Blur, the cheap way (components/ui/motion/useEdgeFade.js): fade the edge of a scroll box that has more past it */
+[data-vfade="bottom"] { -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+[data-vfade="top"] { -webkit-mask-image: linear-gradient(transparent, #000 28px); mask-image: linear-gradient(transparent, #000 28px); }
+[data-vfade="both"] { -webkit-mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* Animated Tooltip (components/ui/motion/AvatarStack.jsx): springs up, leans with the pointer (--lean, -1..1) */
+@keyframes jb-tip-in { from { opacity: 0; transform: translate(-50%, 10px) scale(0.7); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.jb-tip { transform: translateX(-50%); animation: jb-tip-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.jb-tip > span { transform: translateX(calc(var(--lean, 0) * 10px)) rotate(calc(var(--lean, 0) * 8deg)); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@media (prefers-reduced-motion: reduce) { .jb-tip { animation: none; } .jb-tip > span { transform: none; transition: none; } }

@@ -11,6 +11,7 @@ import MapView from "@/components/MapView";
 import { WO_OPEN, listOf, localInput, useIsManager, woType } from "./common";
 import { locate } from "@/lib/geo";
 import { useDraft } from "@/lib/draft";
+import { useTick } from "@/components/ui/motion/StatefulButton";
 import { enqueue, offlineDelivered, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 
 
@@ -85,6 +86,7 @@ function ReportForm({ wo, reload }) {
   const [parts, setParts, clearParts] = useDraft(`jb_wo_report_parts_${wo.id}`, []);
   const [photos, setPhotos] = useState([]);
   const [run, busy] = useAction();
+  const [ticked, flash] = useTick();  // File report shows its tick before the filed report replaces the form
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const setPart = (i, patch) => setParts(parts.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const submit = async () => {
@@ -109,6 +111,7 @@ function ReportForm({ wo, reload }) {
       // eslint-disable-next-line no-await-in-loop
       else await run("ph", () => sendOrQueue({ label: `Report photo: ${wo.number}`, path, form: fd, kind: "wo_report_photo", local: { wo_id: wo.id } }));
     }
+    await flash("rep");
     reload();
   };
   return (
@@ -149,7 +152,7 @@ function ReportForm({ wo, reload }) {
           <input type="file" multiple accept="image/*" onChange={(e) => setPhotos([...(e.target.files || [])])}
             className="mt-1.5 block w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
         </label>
-        <Button type="submit" className="w-full sm:w-auto" busy={busy === "rep" || busy === "ph"}><Check size={15} /> File report</Button>
+        <Button type="submit" className="w-full sm:w-auto" state={busy === "rep" || busy === "ph" ? "busy" : ticked === "rep" ? "done" : undefined}><Check size={15} /> File report</Button>
       </form>
     </Card>
   );

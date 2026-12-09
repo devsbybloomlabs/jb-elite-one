@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
-import { TAB_ROW, tabClass } from "@/lib/tabs";
-import { cn } from "@/lib/utils";
+import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import Users from "./Users";
 import Roles from "./Roles";
 import Rules from "./Rules";
@@ -31,14 +31,14 @@ export default function Admin() {
     <>
       <PageHeader title="Control Room" plain="Super admin" sub="JB Elite manages users, permissions, workflows and approval rules here." />
       {/* eleven tabs: on a wide screen they wrap to a second line rather than run off the edge (PLAT-43); phones still swipe */}
-      <nav className={cn(TAB_ROW, "lg:flex-wrap lg:pr-1 lg:[mask-image:none] lg:[-webkit-mask-image:none]")} aria-label="Admin sections">
+      <TabRow aria-label="Admin sections" className="lg:flex-wrap">
         {TABS.map(([path, label]) => (
           <NavLink key={path} to={`/admin/${path}`} data-tour={path === "integrations" ? "admin-integrations" : undefined}
                    className={({ isActive }) => tabClass(isActive)}>
             {label}
           </NavLink>
         ))}
-      </nav>
+      </TabRow>
       <Routes>
         <Route index element={<Navigate to="users" replace />} />
         <Route path="users" element={<Users />} />

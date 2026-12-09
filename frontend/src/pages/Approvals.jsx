@@ -7,12 +7,14 @@ import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import StatefulButton from "@/components/ui/motion/StatefulButton";
 import { FileLink, FormDialog } from "@/components/biz";
 import { fileUrl } from "@/lib/api";
 import { fmtDay, fmtRange } from "./dayText";
 import { AiVerdict, BudgetPanel, settleLabel, useCategories } from "./expenses/common";
 import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
+import Timeline from "@/components/ui/motion/Timeline";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
 const STATUS_TEXT = { pending: "Pending", approved: "Approved", rejected: "Rejected", skipped: "Skipped" };
@@ -27,18 +29,24 @@ export const typeText = (t) => TYPE_TEXT[t] || statusText(t);
 const NO_AMOUNT = ["leave", "overtime", "admin_request", "purchase_request"];
 const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : NO_AMOUNT.includes(a.doc_type) ? "" : fmtMoney(a.amount_minor, a.currency));
 
+// the approval trail as a timeline: a rail that draws in, a dot per step, the waiting step pulsing
+const DOT_TONE = { approved: "green", rejected: "red" };
 function Steps({ a }) {
   return (
-    <ol className="space-y-2">
-      {a.steps.map((s, i) => (
-        <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{statusText(s.status)}</Badge>
-          <span className="font-medium">{roleLabel(s.role)}</span>
-          {s.decided_by && <span className="text-white/50">by {s.decided_by.name} · {fmtDateTime(s.decided_at)}</span>}
-          {s.comment && <span className="text-white/60">“{s.comment}”</span>}
-        </li>
-      ))}
-    </ol>
+    <Timeline dense items={a.steps.map((s, i) => {
+      const now = a.status === "pending" && i === a.current;
+      return {
+        key: i, now, tone: DOT_TONE[s.status] || (now ? "blue" : "muted"),
+        content: (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{statusText(s.status)}</Badge>
+            <span className="font-medium">{roleLabel(s.role)}</span>
+            {s.decided_by && <span className="text-white/50">by {s.decided_by.name} · {fmtDateTime(s.decided_at)}</span>}
+            {s.comment && <span className="text-white/60">“{s.comment}”</span>}
+          </div>
+        ),
+      };
+    })} />
   );
 }
 
@@ -109,11 +117,13 @@ function Detail({ id, onDecide }) {
   const [comment, setComment] = useState("");
   const [err, setErr] = useState("");
   const box = useRef(null);
-  const decide = (approve) => {
-    if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); box.current?.focus(); return; }
+  // the button shows its tick first (StatefulButton), then the decision goes behind the Undo toast
+  const check = (approve) => {
+    if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); box.current?.focus(); return false; }
     setErr("");
-    onDecide(a, approve, comment.trim() || null);
+    return true;
   };
+  const decide = (approve) => onDecide(a, approve, comment.trim() || null);
   if (error) return <Alert>{error}</Alert>;
   if (!a) return null;
   return (
@@ -160,8 +170,8 @@ function Detail({ id, onDecide }) {
           <Input ref={box} label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Alert kind="warning">{err}</Alert>
           <div className="flex flex-wrap gap-2">
-            <Button info="Approve" onClick={() => decide(true)}>Approve</Button>
-            <Button info="Reject" variant="danger" onClick={() => decide(false)}>Reject</Button>
+            <StatefulButton info="Approve" onClick={() => check(true)} onSuccess={() => decide(true)}>Approve</StatefulButton>
+            <StatefulButton info="Reject" variant="danger" onClick={() => check(false)} onSuccess={() => decide(false)}>Reject</StatefulButton>
           </div>
         </div>
       )}

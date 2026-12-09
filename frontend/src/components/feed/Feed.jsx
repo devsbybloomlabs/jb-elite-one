@@ -12,6 +12,7 @@ import { useLive } from "@/lib/live";
 import { haptic } from "@/lib/haptics";
 import PendingPost from "@/components/feed/PendingPost";
 import { isNetworkError, recall, remember, usePending, useSentRefresh } from "@/lib/offline";
+import useArrivals from "@/components/ui/motion/useArrivals";
 
 const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." }, ref) {
   const key = JSON.stringify(params || {});
@@ -76,6 +77,7 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
   };
 
   const presence = usePresence(items.map((p) => p.actor?.id));
+  const arrived = useArrivals(items.map((p) => p.id));  // new posts at the top slide in (Animated List)
   return (
     <PresenceCtx.Provider value={presence}>
     <section aria-label="Activity feed" className="grid gap-2 lg:gap-4">
@@ -88,7 +90,7 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
         </div>
       )}
       {pendingPosts.map((it) => <PendingPost key={it.id} item={it} />)}
-      {items.map((p) => <Card key={p.id} post={p} />)}
+      {items.map((p) => (arrived.has(p.id) ? <div key={p.id} className="jb-arrive min-w-0"><Card post={p} /></div> : <Card key={p.id} post={p} />))}
       {state.error && <p role="alert" className="text-[14px] text-red-300">{state.error}</p>}
       {!state.loading && !state.error && !items.length && !pendingPosts.length && <p className="py-10 text-center text-[15px] text-white/55">{empty}</p>}
       {state.loading && !items.length && <p className="py-6 text-center text-[14px] text-white/55">Loading feed</p>}

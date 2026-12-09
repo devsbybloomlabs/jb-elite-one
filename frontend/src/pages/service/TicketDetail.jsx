@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
 import { PRIORITY_OPTIONS, Priority, SlaChip, TRANSITIONS, fmtDay, listOf, localInput, useIsManager, woType } from "./common";
+import Timeline from "@/components/ui/motion/Timeline";
 
 const ACTION_LABEL = {
   triaged: "Mark triaged", assigned: "Back to assigned", in_progress: "Start work", on_hold: "Put on hold",
@@ -361,9 +362,10 @@ export default function TicketDetail() {
           </Card>
           <Card title="Machine history">
             {!t.history?.length && <p className="text-sm text-white/55">No earlier tickets on this machine.</p>}
-            <ul className="space-y-2 text-sm">
-              {(t.history || []).map((h) => (
-                <li key={h.id} className="rounded-xl bg-ink-900 p-3">
+            <Timeline dense className="text-sm" items={(t.history || []).map((h) => ({
+              key: h.id, tone: ["resolved", "closed"].includes(h.status) ? "green" : "blue",
+              content: (
+                <div className="rounded-xl bg-ink-900 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <Link to={`/service/tickets/${h.id}`} className="font-mono text-xs text-jb-soft hover:underline">{h.number}</Link>
                     <Status value={h.status} />
@@ -371,9 +373,9 @@ export default function TicketDetail() {
                   <p className="mt-1 text-white/80">{h.subject}</p>
                   {h.resolution && <p className="mt-0.5 text-xs text-white/50">{h.resolution}</p>}
                   <p className="mt-0.5 text-xs text-white/55">{fmtDateTime(h.created_at)}</p>
-                </li>
-              ))}
-            </ul>
+                </div>
+              ),
+            }))} />
           </Card>
         </div>
       </div>

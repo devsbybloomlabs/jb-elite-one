@@ -13,6 +13,7 @@ import { fmtDay, listOf, num } from "./common";
 import { Risk } from "./Machines";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import NativeSelect from "@/components/ui/NativeSelect";
+import FileDrop from "@/components/ui/motion/FileDrop";
 
 const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
 const TIP = { contentStyle: { background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12, fontSize: 12 } };
@@ -42,11 +43,8 @@ function UploadCard({ serial, detail, onDone }) {
       )}
       {can("service", "create") && (
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-          <label className="block min-w-0 basis-[220px] flex-1 text-xs font-medium text-white/60">
-            Export file (CSV)
-            <input type="file" accept=".csv,.txt,.log,text/csv" onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="mt-1.5 block w-full min-w-0 rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-white" />
-          </label>
+          <FileDrop label="Export file (CSV)" accept=".csv,.txt,.log,text/csv" file={file} onFile={setFile}
+            hint="Drop the machine's export here, or choose it" className="basis-[220px] flex-1" />
           <Select label="Source" className="w-48" value={source} onChange={(e) => setSource(e.target.value)}
             options={[{ value: "usb", label: "USB stick" }, { value: "interface", label: "Equipment interface" }]} />
           <Button type="submit" busy={busy === "up"} disabled={!file}><Upload size={15} /> Upload data</Button>

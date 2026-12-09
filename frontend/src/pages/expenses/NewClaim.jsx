@@ -9,6 +9,8 @@ import { Card, TextArea, fromMinor, toMinor, useAction } from "@/components/biz"
 import { CURRENCIES, money, settleLabel, today, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 import { enqueue, isNetworkError } from "@/lib/offline";
+import { useTick } from "@/components/ui/motion/StatefulButton";
+import { useFileDrop } from "@/components/ui/motion/FileDrop";
 
 /**
  * EXP-01: capture the receipt, let the AI read it, then confirm the figures. `ClaimForm` is the whole form; the page
@@ -19,6 +21,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
   const { user } = useRoles();
   const cats = useCategories();
   const [run, busy] = useAction();
+  const [ticked, flash] = useTick();  // the Submit button's success tick, shown before the page moves on
   const camera = useRef(null);
   const upload = useRef(null);
   const companies = (user?.company_ids || []).filter((c) => c !== "*");
@@ -63,6 +66,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
     }
   };
 
+  const [dropReceipt] = useFileDrop((file) => onFile(file), { disabled: busy === "scan" });
   const save = async (submit) => {
     const body = { company_id: f.company_id, receipt_id: scan?.id, merchant: f.merchant, date: f.date, amount_minor: toMinor(f.amount),
       currency: f.currency, category: f.category || null, description: f.description, settle_via: f.settle_via,
@@ -98,6 +102,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
       return created;
     });
     if (r?.offline) { if (onSaved) onSaved(null, submit); else nav("/expenses"); return; }
+    if (r && submit) await flash("submit");
     if (r && !onSaved) toast.success(submit ? "Claim sent for approval" : "Draft saved");
     // the draft exists even when submitting it failed: open it there (fix and resubmit) instead of creating a second one
     if (r || created) {
@@ -112,9 +117,11 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
     <>
       <div className={stacked ? "grid gap-5" : "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"}>
         <Card title="1. Receipt">
-          <div className="flex flex-wrap gap-2">
+          {/* the buttons also take a dropped receipt on a computer (File Upload); camera capture stays on the phone button */}
+          <div {...dropReceipt} className="-m-2 flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-transparent p-2 transition-colors data-[over]:border-jb data-[over]:bg-jb/10">
             <Button type="button" onClick={() => camera.current?.click()} busy={busy === "scan"}><Camera size={16} /> Take photo</Button>
             <Button type="button" variant="ghost" onClick={() => upload.current?.click()}><FileUp size={16} /> Upload photo or PDF</Button>
+            <span className="hidden text-xs text-white/40 [@media(pointer:fine)]:inline">or drop it here</span>
           </div>
           {busy === "scan" && <p role="status" className="mt-3 text-sm text-white/60">Reading the receipt. This takes a few seconds.</p>}
           {/* camera on phones; the second input allows PDFs and gallery picks */}
@@ -171,7 +178,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
                 options={[{ value: "", label: funds?.items?.length ? "Choose" : "No fund for this company" }, ...(funds?.items || []).map((x) => ({ value: x.id, label: x.name }))]} />
             )}
             <div className={stacked ? "hidden" : "flex flex-wrap gap-2 pt-2"}>
-              <Button info="Submit for approval" type="submit" busy={busy === "submit"}>Submit for approval</Button>
+              <Button info="Submit for approval" type="submit" state={busy === "submit" ? "busy" : ticked === "submit" ? "done" : undefined}>Submit for approval</Button>
               <Button type="button" variant="ghost" busy={busy === "draft"} onClick={() => save(false)}>Save draft</Button>
             </div>
           </form>

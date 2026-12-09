@@ -5,19 +5,28 @@ import * as TabsPrimitive from "@radix-ui/react-tabs"
 
 import { cn } from "@/lib/utils"
 import { TAB_BASE, TAB_OFF } from "@/lib/tabs"
+import { mergeRefs, TabPill, useTabSlide } from "@/components/ui/motion/TabRow"
 
 const Tabs = TabsPrimitive.Root
 
-const TabsList = React.forwardRef(({ className, ...props }, ref) => (
-  <TabsPrimitive.List
-    ref={ref}
-    className={cn(
-      "mb-3 flex h-auto w-full justify-start gap-1 overflow-x-auto bg-transparent p-0 px-1 pb-1 text-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-      className
-    )}
-    {...props}
-  />
-))
+// the sliding pill and edge fades from TabRow, so Radix tab rows move like every other tab row
+const TabsList = React.forwardRef(({ className, children, ...props }, ref) => {
+  const slide = useTabSlide()
+  return (
+    <TabsPrimitive.List
+      ref={mergeRefs(slide, ref)}
+      data-tab-row=""
+      className={cn(
+        "relative mb-3 flex h-auto w-full justify-start gap-1 overflow-x-auto bg-transparent p-0 px-1 pb-1 text-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        className
+      )}
+      {...props}
+    >
+      <TabPill />
+      {children}
+    </TabsPrimitive.List>
+  )
+})
 TabsList.displayName = TabsPrimitive.List.displayName
 
 const TabsTrigger = React.forwardRef(({ className, ...props }, ref) => (

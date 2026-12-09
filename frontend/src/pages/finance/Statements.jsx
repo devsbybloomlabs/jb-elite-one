@@ -3,6 +3,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Input, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { CompanyPicker, Row, periodOptions, today, whole } from "./common";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
@@ -124,12 +125,12 @@ export default function Statements() {
     <>
       <PageHeader title="Financial statements" sub="Built straight from the ledger. Consolidated figures are in PHP at BSP rates." />
       <div className="mb-5 flex flex-wrap items-end gap-3">
-        <div role="tablist" aria-label="Statement" className="flex flex-wrap gap-1">
+        <TabRow as="div" plain role="tablist" aria-label="Statement" className="flex-wrap">
           {KINDS.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
               className={tabClass(kind === k)}>{l}</button>
           ))}
-        </div>
+        </TabRow>
         <CompanyPicker group value={company} onChange={setCompany} />
         {kind === "balance-sheet"
           ? <Input label="As of" type="date" className="w-44" max={today()} value={asOf} onChange={(e) => setAsOf(e.target.value)} />

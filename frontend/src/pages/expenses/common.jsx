@@ -1,6 +1,6 @@
 /** Shared pieces for the Expenses pages (P5): roles, claim rows, the AI verdict, the budget check and the approval chain. */
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, ChevronRight, Circle, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { fmtMoney, localToday } from "@/lib/format";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Figure as BizFigure } from "@/components/biz";
 import { fmtDay } from "../dayText";
 import { useCompanyName } from "../hr/common";
+import Timeline from "@/components/ui/motion/Timeline";
 
 export const money = (m, c) => fmtMoney(m, c);
 export const today = () => localToday();
@@ -146,24 +147,25 @@ export function ApprovalChain({ approval }) {
   if (!approval) return null;
   return (
     <Card title="Approvals">
-      <ol className="space-y-3">
-        {approval.steps.map((s, i) => {
-          const Icon = s.status === "approved" ? CheckCircle2 : s.status === "rejected" ? XCircle : Circle;
-          const current = approval.status === "pending" && i === approval.current;
-          return (
-            <li key={`${s.role}-${i}`} className="flex items-start gap-3">
-              <Icon size={18} className={cn("mt-0.5 shrink-0", s.status === "approved" ? "text-emerald-300" : s.status === "rejected" ? "text-red-300" : current ? "text-jb-soft" : "text-white/30")} />
-              <div className="min-w-0 text-sm">
-                <p className={cn("font-semibold", current ? "text-white" : "text-white/80")}>
-                  {s.role === "ceo" ? "President" : label(s.role).replace(/\b\w/g, (x) => x.toUpperCase())}
-                  {current && <span className="ml-2 text-xs font-normal text-jb-soft">waiting</span>}
-                </p>
-                {s.decided_by && <p className="text-xs text-white/50">{s.decided_by.name}{s.comment ? `: ${s.comment}` : ""}</p>}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      {/* a timeline: the rail draws in, each step's dot pops in turn, the waiting step pulses */}
+      <Timeline items={approval.steps.map((s, i) => {
+        const current = approval.status === "pending" && i === approval.current;
+        return {
+          key: `${s.role}-${i}`, now: current,
+          tone: s.status === "approved" ? "green" : s.status === "rejected" ? "red" : current ? "blue" : "muted",
+          content: (
+            <div className="min-w-0 text-sm">
+              <p className={cn("font-semibold", current ? "text-white" : "text-white/80")}>
+                {s.role === "ceo" ? "President" : label(s.role).replace(/\b\w/g, (x) => x.toUpperCase())}
+                {s.status === "approved" && <span className="ml-2 text-xs font-normal text-emerald-300">approved</span>}
+                {s.status === "rejected" && <span className="ml-2 text-xs font-normal text-red-300">rejected</span>}
+                {current && <span className="ml-2 text-xs font-normal text-jb-soft">waiting</span>}
+              </p>
+              {s.decided_by && <p className="text-xs text-white/50">{s.decided_by.name}{s.comment ? `: ${s.comment}` : ""}</p>}
+            </div>
+          ),
+        };
+      })} />
     </Card>
   );
 }

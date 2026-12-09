@@ -18,10 +18,12 @@ import InfoTip from "@/components/ui/InfoTip";
 import { FormDialog, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
+import TabRow from "@/components/ui/motion/TabRow";
 import { Panel, amt, useFinance } from "./kit";
 import BirSheet, { BirPrint } from "./BirSheet";
 import { fmtDay } from "../dayText";
 import "./document.css";
+import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
 
 const BASE = "/accounting/bir";
 const STATUS = { not_started: ["Not started", "neutral"], draft: ["Draft", "amber"], filed: ["Filed", "green"] };
@@ -195,12 +197,12 @@ export function TaxForms() {
     <>
       <PageHeader title="Tax forms (BIR)" sub={`Filled from payroll and the books for ${company?.label || "this company"}. Check each one, fix the gaps, then file it with BIR.`}
         actions={<Link to="/hr/statutory" className="rounded-xl bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10">HR statutory reports</Link>} />
-      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto">
+      <TabRow as="div" plain role="tablist" data-tour="tax-forms" className="mb-5 w-fit max-w-full">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setSp(k === "forms" ? {} : { tab: k })}
             className={tabClass(tab === k)}>{label}</button>
         ))}
-      </div>
+      </TabRow>
       {tab === "forms" && <FormsList companyId={companyId} year={year} setYear={setYear} />}
       {tab === "register" && <Register companyId={companyId} />}
       {tab === "details" && <CompanyDetails companyId={companyId} />}
@@ -286,6 +288,7 @@ function FormPage({ form, period, subject, companyId }) {
   const [pending, setPending] = useState({});
   const [filing, setFiling] = useState(null);
   const [run, busy] = useAction();
+  const [steps, track] = useSteps();  // rebuilding a form walks through where its figures come from
   useEffect(() => { setPending({}); }, [form, period, subject, companyId]);
   if (error) return <Alert>{error}</Alert>;
   if (loading && !v) return <p className="text-sm text-white/50">Loading the form...</p>;
@@ -301,7 +304,11 @@ function FormPage({ form, period, subject, companyId }) {
     setPending(({ [key]: _, ...rest }) => rest);
     if (v.overrides?.[key] !== undefined && await post("draft", { overrides: { [key]: null } }, "Back to the computed value")) reload();
   };
-  const recalc = async (clear) => { if (await post("recalculate", { clear }, clear ? "Recalculated, edits cleared" : "Recalculated")) { setPending({}); reload(); } };
+  const recalc = async (clear) => {
+    const ok = await track(["Reading payslips and the books", "Totalling by schedule", "Filling the form lines", "Checking the gaps"],
+      () => post("recalculate", { clear }, clear ? "Recalculated, edits cleared" : "Recalculated"), `Rebuilding BIR ${form}`);
+    if (ok) { setPending({}); reload(); }
+  };
   const markFiled = async () => { if (await post("file", { filed_on: filing.filed_on, reference_no: filing.reference_no }, "Marked as filed")) { setFiling(null); reload(); } };
   const reopen = async () => {
     const reason = window.prompt("Why reopen this filed form? (kept in the audit trail)");
@@ -310,6 +317,7 @@ function FormPage({ form, period, subject, companyId }) {
   const hasEdits = Object.keys(v.overrides || {}).length > 0;
   return (
     <>
+      <MultiStepLoader {...steps} />
       <div className="mb-3 print:hidden"><Link to={subject ? `/finance/tax-forms/${form}/${period}` : "/finance/tax-forms"} className="inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> {subject ? "Back to the list" : "All tax forms"}</Link></div>
       <PageHeader title={<span className="inline-flex items-center gap-2">BIR {form}<InfoTip label={form} text={tipText(v.info)} size={16} /></span>}
         sub={`${v.title}. ${v.period_label}${v.subject_label ? `, ${v.subject_label}` : ""}. Due ${fmtDay(v.due_date)}.`}
@@ -349,7 +357,7 @@ function FormPage({ form, period, subject, companyId }) {
       </p>
       <Working parts={v.parts} />
       <Attachments schedules={v.schedules.filter((s) => !s.on_sheet)} onCsv={(key) => ex("csv", key)} />
-      <FormDialog open={!!filing} onOpenChange={(o) => !o && setFiling(null)} title={`Mark ${form} as filed`} busy={busy === "file"} onSubmit={markFiled}
+      <FormDialog hold open={!!filing} onOpenChange={(o) => !o && setFiling(null)} title={`Mark ${form} as filed`} busy={busy === "file"} onSubmit={markFiled}
         submitLabel="Mark as filed" description="Enter what BIR gave you. The figures are frozen as filed; reopen the form to amend it.">
         {filing && <div className="space-y-3">
           <Input label="Date filed" type="date" max={localToday()} value={filing.filed_on} onChange={(e) => setFiling({ ...filing, filed_on: e.target.value })} required />

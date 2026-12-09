@@ -15,6 +15,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Figure, FormDialog, toMinor, useAction } from "@/components/biz";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
+import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
 
 const lastMonth = () => localMonth(1);  // FIN-10: the user's own month, not UTC's
 
@@ -27,6 +28,7 @@ export function FixedAssets() {
   const [dep, setDep] = useState(null);
   const [disp, setDisp] = useState(null);
   const [run, busy] = useAction();
+  const [steps, track] = useSteps();
   const items = data?.items || [];
   const cost = items.filter((a) => a.status === "active").reduce((s, a) => s + a.cost_minor, 0);
   const book = items.filter((a) => a.status === "active").reduce((s, a) => s + a.book_value_minor, 0);
@@ -37,7 +39,8 @@ export function FixedAssets() {
     if (r) { setF(null); reload(); }
   };
   const runDep = async () => {
-    const r = await run("dep", () => api.post("/finance/depreciation-runs", { company_id: company, period: dep }), "Depreciation posted");
+    const r = await run("dep", () => track(["Listing the assets in use", "Working out this month's charge", "Posting the journal entry", "Updating book values"],
+      () => api.post("/finance/depreciation-runs", { company_id: company, period: dep }), `Depreciation for ${dep}`), "Depreciation posted");
     if (r) { setDep(null); reload(); }
   };
   const dispose = async () => {
@@ -46,6 +49,7 @@ export function FixedAssets() {
   };
   return (
     <>
+      <MultiStepLoader {...steps} />
       <PageHeader title="Fixed assets" sub="Equipment, demo units and vehicles at cost, depreciated straight-line each month."
         actions={<>
           {can("finance", "approve") && <Button info="Run depreciation" variant="ghost" onClick={() => setDep(lastMonth())}>Run depreciation</Button>}

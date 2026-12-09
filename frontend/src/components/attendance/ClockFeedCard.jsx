@@ -5,21 +5,24 @@
  * rules all apply.
  */
 import { Link } from "react-router-dom";
-import { CheckCircle2, Clock3, LogOut } from "lucide-react";
+import { CheckCircle2, Clock3, Loader2, LogOut } from "lucide-react";
 import { fmtMinutes, useClock } from "@/lib/clock";
+import { StateTick } from "@/components/ui";
+import SlideCommit from "@/components/ui/motion/SlideCommit";
 import { useOfficeFence } from "@/pages/home/DayCards";
 
 const hhmm = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 export default function ClockFeedCard({ className = "" }) {
-  const { state, busy, begin, minutesIn } = useClock();
+  const { state, busy, done, begin, minutesIn } = useClock();
   const office = useOfficeFence();  // standing in an office or site area: say so on this one card
   if (!state?.has_employee || state.status === "leave") return null;
   if (state.time_out) {  // done for the day: say so, so the card never just vanishes and leaves people looking for it
     return (
       <section aria-label="Clocked out" data-testid="feed-clock-done"
         className={`flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 py-2 pl-4 pr-2 ${className}`}>
-        <CheckCircle2 size={18} aria-hidden className="shrink-0 text-emerald-400" />
+        {done === "out" ? <span aria-hidden className="shrink-0 text-emerald-400"><StateTick size={18} /></span>
+          : <CheckCircle2 size={18} aria-hidden className="shrink-0 text-emerald-400" />}
         <p className="min-w-0 flex-1 truncate text-[15px] text-white">
           <span className="font-semibold">Done for today</span>{" "}
           <span className="tabular-nums text-white/70">{state.time_in ? `${hhmm(state.time_in)} to ` : "out at "}{hhmm(state.time_out)}</span>
@@ -33,7 +36,9 @@ export default function ClockFeedCard({ className = "" }) {
     return (
       <section aria-label="Clocked in" data-testid="feed-clock-row"
         className={`flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 py-2 pl-4 pr-2 ${className}`}>
-        <span aria-hidden className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none" />
+        {/* the success tick for a moment after clocking in, then the live dot */}
+        {done === "in" ? <span aria-hidden className="shrink-0 text-emerald-400"><StateTick size={18} /></span>
+          : <span aria-hidden className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none" />}
         <p className="min-w-0 flex-1 truncate text-[15px] text-white">
           <span className="font-semibold">Clocked in</span>{" "}
           <span className="tabular-nums text-white/70">{minutesIn < 1 ? "just now" : fmtMinutes(minutesIn)}<span className="hidden min-[400px]:inline"> · since {hhmm(state.time_in)}</span></span>
@@ -41,7 +46,7 @@ export default function ClockFeedCard({ className = "" }) {
         </p>
         <button type="button" disabled={busy} onClick={() => begin("out")} data-testid="feed-clock-out"
           className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.1] px-4 text-[14px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-50">
-          <LogOut size={15} aria-hidden /> {busy ? "Working" : "Clock out"}
+          {busy ? <Loader2 size={15} aria-hidden className="animate-spin" /> : <LogOut size={15} aria-hidden />} {busy ? "Working" : "Clock out"}
         </button>
       </section>
     );
@@ -52,10 +57,12 @@ export default function ClockFeedCard({ className = "" }) {
       <p className="mt-1 text-[14px] leading-snug text-white/65">
         {office ? "You have not clocked in yet. " : ""}{state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}
       </p>
-      <button type="button" disabled={busy} onClick={() => begin("in")} data-testid="feed-clock-in"
-        className="mt-3 flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:max-w-xs">
-        <Clock3 size={20} aria-hidden /> {busy ? "Working" : "Clock in"}
-      </button>
+      {/* a tap clocks in; on a phone the knob can also be slid across (SlideCommit) */}
+      <SlideCommit disabled={busy} onCommit={() => begin("in")} data-testid="feed-clock-in"
+        icon={busy ? <Loader2 size={20} aria-hidden className="animate-spin" /> : <Clock3 size={20} aria-hidden />}
+        className="mt-3 flex h-[52px] w-full items-center justify-center rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:max-w-xs">
+        {busy ? "Working" : "Clock in"}
+      </SlideCommit>
     </section>
   );
 }
