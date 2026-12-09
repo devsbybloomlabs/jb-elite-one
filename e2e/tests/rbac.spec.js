@@ -17,6 +17,13 @@ const EXPECTED = {
   usr_fse_ph: ["Stockroom", "Expenses", "Service Bay", "The Desk", "Care Line", "JB AI"],
 };
 
+// The sidebar groups its links and adds badge counts ("Sign-off Desk97"), so compare the set of names.
+const tabNames = async (page) => {
+  await expect(sidebarTabs(page).first()).toBeVisible();
+  const texts = await sidebarTabs(page).allInnerTexts();
+  return texts.map((t) => t.replace(/\s*\d+\+?$/, "").trim()).sort();
+};
+
 test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
   // The feature-flag test hides Service; if it times out mid-test its own `finally` can lose its request
   // context, so a fresh context makes sure no module flag is left switched off for later tests.
@@ -37,20 +44,20 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
   for (const [user, tabs] of Object.entries(EXPECTED)) {
     test(`${user} sees exactly its tabs`, async ({ page, request }) => {
       await loginAs(page, request, user);
-      await expect(sidebarTabs(page)).toHaveText(tabs);
+      await expect.poll(() => tabNames(page)).toEqual([...tabs].sort());
     });
   }
 
-  test("a role without access is sent away from admin", async ({ page, request }) => {
+  test("a role without access is told so on the admin address", async ({ page, request }) => {
     await loginAs(page, request, "usr_rep_ph", "/admin/users");
-    await expect(page).not.toHaveURL(/\/admin/);
+    await expect(page.getByText(/You don't have access to/)).toBeVisible();
     const rep = await apiAs(request, "usr_rep_ph");
     expect((await rep.get("/admin/users")).status).toBe(403);
   });
 
   test("PLT-02 the CEO is kept out of Control Room in the app and the API", async ({ page, request }) => {
     await loginAs(page, request, "usr_ceo", "/admin/users");
-    await expect(page).not.toHaveURL(/\/admin/);
+    await expect(page.getByText(/You don't have access to/)).toBeVisible();
     const ceo = await apiAs(request, "usr_ceo");
     for (const path of ["/admin/users", "/admin/roles", "/admin/rules", "/admin/jobs", "/admin/audit"]) {
       expect((await ceo.get(path)).status, path).toBe(403);
@@ -79,10 +86,10 @@ test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {
     await admin.put("/admin/rules/feature_flags", { value: { ...flags, service: false }, reason: "e2e" });
     try {
       await loginAs(page, request, "usr_admin");
-      await expect(sidebarTabs(page)).not.toContainText(["Service Bay"]);
-      await expect(sidebarTabs(page)).toContainText(["Control Room"]);
+      await expect.poll(() => tabNames(page)).not.toContain("Service Bay");
+      expect(await tabNames(page)).toContain("Control Room");
       await page.goto("/service/tickets");
-      await expect(page).not.toHaveURL(/\/service/);
+      await expect(page.getByText(/You don't have access to|Page not found/)).toBeVisible();
       expect((await admin.get("/service/tickets")).status).toBe(403);
       expect((await admin.get("/admin/users")).status).toBe(200);
     } finally {
