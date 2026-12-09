@@ -69,7 +69,8 @@ async def my_clock_state(user: dict = Depends(current_user)):
         att = await db.attendance.find_one({"employee_id": emp["_id"], "date": local_today().isoformat()})
         if att:
             a = tm.att_out(att)
-            d.update(time_in=a.get("time_in"), time_out=a.get("time_out"), status=a.get("status"), geo=a.get("clock_geo"))
+            d.update(time_in=a.get("time_in"), time_out=a.get("time_out"), status=a.get("status"), geo=a.get("clock_geo"),
+                     photo=bool((a.get("clock_in_photo") or {}).get("id")))
     return d
 
 

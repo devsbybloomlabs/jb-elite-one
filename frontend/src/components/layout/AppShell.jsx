@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePresenceHeartbeat } from "@/lib/presence";
 import ThemeToggle from "@/components/layout/ThemeToggle";
+import ClockButton from "@/components/attendance/ClockButton";
+import { ClockProvider } from "@/lib/clock";
 import OfflineBar from "@/components/layout/OfflineBar";
 import { useTheme } from "@/lib/theme";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -20,6 +22,10 @@ import ReportBugDialog from "@/components/layout/ReportBugDialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
+  return <ClockProvider><Shell /></ClockProvider>;
+}
+
+function Shell() {
   usePresenceHeartbeat(true);
   const { adopt } = useTheme();
   const { user, modules, logout, can } = useAuth();
@@ -109,6 +115,7 @@ export default function AppShell() {
             <span>Search</span>
             <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/60">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
           </button>
+          <ClockButton />
           <ThemeToggle />
           <NavLink to="/help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <CircleQuestionMark size={18} />
@@ -121,7 +128,7 @@ export default function AppShell() {
             <p className="text-sm font-semibold leading-none">{user?.name}</p>
             <p className="mt-1 text-[11px] text-white/40">{user?.role_ids?.map(roleLabel).join(", ")}</p>
           </div>
-          <div className="grid h-9 w-9 place-items-center rounded-full bg-jb text-sm font-extrabold text-black">{user?.name?.[0] ?? "J"}</div>
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-sm font-extrabold text-black">{user?.name?.[0] ?? "J"}</div>
           <button aria-label="Sign out" onClick={logout} className="rounded-full p-2 text-white/50 transition hover:bg-white/10 hover:text-white lg:hidden">
             <LogOut size={17} />
           </button>

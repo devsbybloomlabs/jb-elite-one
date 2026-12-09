@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, MapPin, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { errorText } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { locate } from "@/lib/geo";
 import { FormDialog } from "@/components/biz";
 import { sendOrQueue } from "@/lib/offline";
@@ -39,8 +39,10 @@ async function stamped(source, lines) {
   return new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.85));
 }
 
-export default function ClockDialog({ open, onOpenChange, action = "in", user, photoRequired, onDone, privacy }) {
+export default function ClockDialog({ open, onOpenChange, action = "in", user, photoRequired, onDone, privacy, note, fenceReasonRequired = true }) {
   const [agreed, setAgreed] = useState(false);
+  const [fence, setFence] = useState(null);   // { fenced, inside, fence: {name} } from the geofence check
+  const [reason, setReason] = useState("");
   const needAck = privacy && !privacy.accepted;
   const video = useRef(null);
   const stream = useRef(null);
@@ -64,7 +66,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   }, []);
 
   useEffect(() => {
-    if (!open) { stop(); setBlob(null); setPreview(null); setGeo(null); setGeoErr(null); return undefined; }
+    if (!open) { stop(); setBlob(null); setPreview(null); setGeo(null); setGeoErr(null); setFence(null); setReason(""); return undefined; }
     start();
     // approximate first (a cached fix shown at once), then the exact one replaces it (P13b)
     if (navigator.geolocation) {
@@ -76,6 +78,14 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   }, [open, start, stop]);
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+
+  // am I inside my office or site area? Asked once an exact fix arrives, only when clocking in (P13b rules)
+  useEffect(() => {
+    if (!open || action !== "in" || !geo || geo.approx) return;
+    api.post("/geofences/check", { lat: geo.lat, lng: geo.lng, accuracy_m: geo.accuracy_m }).then((r) => setFence(r.data)).catch(() => {});
+  }, [open, action, geo]);
+  const outside = action === "in" && fence?.fenced && fence.inside === false;
+  const needReason = outside && fenceReasonRequired;
 
   const keep = async (source) => {
     const b = await stamped(source, stampLines({ name: user?.name || "", at: new Date(), geo }));
@@ -96,6 +106,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   const submit = async () => {
     if (photoRequired && !blob) { toast.error("Take a photo to clock in."); return; }
     if (needAck && !agreed) { toast.error("Read the privacy notice and tick the box to continue."); return; }
+    if (needReason && !reason.trim()) { toast.error("Add a reason: you are outside your office or site area."); return; }
     setBusy(true);
     try {
       const fd = new FormData();
@@ -106,6 +117,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       fd.append("captured_at", new Date().toISOString());  // kept if this waits offline
       if (privacy?.version) fd.append("privacy_ack", privacy.version);
       if (geo?.source) fd.append("source", geo.source);
+      if (reason.trim()) fd.append("reason", reason.trim());
       const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form: fd });
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
       else toast.success(action === "in" ? "Clocked in" : "Clocked out");
@@ -122,7 +134,8 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={action === "in" ? "Clock in" : "Clock out"}
       description={photoRequired ? "Take a photo where you are. Your role clocks in with a photo and your location." : "Add a photo if you like. Your location is saved with the clock-in."}
-      submitLabel={action === "in" ? "Clock in" : "Clock out"} onSubmit={submit} busy={busy} submitDisabled={(photoRequired && !blob) || (needAck && !agreed)}>
+      submitLabel={action === "in" ? "Clock in" : "Clock out"} onSubmit={submit} busy={busy} submitDisabled={(photoRequired && !blob) || (needAck && !agreed) || (needReason && !reason.trim())}>
+      {note && <p role="status" className="rounded-xl bg-inset p-3 text-[14px] text-white/85">{note}</p>}
       <div className="overflow-hidden rounded-xl bg-black">
         {preview ? <img src={preview} alt="You at clock-in, stamped with time and location" className="aspect-[4/3] w-full object-cover" />
           : <video ref={video} playsInline muted aria-label="Camera preview" className={`aspect-[4/3] w-full -scale-x-100 object-cover ${live ? "" : "hidden"}`} />}
@@ -155,6 +168,18 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
         {geo ? `${geo.approx ? "Approximate" : "Exact"} location · accuracy ${geo.accuracy_m} m${vague ? ". That is vague; move near a window or outside if you can." : ""}`
           : geoErr || "Finding your location"}
       </p>
+      {fence?.fenced && action === "in" && (
+        <p className={`text-[13px] ${outside ? "text-amber-300" : "text-white/60"}`} data-testid="fence-status">
+          {outside ? "You are outside your office or site area." : `Inside ${fence.fence?.name || "your office area"}.`}
+        </p>
+      )}
+      {outside && (
+        <label className="block text-[13px] text-white/70">
+          {fenceReasonRequired ? "Why are you clocking in here?" : "Reason (optional)"}
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="For example: customer visit"
+            className="mt-1 w-full rounded-xl bg-inset px-3 py-2 text-[15px] text-white outline-none focus:ring-2 focus:ring-jb" />
+        </label>
+      )}
       <p className="text-[13px] text-white/55">The photo and location are visible to you, HR and management, not your colleagues.</p>
       {needAck && (
         <div className="rounded-xl bg-inset p-3 text-[13px] leading-snug text-white/80" role="group" aria-label="Privacy notice">
