@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Hand, MessageSquare, Play, ShieldCheck, User } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
