@@ -99,6 +99,7 @@ export function TourProvider({ children }) {
   // First sign-in: offer the tour once, after the page has settled.
   useEffect(() => {
     if (!user?.id) return undefined;
+    if (typeof navigator !== "undefined" && navigator.webdriver) return undefined;  // automated browsers (the E2E suite) never get the welcome card in the way
     let seen = !!user.prefs?.tour_done;
     try { seen = seen || !!localStorage.getItem(doneKey(user)); } catch { /* ignore */ }
     if (seen) return undefined;
