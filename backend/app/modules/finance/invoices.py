@@ -8,6 +8,7 @@ Supplier invoices from purchasing (PUR-06) become payables once matched or accep
 the `payment` approval chain (AI-07) before they can be marked paid."""
 
 import datetime as dt
+from decimal import Decimal
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -890,14 +891,33 @@ def bucket(days: int) -> str:
 @router.get("/aging")
 async def aging(kind: str = Query("ar", pattern="^(ar|ap)$"), company_id: str | None = None,
                 user: dict = Depends(require("finance"))):
-    """Receivables or payables by age, per counterparty, in PHP at today's BSP rate (and per currency)."""
-    from app.modules.common import PhpConverter
-    php = PhpConverter()
+    """Receivables or payables by age, per counterparty: in the company's own currency when one company is asked
+    for (the currency of its books), otherwise in PHP. Keys stay `*_php_minor` for older callers; `currency` says
+    which it is.
+
+    FIN-9: each document counts at what the books carry for it (its balance at the rate it was booked at, the same
+    figure as Accounts receivable / payable), not at today's rate. The books keep no unrealized FX revaluation, so a
+    today's-rate total drifted from the ledger by the rate move on open foreign-currency documents. Only a different
+    currency of books (several companies in PHP) is converted at today's BSP rate."""
+    from app.core import fx
+    from app.modules.common import company_currency
     t = today()
     f = scope_filter(user)
+    target = "PHP"
     if company_id:
         ensure_company(user, company_id)
         f["company_id"] = company_id
+        target = await company_currency(company_id)
+    rates: dict[str, float | None] = {target: 1.0}
+
+    async def conv(minor: int, currency: str) -> int:
+        if currency not in rates:
+            try:
+                rates[currency] = (await fx.convert(10 ** 8, currency, target, local_today()))["amount_minor"] / 10 ** 8
+            except (LookupError, KeyError, ValueError):
+                rates[currency] = None
+        return int(round(minor * rates[currency])) if rates[currency] is not None else 0
+
     rows: dict[str, dict] = {}
     totals = {k: 0 for k, *_ in BUCKETS}
     if kind == "ar":
@@ -911,7 +931,12 @@ async def aging(kind: str = Query("ar", pattern="^(ar|ap)$"), company_id: str | 
             key, name, bal, due = d["supplier_code"], d["supplier_name"], d["ap"]["balance_minor"], d["ap"]["due_date"]
         days = (date.fromisoformat(t) - date.fromisoformat(due)).days
         b = bucket(days)
-        p = await php(bal, d["currency"])
+        func = (d.get("functional") if kind == "ar" else (d.get("ap") or {}).get("functional")) or {}
+        if func.get("currency") and func["currency"] != d["currency"]:
+            booked = int((Decimal(bal) * Decimal(str(func.get("rate") or 1))).quantize(Decimal(1)))
+            p = await conv(booked, func["currency"])
+        else:
+            p = await conv(bal, d["currency"])
         r = rows.setdefault(key, {"code": key, "name": name, "company_id": d["company_id"], "documents": 0,
                                   "total_php_minor": 0, **{k: 0 for k, *_ in BUCKETS}})
         r[b] += p
@@ -919,5 +944,6 @@ async def aging(kind: str = Query("ar", pattern="^(ar|ap)$"), company_id: str | 
         r["documents"] += 1
         totals[b] += p
     items = sorted(rows.values(), key=lambda r: -r["total_php_minor"])
-    return {"kind": kind, "as_of": t, "buckets": [k for k, *_ in BUCKETS], "items": items,
+    return {"kind": kind, "as_of": t, "buckets": [k for k, *_ in BUCKETS], "items": items, "basis": "booked",
+            "currency": target,
             "totals": {**totals, "total_php_minor": sum(totals.values())}}

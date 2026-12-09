@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core import approvals, audit, seq
-from app.core.dates import local_today
+from app.core.dates import day_label, local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import require
@@ -145,13 +145,20 @@ async def summary_data(company_id: str, start: str, end: str) -> dict:
     assets = _group("assets", "Assets", rows(bs, "asset"))
     liabilities = _group("liabilities", "Liabilities", rows(bs, "liability"))
     eq_rows = rows(bs, "equity")
-    if earnings:
-        eq_rows.append({"account": None, "name": "Earnings to date", "amount_minor": earnings})
-    equity = _group("equity", "Equity", eq_rows)
     income = _group("income", "Income", rows(pl, "income"))
     cogs = _group("cost_of_sales", "Cost of Sales", rows(pl, "expense", pred=lambda r: r["account"].startswith("5")), -1)
     expenses = _group("expenses", "Expenses", rows(pl, "expense", pred=lambda r: not r["account"].startswith("5")), -1)
     gross = income["total_minor"] - cogs["total_minor"]
+    # FIN-15: earnings not yet closed into Retained earnings, split at the period start so the second row is the same
+    # figure as Net profit below (one "Earnings to date" row differed from it by whatever was earned before the period)
+    period = gross - expenses["total_minor"]
+    if earnings - period:
+        eq_rows.append({"account": None, "key": "earlier_earnings", "name": f"Earnings before {day_label(start)}",
+                        "amount_minor": earnings - period})
+    if period:
+        eq_rows.append({"account": None, "key": "period_earnings", "name": "Net profit for this period",
+                        "amount_minor": period})
+    equity = _group("equity", "Equity", eq_rows)
     return {
         "company_id": company_id, "company_name": co.get("name"), "currency": co["currency"], "start": start, "end": end,
         "balance_sheet": {"assets": assets, "liabilities": liabilities, "equity": equity,
