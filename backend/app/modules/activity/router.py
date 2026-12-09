@@ -117,13 +117,13 @@ async def _report(template_key: str, answers_raw: str | None, customer_code: str
     if not isinstance(answers, dict):
         raise HTTPException(422, "answers must be an object")
     tpl = _with_required_company(tpl)
-    tags, fields = [svc.activity_tag(tpl["tag"])], []
+    tags, fields = [svc.activity_tag(tpl["tag"], auto=True)], []
     for f in tpl["fields"]:
         val = answers.get(f["key"])
         if f["type"] == "checkbox_group":
             wanted = {str(x).lower() for x in (val or [])}
             picked = [o for o in f.get("options", []) if o["tag"].lower() in wanted or o["label"].lower() in wanted]
-            tags += [svc.activity_tag(o["tag"]) for o in picked]
+            tags += [svc.activity_tag(o["tag"], auto=True) for o in picked]
             if picked:
                 fields.append({"key": f["key"], "label": f["label"], "value": [o["label"] for o in picked]})
         elif f["type"] == "company":  # the company is the post's customer, tagged separately

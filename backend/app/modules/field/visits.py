@@ -303,7 +303,7 @@ async def do_check_in(v: dict, user: dict, photo, lat: float, lng: float, accura
                                  title=f"Checked in at {v['customer_name']}", body=v.get("purpose"),
                                  customer={"code": v["customer_code"], "name": v["customer_name"]}, geo=geo,
                                  refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
-                                 tags=[activity.activity_tag("Face_to_face")], at=t, offline=occ.stamp(),
+                                 tags=[activity.activity_tag("Face_to_face", auto=True)], at=t, offline=occ.stamp(),
                                  attachments=[{**ref, "via_visit": vid}] if ref else [], key=f"visit_checkin:{vid}")
     places.schedule_fill(geo, [("activity", posted["_id"], ["geo"])] if posted else [])
     await offline.review(occ, user, module="field", entity="visit", entity_id=vid,
@@ -463,7 +463,7 @@ async def confirm(vid: str, body: ConfirmIn, user: dict = Depends(require("field
                         title=f"Visit report: {v['customer_name']}", body=minutes["summary"],
                         customer={"code": v["customer_code"], "name": v["customer_name"]},
                         refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
-                        tags=[activity.activity_tag("Sales_Activity")],
+                        tags=[activity.activity_tag("Sales_Activity", auto=True)],
                         report={"template_key": "visit_minutes", "label": "Minutes of meeting", "tag": "Sales_Activity",
                                 "fields": [f for f in fields if f["value"]]},
                         key=f"visit_report:{vid}")

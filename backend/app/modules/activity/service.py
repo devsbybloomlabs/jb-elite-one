@@ -32,9 +32,12 @@ async def feed_rule() -> dict:
     return {**DEFAULT_FEED, **stored, "visibility": {**DEFAULT_FEED["visibility"], **(stored.get("visibility") or {})}}
 
 
-def activity_tag(word: str) -> dict:
+def activity_tag(word: str, auto: bool = False) -> dict:
+    """`auto` marks a tag the system or a report template put on the post (#Proposal_Sent), so the feed can show it
+    as words ("#Proposal sent"); a tag a person typed keeps exactly what they typed."""
     word = word.strip().lstrip("#")
-    return {"slug": f"activity:{word.lower()}", "type": "activity", "label": word}
+    tag = {"slug": f"activity:{word.lower()}", "type": "activity", "label": word}
+    return {**tag, "auto": True} if auto else tag
 
 
 def company_tag(code: str, name: str | None = None) -> dict:

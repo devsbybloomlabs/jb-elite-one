@@ -105,7 +105,7 @@ export default function PhonePost({ post }) {
         {hasTags && (
           <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[15px] font-medium">
             {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">{t.label}</Link>)}
-            {shownTags.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">#{tagWords(t.label)}</Link>)}
+            {shownTags.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">#{t.auto ? tagWords(t.label) : t.label}</Link>)}
           </p>
         )}
         {mineToday && itin && itin.items.length > 0 && (

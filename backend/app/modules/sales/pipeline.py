@@ -307,5 +307,5 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
                                    "link": f"/intel/deals?opp={oid}"}],
                             tags=[activity.activity_tag("lost_order" if changes["stage"] == "lost" else
                                                         "Proposal_Sent" if changes["stage"] == "quoted" else
-                                                        f"Stage_{changes['stage']}")])
+                                                        f"Stage_{changes['stage']}", auto=True)])
     return out(after)

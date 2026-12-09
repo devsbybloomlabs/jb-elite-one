@@ -176,3 +176,20 @@ def test_sales35_abandoned_tasks_leave_the_days_itinerary():
     ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/status", headers=h("rep.ph"), json={"status": "abandoned"}))
     home = ok(requests.get(f"{BASE}/activity/home", headers=h("rep.ph")))
     assert t["id"] not in {i["id"] for i in home["itinerary"]}
+
+
+def test_sales27_system_tags_are_marked_auto_and_typed_tags_are_not():
+    """The feed shows a tag the system put on a post as words (#Lost order); a tag a person typed stays as typed."""
+    opp = ok(requests.post(f"{BASE}/opportunities", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0004", "title": f"QA1210 tag deal {uuid.uuid4().hex[:6]}",
+        "rfq": {"items": [{"sku": "SPR-BELT-TH", "qty": 1}]}}))
+    ok(requests.patch(f"{BASE}/opportunities/{opp['id']}", headers=h("rep.ph"), json={"stage": "lost", "lost_reason": "Price"}))
+    feed = ok(requests.get(f"{BASE}/activity/feed", headers=h("rep.ph"),
+                           params={"kind": "opp_stage", "customer": "CUS-0004", "limit": 100}))["items"]
+    post = next(p for p in feed if p["refs"] and p["refs"][0]["id"] == opp["id"])
+    lost = next(t for t in post["tags"] if t["slug"] == "activity:lost_order")
+    assert lost.get("auto") is True
+    word = f"My_Tag_{uuid.uuid4().hex[:5]}"
+    s = ok(requests.post(f"{BASE}/activity/stories", headers=h("rep.ph"), data={"body": f"Typed #{word} here"}))
+    typed = next(t for t in s["tags"] if t["slug"] == f"activity:{word.lower()}")
+    assert typed["label"] == word and not typed.get("auto")

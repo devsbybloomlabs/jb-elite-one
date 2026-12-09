@@ -292,7 +292,7 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
         att = await db.attendance.find_one({"_id": att["_id"]})
     posted = await activity.post("clock", user=user, module="hr", company_id=emp.get("company_id"),
                                  title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
-                                 tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [], at=at, offline=stamp,
+                                 tags=[activity.activity_tag("Attendance", auto=True)], via=body.via, attachments=[ref] if ref else [], at=at, offline=stamp,
                                  key=f"clock:{att['_id']}:{body.action}")
     if geo:  # an address that was too slow to look up is filled in behind the scenes
         places.schedule_fill(geo, [("attendance", att["_id"], ["clock_geo", f"clock_{body.action}_geo"])]

@@ -355,7 +355,7 @@ async def post_submit(cid: str, user: dict = Depends(require("expenses", "create
                              f"{(EXPENSE_CATEGORIES.get(done.get('category') or '') or {}).get('label') or ''}".strip(" ·"),
                         refs=[{"type": "expense_claim", "id": done["_id"], "label": done.get("number") or "Claim",
                                "link": f"/expenses/claims/{done['_id']}"}],
-                        tags=[activity.activity_tag("Expense_report")], key=f"expense_submit:{done['_id']}")
+                        tags=[activity.activity_tag("Expense_report", auto=True)], key=f"expense_submit:{done['_id']}")
     return out(done)
 
 
