@@ -86,6 +86,9 @@ async def tabs(company_id: str, user: dict = Depends(require("finance"))):
     items = []
     for key, label, coll in TABS:
         n = await db[coll].count_documents({"company_id": company_id}) if coll else None
+        if key == "bank-reconciliations":  # the page's headline is lines still to match, so the badge says the same
+            ids = [b["_id"] async for b in db.bank_accounts.find({"company_id": company_id}, {"_id": 1})]
+            n = await db.bank_lines.count_documents({"bank_account_id": {"$in": ids}, "status": "unmatched"})
         items.append({"key": key, "label": label, "count": n,
                       "enabled": key in ALWAYS_ON or enabled is None or key in enabled,
                       "locked": key in ALWAYS_ON})
