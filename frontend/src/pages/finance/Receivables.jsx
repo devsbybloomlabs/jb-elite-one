@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { usePhone } from "@/components/feed/phone";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
@@ -16,12 +18,24 @@ const BUCKET_LABEL = { current: "Not yet due", "1_30": "1-30 days", "31_60": "31
 
 export function Aging({ kind, companyId }) {
   const { data } = useApi("/finance/aging", { kind, ...(companyId && { company_id: companyId }) });
+  const phone = usePhone();
+  const [more, setMore] = useState(false);  // on a phone the age split is one tap away so the list stays in view
   if (!data) return null;
   const total = data.totals.total_php_minor || 1;
+  const title = `${kind === "ar" ? "Receivables" : "Payables"} by age`;
+  if (phone && !more) {
+    return (
+      <button type="button" aria-label={title} aria-expanded="false" onClick={() => setMore(true)}
+        className="card mb-4 flex w-full items-center justify-between gap-2 px-4 py-3 text-left">
+        <span className="text-sm text-white/70">{title}</span>
+        <span className="flex items-center gap-2 font-semibold tabular-nums text-white">{php(data.totals.total_php_minor)}<ChevronDown size={15} className="text-white/50" /></span>
+      </button>
+    );
+  }
   return (
-    <section className="card mb-5 p-5" aria-label={kind === "ar" ? "Receivables by age" : "Payables by age"}>
+    <section className="card mb-5 p-5" aria-label={title}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold text-white">{kind === "ar" ? "Receivables" : "Payables"} by age</h2>
+        <h2 className="text-lg font-semibold text-white">{title}</h2>
         <p className="text-2xl font-bold tabular-nums text-white">{php(data.totals.total_php_minor)}</p>
       </div>
       <div className="flex h-3 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
@@ -97,13 +111,16 @@ export default function Receivables() {
       <DataTable rows={data?.items} loading={loading} exportDataset="invoices" onRowClick={(i) => nav(`/finance/sales-invoices/${i.id}`)}
         empty="No invoices match."
         columns={[
-          { key: "number", label: "Invoice", className: "whitespace-nowrap", render: (i) => i.number || <span className="text-white/50">Draft</span> },
-          { key: "issue_date", label: "Issued", className: "whitespace-nowrap", render: (i) => fmtDay(i.issue_date) },
+          { key: "number", label: "Invoice", className: "whitespace-nowrap", render: (i) => (
+            <span className="block">{i.number || <span className="text-white/50">Draft</span>}
+              <span className="block text-xs text-white/50">Issued {fmtDay(i.issue_date)}</span></span>) },
           { key: "customer_name", label: "Customer", className: "min-w-[10rem]" },
-          { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (i) => i.so_number ? `${i.so_number}${i.milestone ? ` · ${i.milestone.pct}%` : ""}` : "" },
-          { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (i) => fmtDay(i.due_date) },
-          { key: "status", label: "Status", className: "whitespace-nowrap", render: (i) => (i.status === "partially_paid" && !i.overdue
-            ? <Status value={i.status} /> : <DueBadge status={i.status} dueDate={i.due_date} daysOverdue={i.days_overdue} today={localToday()} />) },
+          { key: "status", label: "Status and due", className: "whitespace-nowrap", render: (i) => (
+            <span className="flex flex-col items-start gap-1">
+              {i.status === "partially_paid" && !i.overdue
+                ? <Status value={i.status} /> : <DueBadge status={i.status} dueDate={i.due_date} daysOverdue={i.days_overdue} today={localToday()} />}
+              {i.due_date && <span className="text-xs text-white/50">Due {fmtDay(i.due_date)}</span>}
+            </span>) },
           { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.total_minor, i.currency) },
           { key: "balance", label: "Owed", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.balance_minor, i.currency) },
         ]} />
