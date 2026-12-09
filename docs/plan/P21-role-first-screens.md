@@ -103,7 +103,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       - Contracts and probations ending in 30 days. New `probation_end` and `contract_end` fields on employees;
         probationary staff default to hire date + 6 months under the PLACEHOLDER rule `hr_probation_months`; logged
         in CLIENT-BLOCKERS.
-- [ ] **D Command Deck Full view as slides** (`p21-command-deck-slides`): Full view becomes 4 slides (Sales, Money,
+- [x] **D Command Deck Full view as slides** (`p21-command-deck-slides`, built 2026-12-10: `dashboard/deck.py`, `pages/dashboard/Deck.jsx`): Full view becomes 4 slides (Sales, Money,
       Operations, People), each fitting one screen, moved between with `TAB_ROW` tabs, swipe on phones and arrow keys
       on desktop. Simplified stays the default. Every tile links to a filtered list (SVC-2), fixing the unfiltered
       links the scan found:
@@ -430,7 +430,7 @@ Small UI items found while testing offline, outside P20's scope. Fold them into 
 
 ## Status (documented 2026-12-10)
 Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`
-(not pushed): E, 21.0, A, B, C, F, H1, I. Running: D, G. Next: H2.
+(not pushed): E, 21.0, A, B, C, D, F, H1, I. Running: G and H2 in three parts (actions, screens, polish).
 
 2026-12-10: second-round ask folded in (leave and overtime approver chain, H split into H1 and H2, glass, React
 Bits components, welcome, compact menu, admin background, Motion and effects setting). When H1 lands, CLAUDE.md gains

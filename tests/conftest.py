@@ -27,9 +27,18 @@ def totp(secret: str) -> str:
     return pyotp.TOTP(secret).now()
 
 
-@pytest.fixture(scope="session")
+_ADMIN: dict = {}
+
+
+@pytest.fixture
 def admin():
-    return headers_for("admin@jbelite.demo")
+    """The admin's headers, reused across tests and renewed only when the server dropped that sign-in: each person
+    keeps their 20 newest sign-ins (auth/router._open_session), and a full run signs the admin in more often than
+    that. Signing in again on every test would push out the tokens other test files keep."""
+    hd = _ADMIN.get("h")
+    if hd is None or requests.get(f"{BASE}/auth/me", headers=hd, timeout=10).status_code == 401:
+        hd = _ADMIN["h"] = headers_for("admin@jbelite.demo")
+    return hd
 
 
 # One event loop for every in-process test (race tests, unit tests that touch the DB). Motor binds its client to

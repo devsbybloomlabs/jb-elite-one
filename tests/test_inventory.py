@@ -66,5 +66,6 @@ def test_inv05_06_alerts_and_auto_purchase_request():
     assert "urgent" in alerts
     res = run_job("reorder_sweep")
     assert res["status"] == "ok"
-    reqs = ok(requests.get(f"{BASE}/purchasing/requests?status=submitted,approved", headers=h("purchasing")))["items"]
+    # the sweep adds lines to an open reorder request, which can be older than the newest page on a busy dev DB
+    reqs = ok(requests.get(f"{BASE}/purchasing/requests?status=submitted,approved&limit=1000", headers=h("purchasing")))["items"]
     assert any(r["source"] == "reorder" for r in reqs)
