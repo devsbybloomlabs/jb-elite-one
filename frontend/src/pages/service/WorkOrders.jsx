@@ -11,7 +11,7 @@ import { WO_STATUSES, isoDay, listOf, useIsManager } from "./common";
 
 const monday = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const hhmm = (iso) => new Date(iso).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
+const hhmm = (iso) => new Date(iso).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
 const DOT = { scheduled: "border-jb/40 bg-jb/10", en_route: "border-jb/40 bg-jb/10", on_site: "border-amber-400/40 bg-amber-400/10", completed: "border-emerald-500/30 bg-emerald-500/10", cancelled: "border-white/10 bg-white/[0.03] opacity-60" };
 
 /** SVC-05: one row per engineer, one column per day. */
@@ -64,7 +64,7 @@ function Week({ engineerId }) {
                       {(r.days[isoDay(d)] || []).map((w) => (
                         <Link key={w.id} to={`/service/work-orders/${w.id}`}
                           className={cn("block rounded-lg border px-2 py-1.5 hover:brightness-125", DOT[w.status])}>
-                          <span className="block font-semibold text-white/90">{hhmm(w.scheduled_start)} {label(w.type)}</span>
+                          <span className="block font-semibold text-white/90">{hhmm(w.scheduled_start)}<span className="font-normal text-white/60"> · {label(w.type)}</span></span>
                           <span className="block truncate text-white/60">{w.customer_name}</span>
                         </Link>
                       ))}

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
+import { fmtDay } from "../service/common";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -61,13 +62,13 @@ export default function Matching() {
         columns={[
           { key: "number", label: "Order", render: (r) => <span>{r.number}<span className="block text-xs text-white/40">PO {r.customer_po}</span></span> },
           { key: "customer_name", label: "Customer" },
-          { key: "po_date", label: "PO date" },
-          { key: "value", label: "Value", className: "text-right", render: (r) => <span className="tabular-nums">{fmtMoney(r.total_minor, r.currency)}</span> },
+          { key: "po_date", label: "PO date", render: (r) => <span className="whitespace-nowrap">{fmtDay(r.po_date)}</span> },
+          { key: "value", label: "Value", className: "whitespace-nowrap text-right", render: (r) => <span className="tabular-nums">{fmtMoney(r.total_minor, r.currency)}</span> },
           { key: "rep", label: "Credited to", render: (r) => r.deal.rep?.name || "-" },
           { key: "type", label: "Deal", render: (r) => <span className="flex items-center gap-1"><Status value={r.deal.type} />{r.deal.override && <span className="text-[11px] text-white/40">corrected</span>}</span> },
           { key: "evidence", label: "Behind it", render: (r) => r.deal.evidence.length ? (
             <ul className="space-y-0.5 text-xs">{r.deal.evidence.slice(0, 3).map((e) => (
-              <li key={e.id}>{e.kind === "visit" ? <Link className="text-jb-soft hover:underline" to={`/field/visits/${e.id}`}>{e.number}</Link> : `${e.kind.replace("_", " ")} ${e.number || ""}`} <span className="text-white/40">{String(e.at).slice(0, 10)}</span></li>
+              <li key={e.id}>{e.kind === "visit" ? <Link className="text-jb-soft hover:underline" to={`/field/visits/${e.id}`}>{e.number}</Link> : `${e.kind.replace("_", " ")} ${e.number || ""}`} <span className="text-white/40">{fmtDay(e.at)}</span></li>
             ))}</ul>
           ) : <span className="text-xs text-amber-300">{r.deal.override_reason || "No visit or forecast"}</span> },
           ...(manager ? [{ key: "fix", label: "", render: (r) => <Button variant="ghost" onClick={(e) => { e.stopPropagation(); setFix(r); }}>Correct</Button> }] : []),
