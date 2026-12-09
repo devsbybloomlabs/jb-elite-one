@@ -143,19 +143,23 @@ async def remittance(user: dict = Depends(require("hr", "export")), form: str = 
                         {"form": form, "label": label, "period": period, "totals": totals})
 
 
-@router.get("/1601c")
-async def bir_1601c(user: dict = Depends(require("hr", "export")), period: str = Query(...), company_id: str = "JBE-PH",
-                    format: str = "json"):
-    """BIR 1601-C: monthly remittance of tax withheld on compensation."""
+async def monthly_1601c(user: dict, company_id: str, period: str) -> dict:
+    """The 1601-C month figures (also used by Finance > Tax forms, which reads payroll only through here)."""
     start, _ = _month(period)
     slips = await _slips(user, company_id, start, start)
     gross = sum(_comp(s)[0] for s in slips)
     taxable = sum(_comp(s)[1] for s in slips)
-    contrib = sum(int(s.get("employee_contrib_minor") or 0) for s in slips)
-    tax = sum(int(s.get("withholding_minor") or 0) for s in slips)
-    row = {"period": period, "employees": len({s["employee_id"] for s in slips}), "total_compensation_minor": gross,
-           "statutory_contributions_minor": contrib, "non_taxable_minor": max(0, gross - taxable),
-           "taxable_compensation_minor": taxable, "tax_withheld_minor": tax}
+    return {"period": period, "employees": len({s["employee_id"] for s in slips}), "total_compensation_minor": gross,
+            "statutory_contributions_minor": sum(int(s.get("employee_contrib_minor") or 0) for s in slips),
+            "non_taxable_minor": max(0, gross - taxable), "taxable_compensation_minor": taxable,
+            "tax_withheld_minor": sum(int(s.get("withholding_minor") or 0) for s in slips)}
+
+
+@router.get("/1601c")
+async def bir_1601c(user: dict = Depends(require("hr", "export")), period: str = Query(...), company_id: str = "JBE-PH",
+                    format: str = "json"):
+    """BIR 1601-C: monthly remittance of tax withheld on compensation."""
+    row = await monthly_1601c(user, company_id, period)
     await audit.log(user, "statutory.exported", "statutory", f"1601c:{period}", meta={"company": company_id})
     cols = [("period", "Month"), ("employees", "Employees"), ("total_compensation_minor", "Total compensation", "money"),
             ("statutory_contributions_minor", "SSS, PhilHealth, Pag-IBIG (employee)", "money"),
@@ -223,3 +227,8 @@ async def thirteenth_month(user: dict = Depends(require("hr")), year: int = Quer
             ("thirteenth_exempt_minor", "Tax-exempt part", "money"), ("thirteenth_taxable_minor", "Taxable part", "money")]
     total = sum(r["thirteenth_month_minor"] for r in rows)
     return _csv_or_json(rows, cols, f"13th-month-{company_id}-{year}", format, {"year": year, "total_minor": total})
+
+
+async def year_rows(user: dict, company_id: str, year: int, show_ids: bool = True) -> list[dict]:
+    """One row per employee for the year (the alphalist and 2316 figures), for Finance > Tax forms."""
+    return await _year_rows(user, company_id, year, show_ids)
