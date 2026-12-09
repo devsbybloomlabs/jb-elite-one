@@ -19,7 +19,7 @@ Start with [getting started](../help-center/getting-started.md) for sign-in, MFA
 | [service.md](service.md) | Service (Operations) | `/service` | `service` | Tickets, SLA, dispatch, work orders, PM, contracts, machines |
 | [finance.md](finance.md) | Finance (Finance) | `/finance` | `finance` | Receivables, payables, bank, ledger, statements, budget |
 | [expenses.md](expenses.md) | Expenses (Finance) | `/expenses` | `expenses` | Claims, advances, petty cash, liquidation |
-| [hr-payroll.md](hr-payroll.md) | HR & Payroll (People) | `/hr`, `/me` | `hr` | Employees, attendance, leave, payroll, recruitment, self-service |
+| [hr-payroll.md](hr-payroll.md) | HR & Payroll (People) | `/hr`, `/account/work` | `hr` | Employees, attendance, leave, payroll, recruitment, self-service |
 | [kpi-commissions.md](kpi-commissions.md) | KPI & Commissions (Overview) | `/kpi` | `kpi` | KPI dashboards, funnel, commission runs, incentive report |
 | [intelligence.md](intelligence.md) | Intelligence (Overview) | `/intel` | `intel` | Forecast, shortfalls, cross-sell, competitors, markets, briefs |
 | [ceo-dashboard.md](ceo-dashboard.md) | CEO Dashboard (Overview) | `/dashboard` | `dashboard` | Headline numbers, digest, Ask the AI, management reports |
@@ -47,7 +47,7 @@ Level key (from `backend/app/seed/roles.py`): LEAD = view, create, edit, approve
 | Service Manager (`service_manager`) | no | service, comms, support, approvals LEAD; kpi, inventory, intel VIEW; expenses, ai WORK |
 | Field Service Engineer (`service_engineer`) | no | service, expenses, ai, comms, support WORK; inventory VIEW |
 | HR Officer (`hr_officer`) | no | hr, approvals LEAD; kpi VIEW; expenses WORK |
-| Staff (`staff`) | no | expenses WORK only (plus My HR for everyone) |
+| Staff (`staff`) | no | expenses WORK only (plus Account > My work for everyone) |
 
 > The role hierarchy is a placeholder until JB Elite confirms its organisation chart (see `backend/app/seed/roles.py`). Edit it under Super Admin > Roles, see [system.md](system.md).
 

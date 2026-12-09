@@ -26,7 +26,7 @@ New here? Start with [getting started](getting-started.md), then open the guide 
 | [Client support](client-support.md) | The Teams AI agent, verifying senders, taking over chats, approving requests, knowledge base |
 | [Finance](finance.md) | Invoices, receipts, collections, supplier payments, bank matching, journals, month close, statements |
 | [Expenses](expenses.md) | Claims from a receipt photo, AI and budget checks, approvals, cash advances, petty cash, liquidation |
-| [HR & payroll](hr-payroll.md) | Employee records, attendance, leave, overtime, payroll runs, payslips, My HR |
+| [HR & payroll](hr-payroll.md) | Employee records, attendance, leave, overtime, payroll runs, payslips, Account > My work |
 | [KPI & commissions](kpi-commissions.md) | KPI dashboards, funnel, commission runs, worked and windfall deals, incentives |
 | [Service](service.md) | Tickets and SLA clocks, AI troubleshooting, dispatch, work orders, reports, maintenance, contracts |
 | [Intelligence](intelligence.md) | Forecast and scenarios, closing probability, shortfall actions, cross-sell, competitors, research briefs |

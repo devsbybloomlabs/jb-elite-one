@@ -2,7 +2,7 @@
 
 KPI dashboards and targets, the sales funnel, performance review, monthly commission runs and the incentive report.
 
-Roles: the `kpi` module is LEAD for Finance Manager, VIEW for Sales Manager, Service Manager and HR Officer, CEO level for the CEO. Everyone can see their own KPIs under My HR (`/me`, `GET /api/kpi/me`). Service Manager reads engineer KPIs scoped to Service.
+Roles: the `kpi` module is LEAD for Finance Manager, VIEW for Sales Manager, Service Manager and HR Officer, CEO level for the CEO. Everyone can see their own KPIs under Account > My work (`/account/work/kpis`, `GET /api/kpi/me`). Service Manager reads engineer KPIs scoped to Service.
 
 How-to for users: [KPI & Commissions guide](../help-center/kpi-commissions.md).
 

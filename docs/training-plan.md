@@ -51,14 +51,14 @@ Dates, names and rooms are PLACEHOLDERs until JB Elite confirms attendees and av
 | 5. Logistics | logistics_manager, logistics_officer | 1.5 h | logistics |
 | 6. Finance | finance_manager, accountant | 2 x 2 h | finance, expenses |
 | 7. HR, payroll and KPI | hr_officer, finance_manager | 2 h | hr-payroll, kpi-commissions |
-| 8. Expenses and self-service (everyone) | All staff | 45 min | expenses, hr-payroll (My HR) |
+| 8. Expenses and self-service (everyone) | All staff | 45 min | expenses, hr-payroll (Account > My work) |
 | 9. Service and field engineering | service_manager, service_engineer | 2 h | service, mobile-app, client-support |
 | 10. Marketing and customer portal | sales_manager, marketing users, account owners | 1.5 h | marketing, customer-portal |
 | 11. CEO and management view | ceo, department heads | 1 h (1:1) | ceo-dashboard, intelligence |
 | 12. Super admin | JB Elite internal admin | 2 h | docs/admin-guide.md |
 
 ### 1. Getting started
-- **Agenda:** sign in and MFA; the sidebar and what each role sees; notifications; approvals; exports; My HR; Help center
+- **Agenda:** sign in and MFA; the sidebar and what each role sees; notifications; approvals; exports; Account > My work; Help center
   and Ask how to.
 - **Exercises:** set up MFA; open a notification and follow its link; approve or reject a test request with a reason;
   export a list to Excel; ask Help "how do I set up MFA?" and open the cited section.
@@ -102,7 +102,7 @@ Dates, names and rooms are PLACEHOLDERs until JB Elite confirms attendees and av
 
 ### 8. Expenses and self-service (everyone)
 - **Agenda:** filing a claim from a receipt photo; why a claim goes to finance (AI unsure or over budget); cash advances
-  and liquidation cutoffs; My HR (leave, overtime, payslips, requests, KPIs).
+  and liquidation cutoffs; Account > My work (leave, overtime, payslips, requests, KPIs).
 - **Exercises:** file a claim from a photo; request a cash advance; file a leave request; download a payslip.
 
 ### 9. Service and field engineering
