@@ -3,6 +3,8 @@ import Link from "next/link";
 import { servicesPage } from "@/content/services";
 import { PageHero } from "@/components/PageHero";
 import { ImageSlot } from "@/components/ImageSlot";
+import { CompareSlider } from "@/components/motion/CompareSlider";
+import { CleanTrace, NoisyTrace } from "@/components/SignalTraces";
 
 export const metadata: Metadata = {
   title: "Services",
@@ -27,6 +29,24 @@ export default function ServicesPage() {
         <div className="md:col-span-4 md:col-start-9">
           <ImageSlot label="PLACEHOLDER: service photograph (client to supply)" alt={servicesPage.imageAlt} ratio="3/4" />
           <Link href="/contact" className="btn-primary mt-8 w-full">Talk to us about service</Link>
+        </div>
+      </section>
+      <section className="bg-mist" aria-labelledby="compare-heading">
+        <div className="mx-auto grid max-w-[1440px] gap-10 px-4 py-16 md:grid-cols-12 md:gap-10 md:px-10 md:py-24">
+          <div className="md:col-span-4">
+            <h2 id="compare-heading" className="text-4xl font-bold tracking-display md:text-5xl">{servicesPage.compare.title}</h2>
+            <p className="mt-5 text-lg text-muted">{servicesPage.compare.body}</p>
+          </div>
+          <figure className="m-0 md:col-span-8">
+            <CompareSlider
+              before={<NoisyTrace />}
+              after={<CleanTrace />}
+              beforeLabel={servicesPage.compare.beforeLabel}
+              afterLabel={servicesPage.compare.afterLabel}
+              label="Compare the signal before and after service"
+            />
+            <figcaption className="mt-3 text-sm text-muted">{servicesPage.compare.caption}</figcaption>
+          </figure>
         </div>
       </section>
     </>
