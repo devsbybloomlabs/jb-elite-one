@@ -16,6 +16,7 @@ import { openMe } from "@/components/layout/MeSheet";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
+import GlassSurface from "@/components/ui/glass/GlassSurface";
 
 // What each role reaches for first. A role's own place wins; otherwise the first of these the person can open.
 const ROLE_FIRST = [
@@ -126,7 +127,8 @@ export default function BottomBar({ lastPaths }) {
   return (
     <nav ref={bar} aria-label="Main" data-testid="bottom-bar" data-hidden="false"
          className="group/bar pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform [transition-duration:420ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] data-[hidden=true]:translate-y-[calc(100%+1rem)] motion-reduce:transition-none lg:hidden">
-      <div className="pointer-events-auto relative flex w-full max-w-md items-stretch rounded-[28px] bg-ink-800/80 p-1.5 shadow-[0_10px_36px_rgba(0,0,0,0.38)] ring-1 ring-white/[0.08] backdrop-blur-2xl backdrop-saturate-150 light:shadow-[0_8px_28px_rgba(15,23,42,0.16)]">
+      {/* P21 H1: glass (refracts at Full on Chromium, frosted on Safari and Firefox, solid at Off) */}
+      <GlassSurface bar refract radius={28} className="pointer-events-auto relative flex w-full max-w-md items-stretch rounded-[28px] p-1.5">
         {/* the sliding highlight: one element, moved with a transform to the active tab */}
         <span aria-hidden data-testid="tab-indicator" data-index={at}
               className="pointer-events-none absolute inset-y-1.5 left-1.5 rounded-[20px] bg-jb/[0.16] transition-[transform,opacity] [transition-duration:420ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
@@ -140,7 +142,7 @@ export default function BottomBar({ lastPaths }) {
         <Tab label="Me" onClick={openMe} active={on("me")} data-tour="tab-me" data-testid="tab-me">
           <Avatar user={user} size={24} className={`transition-shadow duration-200 ${on("me") ? "ring-2 ring-jb" : "ring-1 ring-white/20"}`} />
         </Tab>
-      </div>
+      </GlassSurface>
     </nav>
   );
 }

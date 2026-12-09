@@ -48,7 +48,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
           onOpenAutoFocus={(e) => e.preventDefault()}
           onInput={() => { dirty.current = true; }}
           style={{ zIndex: z + 1, bottom: kb, maxHeight: `calc(100dvh - ${kb}px - env(safe-area-inset-top, 0px) - 12px)` }}
-          className={cn("sheet-ease fixed inset-x-0 flex flex-col overscroll-contain rounded-t-[28px] bg-ink-800 text-white outline-none data-[swiped=true]:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom data-[state=open]:[animation-duration:420ms] data-[state=closed]:duration-200 motion-reduce:animate-none", className)}>
+          className={cn("sheet-ease fixed inset-x-0 flex flex-col overscroll-contain rounded-t-[28px] glass text-white outline-none data-[swiped=true]:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom data-[state=open]:[animation-duration:420ms] data-[state=closed]:duration-200 motion-reduce:animate-none", className)}>
           <div {...swipe.handleProps} className="shrink-0 cursor-grab select-none px-5 pb-2 pt-2.5 active:cursor-grabbing">
             <span aria-hidden className="mx-auto mb-3 block h-1.5 w-10 rounded-full bg-white/25" />
             <div className="flex items-start gap-3">
@@ -64,7 +64,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
           </div>
           <div ref={fade} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 [&_input]:text-[16px] [&_select]:text-[16px] [&_textarea]:text-[16px]", footer ? "pb-4" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]")}>{children}</div>
           {footer && (
-            <div className="shrink-0 bg-ink-800 px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3">{footer}</div>
+            <div className="shrink-0 bg-[rgb(var(--glass-tint))] px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3">{footer}</div>
           )}
           {confirm && (
             <div role="alertdialog" aria-label="Discard what you typed?" data-testid="discard-confirm"
@@ -89,7 +89,7 @@ export default function AdaptiveSheet({ open, onOpenChange, title, description, 
   if (phone) return <PhoneSheet open={open} onOpenChange={onOpenChange} title={title} description={description} footer={footer} className={className} z={z}>{children}</PhoneSheet>;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg", className)}>
+      <DialogContent className={cn("glass max-h-[90vh] overflow-y-auto border-white/10 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg", className)}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription className="text-white/50">{description}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}

@@ -40,6 +40,15 @@
   --sunk: 0 0 0;
   --jb-soft: 91 184 236;
 
+  /* Glass (P21 H1, components/ui/glass/GlassSurface.jsx and the .glass classes below). The tint has an opacity floor so
+     text on it keeps 4.5:1 whatever scrolls underneath. */
+  --glass-tint: 22 23 26;
+  --glass-alpha: 0.74;
+  --glass-alpha-solid: 0.97;
+  --glass-blur: 22px;
+  --glass-edge: rgb(255 255 255 / 0.09);
+  --glass-shine: rgb(255 255 255 / 0.07);
+
   /* the phone's floating tab bar (components/layout/BottomBar.jsx) is 0 tall on larger screens; pages that scroll to the
      bottom of the window add this to their bottom padding so nothing hides behind the bar */
   --bottom-bar-h: 0px;
@@ -86,6 +95,11 @@ html.light {
   --panel: 255 255 255;
   --sunk: 120 130 145;
   --jb-soft: 15 94 140;
+
+  --glass-tint: 255 255 255;
+  --glass-alpha: 0.78;
+  --glass-edge: rgb(11 12 14 / 0.09);
+  --glass-shine: rgb(255 255 255 / 0.8);
 }
 
 /* P14A light-mode depth, like Facebook: a grey page, white cards with a hairline outline and a soft resting shadow, inputs and
@@ -385,3 +399,88 @@ html.light .jb-aurora { opacity: 0.28; }
 .jb-tip { transform: translateX(-50%); animation: jb-tip-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 .jb-tip > span { transform: translateX(calc(var(--lean, 0) * 10px)) rotate(calc(var(--lean, 0) * 8deg)); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
 @media (prefers-reduced-motion: reduce) { .jb-tip { animation: none; } .jb-tip > span { transform: none; transition: none; } }
+
+/* ---------- P21 H1: glass and Motion and effects ---------- */
+
+/* Glass on chrome that floats over content: the bars, the sidebar, sheets, menus, popovers and toasts. Never on list cards
+   or table rows. `.glass-bar` marks the top and bottom bars, the only glass Light keeps. GlassSurface adds the refraction
+   (Chromium, Full) on top of this frosted base. */
+.glass, .glass-bar {
+  background-color: rgb(var(--glass-tint) / var(--glass-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  box-shadow: inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-edge);
+}
+html.light .glass, html.light .glass-bar { box-shadow: inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-edge), 0 6px 24px rgb(15 23 42 / 0.08); }
+/* an edge-to-edge bar (the phone top bar) has no rim; it keeps its own hairline */
+html .glass-flat { box-shadow: none; }
+/* Light: frosted blur on the two bars only, and less of it; every other glass surface turns solid */
+html[data-effects="light"] .glass { background-color: rgb(var(--glass-tint) / var(--glass-alpha-solid)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-effects="light"] .glass-bar { -webkit-backdrop-filter: blur(12px) saturate(1.3); backdrop-filter: blur(12px) saturate(1.3); }
+/* Off: solid surfaces, no backdrop-filter anywhere */
+html[data-effects="off"] .glass, html[data-effects="off"] .glass-bar { background-color: rgb(var(--glass-tint)); }
+html[data-effects="off"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* toasts: sonner styles its own background with attribute selectors, so the glass tint is forced here */
+[data-sonner-toaster] [data-sonner-toast].glass { background: rgb(var(--glass-tint) / var(--glass-alpha)) !important; border-color: var(--glass-edge) !important; }
+html[data-effects="light"] [data-sonner-toaster] [data-sonner-toast].glass { background: rgb(var(--glass-tint) / var(--glass-alpha-solid)) !important; }
+html[data-effects="off"] [data-sonner-toaster] [data-sonner-toast].glass { background: rgb(var(--glass-tint)) !important; }
+
+/* React Bits ports (P21 H1, components/ui/motion/*). Each reads useEffects() and renders its end state at Light and Off;
+   the reduce block below is the CSS half of that (the PostCSS step copies it under html[data-effects="light"|"off"]). */
+@keyframes jb-squish { 0% { transform: scale(1, 1); } 35% { transform: scale(1.38, 0.78); } 70% { transform: scale(0.94, 1.06); } 100% { transform: scale(1, 1); } }
+.jb-squish { animation: jb-squish 0.36s cubic-bezier(0.34, 1.2, 0.64, 1); }
+@keyframes jb-mark-spin { to { transform: rotate(360deg); } }
+.jb-mark-spin { animation: jb-mark-spin 1.1s linear infinite; }
+@keyframes jb-mark-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.jb-mark-draw { stroke-dasharray: 1; animation: jb-mark-draw 0.24s cubic-bezier(0.65, 0, 0.35, 1) 0.06s both; }
+@keyframes jb-lattice { 0%, 100% { opacity: 0.2; transform: scale(0.85); } 12% { opacity: 1; transform: scale(1.1); } 30% { opacity: 0.45; transform: none; } }
+.jb-lattice-cell { animation-name: jb-lattice; animation-timing-function: ease-out; animation-iteration-count: infinite; animation-fill-mode: both; }
+@keyframes jb-fuse { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 100; } }
+.jb-fuse { stroke-dasharray: 100; animation: jb-fuse linear both; }
+@keyframes jb-done-pill { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+.jb-done-pill { animation: jb-done-pill 0.28s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+@keyframes jb-breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.88); } }
+.jb-breathe { animation: jb-breathe 1.6s ease-in-out infinite; }
+.jb-specular::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; padding: 1.2px;
+  background: radial-gradient(90px circle at var(--sx, 18%) var(--sy, 0%), rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.25) 45%, transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0.55; transition: opacity 0.25s ease-out;
+}
+.jb-specular[data-lit]::after { opacity: 1; }
+.jb-star-border::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 0; pointer-events: none;
+  background: conic-gradient(from var(--jb-angle), transparent 0 58%, rgb(31 153 221 / 0.25) 72%, rgb(143 208 243 / 0.85) 86%, #fff 89%, #1F99DD 91%, transparent 96%);
+  animation: jb-angle var(--star-duration, 4s) linear infinite;
+}
+.jb-star-border > * { position: relative; z-index: 1; }
+.jb-star-still::before { animation: none; background: rgb(31 153 221 / 0.5); }
+@keyframes jb-list-pop { from { opacity: 0; transform: translateY(6px) scale(0.96); } to { opacity: 1; transform: none; } }
+.jb-list-pop { animation: jb-list-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-step-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes jb-step-in-left { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.jb-step-in-right { animation: jb-step-in-right 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.jb-step-in-left { animation: jb-step-in-left 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-glide-pop { from { opacity: 0; transform: scale(0.94) translateY(-4px); } to { opacity: 1; transform: none; } }
+.jb-glide-pop { animation: jb-glide-pop 0.18s cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes jb-branch-grow { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.jb-branch-grow { animation: jb-branch-grow 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-branch-trunk { from { transform: scaleY(0); } to { transform: none; } }
+.jb-branch-trunk { transform-origin: top; animation: jb-branch-trunk 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes jb-branch-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.jb-branch-line { stroke-dasharray: 1; animation: jb-branch-line 0.4s cubic-bezier(0.65, 0, 0.35, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .jb-squish, .jb-mark-spin, .jb-lattice-cell, .jb-done-pill, .jb-breathe, .jb-list-pop, .jb-step-in-right, .jb-step-in-left,
+  .jb-glide-pop, .jb-branch-grow, .jb-branch-trunk { animation: none; }
+  .jb-mark-draw, .jb-branch-line { animation: none; stroke-dashoffset: 0; }
+  .jb-fuse { animation: none; }
+  .jb-star-border::before { animation: none; background: rgb(31 153 221 / 0.5); }
+  .jb-specular::after { transition: none; }
+}
+
+/* Off backstop: nothing animates or transitions, whatever a component asked for. Safe because no code waits on
+   transitionend or animationend (checked 2026-12-10); a new handler needs a timer fallback. */
+html[data-effects="off"] *, html[data-effects="off"] *::before, html[data-effects="off"] *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+html[data-effects="off"] { scroll-behavior: auto !important; }

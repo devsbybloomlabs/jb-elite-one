@@ -35,7 +35,7 @@ const SheetOverlay = React.forwardRef(({ className, ...props }, ref) => (
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName
 
 const sheetVariants = cva(
-  "sheet-ease fixed z-50 gap-4 bg-background p-6 shadow-lg overscroll-contain data-[swiped=true]:!animate-none data-[state=closed]:duration-200 data-[state=open]:[animation-duration:420ms] data-[state=open]:animate-in data-[state=closed]:animate-out",
+  "sheet-ease fixed z-50 gap-4 glass p-6 shadow-lg overscroll-contain data-[swiped=true]:!animate-none data-[state=closed]:duration-200 data-[state=open]:[animation-duration:420ms] data-[state=open]:animate-in data-[state=closed]:animate-out",
   {
     variants: {
       side: {

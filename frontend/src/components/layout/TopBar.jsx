@@ -10,6 +10,7 @@ import { Menu, Search } from "lucide-react";
 import ClockButton from "@/components/attendance/ClockButton";
 import { PhoneMeButton } from "@/components/layout/MeSheet";
 import { openSearch } from "@/components/layout/CommandPalette";
+import GlassSurface from "@/components/ui/glass/GlassSurface";
 
 export default function TopBar({ onMenu }) {
   const bar = useRef(null);
@@ -29,8 +30,10 @@ export default function TopBar({ onMenu }) {
   }, []);
 
   return (
-    <header ref={bar} data-testid="phone-topbar" data-scrolled="false"
-            className="sticky top-0 z-30 -mx-4 -mt-4 mb-3 border-b border-transparent pt-[env(safe-area-inset-top)] transition-[background-color,border-color,backdrop-filter] duration-200 data-[scrolled=true]:border-white/[0.08] data-[scrolled=true]:bg-[rgb(var(--ink-900)/0.94)] data-[scrolled=true]:backdrop-blur-md motion-reduce:transition-none sm:-mx-6 sm:-mt-6 lg:hidden">
+    // P21 H1: a glass bar (refracts at Full on Chromium, frosted elsewhere, solid at Off) that reaches the top edge in the
+    // installed app; the hairline still appears once content scrolls under it
+    <GlassSurface as="header" bar refract radius={0} ref={bar} data-testid="phone-topbar" data-scrolled="false"
+            className="glass-flat sticky top-0 z-30 -mx-4 -mt-4 mb-3 border-b border-transparent pt-[env(safe-area-inset-top)] transition-[border-color] duration-200 data-[scrolled=true]:border-white/[0.08] motion-reduce:transition-none sm:-mx-6 sm:-mt-6 lg:hidden">
       <div className="flex h-14 items-center gap-1.5 px-2 sm:px-4">
         <button data-tour="menu" type="button" aria-label="Open menu" onClick={onMenu}
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white/80 transition-colors active:bg-white/[0.1]">
@@ -44,6 +47,6 @@ export default function TopBar({ onMenu }) {
         <span data-tour="clock" className="contents"><ClockButton /></span>
         <PhoneMeButton />
       </div>
-    </header>
+    </GlassSurface>
   );
 }
