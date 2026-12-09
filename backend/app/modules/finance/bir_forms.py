@@ -1067,6 +1067,9 @@ async def catalog(company_id: str, year: int = Query(default_factory=lambda: loc
     today = local_today().isoformat()
     drafts = [d async for d in db.bir_forms.find({"company_id": company_id, "period": {"$regex": f"^{year}"}},
                                                  {"form": 1, "period": 1, "subject": 1, "status": 1, "filing": 1})]
+    # payroll forms have nothing to report in a period without approved or paid payslips
+    pay_periods = set(await db.payslips.distinct("period", {"company_id": company_id, "status": {"$in": list(payroll_reports.COUNTED)},
+                                                            "period": {"$regex": f"^{year}"}}))
     out = []
     for form, meta in FORMS.items():
         for per in _periods(form, year):
@@ -1082,8 +1085,9 @@ async def catalog(company_id: str, year: int = Query(default_factory=lambda: loc
                 status = _status(d)
                 row = {"draft_id": d["_id"] if d else None, "filed_on": ((d or {}).get("filing") or {}).get("filed_on"),
                        "reference_no": ((d or {}).get("filing") or {}).get("reference_no")}
-            out.append({"form": form, "title": meta["title"], "period": per, "period_label": period_info(meta["freq"], per)["label"], "freq": meta["freq"],
-                        "per": meta["subject"], "due_date": due, "status": status, "ended": end < today, "overdue": status != "filed" and due < today, **row})
+            no_data = form in ("1601-C", "1604-C", "2316") and status == "not_started" and not any(x.startswith(per[:7]) for x in pay_periods)
+            out.append({"form": form, "no_data": no_data, "title": meta["title"], "period": per, "period_label": period_info(meta["freq"], per)["label"], "freq": meta["freq"],
+                        "per": meta["subject"], "due_date": due, "status": status, "ended": end < today, "overdue": status != "filed" and due < today and not no_data, **row})
     order = list(FORMS)
     out.sort(key=lambda r: (r["due_date"], order.index(r["form"])))
     return {"year": year, "items": out, "forms": [{"form": k, "title": v["title"], **{x: v[x] for x in ("what", "who", "deadline")}} for k, v in FORMS.items()],

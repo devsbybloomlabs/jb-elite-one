@@ -41,8 +41,9 @@ async function download(path, params, filename) {
 
 const dueText = fmtDay;
 
-function StatusBadge({ status, overdue }) {
+function StatusBadge({ status, overdue, noData }) {
   const [label, tone] = STATUS[status] || STATUS.not_started;
+  if (noData && !overdue) return <Badge>No data</Badge>;  // nothing to report that period, so no red
   return <Badge tone={overdue ? "red" : tone}>{overdue ? "Overdue" : label}</Badge>;
 }
 
@@ -71,7 +72,7 @@ function FormsList({ companyId, year, setYear }) {
           { key: "period_label", label: "Period", render: (r) => <span className="whitespace-nowrap">{r.period_label}</span> },
           { key: "due_date", label: "Due", render: (r) => <span className="whitespace-nowrap tabular-nums">{dueText(r.due_date)}</span> },
           { key: "status", label: "Status", render: (r) => (
-            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge status={r.status} overdue={r.overdue} />
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge status={r.status} overdue={r.overdue} noData={r.no_data} />
               {r.per && r.drafts > 0 && <span className="text-xs text-white/50">{r.filed} of {r.drafts} filed</span>}
               {r.filed_on && <span className="text-xs text-white/50">{fmtDay(r.filed_on)} {r.reference_no}</span>}</span>) },
           { key: "go", label: "", render: (r) => <span className="whitespace-nowrap text-jb-soft">{r.status === "filed" ? "View" : "Open"}</span> },
