@@ -1,22 +1,22 @@
 ---
 title: HR & Payroll
-summary: Employee records, attendance, leave and overtime, payroll runs and payslips, skills, recruitment, assets, the parallel run, and your own self-service under My HR.
+summary: Employee records, attendance, leave and overtime, payroll runs and payslips, skills, recruitment, assets, the parallel run, and your own self-service under Account > My work.
 roles: hr_officer, finance_manager, ceo, super_admin, staff, sales_rep, sales_manager, service_engineer, service_manager, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, accountant
 ---
-HR staff work in the **People Hub** tab. Every employee, whatever their role, uses **My Space** (at the bottom of the sidebar) to clock in, file leave and overtime, see payslips and file admin requests.
+HR staff work in the **People Hub** tab. Every employee, whatever their role, uses **Account** > **My work** (open the **Me** sheet from your photo or initials) to clock in, file leave and overtime, see payslips and file admin requests.
 
 ## How to clock in and out
-1. Open **My Space** > **Attendance clock**.
-2. Click **Clock in** when you start work. The time shows on the card at the top.
-3. Click **Clock out** when you finish.
+1. Tap **Clock in** on the clock button in the top bar, on **Home**, or in the **Me** sheet. (**Account** > **My work** > **Attendance** shows the same card.)
+2. If your role needs a photo, take it, and allow location when asked (the Home guide explains what to do if location is blocked). The time and a running timer show.
+3. Tap **Clock out** when you finish.
 4. Pick a **Month** to see your days present, late minutes, absences, leave and hours worked.
 
 You cannot clock in on a day of approved leave. If a time is wrong, ask HR to correct it.
 
-![My Space > Leave: balances and requests](img/hr-payroll-1.jpg)
+![Account > My work > Leave: balances and requests](img/hr-payroll-1.jpg)
 
 ## How to file leave
-1. Open **My Space** > **Leave**. Your balances for the year are shown at the top.
+1. Open **Account** > **My work** > **Leave**. Your balances for the year are shown at the top.
 2. Click **File leave**.
 3. Choose the **Type** (for example Vacation leave, Sick leave or Leave without pay), the **From** and **To** dates and a **Reason**.
 4. Click **File**. Your department head is asked to approve it.
@@ -24,22 +24,22 @@ You cannot clock in on a day of approved leave. If a time is wrong, ask HR to co
 Only working days count. You cannot file more days than your balance, or overlap leave you already filed. While a request is still pending you can click **Cancel** on its row.
 
 ## How to file overtime
-1. Open **My Space** > **Overtime** and click **File overtime**.
+1. Open **Account** > **My work** > **Overtime** and click **File overtime**.
 2. Enter the **Date**, **Hours**, **Kind** (Regular day, Rest day or Holiday) and a **Reason**.
 3. Click **File**. Your department head approves it, and approved overtime is paid on the next payroll.
 
 ## How to view your payslip
-1. Open **My Space** > **Payslips**. The latest net pay, gross pay, contributions and tax are shown at the top.
+1. Open **Account** > **My work** > **Payslips**. The latest net pay, gross pay, contributions and tax are shown at the top.
 2. Click a row to open the payslip: earnings, deductions, what the company pays on top (not deducted) and your attendance for the period.
 
 Payslips appear once a payroll run is approved.
 
 ## How to file an admin request
-1. Open **My Space** > **Requests** and click **New admin request**.
+1. Open **Account** > **My work** > **Requests** and click **New admin request**.
 2. Choose the **Type** (Certificate of employment, ID replacement, Equipment request, Travel booking, Facilities or office request, Other) and write the **Details**.
 3. Click **File**. The **Requests** list shows all your leave, overtime and admin requests, who the approval is **waiting on**, and an **Open** link to the approval.
 
-Your own KPIs are under **My Space** > **My KPIs** (see the KPI and commissions guide).
+Your own KPIs are under **Account** > **My work** > **My KPIs** (see the KPI and commissions guide).
 
 ## How to add or edit an employee
 1. Open **People Hub** > **Employees** and click **Add employee**.
@@ -116,7 +116,7 @@ The **Who can do this?** list shows everyone with a skill, which helps engineer 
 | Present, Late, Absent, Leave | Attendance for the day |
 
 ## FAQ
-### Why does My Space say there is no employee record linked to my account?
+### Why does My work say there is no employee record linked to my account?
 Your login is not linked to an employee record yet. Ask HR to link it.
 
 ### Why can't I clock in?

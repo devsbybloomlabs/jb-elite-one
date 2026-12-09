@@ -8,8 +8,8 @@ roles: super_admin, ceo, finance_manager, accountant, sales_manager, sales_rep, 
 JB AI only sees what your role allows. If you cannot open a part of the system, JB AI cannot read it for you either.
 
 ## How to open JB AI
-- Click **AI Assistant** in the sidebar to open the full page.
-- Or click **JB AI** in the top bar (or press **Ctrl+J**, **Cmd+J** on a Mac) to open a side panel on any page. Use the expand button in the panel to move to the full page.
+- Click **JB AI** in the sidebar to open the full page, or tap the **JB AI** tab at the bottom of the phone.
+- Or click the **JB AI** button in the top bar (or press **Ctrl+J**, **Cmd+J** on a Mac) to open it as a popup on any page. On a phone it opens as a sheet that leaves space at the top and rises above the keyboard; swipe it down to close it. The popup has a link to the full page.
 - Earlier chats are listed on the full page under **Earlier chats**. Click one to continue it, or the bin icon to delete it.
 
 ## How to look something up
@@ -28,7 +28,7 @@ A proposal that you do not confirm within an hour expires.
 JB AI cannot sign you in, change passwords or security settings, decide approvals, resolve AI reviews, post journals, release payments, run payroll or commissions, or change administration settings. It tells you where in the app a person does those. If your role cannot use a part of the system, the card says **Your role cannot use that part of the system**.
 
 ## What if JB AI says it is in demo mode
-Until an AI provider key is connected, JB AI uses built-in matching: it understands common requests (invoices, forecast, tasks, tickets, stock, orders, leave, clock in) but not free-form questions. Once a provider is connected in **Super Admin**, JB AI answers freely. Super Admin can see which provider answered each call, and how often a fallback was needed, under **Super Admin** > **AI usage**.
+Until an AI provider key is connected, JB AI uses built-in matching: it understands common requests (invoices, forecast, tasks, tickets, stock, orders, leave, clock in) but not free-form questions. Once a provider (Anthropic, OpenAI, OpenCode or OpenRouter) is connected in **Control Room** > **Integrations**, JB AI answers freely. If one provider fails, the next one in the routing list answers. Super admins can see which provider answered each call, and how often a fallback was needed, under **Control Room** > **AI usage**.
 
 ## The AI review queue
 Items the AI was not sure about wait for a person in the **AI review queue**. Open it from the **AI review queue** button at the top of the JB AI page, then click **Approve** or **Reject**.
@@ -45,4 +45,4 @@ No. Every change shows a **Wants to do** card first and runs only when you click
 Only you. Changes you confirm are also recorded in the audit trail under your name.
 
 ## Who to ask
-Your super admin for AI provider keys and settings, or Bloom DevLabs support for system problems.
+Your super admin for AI provider keys and settings (Control Room > Integrations), or Bloom DevLabs support for system problems.
