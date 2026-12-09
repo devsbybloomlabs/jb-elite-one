@@ -44,12 +44,14 @@ export default function QuoteDetail() {
         {q.needs_approval && <Badge tone="amber">{q.approval_reasons.join("; ")}</Badge>}
         {q.placeholder_pricing && <Badge tone="neutral">Sample price list</Badge>}
       </div>
+      {q.status === "pending_approval" && <div className="mb-4"><Alert kind="info">Send to customer unlocks once the approval is granted.</Alert></div>}
       {q.status === "rejected" && <div className="mb-4"><Alert kind="warning">Approver rejected this quotation{q.approval_note ? `: ${q.approval_note}` : ""}. Edit it and request approval again.</Alert></div>}
       <Card className="mb-4">
         <KeyVals items={[["Total", fmtMoney(q.total_minor, q.currency)], q.discount_minor > 0 && ["Discount vs list", fmtMoney(q.discount_minor, q.currency)],
           ["Contact", q.contact ? `${q.contact.name} (${q.contact.email})` : null], ["Prepared by", q.created_by?.name],
-          ["Lead time", q.lead_time_days ? `${q.lead_time_days} days` : "ex-stock"], ["Valid until", q.valid_until],
+          ["Lead time", q.lead_time_days ? `${q.lead_time_days} days` : "ex-stock"], ["Valid until", q.valid_until || (["draft", "pending_approval", "approved", "rejected"].includes(q.status) ? "Set when sent" : null)],
           ["Sent", q.sent_at ? fmtDateTime(q.sent_at) : null], ["Customer PO", q.customer_po]]} />
+        {q.notes && <p className="mt-4 whitespace-pre-wrap text-sm text-white/70"><span className="text-white/45">Notes for the customer: </span>{q.notes}</p>}
         {q.approval && (
           <p className="mt-4 text-sm text-white/60">Approval: <Link className="text-jb-soft hover:underline" to={`/approvals/${q.approval.id}`}>{q.approval.status}</Link>
             {q.approval.status === "pending" && ` (waiting on ${q.approval.steps[q.approval.current].role.replace(/_/g, " ")})`}</p>
