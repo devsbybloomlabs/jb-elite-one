@@ -1,5 +1,5 @@
 ---
-title: Home and the activity feed
+title: Home Base and the activity feed
 summary: The Home page everyone lands on - clock in with your location, today's visits and tasks, the tiles, writing a story or a two-minute report with ziptags, comments, tag pages, the customer Stories tab, the task score card, the pipeline summary and the leaderboard.
 roles: super_admin, ceo, finance_manager, accountant, sales_manager, sales_rep, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, hr_officer, staff
 ---

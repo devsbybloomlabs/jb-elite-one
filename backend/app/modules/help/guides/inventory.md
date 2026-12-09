@@ -1,7 +1,8 @@
 ---
-title: Inventory
+title: Stockroom (Inventory)
 summary: How to check stock by location, read free versus reserved stock, adjust and transfer stock, follow movements and act on reorder alerts.
 roles: purchasing_manager, purchasing_officer, sales_manager, sales_rep, logistics_manager, logistics_officer, service_manager, service_engineer, ceo, super_admin
+primary: purchasing_manager, purchasing_officer
 ---
 The **Inventory** tab shows live stock across JB Elite's warehouses and countries. Its sections are **Stock**, **Movements** and **Reorder alerts**. Everyone with Inventory access can look; the purchasing team can adjust and transfer stock.
 

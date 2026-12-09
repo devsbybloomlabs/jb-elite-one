@@ -2,6 +2,7 @@
 title: Customer Portal
 summary: How customers use the JB Elite customer portal, and how JB Elite staff give, manage and remove a customer's portal access.
 roles: sales_manager, sales_rep, service_manager, ceo
+primary: sales_manager
 ---
 The customer portal lets approved customers see their own orders, quotations, machines and service tickets, and send RFQs and tickets, without emailing JB Elite. Customers use it at **/portal** (it has its own sign-in, separate from the staff app). Staff manage each customer's access on the customer page in **Deal Room**, on the **Portal access** tab. The first part of this guide is for customers; the second part is for JB Elite staff.
 

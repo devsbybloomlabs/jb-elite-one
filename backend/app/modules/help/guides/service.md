@@ -1,7 +1,8 @@
 ---
-title: Service
+title: Service Bay (Service)
 summary: Service tickets and SLA clocks, AI troubleshooting, dispatch, work orders with GPS check-in, after-work reports, preventive maintenance, service contracts, machine data and the engineer's My jobs.
 roles: service_manager, service_engineer, ceo, super_admin
+primary: service_manager, service_engineer
 ---
 The **Service** tab handles every machine problem from the first report to the fix. Service Managers see **Tickets**, **Dispatch and map**, **Work orders**, **PM and contracts**, **Metrics**, **Machines** and **Assistant**. Engineers see **My jobs**, **Tickets**, **Work orders** and **Assistant**, and only their own jobs.
 

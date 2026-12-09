@@ -1,7 +1,8 @@
 ---
-title: KPI & Commissions
+title: Scoreboard (KPI & Commissions)
 summary: KPI dashboards, targets against actuals, the sales funnel, performance, commission runs from draft to payroll, worked and windfall deals, the incentive report and your own KPIs.
 roles: finance_manager, sales_manager, service_manager, hr_officer, ceo, super_admin, sales_rep, service_engineer, staff
+primary: sales_manager, finance_manager, hr_officer
 ---
 The **Scoreboard** tab shows how people, departments and companies perform against their targets, and is where commission is calculated each month. Everyone can see their own figures under **Account** > **My work** > **My KPIs**.
 

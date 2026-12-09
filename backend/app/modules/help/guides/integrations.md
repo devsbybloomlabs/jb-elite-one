@@ -2,6 +2,7 @@
 title: Integrations, keys and connection health
 summary: Where to paste the keys for Microsoft 365, Bloom, AI providers, push, maps and the other connections, press Save and Test, and watch whether each one is healthy, with history and alerts.
 roles: super_admin
+primary: super_admin
 ---
 **Control Room > Integrations** is where you connect JB Elite One to the outside services it uses, and the one page that tells you whether they work. Open it to paste a key, when something stops arriving (emails, Teams messages, leads, notifications), or before go-live.
 

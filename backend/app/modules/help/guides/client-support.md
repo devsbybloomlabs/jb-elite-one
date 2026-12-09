@@ -1,7 +1,8 @@
 ---
-title: Client Support
+title: Care Line (Client Support)
 summary: How the AI agent answers clients in Microsoft Teams, what it may do on its own, and how staff verify senders, take over chats, approve requests and keep the knowledge base.
 roles: sales_manager, sales_rep, logistics_manager, logistics_officer, service_manager, service_engineer, ceo
+primary: sales_manager, service_manager
 ---
 Clients chat with JB Elite in Microsoft Teams. An AI agent answers them using only that client's own records and approved knowledge, and hands anything sensitive to staff. Open **Care Line** in the sidebar. It has three tabs: **Conversations**, **Tickets** and **Knowledge**.
 

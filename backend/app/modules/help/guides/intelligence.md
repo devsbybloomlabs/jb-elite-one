@@ -1,7 +1,8 @@
 ---
-title: Intelligence
+title: Radar (Intelligence)
 summary: The sales forecast and its scenarios, deal closing probability, shortfall actions that become tasks, cross-sell, competitors, comparison sheets, markets, target accounts and AI research briefs with sources.
 roles: sales_manager, sales_rep, ceo, service_manager, purchasing_manager, super_admin
+primary: sales_manager, ceo
 ---
 The **Radar** tab answers two questions: will we hit target, and where is the next sale? It holds the forecast, deal probabilities, shortfalls, cross-sell ideas, and what we know about competitors and markets.
 

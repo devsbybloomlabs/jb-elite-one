@@ -138,3 +138,13 @@ def test_portal_milestones_date_only_what_happened():
                 assert m["label"] == "Partly shipped" and not m["done"]
         seen += 1
     assert seen
+
+
+# ---------- PLAT-34: guides carry the module brand names; "For you" marks the guides written for the role ----------
+def test_help_guides_use_brand_names_and_a_narrow_for_you():
+    rows = {g["slug"]: g for g in ok(requests.get(f"{BASE}/help/guides", headers=h("ceo")))["items"]}
+    assert rows["intelligence"]["title"].startswith("Radar")
+    assert rows["ceo-dashboard"]["title"].startswith("Command Deck")
+    assert rows["finance"]["title"].startswith("Treasury")
+    mine = [s for s, g in rows.items() if "ceo" in g.get("primary", [])]
+    assert "ceo-dashboard" in mine and len(mine) <= 4, mine

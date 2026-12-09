@@ -1,7 +1,8 @@
 ---
-title: Inbox & Tasks
+title: The Desk (Inbox & Tasks)
 summary: How the AI sorts incoming email and messages, routes them to the right person, drafts replies and quotations, and how you work your tasks.
 roles: sales_manager, sales_rep, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, finance_manager, accountant, ceo
+primary: sales_rep, purchasing_officer, logistics_officer
 ---
 Every email and message sent to JB Elite (email, WhatsApp, Viber, WeChat) lands in one inbox. The AI reads each one, sorts it, sends it to the right person as a task and drafts a reply. A person always sends the reply. Open **The Desk** in the sidebar. It has two tabs: **Inbox** and **Tasks**.
 

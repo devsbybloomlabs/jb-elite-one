@@ -1,7 +1,8 @@
 ---
-title: Finance
+title: Treasury (Finance)
 summary: How to issue invoices, record customer receipts, chase collections, pay suppliers, match bank statements, post manual journals, close months and read the statements.
 roles: finance_manager, accountant, ceo
+primary: finance_manager, accountant
 ---
 Finance holds JB Elite's books for every company: what customers owe, what we owe suppliers, the bank, the ledger and the statements. It is laid out like Manager.io, which the accounting team already knows. Open **Finance** in the sidebar. The list on the left holds **Summary** and **Insights**; **Cash** (bank and cash accounts, receipts, payments, transfers, bank reconciliations); **Sales** (customers, sales invoices); **Purchases** (suppliers, purchase invoices); **Journal entries**; **Reports**; and **Settings**. The numbers beside each item count its records. Choose the company at the top of the list; every page shows that company.
 

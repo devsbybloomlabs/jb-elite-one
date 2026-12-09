@@ -2,6 +2,7 @@
 title: Expenses
 summary: How to file an expense claim from a receipt photo, how the AI and budget checks work, how claims are approved and paid, and how cash advances, petty cash and liquidation work.
 roles: staff, sales_rep, sales_manager, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, hr_officer, finance_manager, accountant, ceo
+primary: staff
 ---
 Expenses is where every employee claims back money spent for work and requests cash advances. Open **Expenses** in the sidebar. Its tabs are **My claims**, **Approvals and team** and **Advances and petty cash**. Finance and the CEO also see **Review queue** and **Liquidation**.
 

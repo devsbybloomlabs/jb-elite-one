@@ -1,7 +1,8 @@
 ---
-title: Field Sales
+title: Fieldwork (Field Sales)
 summary: How to plan and check in to customer visits, record meetings with consent, confirm AI minutes, and use the heat map, PO matching and targets.
 roles: sales_manager, sales_rep, ceo, super_admin
+primary: sales_rep, sales_manager
 ---
 The **Fieldwork** tab is for customer visits and the results they bring. Its sections are **Visits**, **Heat map**, **PO matching** and **Targets**. It works on a phone browser, so you can check in on site.
 

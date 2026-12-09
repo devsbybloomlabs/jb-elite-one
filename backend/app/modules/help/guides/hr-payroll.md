@@ -1,7 +1,8 @@
 ---
-title: HR & Payroll
+title: People Hub (HR & Payroll)
 summary: Employee records, attendance, leave and overtime, payroll runs and payslips, skills, recruitment, assets, the parallel run, and your own self-service under Account > My work.
 roles: hr_officer, finance_manager, ceo, super_admin, staff, sales_rep, sales_manager, service_engineer, service_manager, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, accountant
+primary: hr_officer
 ---
 HR staff work in the **People Hub** tab. Every employee, whatever their role, uses **Account** > **My work** (open the **Me** sheet from your photo or initials) to clock in, file leave and overtime, see payslips and file admin requests.
 

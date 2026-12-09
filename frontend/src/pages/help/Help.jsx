@@ -141,7 +141,7 @@ function HelpHome() {
                 <Link to={`/help/${g.slug}`} className="card block h-full p-4 transition hover:border-jb/40">
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-white">{g.title}</span>
-                    {g.roles.some((r) => mine.has(r)) && <Badge tone="blue">For you</Badge>}
+                    {(g.primary || []).some((r) => mine.has(r)) && <Badge tone="blue">For you</Badge>}
                   </span>
                   <span className="mt-1 block text-sm text-white/60">{g.summary}</span>
                 </Link>

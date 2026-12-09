@@ -20,7 +20,7 @@ def test_list_has_every_guide_in_order():
 
 def test_fetch_guide_markdown_and_sections():
     g = ok(requests.get(f"{BASE}/help/guides/finance", headers=h("rep.ph")))
-    assert g["title"] == "Finance"
+    assert g["title"] == "Treasury (Finance)"  # brand name first, plain name kept for search (PLAT-34)
     assert "## How to record a customer receipt" in g["markdown"]
     anchors = {s["anchor"]: s for s in g["sections"]}
     assert anchors["how-to-record-a-customer-receipt"]["level"] == 2
@@ -58,7 +58,7 @@ def test_ask_cites_the_guide_section():
     assert first["type"] == "doc"
     assert first["id"] == "finance#how-to-record-a-customer-receipt"
     assert first["link"] == "/help/finance#how-to-record-a-customer-receipt"
-    assert first["label"].startswith("Finance:")
+    assert first["label"].startswith("Treasury (Finance):")
     assert len(r["steps"]) >= 2  # the mock provider answers with the section's steps
 
 

@@ -1,7 +1,8 @@
 ---
-title: CEO Dashboard
+title: Command Deck (CEO Dashboard)
 summary: The CEO view of bookings, revenue, gross profit and cash against target and forecast, the filters, operations and performance panels, the daily digest, Ask the AI with cited answers, and management report downloads.
 roles: ceo, finance_manager, sales_manager, super_admin
+primary: ceo
 ---
 The **Command Deck** tab is one page that shows how the business is doing right now, why, and what to look at next. Open it from the top of the sidebar.
 

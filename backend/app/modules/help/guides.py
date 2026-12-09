@@ -78,6 +78,7 @@ class Guide:
     roles: list[str]
     markdown: str
     sections: list[Section]
+    primary: list[str] = field(default_factory=list)  # the roles it is mainly written for: the "For you" badge (PLAT-34)
 
 
 def _front_matter(text: str) -> tuple[dict, str]:
@@ -128,7 +129,8 @@ def _parse(path: Path) -> Guide:
             buf.append(line)
     flush()
     roles = [r.strip() for r in meta.get("roles", "").split(",") if r.strip()]
-    return Guide(slug, title, meta.get("summary", ""), roles, body, sections)
+    primary = [r.strip() for r in meta.get("primary", "").split(",") if r.strip()]
+    return Guide(slug, title, meta.get("summary", ""), roles, body, sections, primary)
 
 
 @lru_cache(maxsize=1)

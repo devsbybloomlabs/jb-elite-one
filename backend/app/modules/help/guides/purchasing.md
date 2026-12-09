@@ -1,7 +1,8 @@
 ---
-title: Purchasing
+title: Sourcing (Purchasing)
 summary: How to raise and approve purchase requests, get supplier quotes, create and approve purchase orders, log supplier updates, receive goods, match supplier invoices and read supplier scorecards.
 roles: purchasing_manager, purchasing_officer, finance_manager, logistics_manager, ceo, super_admin
+primary: purchasing_manager, purchasing_officer
 ---
 The **Purchasing** tab covers buying from suppliers, from request to goods received and invoice matched. Its sections are **Requests**, **Supplier RFQs**, **Purchase orders**, **Invoices**, **Lead times** and **Scorecards**.
 
