@@ -7,12 +7,13 @@ in_payroll -> reimbursed. A rejected claim stays rejected; the person files a ne
 import hashlib
 import re
 from datetime import date as Date
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from app.ai import gateway
-from app.core import approvals, audit, files, seq
+from app.core import approvals, audit, files, offline, seq
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -54,8 +55,10 @@ async def categories(user: dict = Depends(require("expenses"))):
 
 @router.post("/receipts")
 async def scan_receipt(file: UploadFile = File(...), company_id: str | None = Form(None),
-                       user: dict = Depends(require("expenses", "create"))):
-    """Store the photo/PDF and read it. The result prefills a new claim (`receipt_id`)."""
+                       captured_at: str | None = Form(None), user: dict = Depends(require("expenses", "create"))):
+    """Store the photo/PDF and read it. The result prefills a new claim (`receipt_id`). P20: `captured_at` is when the
+    receipt was photographed, if it waited offline."""
+    occ = await offline.when(captured_at, "receipt")
     cid = default_company(user, company_id)
     data = await file.read()
     rid = new_id("rcp")
@@ -63,8 +66,12 @@ async def scan_receipt(file: UploadFile = File(...), company_id: str | None = Fo
                            kind="receipt", company_id=cid, allowed=RECEIPT_TYPES)
     ocr = await read_receipt(data, file.filename or "receipt", ref["content_type"], company_id=cid, ref=rid)
     doc = {"_id": rid, "company_id": cid, "file": ref, "hash": hashlib.sha256(data).hexdigest(), "ocr": ocr,
-           "uploaded_by": actor(user), "claim_id": None, "created_at": now()}
+           "uploaded_by": actor(user), "claim_id": None, "created_at": occ.at,
+           **occ.sets(), **({"received_at": occ.received_at} if occ.stamp() else {})}
     await db.expense_receipts.insert_one(doc)
+    await offline.review(occ, user, module="expenses", entity="expense_receipt", entity_id=rid,
+                         summary=f"{user.get('name')}'s receipt photo was sent offline", link="/expenses",
+                         company_id=cid)
     dup = await db.expense_claims.find_one({"receipt.hash": doc["hash"], "status": {"$nin": ["rejected", "cancelled"]}},
                                            {"number": 1})
     return {**out(doc), "duplicate_of": dup.get("number") if dup else None}
@@ -84,6 +91,7 @@ class ClaimIn(BaseModel):
     settle_via: str = Field("reimbursement", pattern="^(reimbursement|advance|petty_cash)$")
     advance_id: str | None = None
     fund_id: str | None = None
+    captured_at: datetime | None = None  # P20: when the claim was made, if it waited offline
 
 
 class ClaimPatch(BaseModel):
@@ -131,6 +139,7 @@ async def _check_settlement(c: dict, user: dict):
 async def create_claim(body: ClaimIn, user: dict, *, seed: str | None = None) -> dict:
     cid = default_company(user, body.company_id)
     emp, dept = await person(user)
+    occ = await offline.when(body.captured_at, "expense_claim")
     receipt = None
     if body.receipt_id:
         r = await db.expense_receipts.find_one({"_id": body.receipt_id, "uploaded_by.id": user["_id"]})
@@ -146,8 +155,9 @@ async def create_claim(body: ClaimIn, user: dict, *, seed: str | None = None) ->
          "category": body.category, "settle_via": body.settle_via,
          "advance_id": body.advance_id if body.settle_via == "advance" else None,
          "fund_id": body.fund_id if body.settle_via == "petty_cash" else None,
-         "receipt": receipt, "status": "draft", "history": [{"at": now(), "status": "draft", "by": actor(user)}],
-         "created_at": now(), "updated_at": now(), **({"seed": seed} if seed else {})}
+         "receipt": receipt, "status": "draft", "history": [{"at": occ.at, "status": "draft", "by": actor(user)}],
+         "created_at": occ.at, "updated_at": occ.received_at, **occ.sets(),
+         **({"received_at": occ.received_at} if occ.stamp() else {}), **({"seed": seed} if seed else {})}
     c.update(await _amounts(c))
     if not c["category"]:  # the AI picks one when the person leaves it blank
         c["category"] = "other"
@@ -162,6 +172,9 @@ async def create_claim(body: ClaimIn, user: dict, *, seed: str | None = None) ->
     await audit.log(user, "expense.created", "expense_claim", c["_id"], after={"number": c["number"],
                                                                              "amount_minor": c["amount_minor"]},
                     company_id=cid)
+    await offline.review(occ, user, module="expenses", entity="expense_claim", entity_id=c["_id"],
+                         summary=f"{user.get('name')}'s claim {c['number']} was sent offline",
+                         link="/expenses", company_id=cid)
     return c
 
 
