@@ -115,7 +115,7 @@ function ClockCard({ onDone }) {
               {minutesIn < 1 ? "0m" : fmtMinutes(minutesIn)}
             </p>
           )}
-          {since && <p className="mt-1.5 text-[13px] text-white/55">{since}</p>}
+          {since && <p className="mt-1.5 text-[13px] text-white/55">{since}{clock.pending && <span className="text-amber-300"> · Waiting to send</span>}</p>}
         </div>
         {clock.photo && !proofBroken && (
           <img src={presencePhotoUrl(user?.id)} alt="Proof taken when you clocked in" onError={() => setProofBroken(true)}
