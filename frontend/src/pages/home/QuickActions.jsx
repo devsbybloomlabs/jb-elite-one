@@ -37,7 +37,7 @@ export function useQuickActions({ templates = [], onTemplate, onChanged }) {
           </div>
         )}>
         <ClaimForm stacked formId={FORM_ID} onBusy={setClaimBusy}
-          onSaved={(c, submitted) => { setKind(null); made(submitted ? "Claim sent for approval" : "Draft saved", `/expenses/claims/${c.id}`, "Open claim"); }} />
+          onSaved={(c, submitted) => { setKind(null); if (!c) made("Saved on this device. The claim sends when you are back online.", "/expenses", "My claims"); else made(submitted ? "Claim sent for approval" : "Draft saved", `/expenses/claims/${c.id}`, "Open claim"); }} />
       </AdaptiveSheet>
       <AdaptiveSheet open={kind === "templates"} onOpenChange={close} title="Report templates"
         description="A two-minute report for your team. Ticked options become ziptags.">
