@@ -217,18 +217,30 @@ def _models(key: str) -> dict:
     return {"main": "mock", "fast": "mock"}
 
 
+async def chat_is_mock() -> bool:
+    """True when the `chat` route would be answered by the mock (no live provider configured). Ace then plans with
+    its keyword planner instead of asking a model."""
+    p = base.get_provider()
+    if getattr(p, "routed", False):
+        plan = await p.plan("chat", False)
+        return not plan or all(k == "mock" for k, _ in plan)
+    return p.name == "mock"
+
+
 async def provider_status() -> list[dict]:
-    """[{key, name, configured, mode: live|mock|off, models}] for the integrations page.
+    """[{key, name, configured, mode: live|mock|off, models}] for the integrations page (keys: anthropic, openai,
+    opencode, mock).
     live: a credential is set and AI_PROVIDER lets the router use it; off: not configured (or AI_PROVIDER=mock
     switches the real ones off); mock: the built-in demo rules."""
     routing_on = base.AI_PROVIDER != "mock"
     out = []
     for key in KEYS:
+        shown = "anthropic" if key == "claude" else key  # the integrations hub calls Claude "anthropic"
         if key == "mock":
-            out.append({"key": key, "name": META[key]["name"], "configured": True, "mode": "mock", "models": _models(key)})
+            out.append({"key": shown, "name": META[key]["name"], "configured": True, "mode": "mock", "models": _models(key)})
             continue
         ok = configured(key)
-        out.append({"key": key, "name": META[key]["name"], "configured": ok,
+        out.append({"key": shown, "name": META[key]["name"], "configured": ok,
                     "mode": "live" if ok and routing_on else "off", "models": _models(key)})
     return out
 
