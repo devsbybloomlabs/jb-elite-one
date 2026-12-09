@@ -11,10 +11,10 @@ WITHHOLDING_METHODS = ("brackets_monthly", "annual_progressive", "flat", "none")
 
 # ---------- HR-02 leave and attendance ----------
 # P11.1 geo-tagged clock-in (PLACEHOLDER until JB Elite confirms, with its Data Privacy Act notice): field roles clock in
-# with a photo and their location; office roles may add them. A clock-in queued offline keeps its capture time for up
-# to max_queue_hours; a phone clock ahead of real time by more than max_clock_skew_min is refused.
+# with a photo and their location; office roles may add them. How long a clock-in queued offline keeps its capture
+# time is the `offline_sync` rule (P20), not this one.
 DEFAULT_CAPTURE = {"photo_required_roles": ["sales_rep", "sales_manager", "service_engineer", "service_manager"],
-                   "location_required": True, "max_queue_hours": 24, "max_clock_skew_min": 10,
+                   "location_required": True,
                    "fence_reason_required": True}
 
 
