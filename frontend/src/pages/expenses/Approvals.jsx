@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, PageHeader } from "@/components/ui";
@@ -5,7 +6,7 @@ import { Card } from "@/components/biz";
 import { ClaimList, money, useCategories, useRoles } from "./common";
 import { DecideButtons } from "./ClaimDetail";
 
-function Item({ it, onDone, catLabel }) {
+function Item({ it, onDone, onPending, catLabel }) {
   const d = it.doc;
   const claim = it.kind === "expense";
   const to = claim ? `/expenses/claims/${d.id}` : `/expenses/advances/${d.id}`;
@@ -24,7 +25,7 @@ function Item({ it, onDone, catLabel }) {
           {d.budget?.over ? <Badge tone="red">over budget: {d.budget.over_on.join(", ")}</Badge> : d.budget && <Badge tone="neutral">within budget</Badge>}
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-2"><DecideButtons approval={it.approval} onDone={onDone} /></div>
+      <div className="mt-3 flex flex-wrap gap-2"><DecideButtons approval={it.approval} onDone={onDone} onPending={onPending} label={claim ? "claim" : "advance"} /></div>
     </li>
   );
 }
@@ -34,13 +35,16 @@ export default function Approvals() {
   const { seesAll } = useRoles();
   const cats = useCategories();
   const team = useApi("/expenses/claims", { scope: seesAll ? "all" : "team", limit: 50 });
+  const [hidden, setHidden] = useState(() => new Set());
+  const hide = (id, on) => setHidden((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  const items = data?.items?.filter((it) => !hidden.has(it.approval.id));
   return (
     <>
       <PageHeader title="Approvals and team" sub="Claims and cash advances waiting on you, with the AI check and the budget position." />
       {error && <Alert>{error}</Alert>}
-      <Card title={`Waiting on you${data ? ` (${data.items.length})` : ""}`} className="mb-5">
-        {data?.items?.length ? (
-          <ul className="divide-y divide-white/[0.06]">{data.items.map((it) => <Item key={it.approval.id} it={it} catLabel={cats.label} onDone={() => { reload(); team.reload(); }} />)}</ul>
+      <Card title={`Waiting on you${items ? ` (${items.length})` : ""}`} className="mb-5">
+        {items?.length ? (
+          <ul className="divide-y divide-white/[0.06]">{items.map((it) => <Item key={it.approval.id} it={it} catLabel={cats.label} onPending={(on) => hide(it.approval.id, on)} onDone={() => { reload(); team.reload(); }} />)}</ul>
         ) : <p className="text-sm text-white/50">{data ? "Nothing waiting on you." : "Loading…"}</p>}
       </Card>
       <Card title={seesAll ? "Recent claims" : "Team claims"}>

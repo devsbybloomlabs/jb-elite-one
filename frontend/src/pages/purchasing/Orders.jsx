@@ -81,7 +81,7 @@ export function OrderDetail() {
           {["draft", "pending_approval", "approved", "sent"].includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => setDlg("cancel")}>Cancel</Button>}
         </>} />
       <div className="mb-4 flex gap-2"><Status value={po.status} />{lateBadge(po.days_late)}</div>
-      {po.rejected_note && po.status === "draft" && <div className="mb-4"><Alert>Approval was rejected: {po.rejected_note}</Alert></div>}
+      {po.rejected_note && po.status === "draft" && <div className="mb-4"><Alert kind="warning">Approval was rejected: {po.rejected_note}</Alert></div>}
       <Card className="mb-4">
         <KeyVals items={[["Total", fmtMoney(po.total_minor, po.currency)], ["Committed delivery", fmtDay(po.committed_date)],
           ["Originally committed", fmtDay(po.original_committed_date)], ["Received", fmtDay(po.received_date)], ["Created by", po.created_by?.name],

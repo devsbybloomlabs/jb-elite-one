@@ -121,7 +121,7 @@ export default function Advances() {
     <>
       <PageHeader title="Advances and petty cash" sub="Request cash before a trip, then liquidate it with receipts by month end. The hard cutoff is the 3rd of the next month."
         actions={<Button disabled={mine.data?.blocked} onClick={() => { setF({ company_id: companies[0] || "JBE-PH", needed_on: today() }); setOpen(true); }}>Request advance</Button>} />
-      {mine.data?.blocked && <div className="mb-4"><Alert>You have an overdue cash advance. Liquidate it before requesting a new one.</Alert></div>}
+      {mine.data?.blocked && <div className="mb-4"><Alert kind="warning">You have an overdue cash advance. Liquidate it before requesting a new one.</Alert></div>}
       {finance && release.data?.items?.length > 0 && (
         <Card title={`Approved, waiting to be released (${release.data.items.length})`} className="mb-5">
           <ul className="-mx-2 divide-y divide-white/[0.05]">{release.data.items.map((a) => <AdvanceRow key={a.id} a={a} showWho />)}</ul>
@@ -172,7 +172,7 @@ export function AdvanceDetail() {
           {finance && open && t.available_minor > 0 && <Button variant="ghost" onClick={() => { setF({ amount: fromMinor(t.available_minor) }); setDlg("return"); }}>Record cash returned</Button>}
           <DecideButtons approval={a.approval} onDone={reload} />
         </>} />
-      {a.status === "overdue" && <div className="mb-4"><Alert>Past the {a.cutoff_on} cutoff. New advances are blocked{a.deduction ? ` and ${money(a.deduction.amount_minor, a.currency)} is queued as a payroll deduction (${a.deduction.status})` : ""}.</Alert></div>}
+      {a.status === "overdue" && <div className="mb-4"><Alert kind="warning">Past the {a.cutoff_on} cutoff. New advances are blocked{a.deduction ? ` and ${money(a.deduction.amount_minor, a.currency)} is queued as a payroll deduction (${a.deduction.status})` : ""}.</Alert></div>}
       <section className="card mb-5 p-6">
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
           <Figure value={money(a.amount_minor, a.currency)} name="Advanced" />

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
+import { deferWithUndo } from "@/lib/undo";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -9,24 +10,35 @@ import { Card, FileLink, FormDialog, KeyVals, Status, useAction, LoadError } fro
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 
-/** Approve or reject the step this person holds (the approval engine checks the role). */
-export function DecideButtons({ approval, onDone }) {
+/**
+ * Approve or reject the step this person holds (the approval engine checks the role). Deciding is irreversible on the
+ * server, so it waits behind a short Undo toast (lib/undo): `onPending(true)` hides the item at once, `onPending(false)`
+ * brings it back on Undo or failure, `onDone` reloads once the decision is sent.
+ */
+export function DecideButtons({ approval, onDone, onPending, label = "claim" }) {
   const { roles } = useRoles();
-  const [run, busy] = useAction();
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState("");
-  if (!approval || approval.status !== "pending") return null;
+  const [sent, setSent] = useState(false);
+  if (!approval || approval.status !== "pending" || sent) return null;
   const step = approval.steps[approval.current];
   if (!roles.includes(step.role) && !roles.includes("super_admin")) return null;
-  const decide = async (approve) => {
-    if (await run(approve ? "ok" : "no", () => api.post(`/approvals/${approval.id}/decide`, { approve, comment: approve ? null : why }),
-      approve ? "Approved" : "Rejected")) { setOpen(false); setWhy(""); onDone?.(); }
+  const decide = (approve) => {
+    const comment = approve ? null : why;
+    setOpen(false); setWhy(""); setSent(true); onPending?.(true);
+    deferWithUndo({
+      message: `${approve ? "Approved" : "Rejected"} this ${label}`,
+      run: () => api.post(`/approvals/${approval.id}/decide`, { approve, comment }),
+      onUndo: () => { setSent(false); onPending?.(false); },
+      onFail: () => { setSent(false); onPending?.(false); },
+      onDone: () => onDone?.(),
+    });
   };
   return (
     <>
-      <Button busy={busy === "ok"} onClick={() => decide(true)}>Approve</Button>
+      <Button onClick={() => decide(true)}>Approve</Button>
       <Button variant="danger" onClick={() => setOpen(true)}>Reject</Button>
-      <FormDialog open={open} onOpenChange={setOpen} title="Reject" submitLabel="Reject" busy={busy === "no"} onSubmit={() => decide(false)}
+      <FormDialog open={open} onOpenChange={setOpen} title="Reject" submitLabel="Reject" onSubmit={() => decide(false)}
         description="The person sees your reason.">
         <Input label="Reason" required value={why} onChange={(e) => setWhy(e.target.value)} />
       </FormDialog>
@@ -100,7 +112,7 @@ export default function ClaimDetail() {
             : c.journal.number],
           ["What for", c.description]]} /></div>
         {c.note && <p className="mt-4 text-sm text-white/60">{c.note}</p>}
-        {c.rejection && <div className="mt-4"><Alert>Rejected: {c.rejection}</Alert></div>}
+        {c.rejection && <div className="mt-4"><Alert kind="warning">Rejected: {c.rejection}</Alert></div>}
         {c.status === "approved" && c.settle_via === "reimbursement" && <p className="mt-4 text-sm text-jb-soft">Queued for the next payroll. Accounting has been notified.</p>}
       </section>
       <div className="grid gap-5 lg:grid-cols-2">
