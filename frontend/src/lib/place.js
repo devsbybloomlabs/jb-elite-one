@@ -17,9 +17,9 @@ const coords = (geo) => `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`;
 export function placeLine(geo) {
   if (!geo || geo.lat == null) return "";
   if (geo.place) return geo.place;
-  // rows saved before place labels: only a place the person was inside (or a free-text name) is worth saying
+  // rows saved before place labels: say the office only when the person was inside it, never "near" it;
+  // otherwise the real point (scripts.backfill_places turns these into addresses)
   if (geo.near && geo.near_inside === true) return `At ${geo.near}`;
-  if (geo.near && geo.near_inside == null) return `Near ${geo.near}`;
   return coords(geo);
 }
 
