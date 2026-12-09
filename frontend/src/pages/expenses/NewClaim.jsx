@@ -23,6 +23,10 @@ export default function NewClaim() {
   const { data: advs } = useApi(f.settle_via === "advance" ? "/expenses/advances" : null, { scope: "mine", status: "open" });
   const { data: funds } = useApi(f.settle_via === "petty_cash" ? "/expenses/funds/options" : null, { company_id: f.company_id });
 
+  // when there is exactly one open advance or one fund for the company, it is the one they mean
+  const advanceId = f.advance_id || (advs?.items?.length === 1 ? advs.items[0].id : "");
+  const fundId = f.fund_id || (funds?.items?.length === 1 ? funds.items[0].id : "");
+
   const onFile = async (file) => {
     if (!file) return;
     const fd = new FormData();
@@ -41,7 +45,7 @@ export default function NewClaim() {
   const save = async (submit) => {
     const body = { company_id: f.company_id, receipt_id: scan?.id, merchant: f.merchant, date: f.date, amount_minor: toMinor(f.amount),
       currency: f.currency, category: f.category || null, description: f.description, settle_via: f.settle_via,
-      advance_id: f.settle_via === "advance" ? f.advance_id : null, fund_id: f.settle_via === "petty_cash" ? f.fund_id : null };
+      advance_id: f.settle_via === "advance" ? advanceId : null, fund_id: f.settle_via === "petty_cash" ? fundId : null };
     let created = null;
     const r = await run(submit ? "submit" : "draft", async () => {
       created = (await api.post("/expenses/claims", body)).data;
@@ -98,11 +102,11 @@ export default function NewClaim() {
               options={[{ value: "reimbursement", label: "My own money (paid back in payroll)" }, { value: "advance", label: "A cash advance I received" },
                 { value: "petty_cash", label: "Petty cash" }]} />
             {f.settle_via === "advance" && (
-              <Select label="Cash advance" value={f.advance_id || ""} onChange={set("advance_id")}
+              <Select label="Cash advance" value={advanceId} onChange={set("advance_id")}
                 options={[{ value: "", label: advs?.items?.length ? "Choose" : "No open advance" }, ...(advs?.items || []).map((a) => ({ value: a.id, label: `${a.number} · ${money(a.amount_minor, a.currency)}` }))]} />
             )}
             {f.settle_via === "petty_cash" && (
-              <Select label="Petty cash fund" value={f.fund_id || ""} onChange={set("fund_id")}
+              <Select label="Petty cash fund" value={fundId} onChange={set("fund_id")}
                 options={[{ value: "", label: funds?.items?.length ? "Choose" : "No fund for this company" }, ...(funds?.items || []).map((x) => ({ value: x.id, label: x.name }))]} />
             )}
             <div className="flex flex-wrap gap-2 pt-2">
