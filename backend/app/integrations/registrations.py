@@ -269,19 +269,24 @@ register("ai_openai", "OpenAI", "AI", mode_fn=_ai_mode("openai"), check=_ai_chec
                 _link("Models", "https://platform.openai.com/docs/models")])
 
 register("ai_opencode", "OpenCode", "AI", mode_fn=_ai_mode("opencode"), check=_ai_check("opencode"), icon="sparkles", optional=True,
-         blurb="Low-cost open models through OpenCode Zen, used for code and as a fallback.",
-         docs="Needs an OpenCode Zen API key with balance. OpenAI-compatible.",
+         blurb="Low-cost open models (GLM, DeepSeek, Kimi, Qwen, MiniMax) through OpenCode, used as a fallback and for cheap tasks.",
+         docs="Needs an OpenCode API key with pay-as-you-go credits. OpenAI-compatible at https://opencode.ai/inference/openai/v1. "
+              "Free models and the OpenCode Go plan only work inside OpenCode's own coding tools, not in other apps.",
          fields=[AI_SWITCH,
                  field("OPENCODE_API_KEY", "API key", secret=True),
-                 field("OPENCODE_BASE_URL", "Base address", kind="url", default="https://opencode.ai/zen/v1", optional=True),
-                 field("OPENCODE_MODEL", "Main model", default="qwen3-coder", optional=True, help="Any model id listed in Zen."),
-                 field("OPENCODE_MODEL_FAST", "Fast model", optional=True, help="Empty uses the main model.")],
-         steps=["Sign in to OpenCode Zen and add a balance under Billing.",
+                 field("OPENCODE_BASE_URL", "Base address", kind="url", default="https://opencode.ai/inference/openai/v1", optional=True,
+                       help="Leave as is. The older https://opencode.ai/zen/v1 address is moved here automatically."),
+                 field("OPENCODE_MODEL", "Main model", default="glm-5.3", optional=True,
+                       help="A paid chat model id from OpenCode's model list that supports tools, like glm-5.3 or kimi-k3."),
+                 field("OPENCODE_MODEL_FAST", "Fast model", default="deepseek-v4.1-flash", optional=True,
+                       help="Used for sorting and short answers.")],
+         steps=["Sign in at opencode.ai, open the console and add credits under Billing (pay as you go, not the Go plan).",
                 "Create an API key and copy it. It is shown once.",
-                "Paste it into the API key field. The base address is already filled in.",
-                "Pick a model id from the Zen model list and type it as the main model (the default is qwen3-coder).",
+                "Paste it into the API key field. Keep the base address and the default models unless you want others.",
+                "Models must be paid ones that answer on chat completions; the free ones are for OpenCode's own apps only.",
                 ROUTING_STEP],
-         links=[_link("OpenCode Zen", "https://opencode.ai/zen"), _link("Zen docs", "https://opencode.ai/docs/zen/")])
+         links=[_link("OpenCode console", "https://opencode.ai/auth"), _link("Docs", "https://opencode.ai/docs/zen/"),
+                _link("Model list", "https://opencode.ai/inference/v1/models")])
 
 register("ai_openrouter", "OpenRouter", "AI", mode_fn=_ai_mode("openrouter"), check=_ai_check("openrouter"), icon="sparkles", optional=True,
          blurb="One key for hundreds of models from many labs, with automatic routing and one invoice.",

@@ -1,5 +1,5 @@
 """OpenAI and OpenCode providers (P14E). Both speak the OpenAI chat-completions protocol, so one class serves both;
-OpenCode is the same class pointed at an OpenAI-compatible endpoint (default https://opencode.ai/zen/v1).
+OpenCode is the same class pointed at OpenCode's OpenAI-compatible endpoint (https://opencode.ai/inference/openai/v1).
 
 The platform's message and tool formats are Anthropic's (see provider.py), so this module maps them:
 - tool schemas  {name, description, input_schema}  ->  {"type": "function", "function": {name, description, parameters}}
@@ -52,6 +52,16 @@ def to_openai_messages(system: str, messages: list[dict]) -> list[dict]:
     return out
 
 
+def _reason(e) -> str:
+    """The provider's own words for a refused call ("Insufficient balance", "Model is unavailable"), kept short."""
+    body = getattr(e, "body", None)
+    msg = None
+    if isinstance(body, dict):
+        err = body.get("error", body)
+        msg = err.get("message") if isinstance(err, dict) else err
+    return str(msg or getattr(e, "message", "") or "no detail")[:200]
+
+
 class OpenAICompatProvider:
     def __init__(self, *, name: str, api_key: str, base_url: str | None, model: str, model_fast: str,
                  native_schema: bool = True, token_param: str = "max_completion_tokens", client=None,
@@ -79,7 +89,7 @@ class OpenAICompatProvider:
         except openai.RateLimitError as e:
             raise ProviderError(f"{self.name} is rate limited; try again shortly") from e
         except openai.APIStatusError as e:
-            raise ProviderError(f"{self.name} error {e.status_code}") from e
+            raise ProviderError(f"{self.name} error {e.status_code}: {_reason(e)}") from e
         except openai.APIConnectionError as e:
             raise ProviderError(f"{self.name} unreachable") from e
         if not res.choices:
@@ -145,15 +155,31 @@ def build_openai() -> OpenAICompatProvider | None:
                                 model_fast=get_setting("OPENAI_MODEL_FAST", "gpt-5-mini"))
 
 
+# OpenCode (pay-as-you-go credits, https://opencode.ai/docs/zen/): chat-completions models live at /inference/openai/v1.
+# Its free models only answer OpenCode's own apps, so the defaults are low-cost paid models with tool calling.
+OPENCODE_URL = "https://opencode.ai/inference/openai/v1"
+OPENCODE_MODEL = "glm-5.3"
+OPENCODE_MODEL_FAST = "deepseek-v4.1-flash"
+_OPENCODE_OLD_URLS = {"https://opencode.ai/zen/v1", "https://opencode.ai/zen/v1/"}
+_OPENCODE_OLD_MODELS = {"qwen3-coder"}  # retired; a value saved from the old form default
+
+
+def opencode_models() -> dict:
+    main = get_setting("OPENCODE_MODEL") or OPENCODE_MODEL
+    main = OPENCODE_MODEL if main in _OPENCODE_OLD_MODELS else main
+    fast = get_setting("OPENCODE_MODEL_FAST") or (OPENCODE_MODEL_FAST if main == OPENCODE_MODEL else main)
+    return {"main": main, "fast": OPENCODE_MODEL_FAST if fast in _OPENCODE_OLD_MODELS else fast}
+
+
 def build_opencode() -> OpenAICompatProvider | None:
     key = get_setting("OPENCODE_API_KEY")
     if not key:
         return None
-    model = get_setting("OPENCODE_MODEL", "qwen3-coder")
-    return OpenAICompatProvider(name="opencode", api_key=key,
-                                base_url=get_setting("OPENCODE_BASE_URL", "https://opencode.ai/zen/v1"),
-                                model=model, model_fast=get_setting("OPENCODE_MODEL_FAST", model),
-                                native_schema=False, token_param="max_tokens")
+    url = (get_setting("OPENCODE_BASE_URL") or OPENCODE_URL).strip()
+    m = opencode_models()
+    return OpenAICompatProvider(name="opencode", api_key=key.strip(),
+                                base_url=OPENCODE_URL if url in _OPENCODE_OLD_URLS else url,
+                                model=m["main"], model_fast=m["fast"], native_schema=False, token_param="max_tokens")
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"

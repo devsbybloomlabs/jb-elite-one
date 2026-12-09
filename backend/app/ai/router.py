@@ -223,8 +223,8 @@ def _models(key: str) -> dict:
     if key == "openai":
         return {"main": get_setting("OPENAI_MODEL", "gpt-5"), "fast": get_setting("OPENAI_MODEL_FAST", "gpt-5-mini")}
     if key == "opencode":
-        m = get_setting("OPENCODE_MODEL", "qwen3-coder")
-        return {"main": m, "fast": get_setting("OPENCODE_MODEL_FAST", m)}
+        from app.ai.openai_provider import opencode_models
+        return opencode_models()
     if key == "openrouter":
         return {"main": get_setting("OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5"),
                 "fast": get_setting("OPENROUTER_MODEL_FAST", "anthropic/claude-haiku-4.5")}
