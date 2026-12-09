@@ -11,7 +11,7 @@ import MapView from "@/components/MapView";
 import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
 import { locate } from "@/lib/geo";
 import { useDraft } from "@/lib/draft";
-import { enqueue, offlineNote, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
+import { enqueue, offlineDelivered, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 
 
 /** SVC-05: on-site check-in with device GPS and an arrival photo; starts the repair clock. */
@@ -168,7 +168,7 @@ function ReportView({ r }) {
           ["Repair start", fmtDateTime(r.repair_start)], ["Repair end", fmtDateTime(r.repair_end)],
           ["Duration", r.duration_minutes != null ? `${Math.floor(r.duration_minutes / 60)}h ${r.duration_minutes % 60}m` : null],
           ["Signed off by", r.customer_signoff_name], ["Engineer", r.engineer?.name], ["Filed", fmtDateTime(r.created_at)],
-          offlineNote(r) && ["Sent", offlineNote(r)],
+          offlineDelivered(r) && ["Sent offline", offlineDelivered(r)],
         ]} />
         {r.parts_used?.length > 0 && (
           <div><h3 className="mb-1 text-xs text-white/55">Parts used</h3>
@@ -292,7 +292,7 @@ export default function WorkOrderDetail() {
               ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
               ["Ticket", w.ticket_number || w.ticket?.number || null],
               ["Checked in", ci ? fmtDateTime(ci.at) : null],
-              offlineNote(w) && ["Sent", offlineNote(w)],
+              offlineDelivered(w, "checkin_offline") && ["Check-in sent offline", offlineDelivered(w, "checkin_offline")],
               ["Distance", ci?.distance_m != null ? `${fmtDistance(ci.distance_m)} from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
               ["Repair start", w.repair_start ? fmtDateTime(w.repair_start) : null],
               ["Address", cust.address],

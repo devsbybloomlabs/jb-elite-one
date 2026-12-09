@@ -11,7 +11,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction, useConfirm } from "@/components/biz";
 import { Figure, Figures, WaitingOn, cycleLabel, money, thisMonth, timeOf, todayIso } from "@/pages/hr/common";
 import { PayslipDialog } from "@/pages/hr/Payroll";
-import { ClockProof, ST } from "@/pages/hr/Attendance";
+import { ClockFlags, ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
 import { fmtMinutes, useClock } from "@/lib/clock";
 import { fmtDate } from "@/lib/format";
@@ -220,8 +220,8 @@ function Attendance() {
       </Figures>
       <DataTable rows={data.items} empty={`No time records in ${monthName(month)}.`}
         columns={[{ key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "status", label: "Status", render: (r) => <ST v={r.status} /> },
-          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.time_in)}{r.offline && <span className="block text-[11px] text-white/45" data-testid="offline-note">{offlineNote(r)}</span>}</> }, { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => timeOf(r.time_out) },
-          { key: "proof", label: "Clock-in place", render: (r) => <ClockProof rec={r} name="You" /> },
+          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.time_in)}{r.clock_in_offline && <span className="block max-w-[11rem] whitespace-normal text-[11px] text-white/45" data-testid="offline-note">{offlineNote(r, "clock_in_offline")}</span>}</> }, { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.time_out)}{r.clock_out_offline && <span className="block max-w-[11rem] whitespace-normal text-[11px] text-white/45" data-testid="offline-note">{offlineNote(r, "clock_out_offline")}</span>}</> },
+          { key: "proof", label: "Clock-in place", render: (r) => <span className="flex flex-col gap-1.5"><ClockProof rec={r} name="You" /><ClockFlags rec={r} /></span> },
           { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.hours || "-" }]} />
     </>
   );
