@@ -16,21 +16,23 @@ const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric",
 export default function WhosIn({ department, refreshKey }) {
   const { data } = useApi("/activity/presence", { department, refreshKey });
   const [all, setAll] = useState(false);
+  const [broken, setBroken] = useState({});
   if (!data?.items?.length) return null;
   const items = all ? data.items : data.items.slice(0, SHOWN);
   const map = Object.fromEntries(data.items.map((p) => [p.id, p]));
   return (
     <PresenceCtx.Provider value={map}>
       <section data-tour="whos-in" aria-label="Who's in today" className="rounded-[20px] bg-ink-800 p-5">
-        <h2 className="text-[17px] font-semibold text-white">
-          Who&apos;s in today <InfoTip label="Who's in today" />{" "}
-          <span className="font-normal text-white/55">{data.counts.clocked_in} of {data.counts.people} clocked in · {data.counts.online} online</span>
+        <h2 className="flex items-center gap-1.5 text-[17px] font-semibold text-white">
+          Who&apos;s in today <InfoTip label="Who's in today" />
         </h2>
+        <p className="mt-0.5 text-[13px] text-white/55">{data.counts.clocked_in} of {data.counts.people} clocked in · {data.counts.online} online</p>
         <ul className="mt-3 grid gap-1">
           {items.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-1.5">
-              {p.photo ? (
-                <img src={presencePhotoUrl(p.id)} alt={`${p.name} at clock-in`} loading="lazy" className="h-9 w-9 shrink-0 rounded-full object-cover" />
+              {p.photo && !broken[p.id] ? (
+                <img src={presencePhotoUrl(p.id)} alt={`${p.name} at clock-in`} loading="lazy" onError={() => setBroken((b) => ({ ...b, [p.id]: true }))}
+                     className="h-9 w-9 shrink-0 rounded-full bg-white/10 object-cover" />
               ) : <Avatar name={p.name} size={36} userId={p.id} />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] text-white">{p.name}</span>
