@@ -18,6 +18,14 @@ export function NewTicket({ open, onOpenChange, onDone }) {
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   useEffect(() => { if (!open) { setF(empty); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // SVC-15: a customer with one machine gets it picked; a serial typed in the subject picks that machine
+  const mlist = listOf(machines);
+  useEffect(() => {
+    if (f.serial_no || !mlist.length) return;
+    const typed = mlist.find((m) => m.serial_no && f.subject.toUpperCase().includes(m.serial_no.toUpperCase()));
+    const only = mlist.length === 1 ? mlist[0] : null;
+    if (typed || only) setF((x) => ({ ...x, serial_no: (typed || only).serial_no }));
+  }, [machines, f.subject]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
     if (!f.customer_code) { await run("v", () => Promise.reject(new Error("Choose a customer first."))); return; }
     const r = await run("save", () => api.post("/service/tickets", { ...f, serial_no: f.serial_no || null }),
@@ -29,6 +37,7 @@ export function NewTicket({ open, onOpenChange, onDone }) {
       submitLabel="Open ticket" description="The SLA clock starts now. The AI suggests troubleshooting steps once it is open.">
       <CustomerPicker path="/service/customers" value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c.code, serial_no: "" })} />
       <Select label="Machine" value={f.serial_no} onChange={set("serial_no")} disabled={!f.customer_code}
+        hint={f.customer_code && mlist.length > 0 && !f.serial_no ? "Pick the machine so the AI can use its history, contract and past fixes." : undefined}
         placeholder={f.customer_code ? (listOf(machines).length ? "Choose a machine" : "No machines on record") : "Choose a customer first"}
         options={[{ value: "", label: "Not machine specific" }, ...listOf(machines).map((m) => ({ value: m.serial_no, label: `${m.serial_no} · ${m.model}` }))]} />
       <Input label="Subject" required minLength={3} value={f.subject} onChange={set("subject")} placeholder="e.g. Handler jams on pick and place" />

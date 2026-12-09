@@ -8,7 +8,6 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, label, useAction } from "@/components/biz";
 import MapView from "@/components/MapView";
-import { toast } from "sonner";
 import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
 import { locate } from "@/lib/geo";
 import { useDraft } from "@/lib/draft";
@@ -34,12 +33,17 @@ function CheckIn({ wo, reload }) {
     fd.append("photo", photo);
     fd.append("lat", pos.lat); fd.append("lng", pos.lng); fd.append("accuracy_m", pos.accuracy_m);
     const r = await run("in", () => api.post(`/service/work-orders/${wo.id}/check-in`, fd), "Checked in, repair clock started");
-    if (r?.data?.checkin?.warning) toast.warning(r.data.checkin.warning);
     if (r) reload();
   };
+  // SVC-10: warn when the visit is booked for another time (more than 2 hours before the start or after the end)
+  const startMs = wo.scheduled_start ? new Date(wo.scheduled_start).getTime() : null;
+  const endMs = wo.scheduled_end ? new Date(wo.scheduled_end).getTime() : null;
+  const early = startMs && startMs - Date.now() > 2 * 3600000;
+  const late = endMs && Date.now() - endMs > 2 * 3600000;
   return (
     <Card title="Check in on site">
       <div className="space-y-4">
+        {(early || late) && <Alert kind="warning">This visit is booked for {fmtDateTime(wo.scheduled_start)}. Check in only if you are on site now; the repair clock starts when you do.</Alert>}
         <div>
           <p className="mb-1.5 text-xs font-semibold text-white/60">1. Location</p>
           {pos ? (
@@ -100,8 +104,8 @@ function ReportForm({ wo, reload }) {
     <Card title={<span className="flex items-center gap-2"><ClipboardCheck size={18} className="text-jb" /> After-work report</span>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
         {restored && <p role="status" className="text-xs text-white/55">Your unsent report is back as you left it.</p>}
-        <TextArea label="Findings" required rows={3} value={f.findings} onChange={set("findings")} placeholder="What you found on arrival" />
-        <TextArea label="Actions taken" required rows={3} value={f.actions} onChange={set("actions")} placeholder="What you did to fix it" />
+        <TextArea label="Findings (required)" required rows={3} value={f.findings} onChange={set("findings")} placeholder="What you found on arrival" />
+        <TextArea label="Actions taken (required)" required rows={3} value={f.actions} onChange={set("actions")} placeholder="What you did to fix it" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Root cause" value={f.root_cause} onChange={set("root_cause")} placeholder="e.g. Worn vacuum pad" />
           <Select label="Severity" value={f.severity} onChange={set("severity")} options={SEVERITIES} />
@@ -123,9 +127,10 @@ function ReportForm({ wo, reload }) {
           <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={f.fixed} onChange={(e) => setF({ ...f, fixed: e.target.checked })} />
           The machine is fixed (resolves the ticket)
         </label>
+        {f.fixed && <p className="-mt-2 text-xs text-white/55">Filing this report will mark the ticket resolved. Untick it if the machine still needs work.</p>}
         {!f.fixed && <TextArea label="Follow-up needed" rows={2} value={f.follow_up} onChange={set("follow_up")} placeholder="Parts to order, second visit, escalation" />}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="Customer sign-off name" required minLength={2} value={f.customer_signoff_name} onChange={set("customer_signoff_name")} />
+          <Input label="Customer sign-off name (required)" required minLength={2} value={f.customer_signoff_name} onChange={set("customer_signoff_name")} />
           <Input label="Repair finished" type="datetime-local" hint="Leave empty if you finished just now." value={f.repair_end} onChange={set("repair_end")} />
         </div>
         <label className="block text-xs font-medium text-white/60">

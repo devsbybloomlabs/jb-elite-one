@@ -125,7 +125,9 @@ async def for_ticket(t: dict) -> dict:
     skill = required_skill(model, f"{t.get('subject', '')} {t.get('description', '')}")
     cust = await db.customers.find_one({"code": t.get("customer_code")}, {"lat": 1, "lng": 1}) or {}
     cands = await rank(company_id=t["company_id"], skill=skill, lat=cust.get("lat"), lng=cust.get("lng"))
-    return {"required_skill": skill, "model": model, "candidates": cands}
+    # SVC-08: say when engineers of other companies were left out of the list
+    everyone = await db.users.count_documents({"role_ids": "service_engineer", "active": True, "kind": {"$ne": "customer"}})
+    return {"required_skill": skill, "model": model, "candidates": cands, "hidden_other_company": max(0, everyone - len(cands))}
 
 
 async def top_candidate(t: dict) -> dict | None:

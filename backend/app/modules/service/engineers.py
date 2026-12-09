@@ -108,6 +108,15 @@ async def my_jobs(user: dict = Depends(require("service"))):
     upcoming = [out(w) async for w in db.work_orders.find({**wq, "scheduled_start": {"$gte": day0}})
                 .sort("scheduled_start", 1).limit(200)]
     wos = upcoming + overdue
+    # SVC-12: what the job is, how urgent, and where (an address and a pin for directions) without opening it
+    tix = {t["_id"]: t async for t in db.tickets.find({"_id": {"$in": [w["ticket_id"] for w in wos if w.get("ticket_id")]}},
+                                                      {"subject": 1, "priority": 1})}
+    custs = {c["code"]: c async for c in db.customers.find({"code": {"$in": list({w.get("customer_code") for w in wos})}},
+                                                           {"code": 1, "address": 1, "lat": 1, "lng": 1})}
+    for w in wos:
+        tk, cu = tix.get(w.get("ticket_id")) or {}, custs.get(w.get("customer_code")) or {}
+        w.update(ticket_subject=tk.get("subject"), priority=tk.get("priority"), address=cu.get("address"),
+                 lat=cu.get("lat"), lng=cu.get("lng"))
     # the lists are capped; the totals let the apps say "312 work orders" instead of the page size
     return {"tickets": tickets, "work_orders": wos, "tickets_total": await db.tickets.count_documents(tq),
             "work_orders_total": await db.work_orders.count_documents(wq)}

@@ -85,7 +85,7 @@ function AiCard({ t, reload, canRun }) {
 }
 
 /** SVC-03: ranked engineers; assigning anyone but the top available one needs a reason. */
-function DispatchCard({ t, reload }) {
+function DispatchCard({ t, reload, onAssigned }) {
   const { data, error, reload: reloadD } = useApi(`/service/tickets/${t.id}/dispatch`);
   const [run, busy] = useAction();
   const [override, setOverride] = useState(null);
@@ -95,13 +95,14 @@ function DispatchCard({ t, reload }) {
   const assign = async (c, why) => {
     const r = await run(`a-${c.user_id}`, () => api.post(`/service/tickets/${t.id}/assign`, { engineer_id: c.user_id, override_reason: why || null }),
       `Assigned to ${c.name}`);
-    if (r) { setOverride(null); setReason(""); reload(); reloadD(); }
+    if (r) { setOverride(null); setReason(""); reload(); reloadD(); onAssigned?.(c.user_id); }  // SVC-08: scheduling opens straight after
   };
   const pick = (c) => (!top || c.user_id !== top.user_id ? setOverride(c) : assign(c));
   return (
     <Card title="Dispatch" actions={data?.required_skill && <span className="text-xs text-white/50">Needs: {data.required_skill}</span>}>
       <Alert>{error}</Alert>
       {data && !cands.length && <Empty>No engineers in this company.</Empty>}
+      {t.assigned_to && <p className="mb-2 text-sm text-white/80">Assigned to <span className="font-semibold text-white">{t.assigned_to.name}</span>. Pick someone else below to reassign.</p>}
       <ul className="space-y-2">
         {cands.map((c, i) => {
           const current = t.assigned_to?.id === c.user_id;
@@ -119,7 +120,7 @@ function DispatchCard({ t, reload }) {
                   {c.reasons?.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-white/55">{c.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
                 </div>
                 <div className="flex items-center gap-2">
-                  {!c.available && <Badge tone={c.on_leave ? "blue" : "amber"}>{c.on_leave ? "on leave" : "unavailable"}</Badge>}
+                  {!c.available && !current && <Badge tone={c.on_leave ? "blue" : "amber"}>{c.on_leave ? "on leave" : "unavailable"}</Badge>}
                   {current ? <Badge tone="green">assigned</Badge> : (
                     <Button variant={top?.user_id === c.user_id ? "primary" : "ghost"} className="px-3 py-1.5 text-xs" busy={busy === `a-${c.user_id}`}
                       onClick={() => pick(c)} aria-label={`Assign ${c.name}`}><UserCheck size={14} /> Assign</Button>
@@ -130,6 +131,7 @@ function DispatchCard({ t, reload }) {
           );
         })}
       </ul>
+      {data?.hidden_other_company > 0 && <p className="mt-2 text-xs text-white/55">{data.hidden_other_company} engineer(s) from other companies are not listed.</p>}
       <FormDialog open={!!override} onOpenChange={(o) => !o && setOverride(null)} title={`Assign ${override?.name}?`}
         description={top ? `${top.name} is the best available match. Say why you are choosing someone else; it is kept in the audit log.` : "Nobody is available right now. Give a reason to assign this engineer anyway; it is kept in the audit log."}
         submitLabel="Assign anyway" busy={busy === `a-${override?.user_id}`} onSubmit={() => assign(override, reason)}>
@@ -141,17 +143,29 @@ function DispatchCard({ t, reload }) {
 }
 
 /** SVC-05: book the visit for the assigned engineer. */
-export function ScheduleWo({ open, onOpenChange, ticket, onDone }) {
+export function ScheduleWo({ open, onOpenChange, ticket, onDone, defaultEngineer }) {
   const { data: engs } = useApi(open ? "/service/engineers" : null);
-  const start = new Date(); start.setDate(start.getDate() + 1); start.setHours(9, 0, 0, 0);
-  const end = new Date(start); end.setHours(12);
-  const blank = () => ({ type: ticket?.source === "pm" ? "pm" : "repair", engineer_id: ticket?.assigned_to?.id || "",
-    scheduled_start: localInput(start), scheduled_end: localInput(end), notes: "" });
+  // SVC-09: the SLA deadline still open on this ticket (the response one until someone has responded)
+  const dueIso = ticket && (ticket.first_response_at ? ticket.sla?.resolution_due_at : (ticket.sla?.response_due_at || ticket.sla?.resolution_due_at));
+  const blank = () => {
+    // tomorrow 9:00, unless the SLA is due sooner: then the next full hour
+    const start = new Date(); start.setDate(start.getDate() + 1); start.setHours(9, 0, 0, 0);
+    if (dueIso && new Date(dueIso) < start && new Date(dueIso) > new Date()) { start.setTime(Date.now()); start.setHours(start.getHours() + 1, 0, 0, 0); }
+    const end = new Date(start); end.setHours(start.getHours() + 3);
+    return { type: ticket?.source === "pm" ? "pm" : "repair", engineer_id: defaultEngineer || ticket?.assigned_to?.id || "",
+      scheduled_start: localInput(start), scheduled_end: localInput(end), notes: "" };
+  };
   const [f, setF] = useState(blank);
   useEffect(() => { if (open) setF(blank()); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const list = listOf(engs).filter((e) => !ticket?.company_id || e.company_id === ticket.company_id);
+  // SVC-09: warn about an SLA already missed by the start time, and about the engineer's other visits in the window
+  const { data: theirs } = useApi(open && f.engineer_id ? "/service/work-orders" : null, { engineer_id: f.engineer_id, open: true, limit: 200 });
+  const s0 = new Date(f.scheduled_start), e0 = new Date(f.scheduled_end);
+  const clashes = listOf(theirs).filter((w) => new Date(w.scheduled_start) < e0 && new Date(w.scheduled_end) > s0);
+  const late = dueIso && s0 > new Date(dueIso);
+  const eng = list.find((e) => e.user_id === f.engineer_id);
   const submit = async () => {
     const r = await run("wo", () => api.post("/service/work-orders", {
       ticket_id: ticket.id, type: f.type, engineer_id: f.engineer_id, notes: f.notes || null,
@@ -171,6 +185,8 @@ export function ScheduleWo({ open, onOpenChange, ticket, onDone }) {
         <Input label="Start" type="datetime-local" required value={f.scheduled_start} onChange={set("scheduled_start")} />
         <Input label="End" type="datetime-local" required value={f.scheduled_end} onChange={set("scheduled_end")} />
       </div>
+      {late && <Alert kind="warning">This start is after the SLA deadline ({fmtDateTime(dueIso)}). Pick an earlier slot or expect a breach.</Alert>}
+      {clashes.length > 0 && <Alert kind="warning">{eng?.name || "The engineer"} already has {clashes.length} visit(s) in this window: {clashes.slice(0, 3).map((w) => `${w.number} at ${fmtDateTime(w.scheduled_start)}`).join(", ")}.</Alert>}
       <TextArea label="Notes for the engineer" rows={3} value={f.notes} onChange={set("notes")} />
     </FormDialog>
   );
@@ -234,6 +250,7 @@ export default function TicketDetail() {
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [schedEng, setSchedEng] = useState("");
   if (error) return <><Alert>{error}</Alert><Link to="/service" className="mt-3 inline-block text-sm text-jb-soft hover:underline">Back to tickets</Link></>;
   if (!t) return null;
   const mine = t.assigned_to?.id === user?.id;
@@ -241,7 +258,8 @@ export default function TicketDetail() {
   const canAct = (manager || mine) && canEdit;
   const reopen = ["resolved", "closed"].includes(t.status);
   const nexts = (TRANSITIONS[t.status] || []).filter((s) => s !== "assigned" || t.assigned_to)
-    .filter((s) => manager || !["cancelled", "triaged"].includes(s));
+    .filter((s) => manager || !["cancelled", "triaged"].includes(s))
+    .filter((s) => s !== "triaged" || !t.assigned_to);  // once someone is assigned, "Mark triaged" is a step back
   const doMove = async () => {
     const r = await run("move", () => api.post(`/service/tickets/${t.id}/status`, { status: move, note: note || null }),
       `Ticket ${move === "in_progress" && reopen ? "reopened" : label(move)}`);
@@ -269,7 +287,7 @@ export default function TicketDetail() {
         <div className="min-w-0 space-y-5">
           {t.description && <Card title="Problem"><p className="whitespace-pre-wrap text-sm leading-relaxed text-white/80">{t.description}</p></Card>}
           <AiCard t={t} reload={reload} canRun={canEdit} />
-          {manager && DISPATCHABLE.includes(t.status) && <DispatchCard t={t} reload={reload} />}
+          {manager && DISPATCHABLE.includes(t.status) && <DispatchCard t={t} reload={reload} onAssigned={(eid) => { if (can("service", "create")) { setSchedEng(eid); setScheduling(true); } }} />}
           <Card title="Work orders" actions={canAct && t.assigned_to && !["resolved", "closed", "cancelled"].includes(t.status) && manager && can("service", "create") &&
             <Button variant="ghost" onClick={() => setScheduling(true)}><CalendarPlus size={14} /> Schedule work order</Button>}>
             {!t.work_orders?.length && <p className="text-sm text-white/55">{t.assigned_to ? "No work orders yet." : "Assign an engineer first, then schedule a work order."}</p>}
@@ -355,7 +373,7 @@ export default function TicketDetail() {
         <TextArea label="Note (optional)" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
       </FormDialog>
       <EditTicket open={editing} onOpenChange={setEditing} t={t} onDone={reload} />
-      <ScheduleWo open={scheduling} onOpenChange={setScheduling} ticket={t} onDone={reload} />
+      <ScheduleWo open={scheduling} onOpenChange={setScheduling} ticket={t} defaultEngineer={schedEng} onDone={reload} />
     </>
   );
 }

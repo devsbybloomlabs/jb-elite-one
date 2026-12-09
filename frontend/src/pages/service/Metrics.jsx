@@ -62,8 +62,8 @@ export default function Metrics() {
                 <p className="text-xs text-white/55">{r.customer_name} · tickets {(r.ticket_numbers || []).join(", ")}</p>
               </div>
               <span className="flex items-center gap-3">
-                <span className="text-lg font-bold tabular-nums text-amber-300">{r.count}x</span>
-                <Link to={`/service?serial=${encodeURIComponent(r.serial_no)}`} className="text-xs text-jb-soft hover:underline">Tickets</Link>
+                <span className="text-sm font-bold tabular-nums text-amber-300">{r.count === 1 ? "1 repeat" : `${r.count} repeats`}</span>
+                <Link to={`/service/tickets?serial=${encodeURIComponent(r.serial_no)}`} className="text-xs text-jb-soft hover:underline">See tickets</Link>
               </span>
             </li>
           ))}
