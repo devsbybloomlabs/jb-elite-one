@@ -79,7 +79,8 @@ async def feed(user: dict = Depends(current_user), customer: str | None = None, 
 
 @router.get("/templates")
 async def templates(user: dict = Depends(current_user)):
-    return {"items": await rules.get("report_templates", DEFAULT_TEMPLATES) or []}
+    items = await rules.get("report_templates", DEFAULT_TEMPLATES) or []
+    return {"items": [_with_required_company(t) for t in items]}
 
 
 def _json_list(raw: str | None, name: str) -> list:
@@ -94,7 +95,17 @@ def _json_list(raw: str | None, name: str) -> list:
     return v
 
 
-async def _report(template_key: str, answers_raw: str | None) -> tuple[dict, list[dict]]:
+# SALES-2: these reports are about a customer, so the company is required even if the stored template predates the flag
+COMPANY_REQUIRED = {"sales_activity", "service_activity"}
+
+
+def _with_required_company(tpl: dict) -> dict:
+    if tpl.get("key") not in COMPANY_REQUIRED:
+        return tpl
+    return {**tpl, "fields": [{**f, "required": True} if f.get("type") == "company" else f for f in tpl.get("fields", [])]}
+
+
+async def _report(template_key: str, answers_raw: str | None, customer_code: str | None = None) -> tuple[dict, list[dict]]:
     """Template answers become a readable report on the post, and every ticked option becomes a ziptag."""
     tpl = next((t for t in await rules.get("report_templates", DEFAULT_TEMPLATES) or [] if t["key"] == template_key), None)
     if not tpl:
@@ -105,6 +116,7 @@ async def _report(template_key: str, answers_raw: str | None) -> tuple[dict, lis
         raise HTTPException(422, "answers must be JSON")
     if not isinstance(answers, dict):
         raise HTTPException(422, "answers must be an object")
+    tpl = _with_required_company(tpl)
     tags, fields = [svc.activity_tag(tpl["tag"])], []
     for f in tpl["fields"]:
         val = answers.get(f["key"])
@@ -114,8 +126,10 @@ async def _report(template_key: str, answers_raw: str | None) -> tuple[dict, lis
             tags += [svc.activity_tag(o["tag"]) for o in picked]
             if picked:
                 fields.append({"key": f["key"], "label": f["label"], "value": [o["label"] for o in picked]})
-        elif f["type"] == "company":
-            continue  # the company is the post's customer, tagged separately
+        elif f["type"] == "company":  # the company is the post's customer, tagged separately
+            if f.get("required") and not (customer_code or "").strip():
+                raise HTTPException(422, f"Pick a company - {tpl['label']} is about a customer")
+            continue
         elif isinstance(val, str) and val.strip():
             fields.append({"key": f["key"], "label": f["label"], "value": val.strip()[:4000]})
         elif f.get("required"):
@@ -134,7 +148,7 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     """A free story or a template report, with optional company, people, products, photos and location."""
     if visibility not in svc.VISIBILITY:
         raise HTTPException(422, "visibility must be everyone, team or private")
-    report, tag_list = (await _report(template_key, answers)) if template_key else (None, [])
+    report, tag_list = (await _report(template_key, answers, customer_code)) if template_key else (None, [])
     text = (body or "").strip() or None
     if not text and not (report and report["fields"]) and not photos:
         raise HTTPException(422, "Write something, fill in the report, or add a photo")

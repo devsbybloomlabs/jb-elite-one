@@ -126,6 +126,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
 
   const reset = () => { setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setCompany(null); };
   const hasContent = !!(body.trim() || photos.length || company || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v || "").trim())));
+  const companyMissing = !!template?.fields.some((f) => f.type === "company" && f.required) && !company;
   const back = () => { if (hasContent && !window.confirm("Discard this post?")) return; reset(); onClose(); };
   const set = (k, v) => setAnswers((a) => ({ ...a, [k]: v }));
 
@@ -137,7 +138,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
   };
 
   const submit = async () => {
-    if (!hasContent || busy) return;
+    if (!hasContent || busy || companyMissing) return;
     setBusy(true);
     try {
       const fd = new FormData();
@@ -171,7 +172,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
          className="fixed inset-0 z-[70] flex flex-col bg-ink-900 text-white [animation:composer-up_0.26s_cubic-bezier(0.22,1,0.36,1)_both] motion-reduce:animate-none">
       <header className="flex items-center justify-between bg-ink-800 px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <button type="button" onClick={back} className="flex items-center gap-0.5 rounded-full py-2 pl-1 pr-3 text-[17px] text-white active:bg-white/10"><ChevronLeft size={24} aria-hidden /> Back</button>
-        <button type="button" onClick={submit} disabled={busy || !hasContent}
+        <button type="button" onClick={submit} disabled={busy || !hasContent || companyMissing}
                 className="rounded-full px-4 py-2 text-[17px] font-bold text-jb-soft transition active:bg-white/10 disabled:text-white/35">{busy ? "Posting" : "Post"}</button>
       </header>
       {!online && (
@@ -235,7 +236,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
           <div className="mt-4 grid gap-5">
             {fields.map((f) => {
               if (f.type === "company") {
-                return (<div key={f.key}><Band hint="(use company ziptag)">{f.label === "Company" ? "Company Name" : f.label}</Band>
+                return (<div key={f.key}><Band hint={f.required ? "(required)" : "(use company ziptag)"}>{f.label === "Company" ? "Company Name" : f.label}</Band>
                   <ZipPicker type="company" value={company} onChange={setCompany} placeholder="Search a company" icon={Building2} allowTyped={false} /></div>);
               }
               if (f.type === "checkbox_group") {
