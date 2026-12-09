@@ -11,6 +11,7 @@ from app.modules.admin.router import router as admin_router
 from app.modules.admin.users import router as admin_users_router
 from app.modules.admin.integrations import router as admin_integrations_router
 from app.modules.ai.router import router as ai_router
+from app.modules.ai.agent import router as ai_agent_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.auth.router import router as auth_router
 from app.modules.comms.router import router as comms_router
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
     api.include_router(notifications_router)
     api.include_router(approvals_router)
     api.include_router(ai_router)
+    api.include_router(ai_agent_router)
     api.include_router(export_router)
     api.include_router(imports_router)
     api.include_router(files_router)

@@ -104,28 +104,60 @@ def for_model(result: dict) -> str:
     return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + " ...(truncated)"
 
 
-LABEL_KEYS = ("name", "title", "subject", "number", "label", "code", "reference", "ref", "id")
+NAME_KEYS = ("name", "title", "subject", "label", "description", "customer_name")
+CODE_KEYS = ("number", "code", "reference", "ref", "sku", "serial_no", "invoice_no", "so_number")
 STATUS_KEYS = ("status", "stage", "priority", "state")
+FIGURE_KEYS = ("balance", "outstanding", "amount", "total", "forecast", "value", "best", "qty", "on_hand", "days_overdue",
+               "due_date", "due_at", "value_minor", "forecast_minor", "most_likely_minor", "weighted_minor", "actual_minor",
+               "balance_minor", "total_minor", "amount_minor", "outstanding_minor")
 
 
-def rows_of(data: Any) -> list[dict]:
+def _figure(k: str, v) -> str:
+    """Money fields end in _minor (integer cents): show them as amounts."""
+    if k.endswith("_minor"):
+        return f"{k[:-6].replace('_', ' ')} {v / 100:,.0f}"
+    return f"{k.replace('_', ' ')} {v:,}"
+
+
+def rows_of(data: Any) -> tuple[list[dict], bool]:
+    """(rows, is_list): the records in a list answer, and whether the answer was a list at all (an empty one counts)."""
     if isinstance(data, list):
-        return [r for r in data if isinstance(r, dict)]
+        return [r for r in data if isinstance(r, dict)], True
     if isinstance(data, dict):
         for k in ("items", "rows", "results", "data", "invoices", "tasks", "tickets"):
             if isinstance(data.get(k), list):
-                return [r for r in data[k] if isinstance(r, dict)]
+                return [r for r in data[k] if isinstance(r, dict)], True
         for v in data.values():
             if isinstance(v, list) and v and isinstance(v[0], dict):
-                return v
-    return []
+                return v, True
+    return [], False
+
+
+def _first(row: dict, keys) -> str | None:
+    for k in keys:
+        v = row.get(k)
+        if v not in (None, "") and not isinstance(v, (dict, list)):
+            return str(v)
+    return None
 
 
 def row_label(row: dict) -> str:
-    parts = [str(row[k]) for k in LABEL_KEYS if row.get(k) not in (None, "") and not isinstance(row[k], (dict, list))]
-    head = " - ".join(parts[:2]) or "Record"
-    status = next((str(row[k]) for k in STATUS_KEYS if isinstance(row.get(k), str)), None)
-    return f"{head} ({status})" if status else head
+    name, code = _first(row, NAME_KEYS), _first(row, CODE_KEYS)
+    parts = [p for p in (name, code) if p] or [str(row.get("id") or "Record")]
+    head = " - ".join(dict.fromkeys(parts))
+    extra = []
+    status = _first(row, STATUS_KEYS)
+    if status:
+        extra.append(status)
+    for k in FIGURE_KEYS:
+        v = row.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            extra.append(_figure(k, v))
+        elif isinstance(v, str) and k.endswith(("_date", "_at")):
+            extra.append(f"{k.replace('_', ' ')} {v[:10]}")
+        if len(extra) >= 3:
+            break
+    return f"{head} ({', '.join(extra)})" if extra else head
 
 
 def humanize(key: str) -> str:
@@ -134,14 +166,20 @@ def humanize(key: str) -> str:
 
 def summarize(tool: Tool, data: Any) -> str:
     """Plain-language one-paragraph digest of a result, used by the mock planner and as the card summary."""
-    rows = rows_of(data)
+    rows, is_list = rows_of(data)
     noun = tool.path.strip("/").split("/")[-1].replace("-", " ").replace("_", " ")
+    if isinstance(data, dict) and isinstance(data.get("answer"), str):
+        return data["answer"][:1200]
     if rows:
         total = data.get("total") if isinstance(data, dict) and isinstance(data.get("total"), int) else len(rows)
         lines = [f"- {row_label(r)}" for r in rows[:5]]
+        totals = data.get("totals") if isinstance(data, dict) and isinstance(data.get("totals"), dict) else None
+        if totals:
+            lines.insert(0, "Totals: " + ", ".join(_figure(k, v) for k, v in totals.items()
+                                                    if isinstance(v, (int, float)) and k.endswith("_minor") and v)[:300])
         more = f"\n...and {total - 5} more." if total > 5 else ""
         return f"Found {total} {noun}:\n" + "\n".join(lines) + more
-    if isinstance(data, list):
+    if is_list:
         return f"No {noun} found."
     if isinstance(data, dict):
         scalars = [(k, v) for k, v in data.items() if isinstance(v, (str, int, float, bool)) and not k.startswith("_")
@@ -157,7 +195,12 @@ def sources_for(tool: Tool, data: Any) -> list[dict]:
     label = " > ".join(humanize(p) for p in tool.path.strip("/").split("/") if not p.startswith("{"))
     src = [{"type": "page", "id": tool.name, "label": label, "link": page}]
     if tool.path == "/customers":
-        for r in rows_of(data)[:5]:
+        for r in rows_of(data)[0][:5]:
             if r.get("code"):
                 src.append({"type": "customer", "id": r["code"], "label": row_label(r), "link": f"/sales/customers/{r['code']}"})
+    if isinstance(data, dict) and isinstance(data.get("sources"), list):  # an answer that already cites its sources
+        for c in data["sources"][:5]:
+            if isinstance(c, dict) and c.get("link"):
+                src.append({"type": c.get("type", "page"), "id": str(c.get("id", "")), "label": c.get("label", ""),
+                            "link": c["link"]})
     return src
