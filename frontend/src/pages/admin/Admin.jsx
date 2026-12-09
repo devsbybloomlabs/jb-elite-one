@@ -1,4 +1,5 @@
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
 import { TAB_ROW, tabClass } from "@/lib/tabs";
 import Users from "./Users";
@@ -13,11 +14,17 @@ import AiUsage from "./AiUsage";
 import Integrations from "./Integrations";
 
 const TABS = [
-  ["users", "Users"], ["roles", "Roles"], ["rules", "Rules & approvals"], ["audit", "Audit trail"],
+  ["users", "Users"], ["roles", "Roles"], ["rules", "Rules and approvals"], ["audit", "Audit trail"],
   ["import", "Data import"], ["fx", "Exchange rates"], ["jobs", "Jobs"], ["integrations", "Integrations"], ["ai", "AI usage"], ["broadcast", "Announce"],
 ];
 
 export default function Admin() {
+  const { pathname } = useLocation();
+  const tab = TABS.find(([p]) => pathname.startsWith(`/admin/${p}`));
+  // the shell sets the module name in its own effect; set the tab name right after it
+  useEffect(() => {
+    if (tab) queueMicrotask(() => { document.title = `${tab[1]} | Control Room | JB Elite One`; });
+  }, [tab]);
   return (
     <>
       <PageHeader title="Control Room" plain="Super admin" sub="JB Elite manages users, permissions, workflows and approval rules here." />

@@ -12,7 +12,7 @@ export default function AiUsage() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <p className="text-sm text-white/60">Provider: {data && <Badge tone={data.provider === "mock" ? "amber" : "green"}>{data.provider === "mock" ? "mock (no model calls)" : data.provider === "routed" ? "Routed across providers (live)" : "Claude (live)"}</Badge>}</p>
+        <div className="text-sm text-white/60">Provider: {data && <Badge tone={data.provider === "mock" ? "amber" : "green"}>{data.provider === "mock" ? "mock (no model calls)" : data.provider === "routed" ? "Routed across providers (live)" : "Claude (live)"}</Badge>}</div>
         <Select aria-label="Period" className="w-40" value={days} onChange={(e) => setDays(e.target.value)}
           options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }]} />
         <p className="ml-auto text-sm text-white/60 tabular-nums">{total("calls")} calls · {total("input_tokens").toLocaleString()} in / {total("output_tokens").toLocaleString()} out tokens</p>

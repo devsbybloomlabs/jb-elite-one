@@ -43,6 +43,8 @@ async def list_audit(
             q[field] = value
     if action:
         q["action"] = {"$regex": f"^{action}"}
+    else:
+        q["action"] = {"$ne": "auth.demo_login"}  # one-click demo sign-ins bury real changes; ask for them by name
     if since or until:
         q["at"] = {k: v for k, v in (("$gte", since), ("$lte", until)) if v}
     total = await db.audit_log.count_documents(q)

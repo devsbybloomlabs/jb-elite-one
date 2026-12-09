@@ -189,7 +189,8 @@ export default function Rules() {
             {r.placeholder && <span className="h-2 w-2 rounded-full bg-amber-400" title="Placeholder" />}
           </button>
         ))}
-        <p className="px-3 pb-2 pt-3 text-[11px] text-white/35"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />awaiting JB Elite's rulebook</p>
+        {items.length === 0 && <div className="space-y-2 p-2" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-8 animate-pulse rounded-lg bg-white/5" />)}</div>}
+        {items.length > 0 && <p className="px-3 pb-2 pt-3 text-[11px] text-white/35"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />awaiting JB Elite's rulebook</p>}
       </div>
       {key && roles.data && meta.data && (
         <Editor key={key} ruleKey={key} roles={roles.data.items} modules={meta.data.modules} onSaved={rules.reload} />
