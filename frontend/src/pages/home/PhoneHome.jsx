@@ -13,6 +13,7 @@ import { openMyDay } from "@/components/attendance/MyDayHost";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
 import { useQuickActions } from "@/pages/home/QuickActions";
 import { useApi } from "@/lib/useApi";
+import DayCards from "@/pages/home/DayCards";
 
 const SCOPES = [{ value: "all", label: "All" }, { value: "people", label: "People" }, { value: "system", label: "System" },
   { value: "department", label: "My department" }, { value: "mine", label: "Mine" }];
@@ -64,6 +65,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
           </div>
         </section>
 
+        <DayCards className="mt-2" hasReason={!!t && (t.approvals > 0 || t.open_tasks > 0)} />
         <ClockFeedCard className="mt-2" />
 
         {t && (

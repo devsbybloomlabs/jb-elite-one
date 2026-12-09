@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronDown, House, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { ChevronDown, House, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { brandName, plainOf } from "@/lib/brand";
+import { ProfileRow } from "@/components/layout/AccountMenu";
 
 const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
@@ -200,7 +201,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
   );
 }
 
-export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConnect, showConnect, poweredBy }) {
+export default function Sidebar({ modules, state, mobile, onNavigate, onReportBug }) {
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;
@@ -247,14 +248,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
         </div>
 
         <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 pt-1 ${rail ? "items-center" : ""}`}>
-          {showConnect && (
-            <button type="button" onClick={() => { onNavigate?.(); onOpenConnect("/chats"); }}
-                    aria-label="Bloom Connect" title={`Bloom Connect · ${poweredBy}`}
-                    className={`${rowClass(false).replace("flex-1", "")} bg-white/[0.04]`}>
-              <MessageSquare size={17} className="shrink-0" />
-              {!rail && "Bloom Connect"}
-            </button>
-          )}
+          <ProfileRow mobile={mobile} rail={rail} onNavigate={onNavigate} onReportBug={onReportBug} />
         </div>
       </div>
       {rail && fly && sections.find((s) => s.key === fly.key) && (

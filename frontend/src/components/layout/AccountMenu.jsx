@@ -4,14 +4,13 @@
  * On a computer it opens from the name and photo in the top bar; on a phone the one avatar button opens it as a
  * bottom sheet that also carries the shortcuts the top bar no longer has room for (JB AI, notifications).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, Bug, ChevronRight, Clock3, Compass, Download, IdCard, LifeBuoy, LogOut, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Bell, Bug, ChevronRight, ChevronsUpDown, Compass, Download, IdCard, LifeBuoy, LogOut, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 import Avatar from "@/components/layout/Avatar";
 import { openAce } from "@/components/layout/AceLauncher";
-import { openMyDay } from "@/components/attendance/MyDayHost";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { roleLabel } from "@/lib/format";
@@ -79,7 +78,6 @@ function AccountBody({ mobile, onDone, onReportBug }) {
 
       {mobile && (
         <Group label="Shortcuts">
-          <Row icon={Clock3} onClick={done(openMyDay)} data-testid="account-my-day">My day</Row>
           {can("ai") && <Row icon={Sparkles} onClick={done(openAce)}>{brandName("ai")}</Row>}
           <Row icon={Bell} to="/notifications" onClick={onDone} trailing={<Count n={unread} />}>Notifications</Row>
         </Group>
@@ -135,22 +133,67 @@ export function AccountMenu({ onReportBug }) {
   );
 }
 
+export const openAccount = () => window.dispatchEvent(new Event("jb:open-account"));
+
+/** The profile row at the bottom of the sidebar (and the phone menu drawer): photo, name and role. On a computer it opens
+ *  the account card beside it; in the phone drawer it closes the drawer and opens the account sheet. */
+export function ProfileRow({ mobile, rail, onNavigate, onReportBug }) {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const roles = user?.role_ids?.map(roleLabel).join(", ");
+  const row = "group flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/[0.04] p-2 text-left transition-colors hover:bg-white/[0.07] active:scale-[0.98] data-[state=open]:bg-white/[0.07]";
+  const body = (
+    <>
+      <Avatar user={user} size={rail ? 36 : 38} />
+      {!rail && (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold leading-tight">{user?.name}</span>
+            <span className="mt-0.5 block truncate text-[11px] text-white/45">{roles}</span>
+          </span>
+          <ChevronsUpDown size={15} className="shrink-0 text-white/30" aria-hidden />
+        </>
+      )}
+    </>
+  );
+  if (mobile) {
+    return (
+      <button type="button" data-testid="sidebar-profile" onClick={() => { onNavigate?.(); openAccount(); }} className={row}>{body}</button>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" data-testid="sidebar-profile" aria-label={`${user?.name || "Your"} account`} aria-haspopup="dialog" title={rail ? user?.name : undefined}
+                className={rail ? "rounded-full transition active:scale-90" : row}>{body}</button>
+      </PopoverTrigger>
+      <PopoverContent side="right" align="end" sideOffset={14} className="w-[340px] rounded-3xl border-white/[0.06] bg-ink-800 p-2.5 text-white">
+        <AccountBody onDone={() => setOpen(false)} onReportBug={onReportBug} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** Phone: one avatar button (with a dot when something is unread) opens the card as a bottom sheet. */
 export function AccountSheet({ onReportBug }) {
   const { user } = useAuth();
   const unread = useUnread();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = () => setOpen(true);
+    window.addEventListener("jb:open-account", on);
+    return () => window.removeEventListener("jb:open-account", on);
+  }, []);
   return (
     <>
       <button type="button" data-tour="account" onClick={() => setOpen(true)} aria-haspopup="dialog"
               aria-label={`Your account and shortcuts${unread ? `, ${unread} unread notifications` : ""}`}
-              className="relative grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-90">
+              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-90">
         <Avatar user={user} size={34} />
-        {unread > 0 && <span aria-hidden className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-ink-800 bg-jb" />}
+        {unread > 0 && <span aria-hidden className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-[rgb(var(--ink-900))] bg-jb" />}
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-[28px] border-white/[0.06] bg-ink-800 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-white [&>button]:hidden">
-          <div aria-hidden className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/20" />
+        <SheetContent side="bottom" handle className="max-h-[90dvh] overflow-y-auto rounded-t-[28px] border-white/[0.06] bg-ink-800 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1.5 text-white">
           <SheetTitle className="sr-only">Your account</SheetTitle>
           <SheetDescription className="sr-only">Account settings, shortcuts, appearance and sign out</SheetDescription>
           <AccountBody mobile onDone={() => setOpen(false)} onReportBug={onReportBug} />

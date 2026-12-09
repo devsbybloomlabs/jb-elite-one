@@ -19,6 +19,8 @@ MAX_PER_USER = 10
 async def ensure_indexes():
     await db.devices.create_index("token", unique=True)
     await db.devices.create_index([("user_id", 1), ("last_seen", -1)])
+    await db.web_push_subscriptions.create_index("endpoint", unique=True)
+    await db.web_push_subscriptions.create_index([("user_id", 1), ("last_seen", -1)])
 
 
 class DeviceIn(BaseModel):
@@ -53,6 +55,39 @@ async def register(body: DeviceIn, user: dict = Depends(current_user)):
 
 class TokenIn(BaseModel):
     token: str = Field(..., max_length=260)
+
+
+class WebKeys(BaseModel):
+    p256dh: str = Field(..., max_length=200)
+    auth: str = Field(..., max_length=100)
+
+
+class WebPushIn(BaseModel):
+    endpoint: str = Field(..., max_length=1000, pattern="^https://")
+    keys: WebKeys
+    user_agent: str | None = Field(None, max_length=300)
+
+
+@router.post("/web-push")
+async def web_push_subscribe(body: WebPushIn, user: dict = Depends(current_user)):
+    """P18B: a browser or the installed web app subscribes. One row per endpoint; it follows the latest sign-in."""
+    t = now()
+    await db.web_push_subscriptions.update_one(
+        {"endpoint": body.endpoint},
+        {"$set": {"user_id": user["_id"], "keys": body.keys.model_dump(), "user_agent": body.user_agent, "last_seen": t},
+         "$setOnInsert": {"_id": new_id("wps"), "created_at": t}},
+        upsert=True)
+    old = [d["_id"] async for d in db.web_push_subscriptions.find({"user_id": user["_id"]}, {"_id": 1}).sort("last_seen", -1).skip(MAX_PER_USER)]
+    if old:
+        await db.web_push_subscriptions.delete_many({"_id": {"$in": old}})
+    await audit.log(user, "device.web_push_subscribed", "device", body.endpoint[-24:])
+    return {"ok": True}
+
+
+@router.delete("/web-push")
+async def web_push_unsubscribe(body: dict, user: dict = Depends(current_user)):
+    r = await db.web_push_subscriptions.delete_one({"endpoint": str(body.get("endpoint") or ""), "user_id": user["_id"]})
+    return {"removed": r.deleted_count}
 
 
 @router.post("/unregister")

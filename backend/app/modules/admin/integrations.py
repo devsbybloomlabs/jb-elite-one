@@ -72,6 +72,19 @@ async def save_settings(key: str, body: SettingsBody, user: dict = Depends(requi
     return {"saved": saved, "cleared": cleared, "status": await integrations.status(key)}
 
 
+@router.post("/web_push/generate-keys")
+async def generate_web_push_keys(user: dict = Depends(require("admin", "edit"))):
+    """Create a VAPID pair and save both halves. Replaces any pair saved before (browsers must subscribe again)."""
+    from app.core.db import db
+    from app.integrations import webpush
+    keys = webpush.generate_keys()
+    await settings_store.save("VAPID_PUBLIC_KEY", keys["public"], user)
+    await settings_store.save("VAPID_PRIVATE_KEY", keys["private"], user)
+    await db.web_push_subscriptions.delete_many({})  # subscriptions made with the old key can no longer be used
+    await audit.log(user, "integration.settings", "integration", "web_push", meta={"saved": ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"]})
+    return {"status": await integrations.status("web_push")}
+
+
 @router.post("/{key}/test")
 async def test_now(key: str, user: dict = Depends(require("admin", "edit"))):
     _spec(key)
