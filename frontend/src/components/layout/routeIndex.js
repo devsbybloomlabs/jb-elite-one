@@ -17,6 +17,8 @@ const M = {
     ["/sales/quotations/new", "New quotation", "create quote build quote price list discount"],
     ["/sales/customers", "Customers", "clients accounts companies contacts crm"],
     ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
+    ["/sales?bloom=connect", "Bloom Connect", "chats contacts deals tasks inbox messages whatsapp"],
+    ["/sales?bloom=engage", "Bloom Engage", "campaigns outbound outreach linkedin messaging"],
   ],
   field: [
     ["/field", "Visits", "check in check-in minutes sales calls reps itinerary"],

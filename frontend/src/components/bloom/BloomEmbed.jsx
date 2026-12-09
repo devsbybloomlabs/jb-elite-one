@@ -25,7 +25,8 @@ export function PoweredBy({ text = "Powered by Bloom DevLabs", className }) {
   return <p className={cn("text-[11px] font-medium text-white/50", className)}>{text}</p>;
 }
 
-export default function BloomEmbed({ product, path = "", label, poweredBy, className }) {
+/** `fill`: grow to the height of the parent (a modal) instead of the inline 60vh panel. */
+export default function BloomEmbed({ product, path = "", label, poweredBy, className, fill = false }) {
   const p = bloomProducts(useRuntime())[product];
   const [state, setState] = useState("loading"); // loading | ready | error
   const [nonce, setNonce] = useState(0);
@@ -50,7 +51,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
         <button type="button" className={btn} onClick={() => setNonce((n) => n + 1)}><RefreshCw size={13} aria-hidden="true" /> Reload</button>
         <a className={btn} href={openUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden="true" /> Open in new tab</a>
       </div>
-      <div className="relative h-[60vh] min-h-[360px] bg-black">
+      <div className={cn("relative bg-black", fill ? "min-h-0 flex-1" : "h-[60vh] min-h-[360px]")}>
         {state === "loading" && (
           <div className="absolute inset-0 animate-pulse space-y-3 p-6" role="status" aria-busy="true" aria-label={`Loading ${p.name}`}>
             <div className="h-8 w-1/3 rounded-lg bg-ink-800" />

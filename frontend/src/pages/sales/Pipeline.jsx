@@ -9,6 +9,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
 import Board from "./pipeline/Board";
+import BloomLaunchers from "@/components/bloom/BloomLaunchers";
 
 /** `stage` is the column whose + was pressed: the deal starts there (a new lead or RFQ is set by the API itself). */
 function NewOpportunity({ open, onOpenChange, onDone, stage }) {
@@ -133,7 +134,10 @@ export default function Pipeline() {
   return (
     <>
       <PageHeader title="Sales pipeline" sub="Leads, customer RFQs, quotations and POs in one place. Drag a deal to move it to another stage."
-        actions={can("sales", "create") && <Button onClick={() => setAdding("lead")}><Plus size={15} /> New opportunity</Button>} />
+        actions={<>
+          {can("sales", "create") && <Button onClick={() => setAdding("lead")}><Plus size={15} /> New opportunity</Button>}
+          <BloomLaunchers />
+        </>} />
       <Alert>{error}</Alert>
       <Summary mine={mine} refresh={tick} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
