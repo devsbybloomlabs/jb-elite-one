@@ -3,6 +3,10 @@ import Link from "next/link";
 import { home } from "@/content/home";
 import { SignalMotif } from "@/components/SignalMotif";
 import { ImageSlot } from "@/components/ImageSlot";
+import { productCategories } from "@/content/products";
+import { HeroBeams } from "@/components/motion/HeroBeams";
+import { CardsCarousel } from "@/components/motion/CardsCarousel";
+import { InfiniteMovingCards } from "@/components/motion/InfiniteMovingCards";
 
 export const metadata: Metadata = {
   title: "Semiconductor test handlers, equipment and service",
@@ -10,11 +14,17 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+// Every product, one card each, in the order of the product lines.
+const productCards = productCategories.flatMap((c) =>
+  c.items.map((it) => ({ href: `/products/${c.slug}`, category: c.navLabel, title: it.name, summary: it.summary })),
+);
+
 export default function HomePage() {
   return (
     <>
       <section className="relative overflow-hidden bg-ink text-white">
-        <div className="mx-auto grid max-w-[1440px] gap-10 px-4 pb-20 pt-14 md:grid-cols-12 md:gap-10 md:px-10 md:pb-32 md:pt-28">
+        <HeroBeams />
+        <div className="relative mx-auto grid max-w-[1440px] gap-10 px-4 pb-20 pt-14 md:grid-cols-12 md:gap-10 md:px-10 md:pb-32 md:pt-28">
           <div className="reveal md:col-span-7">
             <h1 className="text-[2.7rem] font-bold leading-[0.93] tracking-display md:text-[6rem]">{home.hero.headline}</h1>
             <p className="mt-6 max-w-xl text-lg text-white/90 md:text-xl">{home.hero.sub}</p>
@@ -49,20 +59,22 @@ export default function HomePage() {
         </ul>
       </section>
 
-      <section className="bg-mist" aria-labelledby="products-teaser">
-        <div className="mx-auto grid max-w-[1440px] gap-12 px-4 py-20 md:grid-cols-2 md:items-center md:gap-16 md:px-10 md:py-32">
-          <div>
+      <section className="overflow-hidden bg-mist" aria-labelledby="products-teaser">
+        <div className="mx-auto max-w-[1440px] px-4 py-20 md:px-10 md:py-32">
+          <div className="grid gap-6 md:grid-cols-2 md:items-end md:gap-16">
             <h2 id="products-teaser" className="text-4xl font-bold tracking-display md:text-6xl">
               {home.productsTeaser.title}
             </h2>
-            <p className="mt-6 max-w-lg text-lg text-muted">{home.productsTeaser.body}</p>
-            <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-lg">
-              <Link href="/products/test-handlers" className="link-text">Test handlers</Link>
-              <Link href="/products/equipment" className="link-text">Test equipment</Link>
-              <Link href="/products/spare-parts" className="link-text">Spare parts</Link>
+            <div>
+              <p className="max-w-lg text-lg text-muted">{home.productsTeaser.body}</p>
+              <Link href="/products" className="link-text mt-4 inline-block text-lg">
+                All product lines
+              </Link>
             </div>
           </div>
-          <ImageSlot label="PLACEHOLDER: product photograph (client to supply)" alt="PLACEHOLDER image slot: product photograph" />
+          <div className="mt-12">
+            <CardsCarousel cards={productCards} label="Product range" />
+          </div>
         </div>
       </section>
 
@@ -78,6 +90,15 @@ export default function HomePage() {
               See all services
             </Link>
           </div>
+        </div>
+      </section>
+
+      <section className="overflow-hidden bg-ink py-20 text-white md:py-28" aria-labelledby="quotes-heading">
+        <div className="mx-auto max-w-[1440px] px-4 md:px-10">
+          <h2 id="quotes-heading" className="mb-10 text-4xl font-bold tracking-display md:text-6xl">
+            {home.testimonials.title}
+          </h2>
+          <InfiniteMovingCards items={home.testimonials.items} label="Customer quotes" />
         </div>
       </section>
 
