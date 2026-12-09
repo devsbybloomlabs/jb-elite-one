@@ -226,3 +226,17 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
   td a:not([role="button"]) { position: relative; }
   td a:not([role="button"])::after { content: ""; position: absolute; inset: -14px 0; }
 }
+
+/* Page scroll lock while a modal, sheet or drawer is open (lib/scrollLock.js). Position fixed is what iOS honours; the rule is
+   !important and one element deeper than react-remove-scroll's (Radix), which also styles the body while its dialog is open. */
+html body[data-jb-lock="hard"] {
+  position: fixed !important;
+  top: var(--jb-lock-top, 0px) !important;
+  left: 0 !important;
+  right: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  padding-right: var(--jb-lock-pad, 0px) !important;
+}
+html:has(body[data-jb-lock]) { overscroll-behavior: none; }
+body[data-jb-lock] :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) { overscroll-behavior: contain; }
