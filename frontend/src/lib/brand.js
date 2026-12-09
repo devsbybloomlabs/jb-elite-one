@@ -11,7 +11,7 @@ export const BRAND = {
   kpi: { name: "Scoreboard", plain: "KPI & Commissions", blurb: "Targets, scores, incentives and commission runs." },
   intel: { name: "Radar", plain: "Intelligence", blurb: "Forecasts, cross-sell leads, competitors and market signals." },
   approvals: { name: "Sign-off Desk", plain: "Approvals", blurb: "Requests waiting for your yes or no." },
-  ai: { name: "Ace (AI)", plain: "AI Assistant", blurb: "The AI's work that a person has to confirm." },
+  ai: { name: "JB AI", plain: "AI Assistant", blurb: "The AI's work that a person has to confirm." },
   sales: { name: "Deal Room", plain: "Sales & CRM", blurb: "Customers, pipeline, pricing and quotations." },
   field: { name: "Fieldwork", plain: "Field Sales", blurb: "Visits, check-ins, minutes and the territory map." },
   marketing: { name: "Spotlight", plain: "Marketing", blurb: "Leads, campaigns and Bloom credits." },

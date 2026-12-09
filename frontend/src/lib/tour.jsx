@@ -22,7 +22,7 @@ const CORE = [
   { id: "composer", target: "composer", route: "/home", title: "Share what you did", body: "Post a quick note, add a photo, or type # to tag it. Posting is optional, it just keeps the team in the loop.", side: "bottom" },
   { id: "whos-in", target: "whos-in", route: "/home", title: "Who is in today", body: "See who has clocked in and who is online in your team.", side: "left" },
   { id: "clock", target: "clock", title: "Clock in and out", body: "One tap here, on any page. Roles that work in the field also add a photo and location.", side: "bottom" },
-  { id: "ace", target: "ace", title: "Meet Ace", body: "Ask Ace to look something up or prepare an action in plain words. Press Ctrl J or Cmd J to open it from anywhere.", side: "bottom" },
+  { id: "ace", target: "ace", title: "Meet JB AI", body: "Ask JB AI to look something up or prepare an action in plain words. Press Ctrl J or Cmd J to open it from anywhere.", side: "bottom" },
   { id: "infotip", target: "infotip", route: "/home", title: "Every number explains itself", body: "Hover or tap the little i next to a figure to see what it means and how it is worked out.", side: "bottom" },
   { id: "notifications", target: "notifications", title: "Notifications", body: "Approvals, mentions and reminders land here, so nothing waits on you without you knowing.", side: "bottom" },
   { id: "theme", target: "theme", title: "Light or dark", body: "Pick what is easiest on your eyes. JB Elite One remembers it on every device.", side: "bottom" },

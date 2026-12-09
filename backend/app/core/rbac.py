@@ -29,7 +29,7 @@ MODULES = [
     ("marketing", "Spotlight"),
     ("comms", "The Desk"),
     ("support", "Care Line"),
-    ("ai", "Ace (AI)"),
+    ("ai", "JB AI"),
     ("approvals", "Sign-off Desk"),
     ("admin", "Control Room"),
 ]

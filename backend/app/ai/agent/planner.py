@@ -1,4 +1,4 @@
-"""Deterministic keyword planner standing in for the model on the mock provider (P14E), so Ace demos without keys.
+"""Deterministic keyword planner standing in for the model on the mock provider (P14E), so JB AI demos without keys.
 
 `plan(message)` maps common requests to catalog tools: a list of (tool name, args). It never touches the database.
 The live model path (loop.py) does its own tool selection; this is only used when the chat route resolves to mock.
@@ -71,7 +71,7 @@ def plan(message: str) -> list[dict]:
     m = TASK.search(text) or REMIND.search(text)
     if m:
         title = m.group(1).strip().rstrip(".")[:160]
-        body = {"title": title if len(title) >= 2 else "Task from Ace"}
+        body = {"title": title if len(title) >= 2 else "Task from JB AI"}
         if re.search(r"urgent|high priority|asap", low):
             body["priority"] = "high"
         return [{"tool": "post_comms_tasks", "args": {"body": body}, "write": True}]

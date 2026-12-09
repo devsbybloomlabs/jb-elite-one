@@ -26,7 +26,7 @@ Each open ticket shows a chip such as "SLA 3h left" or "SLA breached 2h ago". Gr
 The suggestions are a starting point. Check them before acting; the engineer decides. For any fault, you can also ask **Service** > **Assistant**: describe the symptom, add a **Machine serial (optional)** and click **Ask**. Answers list their **Sources**.
 
 ## What possible false urgency means
-If a ticket is marked high or critical but the machine's history suggests it is not, the AI shows **Possible false urgency** with its reason. It never lowers the priority itself. A Service Manager reviews it in **Ace (AI)** (the **AI review queue**, link **Open AI reviews**) and clicks **Approve** or **Reject**. If approved, the priority drops to normal.
+If a ticket is marked high or critical but the machine's history suggests it is not, the AI shows **Possible false urgency** with its reason. It never lowers the priority itself. A Service Manager reviews it in **JB AI** (the **AI review queue**, link **Open AI reviews**) and clicks **Approve** or **Reject**. If approved, the priority drops to normal.
 
 ## How to dispatch an engineer
 1. Open the ticket. The **Dispatch** card ranks engineers by skill, distance and open jobs, with their certifications and reasons. The top available one is marked **best match**.

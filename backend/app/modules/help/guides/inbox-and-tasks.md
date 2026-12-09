@@ -24,7 +24,7 @@ Default routing (a PLACEHOLDER rule the admin will confirm before go-live):
 | Invoice | Accountant |
 | General | Sales Manager |
 
-If the AI is unsure about the category (below the confidence threshold, 80% by default), the message is marked **in review** and a person checks it in **Ace (AI)** > **AI review queue**. Spam is set aside only when the AI is confident.
+If the AI is unsure about the category (below the confidence threshold, 80% by default), the message is marked **in review** and a person checks it in **JB AI** > **AI review queue**. Spam is set aside only when the AI is confident.
 
 ## How to find a message in the inbox
 1. Open **The Desk** > **Inbox**.
@@ -58,7 +58,7 @@ The AI never sends a reply on its own. Supplier updates and spam get no draft.
 ## How sensitive replies are approved
 A draft is marked **needs review** when it is a reply to a complaint, or when it mentions prices, discounts or commitments. Then:
 1. You can read it but cannot edit or send it.
-2. A manager (Sales, Purchasing, Logistics or Service Manager) approves it in **Ace (AI)** > **AI review queue**, or opens the message, edits the reply and sends it.
+2. A manager (Sales, Purchasing, Logistics or Service Manager) approves it in **JB AI** > **AI review queue**, or opens the message, edits the reply and sends it.
 3. Once approved, the draft becomes **ready** and anyone working the message can click **Send reply**.
 
 ## How to turn an RFQ email into a draft quotation

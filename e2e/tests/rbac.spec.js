@@ -2,19 +2,19 @@ const { test, expect, request: pwRequest } = require("@playwright/test");
 const { apiAs, loginAs, sidebarTabs } = require("../support/helpers");
 
 const ALL = ["Command Deck", "Deal Room", "Fieldwork", "Stockroom", "Sourcing", "Freight Hub", "Treasury", "Expenses",
-  "People Hub", "Scoreboard", "Service Bay", "Radar", "Spotlight", "The Desk", "Care Line", "Ace (AI)", "Sign-off Desk", "Control Room"];
+  "People Hub", "Scoreboard", "Service Bay", "Radar", "Spotlight", "The Desk", "Care Line", "JB AI", "Sign-off Desk", "Control Room"];
 
 const EXPECTED = {
   usr_admin: ALL,
   // PLT-02: the CEO reads every business module but not Control Room
   usr_ceo: ALL.filter((t) => t !== "Control Room"),
-  usr_rep_ph: ["Deal Room", "Fieldwork", "Stockroom", "Freight Hub", "Expenses", "Radar", "Spotlight", "The Desk", "Care Line", "Ace (AI)"],
+  usr_rep_ph: ["Deal Room", "Fieldwork", "Stockroom", "Freight Hub", "Expenses", "Radar", "Spotlight", "The Desk", "Care Line", "JB AI"],
   usr_qa: ["Expenses"],
   usr_hr: ["Expenses", "People Hub", "Scoreboard", "Sign-off Desk"],
   usr_fin: ["Command Deck", "Sourcing", "Freight Hub", "Treasury", "Expenses", "People Hub", "Scoreboard",
-    "The Desk", "Ace (AI)", "Sign-off Desk"],
-  usr_svcmgr: ["Stockroom", "Expenses", "Scoreboard", "Service Bay", "Radar", "The Desk", "Care Line", "Ace (AI)", "Sign-off Desk"],
-  usr_fse_ph: ["Stockroom", "Expenses", "Service Bay", "The Desk", "Care Line", "Ace (AI)"],
+    "The Desk", "JB AI", "Sign-off Desk"],
+  usr_svcmgr: ["Stockroom", "Expenses", "Scoreboard", "Service Bay", "Radar", "The Desk", "Care Line", "JB AI", "Sign-off Desk"],
+  usr_fse_ph: ["Stockroom", "Expenses", "Service Bay", "The Desk", "Care Line", "JB AI"],
 };
 
 test.describe("PLT-01 / PLT-02 one system, tabs by role", () => {

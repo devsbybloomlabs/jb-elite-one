@@ -1,4 +1,4 @@
-// P14E: Intelligence and the AI assistants work end to end on the mock, and Ace (the global assistant) reads as the
+// P14E: Intelligence and the AI assistants work end to end on the mock, and JB AI (the global assistant) reads as the
 // signed-in user, proposes changes and runs them only after Confirm.
 const { test, expect } = require("@playwright/test");
 const { apiAs, loginAs, uid } = require("../support/helpers");
@@ -48,12 +48,12 @@ test.describe("P14E Intelligence and AI assistants", () => {
   });
 });
 
-test.describe("P14E Ace", () => {
-  test("P14E sidebar entry opens Ace and a read shows what it looked at", async ({ page, request }) => {
+test.describe("P14E JB AI", () => {
+  test("P14E sidebar entry opens JB AI and a read shows what it looked at", async ({ page, request }) => {
     await loginAs(page, request, "usr_admin", "/");
     await page.getByRole("link", { name: "AI Assistant" }).click();
     await expect(page).toHaveURL(/\/assistant$/);
-    await page.getByLabel("Message Ace").fill("show overdue invoices");
+    await page.getByLabel("Message JB AI").fill("show overdue invoices");
     await page.getByRole("button", { name: "Send" }).click();
     const step = page.getByTestId("ace-step").first();
     await expect(step).toContainText("Looked at");
@@ -65,7 +65,7 @@ test.describe("P14E Ace", () => {
     const title = `P14E follow up ${uid()}`;
     const admin = await apiAs(request, "usr_admin");
     await loginAs(page, request, "usr_admin", "/assistant");
-    await page.getByLabel("Message Ace").fill(`create a task to ${title}`);
+    await page.getByLabel("Message JB AI").fill(`create a task to ${title}`);
     await page.getByRole("button", { name: "Send" }).click();
     const step = page.getByTestId("ace-step").first();
     await expect(step).toContainText("Wants to do");
@@ -81,7 +81,7 @@ test.describe("P14E Ace", () => {
     const title = `P14E cancel ${uid()}`;
     const admin = await apiAs(request, "usr_admin");
     await loginAs(page, request, "usr_admin", "/assistant");
-    await page.getByLabel("Message Ace").fill(`create a task to ${title}`);
+    await page.getByLabel("Message JB AI").fill(`create a task to ${title}`);
     await page.getByRole("button", { name: "Send" }).click();
     const step = page.getByTestId("ace-step").first();
     await step.getByRole("button", { name: "Cancel" }).click();
@@ -89,10 +89,10 @@ test.describe("P14E Ace", () => {
     expect(((await admin.get(`/comms/tasks?q=${encodeURIComponent(title)}`)).body.items || [])).toHaveLength(0);
   });
 
-  test("P14E top-bar Ace opens a panel on any page and respects the role", async ({ page, request }) => {
+  test("P14E top-bar JB AI opens a panel on any page and respects the role", async ({ page, request }) => {
     await loginAs(page, request, "usr_rep_ph", "/home");
     await page.getByTestId("ace-launcher").click();
-    await page.getByLabel("Message Ace").fill("show overdue invoices");
+    await page.getByLabel("Message JB AI").fill("show overdue invoices");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("ace-step").first()).toContainText("role cannot use");
   });

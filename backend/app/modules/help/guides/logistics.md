@@ -59,7 +59,7 @@ Shipments with a tracking number show a **Carrier tracking** box with the latest
 
 What happens next:
 - From a known carrier and the AI is confident: the update is applied straight away.
-- From an unknown sender, or the AI is unsure: it goes to the logistics manager in **Ace (AI)** > **AI review queue**.
+- From an unknown sender, or the AI is unsure: it goes to the logistics manager in **JB AI** > **AI review queue**.
 - A "delivered" notice always goes to a person first, because delivery closes the order and invoices the customer.
 - If the email mentions a different tracking number, nothing is applied.
 

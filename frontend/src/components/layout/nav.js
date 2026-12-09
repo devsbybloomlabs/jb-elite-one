@@ -51,6 +51,6 @@ export function buildSections(modules) {
 // True when pathname is inside a module's area.
 export function isModuleActive(key, pathname) {
   const p = modulePath(key);
-  if (key === "ai" && (pathname === "/ai" || pathname.startsWith("/ai/"))) return true; // the review queue lives under Ace
+  if (key === "ai" && (pathname === "/ai" || pathname.startsWith("/ai/"))) return true; // the review queue lives under JB AI
   return pathname === p || pathname.startsWith(`${p}/`);
 }

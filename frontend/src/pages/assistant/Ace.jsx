@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui";
 import { Card } from "@/components/biz";
 import AceChat, { AceTitle } from "./AceChat";
 
-/** /assistant: Ace, the global assistant (P14E). Chat on the left, earlier chats and the review queue link beside it. */
+/** /assistant: JB AI, the global assistant (P14E). Chat on the left, earlier chats and the review queue link beside it. */
 export default function Ace() {
   const { can } = useAuth();
   const [sid, setSid] = useState(null);
@@ -21,12 +21,12 @@ export default function Ace() {
   };
   return (
     <>
-      <PageHeader title={<AceTitle />} sub="Ask in plain words. Ace looks things up as you and prepares changes for you to confirm."
+      <PageHeader title={<AceTitle />} sub="Ask in plain words. JB AI looks things up as you and prepares changes for you to confirm."
         actions={can("ai") && <Link to="/ai/reviews" className="rounded-full bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">AI review queue</Link>} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <Card className="min-w-0"><AceChat sessionId={sid} onSession={(id) => { setSid(id); reload?.(); }} /></Card>
         <Card title="Earlier chats" className="h-fit">
-          {sessions.length === 0 ? <p className="text-sm text-white/50">Your chats with Ace appear here.</p> : (
+          {sessions.length === 0 ? <p className="text-sm text-white/50">Your chats with JB AI appear here.</p> : (
             <ul className="space-y-1">
               {sessions.map((s) => (
                 <li key={s.id} className={`group flex items-center gap-1 rounded-lg ${s.id === sid ? "bg-white/10" : "hover:bg-white/5"}`}>

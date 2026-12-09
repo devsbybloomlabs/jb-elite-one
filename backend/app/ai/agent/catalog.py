@@ -1,4 +1,4 @@
-"""Tool catalog for Ace, the in-app assistant (P14E).
+"""Tool catalog for JB AI, the in-app assistant (P14E).
 
 Every `/api/...` route becomes a tool (name, description, JSON schema for path, query and body) grouped by module.
 The catalog is built from the FastAPI app itself, so a new route shows up without anyone registering it. A route is

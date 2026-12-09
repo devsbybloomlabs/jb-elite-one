@@ -46,7 +46,7 @@ Sending a reply yourself also pauses the AI in that conversation.
 
 ## How to approve a client request the agent passed to staff
 When a client asks for something that needs staff approval (such as rescheduling), the agent tells them it is not done yet and the conversation shows **waiting staff**.
-1. Open **Ace (AI)** > **AI review queue**.
+1. Open **JB AI** > **AI review queue**.
 2. Find the request. Click **Open the Teams conversation** for context if needed.
 3. Click **Approve** (or **Edit** first) or **Reject**. The agent tells the client the result.
 

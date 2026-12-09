@@ -60,7 +60,7 @@ Payments recorded on an order before its invoice existed show under **Payments n
 3. Click **Apply**.
 
 ## How collection reminders work
-Reminders go out automatically: 3 days before the due date, then 1, 7, 15 and 30 days after. The AI drafts each one; when it is unsure, the reminder waits in **Ace (AI)** > **AI review queue** for a person. Past 30 days the Sales Manager is told. This schedule is a PLACEHOLDER the admin will confirm before go-live. On an invoice you can:
+Reminders go out automatically: 3 days before the due date, then 1, 7, 15 and 30 days after. The AI drafts each one; when it is unsure, the reminder waits in **JB AI** > **AI review queue** for a person. Past 30 days the Sales Manager is told. This schedule is a PLACEHOLDER the admin will confirm before go-live. On an invoice you can:
 - Click **Send reminder** to send one now.
 - Click **Pause reminders** (with a reason, for example a dispute) and later **Resume reminders**.
 - Click **Add note** to log a call. Add a **Promised payment date** and reminders wait until that date.

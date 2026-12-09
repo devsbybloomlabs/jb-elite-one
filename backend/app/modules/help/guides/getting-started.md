@@ -32,7 +32,7 @@ Anyone else can turn it on from the account page (see below). If you get "Wrong 
 | Scoreboard | KPI and commissions |
 | Radar | Intelligence |
 | Sign-off Desk | Approvals |
-| Ace (AI) | AI assistant |
+| JB AI | AI assistant |
 | Deal Room | Sales and CRM |
 | Fieldwork | Field sales |
 | Spotlight | Marketing |
@@ -86,7 +86,7 @@ Click **My requests** to follow the requests you raised. You can never approve y
 
 ## How to handle the AI review queue
 The AI does routine work by itself, but hands an action to a person when its confidence is low, the case is outside the rulebook, or the action always needs a person (prices, discounts, payments, journals and similar). You get a notification when one is waiting for you.
-1. Open **Ace (AI)** in the sidebar. The **AI review queue** shows **open** items by default.
+1. Open **JB AI** in the sidebar. The **AI review queue** shows **open** items by default.
 2. Read the summary and the reason badge (for example "Always needs a person" or "Outside the rulebook"). Use the link, such as **Open the message** or **Open the quotation**, to see the source.
 3. Click **Approve** to let the AI go ahead, or **Reject** to stop it.
 4. To change what the AI proposed, click **Edit**, adjust the proposal, then click **Approve edited**.

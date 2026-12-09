@@ -1,4 +1,4 @@
-"""Ace, the in-app assistant (P14E): `/api/ai/agent/*`. Any signed-in staff user may chat; what the assistant can read
+"""JB AI, the in-app assistant (P14E): `/api/ai/agent/*`. Any signed-in staff user may chat; what the assistant can read
 or propose is limited to what that user's roles allow (see app/ai/agent/catalog.py). Writes run only after the same
 user confirms the proposed action."""
 
@@ -31,7 +31,7 @@ class ChatIn(BaseModel):
 
 @router.post("/chat")
 async def chat(body: ChatIn, request: Request, user: dict = Depends(ace_user)):
-    """Ask Ace. Reads run as you and come back as tool steps; changes come back as proposals to confirm."""
+    """Ask JB AI. Reads run as you and come back as tool steps; changes come back as proposals to confirm."""
     return await service.chat(request.app, user, _token(request), body.message.strip(), body.session_id)
 
 

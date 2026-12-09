@@ -5,7 +5,7 @@ import { api, errorText } from "@/lib/api";
 import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 
-export const ACE_TIP = "Ace reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
+export const ACE_TIP = "JB AI reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
 const EXAMPLES = ["Show overdue invoices", "What is the forecast?", "List my open tasks", "Open service tickets", "Create a task to follow up on the pending quotes", "Clock me in"];
 
 /** One tool the assistant used: what it read (a read), or what it wants to do (a change, with Confirm / Cancel). */
@@ -129,8 +129,8 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
           <div className="grid h-full place-items-center">
             <div className="max-w-md text-center">
               <span className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-jb/15 text-jb"><Sparkles size={20} aria-hidden /></span>
-              <h2 className="text-lg font-semibold text-white">Ask Ace</h2>
-              <p className="mt-1 text-sm text-white/60">Look things up across JB Elite One, or ask Ace to prepare a task or action for you to confirm.</p>
+              <h2 className="text-lg font-semibold text-white">Ask JB AI</h2>
+              <p className="mt-1 text-sm text-white/60">Look things up across JB Elite One, or ask JB AI to prepare a task or action for you to confirm.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {EXAMPLES.map((s) => (
                   <button key={s} type="button" onClick={() => send(s)} className="rounded-full bg-white/5 px-3 py-1.5 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">{s}</button>
@@ -140,15 +140,15 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
           </div>
         )}
         {turns.map((t, i) => <Turn key={i} turn={t} onConfirm={confirm} onCancel={cancel} onNavigate={onNavigate} />)}
-        {busy && <p role="status" className="text-sm text-white/50">Ace is working…</p>}
+        {busy && <p role="status" className="text-sm text-white/50">JB AI is working…</p>}
         <div ref={endRef} />
       </div>
       {err && <div className="mt-2"><Alert>{err}</Alert></div>}
-      {mock && <p className="mt-2 text-[11px] text-white/40">Demo mode: Ace is using built-in matching until an AI provider key is connected.</p>}
+      {mock && <p className="mt-2 text-[11px] text-white/40">Demo mode: JB AI is using built-in matching until an AI provider key is connected.</p>}
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="mt-3 flex items-center gap-2 rounded-full bg-ink-900 py-1.5 pl-4 pr-1.5">
-        <label htmlFor={compact ? "ace-input-drawer" : "ace-input"} className="sr-only">Message Ace</label>
+        <label htmlFor={compact ? "ace-input-drawer" : "ace-input"} className="sr-only">Message JB AI</label>
         <input id={compact ? "ace-input-drawer" : "ace-input"} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000}
-               placeholder="Ask Ace, for example: show overdue invoices"
+               placeholder="Ask JB AI, for example: show overdue invoices"
                className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-white placeholder:text-white/45 focus:outline-none" />
         {turns.length > 0 && (
           <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white">
@@ -164,5 +164,5 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
 }
 
 export function AceTitle() {
-  return <span className="inline-flex items-center gap-1.5">Ace <InfoTip text={ACE_TIP} /></span>;
+  return <span className="inline-flex items-center gap-1.5">JB AI <InfoTip text={ACE_TIP} /></span>;
 }

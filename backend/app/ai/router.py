@@ -218,7 +218,7 @@ def _models(key: str) -> dict:
 
 
 async def chat_is_mock() -> bool:
-    """True when the `chat` route would be answered by the mock (no live provider configured). Ace then plans with
+    """True when the `chat` route would be answered by the mock (no live provider configured). JB AI then plans with
     its keyword planner instead of asking a model."""
     p = base.get_provider()
     if getattr(p, "routed", False):

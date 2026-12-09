@@ -1,4 +1,4 @@
-"""Ace: the agent loop, sessions and confirmed actions (P14E).
+"""JB AI: the agent loop, sessions and confirmed actions (P14E).
 
 Reads run straight away as the signed-in user. Anything that changes data (POST/PUT/PATCH/DELETE) becomes a proposed
 action stored in `ai_agent_actions` and shown to the user as a confirm / cancel card; it runs only when that same user
@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 MAX_STEPS = 6
 SHORTLIST = 10
 ACTION_TTL = timedelta(hours=1)
-AI_ACTOR = {"type": "ai", "id": "ai-gateway", "name": "Ace"}
+AI_ACTOR = {"type": "ai", "id": "ai-gateway", "name": "JB AI"}
 
 FIND_TOOLS = {
     "name": "find_tools",
@@ -38,7 +38,7 @@ FIND_TOOLS = {
     "strict": False,
 }
 
-SYSTEM = """You are Ace, the assistant built into JB Elite One (an ERP for a semiconductor test equipment business).
+SYSTEM = """You are JB AI, the assistant built into JB Elite One (an ERP for a semiconductor test equipment business).
 Today is {today}. You are helping {name} ({roles}).
 
 How to work:
@@ -220,7 +220,7 @@ async def confirm(app, user: dict, token: str, action_id: str) -> dict:
         raise HTTPException(409, f"This action was already {act['status']}")
     if act["created_at"].replace(tzinfo=None) < (now() - ACTION_TTL).replace(tzinfo=None):
         await db.ai_agent_actions.update_one({"_id": action_id, "status": "proposed"}, {"$set": {"status": "expired"}})
-        raise HTTPException(410, "This proposal expired. Ask Ace again.")
+        raise HTTPException(410, "This proposal expired. Ask JB AI again.")
     claimed = await db.ai_agent_actions.update_one({"_id": action_id, "user_id": user["_id"], "status": "proposed"},
                                                    {"$set": {"status": "running", "confirmed_at": now()}})
     if not claimed.modified_count:
@@ -234,7 +234,7 @@ async def confirm(app, user: dict, token: str, action_id: str) -> dict:
     summary = (executor.summarize(tool, res["data"]) if tool and res["ok"] else res["error"]) or "Done."
     await db.ai_agent_actions.update_one({"_id": action_id}, {"$set": {
         "status": status, "result_status": res["status"], "result_summary": summary[:500], "done_at": now()}})
-    await audit.log(user, f"ai_agent.{status}", "ai_agent_action", action_id, reason="Confirmed in Ace",
+    await audit.log(user, f"ai_agent.{status}", "ai_agent_action", action_id, reason="Confirmed in JB AI",
                     after={"tool": act["tool"], "path": act["path"], "args": act["args"], "status": res["status"]},
                     company_id=(user.get("company_ids") or [None])[0])
     text = f"Done: {act['label']}." if res["ok"] else f"That did not go through: {res['error']}"
@@ -251,7 +251,7 @@ async def cancel(user: dict, action_id: str) -> dict:
                                                    {"$set": {"status": "cancelled", "done_at": now()}})
     if not claimed.modified_count:
         raise HTTPException(409, f"This action was already {act['status']}")
-    await audit.log(user, "ai_agent.cancelled", "ai_agent_action", action_id, reason="Cancelled in Ace",
+    await audit.log(user, "ai_agent.cancelled", "ai_agent_action", action_id, reason="Cancelled in JB AI",
                     after={"tool": act["tool"]}, company_id=(user.get("company_ids") or [None])[0])
     return {"id": action_id, "status": "cancelled"}
 
