@@ -6,11 +6,12 @@
  */
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, Bug, ChevronRight, Compass, Download, IdCard, LifeBuoy, LogOut, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Bell, Bug, ChevronRight, Clock3, Compass, Download, IdCard, LifeBuoy, LogOut, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 import Avatar from "@/components/layout/Avatar";
 import { openAce } from "@/components/layout/AceLauncher";
+import { openMyDay } from "@/components/attendance/MyDayHost";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { roleLabel } from "@/lib/format";
@@ -78,6 +79,7 @@ function AccountBody({ mobile, onDone, onReportBug }) {
 
       {mobile && (
         <Group label="Shortcuts">
+          <Row icon={Clock3} onClick={done(openMyDay)} data-testid="account-my-day">My day</Row>
           {can("ai") && <Row icon={Sparkles} onClick={done(openAce)}>{brandName("ai")}</Row>}
           <Row icon={Bell} to="/notifications" onClick={onDone} trailing={<Count n={unread} />}>Notifications</Row>
         </Group>
