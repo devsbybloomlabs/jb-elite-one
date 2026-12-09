@@ -1,7 +1,7 @@
 // P7 CEO view: headline against target and forecast, operations, performance, filters, daily digest,
 // Ask the AI with cited records and the management report exports.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs } = require("../support/helpers");
+const { apiAs, loginAs, loginFullDashboard } = require("../support/helpers");
 
 async function pick(page, label, option) {
   await page.getByLabel(label, { exact: true }).click();
@@ -10,7 +10,7 @@ async function pick(page, label, option) {
 
 test.describe("P7 CEO view", () => {
   test("CEO-02 headline shows bookings, revenue, gross profit and cash against target and AI forecast", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const head = page.getByRole("region", { name: "Headline against target and forecast" });
     for (const k of ["bookings", "revenue", "gross_profit", "cash"]) {
       await expect(head.getByTestId(`headline-${k}`)).toBeVisible();
@@ -23,7 +23,7 @@ test.describe("P7 CEO view", () => {
   });
 
   test("CEO-03 operations: quotations, POs, deliveries, delayed orders, collections, receivables, payables", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const ops = page.getByRole("region", { name: "Operations" });
     for (const t of ["Open quotations", "Purchase orders", "Deliveries", "Collections this period", "Receivables", "Payables"]) {
       await expect(ops.getByText(t, { exact: true })).toBeVisible();
@@ -32,7 +32,7 @@ test.describe("P7 CEO view", () => {
   });
 
   test("CEO-04 performance: conversion, service, machines, competitors, KPIs, country and company", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const perf = page.getByRole("region", { name: "Performance" });
     // P11.1: one subject per tab, at most four headline figures, each with an info tip
     for (const [tab, h] of [["Sales conversion", "Visit conversion"], ["Service", "Machine and service issues"],
@@ -48,7 +48,7 @@ test.describe("P7 CEO view", () => {
   });
 
   test("CEO-05 filters narrow the view by period, country and product line", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const head = page.getByRole("region", { name: "Headline against target and forecast" });
     await expect(head.getByRole("heading", { name: /4 companies/ })).toBeVisible();
     await pick(page, "Period", "Year");
@@ -67,7 +67,7 @@ test.describe("P7 CEO view", () => {
   test("CEO-06 daily digest collects visit and engineer reports without manual reports", async ({ page, request }) => {
     const ceo = await apiAs(request, "usr_ceo");
     const d = (await ceo.get("/dashboard/digest?date=2026-11-28")).body;
-    await loginAs(page, request, "usr_ceo", "/dashboard?digest=2026-11-28");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard?digest=2026-11-28");
     const dig = page.getByRole("region", { name: "Daily digest" });
     await expect(dig.getByLabel("Day")).toHaveValue("2026-11-28");
     await expect(dig.getByRole("heading", { name: `Visit reports (${d.visits.length})` })).toBeVisible();
@@ -78,7 +78,7 @@ test.describe("P7 CEO view", () => {
   });
 
   test("CEO-07 AI-06 why are sales below target, with recommendations and a citation that opens its record", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     await page.getByLabel("Ask a question").fill("Why are sales below target?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: /against a target of PHP/ })).toBeVisible();
@@ -91,7 +91,7 @@ test.describe("P7 CEO view", () => {
   });
 
   test("CEO-08 management reports download as Excel and CSV", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const reps = page.getByRole("region", { name: "Management reports" });
     await expect(reps.getByText("Receivables aging")).toBeVisible();
     const [x] = await Promise.all([page.waitForEvent("download"),
@@ -104,7 +104,7 @@ test.describe("P7 CEO view", () => {
 
   test("@mobile CEO-04 performance fits 390 px with its values visible", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const perf = page.getByRole("region", { name: "Performance" });
     await perf.getByRole("tab", { name: "Sales conversion" }).click();
     const value = perf.getByTestId("perf-value").first();

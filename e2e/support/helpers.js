@@ -34,6 +34,12 @@ async function loginAs(page, request, userId, path = "/") {
   return token;
 }
 
+/** Open the CEO dashboard on its Full view (the Simplified view is the default since P14B). */
+async function loginFullDashboard(page, request, userId, path = "/dashboard") {
+  await page.addInitScript((id) => window.localStorage.setItem(`jb_ceo_view:${id}`, "full"), userId);
+  return loginAs(page, request, userId, path);
+}
+
 /** Sign in through the real form. */
 async function loginWithForm(page, email, password) {
   await page.goto("/login");
@@ -58,4 +64,4 @@ const sidebarTabs = (page) => page.getByRole("navigation", { name: "Modules" }).
 
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-module.exports = { API, tokenFor, apiAs, loginAs, loginWithForm, sidebarTabs, uid, settle };
+module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle };

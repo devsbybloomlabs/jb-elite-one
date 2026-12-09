@@ -1,9 +1,9 @@
 const { test, expect } = require("@playwright/test");
-const { loginAs } = require("../support/helpers");
+const { loginAs, loginFullDashboard } = require("../support/helpers");
 
 test.describe("CEO-01 dashboard v1", () => {
   test("shows live KPIs and answers a question", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     for (const k of ["Sales this month", "Open quotations", "Open purchase orders", "Open deliveries", "Inventory value"]) {
       await expect(page.getByText(k, { exact: true }).last()).toBeVisible();
     }
@@ -14,7 +14,7 @@ test.describe("CEO-01 dashboard v1", () => {
   });
 
   test("@mobile dashboard fits a phone", async ({ page, request }) => {
-    await loginAs(page, request, "usr_ceo", "/dashboard");
+    await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     await expect(page.getByText("Sales this month", { exact: true }).last()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
