@@ -12,7 +12,11 @@ import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
-const NO_AMOUNT = ["leave", "overtime", "admin_request"];
+const NO_AMOUNT = ["leave", "overtime", "admin_request", "purchase_request"];
+// OPS-23: types and states read as words ("Cash advance", "Purchase request", "Approved"), not raw keys
+const DOC_TYPES = { po: "Purchase order", purchase_request: "Purchase request", pm_parts_quote: "PM parts quote", admin_request: "Admin request" };
+const words = (s) => { const t = String(s || "").replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
+const docType = (t) => DOC_TYPES[t] || words(t);
 const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : NO_AMOUNT.includes(a.doc_type) ? "" : fmtMoney(a.amount_minor, a.currency));
 
 function Steps({ a }) {
@@ -45,8 +49,8 @@ function Detail({ id, onDecide }) {
   return (
     <div className="card space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge>
-        <Badge>{a.doc_type.replace(/_/g, " ")}</Badge>
+        <Badge tone={STATUS_TONE[a.status]}>{words(a.status)}</Badge>
+        <Badge>{docType(a.doc_type)}</Badge>
         <h2 className="text-lg font-semibold">{a.title}</h2>
         <span className="ml-auto text-lg font-bold">{amount(a)}</span>
       </div>
@@ -158,8 +162,8 @@ export default function Approvals() {
           : tab === "all" ? "Nothing is pending anywhere." : "You haven't requested anything."}
         onRowClick={(a) => nav(`/approvals/${a.id}`)} swipeActions={swipeActions}
         columns={[
-          { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
-          { key: "doc_type", label: "Type", render: (a) => a.doc_type.replace(/_/g, " ") },
+          { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{words(a.status)}</Badge> },
+          { key: "doc_type", label: "Type", render: (a) => docType(a.doc_type) },
           { key: "title", label: "Title" },
           { key: "amount", label: "Amount", className: "text-right", render: amount },
           { key: "step", label: "Waiting on", render: (a) => (a.status === "pending" ? roleLabel(a.steps[a.current].role) : "") },

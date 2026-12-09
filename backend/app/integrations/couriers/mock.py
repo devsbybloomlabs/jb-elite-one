@@ -9,7 +9,7 @@ the dispatch date, so tests and demos see the same answer every time:
 import hashlib
 from datetime import date, datetime, time, timedelta, timezone
 
-from app.core.dates import local_today
+from app.core.dates import TZ, local_today
 from app.integrations.couriers.base import CARRIERS, DEFAULT_TRANSIT_DAYS, Courier, carrier_key
 
 HUBS = {"lbc": ("Pasay hub", "Laguna hub"), "2go": ("Manila port", "Batangas port"),
@@ -18,15 +18,17 @@ HUBS = {"lbc": ("Pasay hub", "Laguna hub"), "2go": ("Manila port", "Batangas por
 
 
 def _at(d: date, hour: int) -> datetime:
-    return datetime.combine(d, time(hour, 0), tzinfo=timezone.utc)
+    """Scan hours are local (warehouse) hours, stored in UTC."""
+    return datetime.combine(d, time(hour, 0), tzinfo=TZ).astimezone(timezone.utc)
 
 
 class MockCourier(Courier):
     name = "mock"
 
     async def track(self, carrier: str | None, tracking_no: str, *, dispatched: str | None = None,
-                    today: date | None = None) -> dict:
+                    dispatched_at: datetime | None = None, today: date | None = None) -> dict:
         key = carrier_key(carrier)
+        moment = datetime.now(timezone.utc) if today is None else None  # a fixed `today` (tests) checks dates only
         today = today or local_today()
         tn = (tracking_no or "").upper()
         extra = int(hashlib.sha1(tn.encode()).hexdigest(), 16) % 2
@@ -48,7 +50,12 @@ class MockCourier(Courier):
             d = start + timedelta(days=day)
             if d > today:
                 break
-            events.append({"at": _at(d, hour), "status": status, "location": loc, "description": text})
+            at = _at(d, hour)
+            if day == 0 and dispatched_at and dispatched_at.astimezone(TZ).date() == d:
+                at = dispatched_at.replace(second=0, microsecond=0)  # picked up when it was dispatched
+            if moment and at > moment:
+                break  # OPS-16: never a scan later than now
+            events.append({"at": at, "status": status, "location": loc, "description": text})
         status = events[-1]["status"] if events else "in_transit"
         eta = None if status == "delivered" else (
             (today + timedelta(days=1)).isoformat() if status == "exception" else

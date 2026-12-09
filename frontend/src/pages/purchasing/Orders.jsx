@@ -7,8 +7,9 @@ import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, Status, fromMinor, label, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, fromMinor, label, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { badPrice, priceMinor } from "./price";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
 
@@ -39,6 +40,13 @@ export function Orders() {
   );
 }
 
+/** OPS-18: a partly received PO says so (with its last receipt date) instead of "-". */
+const receivedText = (po) => {
+  if (po.received_date) return fmtDay(po.received_date);
+  const last = (po.receipts || []).at(-1);
+  return last ? `Partly, last on ${fmtDay(last.received_date)}` : "Not yet";
+};
+
 export function OrderDetail() {
   const { id } = useParams();
   const { can } = useAuth();
@@ -59,9 +67,14 @@ export function OrderDetail() {
   const openInv = () => { setInv({ invoice_no: "", invoice_date: localToday(), rows: Object.fromEntries(po.lines.map((l) => [l.sku, { qty: String(l.qty), price: fromMinor(l.unit_price_minor) }])) }); setDlg("inv"); };
   const receive = () => post("recv", `orders/${id}/receipts`, { lines: Object.entries(recv).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, location: v.location })) },
     (r) => `Goods received${r.data.allocated_to_orders ? `, ${r.data.allocated_to_orders} reserved for waiting orders` : ""}`);
-  const invoice = () => post("inv", `orders/${id}/invoices`, {
+  const invoice = () => {
+    const bad = badPrice(Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => [sku, v.price]));
+    if (bad) { toast.error(bad); return null; }
+    return invoiceSend();
+  };
+  const invoiceSend = () => post("inv", `orders/${id}/invoices`, {
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date || null, currency: po.currency,
-    lines: Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, unit_price_minor: toMinor(v.price) })),
+    lines: Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, unit_price_minor: priceMinor(v.price) })),
   }).then((r) => {
     if (r) (r.data.status === "matched" ? toast.success("Invoice matched PO and receipts") : toast.warning("Invoice flagged: doesn't match the PO or receipts"));
   });
@@ -87,10 +100,10 @@ export function OrderDetail() {
       {po.rejected_note && po.status === "draft" && <div className="mb-4"><Alert kind="warning">Approval was rejected: {po.rejected_note}</Alert></div>}
       <Card className="mb-4">
         <KeyVals items={[["Total", fmtMoney(po.total_minor, po.currency)], ["Committed delivery", fmtDay(po.committed_date)],
-          ["Originally committed", fmtDay(po.original_committed_date)], ["Received", fmtDay(po.received_date)], ["Created by", po.created_by?.name],
+          ["Originally committed", fmtDay(po.original_committed_date)], ["Received", receivedText(po)], ["Created by", po.created_by?.name],
           ["Created", fmtDateTime(po.created_at)]]} />
-        {po.approval && <p className="mt-3 text-sm">Approval: <Link className="text-jb-soft hover:underline" to={`/approvals/${po.approval.id}`}>{po.approval.status}</Link></p>}
-        {po.purchase_request_id && <p className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/requests/${po.purchase_request_id}`}>Purchase request</Link></p>}
+        {po.approval && <div className="mt-3 flex items-center gap-2 text-sm">Sign-off: <Link className="text-jb-soft hover:underline" to={`/approvals/${po.approval.id}`}><Status value={po.approval.status} /></Link></div>}
+        {po.purchase_request_id && <p className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/requests/${po.purchase_request_id}`}>Purchase request {po.purchase_request_number || ""}</Link></p>}
         {po.sales_order_ids?.map((s) => can("logistics") && <p key={s} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/logistics/orders/${s}`}>Customer order waiting on this PO</Link></p>)}
       </Card>
       <DataTable rows={po.lines} rowKey="sku" columns={[

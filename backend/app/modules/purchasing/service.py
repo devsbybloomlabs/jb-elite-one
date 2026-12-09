@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from app.core import audit, seq
+from app.core import approvals, audit, seq
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -13,6 +13,7 @@ from app.modules.common import actor
 from app.rules import get
 
 OPEN_PR = ["submitted", "approved", "rfq"]
+SOURCE_TEXT = {"manual": "Raised by hand", "reorder": "Reorder alert", "sales_order": "Sales order short of stock"}
 
 
 async def steps() -> dict:
@@ -20,11 +21,21 @@ async def steps() -> dict:
                                           "rfq_required_above_php": 100_000})
 
 
+SYSTEM_REQUESTER = {"_id": "system", "name": "System", "kind": "system", "role_ids": [], "company_ids": ["*"]}
+
+
 async def raise_request(*, company_id: str, lines: list[dict], source: str, by: dict | None,
-                        source_id: str | None = None, needed_by: str | None = None, note: str | None = None) -> dict:
-    """lines: [{sku, qty, description?, location?}]. Auto-approves when PUR-05 says the step is automatic."""
+                        source_id: str | None = None, needed_by: str | None = None, note: str | None = None,
+                        requester: dict | None = None) -> dict:
+    """lines: [{sku, qty, description?, location?}]. Auto-approves when PUR-05 says the step is automatic; otherwise
+    the request goes to the Sign-off Desk (OPS-19, authority matrix `purchase_request`). `requester` is the signed-in
+    user when a person raised it (their own approval step is skipped); system sources sign off as System."""
     cfg = await steps()
     auto = cfg.get("request_approval") == "auto"
+    who = requester or ({**SYSTEM_REQUESTER, "_id": by["id"], "name": by.get("name")} if by and by.get("id") else SYSTEM_REQUESTER)
+    plan = None if auto else await approvals.chain("purchase_request", amount_minor=0, department="Purchasing")
+    if plan and all(st["role"] in (who.get("role_ids") or []) for st in plan["steps"]):
+        auto = True  # OPS-19: the approver raised it themselves; their PO still goes through the purchase matrix
     t = now()
     for ln in lines:
         if not ln.get("description"):
@@ -35,16 +46,39 @@ async def raise_request(*, company_id: str, lines: list[dict], source: str, by: 
            "source": source, "source_id": source_id, "lines": lines, "needed_by": needed_by, "note": note,
            "status": "approved" if auto else "submitted", "auto_approved": auto,
            "requested_by": by or {"id": "system", "name": "System"}, "created_at": t, "updated_at": t,
-           "rfq_id": None, "po_ids": []}
+           "rfq_id": None, "po_ids": [], "approval_id": None}
     await db.purchase_requests.insert_one(doc)
     await audit.log(by, "purchase_request.created", "purchase_request", doc["_id"], after=doc, company_id=company_id,
                     actor_type="user" if by else "system")
+    if not auto:
+        skus = ", ".join(f"{ln['qty']} x {ln['sku']}" for ln in lines[:3]) + (" ..." if len(lines) > 3 else "")
+        apr = await approvals.request(doc_type="purchase_request", doc_id=doc["_id"], amount_minor=0, requester=who,
+                                      title=f"{doc['number']}: {skus}", company_id=company_id,
+                                      reason=note or SOURCE_TEXT.get(source, source.replace("_", " ")),
+                                      link=f"/purchasing/requests/{doc['_id']}", department="Purchasing")
+        doc["approval_id"] = apr["_id"]
+        await db.purchase_requests.update_one({"_id": doc["_id"]}, {"$set": {"approval_id": apr["_id"]}})
     skus = ", ".join(f"{ln['qty']} x {ln['sku']}" for ln in lines[:4])
     await notify(title=f"Purchase request {doc['number']} ({source.replace('_', ' ')})", body=skus,
                  tier="urgent" if source == "sales_order" else "standard",
                  roles=["purchasing_manager", "purchasing_officer"], link=f"/purchasing/requests/{doc['_id']}",
                  entity="purchase_request", entity_id=doc["_id"])
     return doc
+
+
+@approvals.on_decided("purchase_request")
+async def _on_request_decided(apr: dict):
+    """OPS-19: the Sign-off Desk decision moves the request; one conditional update, so it is decided once."""
+    step = next((st for st in reversed(apr["steps"]) if st.get("decided_by")), {})
+    status = "approved" if apr["status"] == "approved" else "rejected"
+    res = await db.purchase_requests.update_one(
+        {"_id": apr["doc_id"], "status": "submitted"},
+        {"$set": {"status": status, "decided_by": step.get("decided_by"), "decision_comment": step.get("comment"),
+                  "updated_at": now()}})
+    if res.modified_count:
+        pr = await db.purchase_requests.find_one({"_id": apr["doc_id"]}, {"company_id": 1})
+        await audit.log(step.get("decided_by"), f"purchase_request.{status}", "purchase_request", apr["doc_id"],
+                        reason=step.get("comment"), company_id=(pr or {}).get("company_id"))
 
 
 async def open_request_skus(company_id: str) -> set[str]:

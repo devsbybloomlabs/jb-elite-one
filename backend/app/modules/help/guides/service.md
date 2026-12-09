@@ -17,7 +17,7 @@ The **Service** tab handles every machine problem from the first report to the f
 Tickets from Teams, email and the client portal arrive here on their own.
 
 ## What the SLA clock shows
-Each open ticket shows a chip such as "SLA 3h left" or "SLA breached 2h ago". Green is on track, amber is at risk, red is breached. Before the first response the clock counts to **Response due**; after it, to **Resolution due**. Changing the priority recomputes the deadlines, and customers on a premium contract get faster SLAs. The SLA hours per priority are a PLACEHOLDER rule the admin sets before go-live.
+Each open ticket shows a chip such as "SLA 3h left" or "SLA breached 2h ago". Green is on track, amber is at risk (three quarters of the window used, or an hour or less left), red is breached. Before the first response the clock counts to **Response due**; after it, to **Resolution due**. Changing the priority recomputes the deadlines, and customers on a premium contract get faster SLAs. The SLA hours per priority are a PLACEHOLDER rule the admin sets before go-live.
 
 ## How to use AI troubleshooting suggestions
 1. Open a ticket. The **AI troubleshooting** card shows **Likely causes**, **Suggested steps**, **Similar past tickets** (with how they were fixed) and **Manuals and notes**.
@@ -29,7 +29,7 @@ The suggestions are a starting point. Check them before acting; the engineer dec
 If a ticket is marked high or critical but the machine's history suggests it is not, the AI shows **Possible false urgency** with its reason. It never lowers the priority itself. A Service Manager reviews it in **JB AI** (the **AI review queue**, link **Open AI reviews**) and clicks **Approve** or **Reject**. If approved, the priority drops to normal.
 
 ## How to dispatch an engineer
-1. Open the ticket. The **Dispatch** card ranks engineers by skill, distance and open jobs, with their certifications and reasons. The top available one is marked **best match**.
+1. Open the ticket. The **Dispatch** card ranks engineers by skill, distance and open jobs, with their certifications and reasons. The top available one is marked **best match**. Engineers with more open jobs than the dispatch guide (5, a PLACEHOLDER) show **Busy** and rank lower, but you can still assign them; only leave or an absence makes an engineer unavailable.
 2. Click **Assign** on the best match.
 3. To choose someone else, or when nobody is available, click **Assign** on that engineer, write a **Reason** and click **Assign anyway**. The reason is kept in the audit log.
 4. Click **Schedule work order**, choose the **Type** (Repair, Preventive maintenance, Installation), **Start**, **End** and **Notes for the engineer**, and click **Schedule**.

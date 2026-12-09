@@ -60,12 +60,16 @@ function TransferDialog({ open, onOpenChange, onDone, locations, preset }) {
     if (await run("s", () => api.post("/inventory/transfer", { ...f, qty: parseInt(f.qty, 10) }), "Transfer recorded")) { onOpenChange(false); onDone(); }
   };
   const opts = locations.map((l) => ({ value: l.id, label: `${l.id} (${l.country})` }));
+  // OPS-20: "To" never offers the "From" location; changing From to the chosen To clears To
+  const toOpts = opts.filter((o) => o.value !== f.from_location);
+  const setFrom = (e) => setF({ ...f, from_location: e.target.value, to_location: f.to_location === e.target.value ? "" : f.to_location });
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange} title="Transfer stock" busy={busy === "s"} onSubmit={submit}>
+    <FormDialog open={open} onOpenChange={onOpenChange} title="Transfer stock" busy={busy === "s"} onSubmit={submit}
+      submitDisabled={!f.to_location || f.to_location === f.from_location}>
       <SkuInput value={f.sku} onChange={set("sku")} location={f.from_location} delta={-parseInt(f.qty, 10)} />
       <div className="grid grid-cols-3 gap-3">
-        <Select label="From" value={f.from_location} onChange={set("from_location")} options={opts} />
-        <Select label="To" value={f.to_location} onChange={set("to_location")} options={opts} placeholder="Choose" />
+        <Select label="From" value={f.from_location} onChange={setFrom} options={opts} />
+        <Select label="To" value={f.to_location} onChange={set("to_location")} options={toOpts} placeholder="Choose" />
         <Input label="Quantity" type="number" min="1" required value={f.qty} onChange={set("qty")} />
       </div>
       <Input label="Note" value={f.note} onChange={set("note")} />
@@ -181,9 +185,10 @@ function Stock() {
           { key: "location", label: "Location" },
           { key: "qty_on_hand", label: "On hand", className: "whitespace-nowrap text-right tabular-nums" },
           { key: "qty_reserved", label: "Reserved", className: "whitespace-nowrap text-right tabular-nums" },
-          { key: "available", label: "Free", className: "whitespace-nowrap text-right font-semibold tabular-nums" },
+          // OPS-9: the reorder tier sits beside the free count (no column of its own), so Unit cost fits at 1440 px
+          { key: "available", label: "Free", className: "whitespace-nowrap text-right font-semibold tabular-nums",
+            render: (r) => <span className="inline-flex items-center justify-end gap-2">{r.alert && <Status value={r.alert} />}{r.available}</span> },
           { key: "reorder_point", label: "Reorder at", className: "whitespace-nowrap text-right tabular-nums" },
-          { key: "alert", label: "", render: (r) => (r.alert ? <Status value={r.alert} /> : "") },
           { key: "cost", label: "Unit cost", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.unit_cost ? fmtMoney(r.unit_cost, r.currency) : "") },
         ]} />
       {dlg === "adjust" && <AdjustDialog open onOpenChange={(o) => !o && setDlg(null)} onDone={refresh} locations={locations} preset={preset} />}

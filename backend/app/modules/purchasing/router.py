@@ -119,7 +119,7 @@ async def list_requests(user: dict = Depends(require("purchasing")), status: str
 async def create_request(body: PrIn, user: dict = Depends(require("purchasing", "create"))):
     ensure_company(user, body.company_id)
     pr = await raise_request(company_id=body.company_id, lines=[ln.model_dump() for ln in body.lines], source="manual",
-                             by=actor(user), note=body.note,
+                             by=actor(user), note=body.note, requester=user,
                              needed_by=body.needed_by.isoformat() if body.needed_by else None)
     return out(pr)
 
@@ -131,7 +131,9 @@ async def get_request(rid: str, user: dict = Depends(require("purchasing"))):
     pos = [out(p) async for p in db.purchase_orders.find({"_id": {"$in": pr.get("po_ids", [])}})]
     so = await db.sales_orders.find_one({"_id": pr["source_id"]}, {"number": 1, "customer_name": 1}) \
         if pr["source"] == "sales_order" else None
-    return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so)}
+    apr = await db.approvals.find_one({"_id": pr["approval_id"]}, {"status": 1, "steps": 1, "current": 1}) \
+        if pr.get("approval_id") else None
+    return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so), "approval": out(apr)}
 
 
 class DecisionIn(BaseModel):
@@ -147,7 +149,11 @@ async def decide_request(rid: str, body: DecisionIn, user: dict = Depends(requir
         raise HTTPException(409, f"Request is {pr['status']}")
     if not body.approve and not body.comment:
         raise HTTPException(400, "Give a reason when rejecting")
-    status = "approved" if body.approve else "rejected"
+    if pr.get("approval_id"):
+        # OPS-19: the request page decides the same Sign-off Desk approval (one decision, never two)
+        await approvals.decide(pr["approval_id"], user, body.approve, body.comment)
+        return out(await db.purchase_requests.find_one({"_id": rid}))
+    status = "approved" if body.approve else "rejected"  # requests raised before OPS-19 have no approval
     await db.purchase_requests.update_one({"_id": rid}, {"$set": {"status": status, "decided_by": actor(user),
                                                                   "decision_comment": body.comment, "updated_at": now()}})
     await audit.log(user, f"purchase_request.{status}", "purchase_request", rid, reason=body.comment, company_id=pr["company_id"])
@@ -260,9 +266,10 @@ async def get_rfq(rid: str, user: dict = Depends(require("purchasing"))):
             r["best_price"], r["fastest"] = best, fastest
     complete = [t for t in totals if t["complete"]]
     rec = min(complete, key=lambda t: t["total_php_minor"])["supplier_code"] if complete else None
-    pr = await db.purchase_requests.find_one({"_id": rfq.get("purchase_request_id")}, {"source": 1, "source_id": 1})
+    pr = await db.purchase_requests.find_one({"_id": rfq.get("purchase_request_id")}, {"source": 1, "source_id": 1, "number": 1})
     so = await db.sales_orders.find_one({"_id": pr["source_id"]}, {"number": 1}) if pr and pr.get("source") == "sales_order" else None
-    return {**out(rfq), "comparison": list(rows.values()), "totals": totals, "recommended": rec, "sales_order": out(so)}
+    return {**out(rfq), "comparison": list(rows.values()), "totals": totals, "recommended": rec, "sales_order": out(so),
+            "purchase_request_number": (pr or {}).get("number")}  # OPS-26: the subtitle names the request
 
 
 class AwardIn(BaseModel):
@@ -399,7 +406,9 @@ async def get_po(pid: str, user: dict = Depends(require("purchasing"))):
     receipts = [out(r) async for r in db.goods_receipts.find({"po_id": pid}).sort("received_at", 1)]
     invoices = [out(i) async for i in db.supplier_invoices.find({"po_id": pid}).sort("created_at", 1)]
     approval = await db.approvals.find_one({"_id": po["approval_id"]}) if po.get("approval_id") else None
-    return {**out(po), "receipts": receipts, "invoices": invoices, "approval": out(approval)}
+    pr = await db.purchase_requests.find_one({"_id": po["purchase_request_id"]}, {"number": 1}) if po.get("purchase_request_id") else None
+    return {**out(po), "receipts": receipts, "invoices": invoices, "approval": out(approval),
+            "purchase_request_number": (pr or {}).get("number")}
 
 
 async def _send_po(po: dict, by: dict | None):

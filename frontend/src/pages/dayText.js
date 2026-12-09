@@ -10,3 +10,6 @@ export function fmtDay(value) {
 
 /** A start and end day as one range: "Feb 10, 2026" when they match, else "Feb 10, 2026 to Feb 12, 2026". */
 export const fmtRange = (start, end) => (!end || start === end ? fmtDay(start) : `${fmtDay(start)} to ${fmtDay(end)}`);
+
+/** Every ISO day inside a sentence written as "Dec 14, 2026" (timeline lines stored before the server wrote words). */
+export const daysInText = (text) => (typeof text === "string" ? text.replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?\b/g, (d) => fmtDay(d)) : text);

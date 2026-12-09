@@ -8,8 +8,10 @@ import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, Status, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
+import { toast } from "sonner";
+import { Card, FormDialog, Status, fromMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { badPrice, priceMinor } from "./price";
 
 export function Rfqs() {
   const nav = useNavigate();
@@ -38,7 +40,9 @@ function QuoteDialog({ rfq, supplier, onOpenChange, onDone }) {
   })));
   const [run, busy] = useAction();
   const submit = async () => {
-    const lines = declined ? [] : Object.entries(rows).filter(([, v]) => v.price !== "").map(([sku, v]) => ({ sku, unit_price_minor: toMinor(v.price), lead_time_days: parseInt(v.lead || "0", 10) }));
+    const bad = !declined && badPrice(Object.entries(rows).map(([sku, v]) => [sku, v.price]));
+    if (bad) { toast.error(bad); return; }
+    const lines = declined ? [] : Object.entries(rows).filter(([, v]) => v.price !== "").map(([sku, v]) => ({ sku, unit_price_minor: priceMinor(v.price), lead_time_days: parseInt(v.lead || "0", 10) }));
     if (await run("s", () => api.post(`/purchasing/rfqs/${rfq.id}/quotes/${supplier.supplier_code}`, { currency, lines, declined }), "Supplier quote saved")) { onOpenChange(false); onDone(); }
   };
   return (
@@ -74,7 +78,7 @@ export function RfqDetail() {
   };
   return (
     <>
-      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request</Link>{rfq.sales_order && can("logistics") && <> (order <Link className="hover:underline" to={`/logistics/orders/${rfq.sales_order.id}`}>{rfq.sales_order.number}</Link>)</>} · replies due {fmtDay(rfq.due_date)}</>} />
+      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request {rfq.purchase_request_number || ""}</Link>{rfq.sales_order && can("logistics") && <> (order <Link className="hover:underline" to={`/logistics/orders/${rfq.sales_order.id}`}>{rfq.sales_order.number}</Link>)</>} · replies due {fmtDay(rfq.due_date)}</>} />
       <div className="mb-4"><Status value={rfq.status} /></div>
       <Card title="Suppliers" className="mb-4">
         <ul className="divide-y divide-white/[0.06]">
@@ -98,7 +102,7 @@ export function RfqDetail() {
               const t = rfq.totals.find((x) => x.supplier_code === s.supplier_code);
               return (
                 <div key={s.supplier_code} className="rounded-xl bg-inset p-3 text-sm">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">{s.name}{rfq.recommended === s.supplier_code && <Badge tone="green">best total</Badge>}</p>
+                  <div className="flex flex-wrap items-center gap-2 font-medium">{s.name}{rfq.recommended === s.supplier_code && <Badge tone="green">best total</Badge>}</div>
                   <ul className="mt-2 space-y-1.5">
                     {rfq.comparison.map((row) => { const o = row.offers[s.supplier_code]; return (
                       <li key={row.sku} className="flex justify-between gap-2 text-xs"><span><span className="font-mono">{row.sku}</span> <span className="text-white/40">x {row.qty}</span></span>

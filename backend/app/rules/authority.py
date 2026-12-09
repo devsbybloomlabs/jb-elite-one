@@ -12,7 +12,8 @@ from app.core.money import CURRENCIES
 from app.rules import get, validator
 
 DOC_TYPES = ("expense", "purchase", "payment", "discount", "journal",
-             "cash_advance", "leave", "overtime", "payroll", "commission", "admin_request", "pm_parts_quote")
+             "cash_advance", "leave", "overtime", "payroll", "commission", "admin_request", "pm_parts_quote",
+             "purchase_request")
 DEPT_MANAGER = "dept_manager"  # resolved to the requester's department head role
 
 DEFAULT_MATRIX = {
@@ -56,6 +57,9 @@ DEFAULT_MATRIX = {
         {"up_to": 250_000, "approver_role": "service_manager"},
         {"up_to": None, "approver_role": "sales_manager"},
     ],
+    # OPS-19 (PLACEHOLDER): a purchase request commits no money (its PO goes through "purchase"), so one step by
+    # the Purchasing head; the amount is 0 until requests carry an estimate
+    "purchase_request": [{"up_to": None, "approver_role": "purchasing_manager"}],
     "discount": [
         {"up_to_pct": 5, "approver_role": "sales_manager"},
         {"up_to_pct": None, "approver_role": "ceo"},

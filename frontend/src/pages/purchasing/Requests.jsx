@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -8,8 +9,13 @@ import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, KeyVals, SkuPicker, Status, label, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SkuPicker, Status, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { badPrice, priceMinor } from "./price";
+
+// OPS-23: where a request came from, in words
+const SOURCES = { manual: "Raised by hand", reorder: "Reorder alert", sales_order: "Sales order short of stock", email: "Email" };
+const sourceText = (v) => SOURCES[v] || (v ? v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ") : "");
 
 function NewRequest({ open, onOpenChange, onDone }) {
   const { user } = useAuth();
@@ -20,6 +26,8 @@ function NewRequest({ open, onOpenChange, onDone }) {
   const [note, setNote] = useState("");
   const [run, busy] = useAction();
   const submit = async () => {
+    if (!lines.some((l) => l.sku)) { toast.error("Pick at least one part to request."); return; }
+    if (lines.some((l) => l.sku && !(Number(l.qty) > 0))) { toast.error("Each part needs a quantity of 1 or more."); return; }
     const r = await run("s", () => api.post("/purchasing/requests", { company_id: company, lines: lines.filter((l) => l.sku), needed_by: neededBy || null, note: note || null }), "Request raised");
     if (r) { onOpenChange(false); onDone(r.data); }
   };
@@ -31,7 +39,7 @@ function NewRequest({ open, onOpenChange, onDone }) {
       </div>
       {lines.map((l, i) => (
         <div key={i} className="flex items-end gap-2">
-          <div className="flex-1"><SkuPicker value={l.sku} companyId={company} label={`Part ${i + 1}`} onChange={(it) => setLines(lines.map((x, j) => (j === i ? { ...x, sku: it.sku } : x)))} /></div>
+          <div className="flex-1"><SkuPicker path="/inventory/parts" value={l.sku} companyId={company} label={`Part ${i + 1}`} onChange={(it) => setLines(lines.map((x, j) => (j === i ? { ...x, sku: it.sku } : x)))} /></div>
           <Input aria-label="Quantity" className="w-24" type="number" min="1" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: +e.target.value } : x)))} />
           <Button type="button" variant="ghost" aria-label="Remove" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
         </div>
@@ -58,7 +66,7 @@ export function Requests() {
         columns={[
           { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <Status value={r.status} /> },
-          { key: "source", label: "Source", className: "whitespace-nowrap", render: (r) => label(r.source) },
+          { key: "source", label: "Source", className: "whitespace-nowrap", render: (r) => sourceText(r.source) },
           { key: "items", label: "Items", className: "min-w-[11rem]", render: (r) => r.lines.map((l, i) => <span key={l.sku + i}>{i > 0 && ", "}<span className="whitespace-nowrap">{l.qty} x {l.sku}</span></span>) },
           { key: "needed_by", label: "Needed by", className: "whitespace-nowrap", render: (r) => fmtDay(r.needed_by) },
           { key: "created_at", label: "Raised", className: "whitespace-nowrap", render: (r) => fmtDateTime(r.created_at) },
@@ -87,9 +95,11 @@ export function RequestDetail() {
     if (r) nav(`/purchasing/rfqs/${r.data.id}`);
   };
   const direct = async () => {
+    const bad = badPrice(pr.lines.map((l) => [l.sku, po.prices[l.sku]]));
+    if (bad) { toast.error(bad); return; }
     const r = await run("po", () => api.post("/purchasing/orders", {
       supplier_code: po.supplier_code, company_id: pr.company_id, currency: po.currency, purchase_request_id: id,
-      lines: pr.lines.map((l) => ({ sku: l.sku, qty: l.qty, description: l.description, unit_price_minor: toMinor(po.prices[l.sku] || 0) })),
+      lines: pr.lines.map((l) => ({ sku: l.sku, qty: l.qty, description: l.description, unit_price_minor: priceMinor(po.prices[l.sku] || 0) ?? 0 })),
     }), "Draft PO created");
     if (r) nav(`/purchasing/orders/${r.data.id}`);
   };
@@ -112,7 +122,8 @@ export function RequestDetail() {
       </div>
       {pr.status === "submitted" && can("purchasing", "approve") && <Input className="mb-4 max-w-md" label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />}
       <Card className="mb-4">
-        <KeyVals items={[["Company", pr.company_id], ["Source", label(pr.source)], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
+        <KeyVals items={[["Company", pr.company_id], ["Source", sourceText(pr.source)],
+          pr.approval && ["Sign-off", <Link key="so" className="text-jb-soft hover:underline" to={`/approvals/${pr.approval.id}`}><Status value={pr.approval.status} /></Link>], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
           ["Raised", fmtDateTime(pr.created_at)], pr.sales_order && ["For order", can("logistics") && pr.sales_order.id ? <Link className="text-jb-soft hover:underline" to={`/logistics/orders/${pr.sales_order.id}`}>{pr.sales_order.number} · {pr.sales_order.customer_name}</Link> : `${pr.sales_order.number} · ${pr.sales_order.customer_name}`]]} />
         {pr.rfq && <p className="mt-3 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/rfqs/${pr.rfq.id}`}>RFQ {pr.rfq.number}</Link></p>}
         {pr.purchase_orders.map((p) => <p key={p.id} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link></p>)}

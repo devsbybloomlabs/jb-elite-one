@@ -38,8 +38,18 @@ def _minutes(delta) -> int:
     return int(delta.total_seconds() // 60)
 
 
-def clock(t: dict, sla: dict, at: datetime, warn_pct: float) -> dict:
-    """State of each running window. A window stops when its event happens (first response / resolution)."""
+def warn_of(cfg: dict | None) -> tuple[float, float]:
+    """(warn_at_pct, warn_minutes_before) from the service_sla rule."""
+    cfg = cfg or DEFAULT_SLA
+    return (float(cfg.get("warn_at_pct", DEFAULT_SLA["warn_at_pct"])),
+            float(cfg.get("warn_minutes_before", DEFAULT_SLA["warn_minutes_before"])))
+
+
+def clock(t: dict, sla: dict, at: datetime, warn_pct: float, warn_minutes: float | None = None) -> dict:
+    """State of each running window. A window stops when its event happens (first response / resolution).
+    At risk once `warn_pct` of the window is used or `warn_minutes` or fewer are left, whichever comes first."""
+    if warn_minutes is None:
+        warn_minutes = DEFAULT_SLA["warn_minutes_before"]
     created = t["created_at"]
     is_open = t.get("status") in OPEN_STATUSES
     windows = {}
@@ -52,7 +62,8 @@ def clock(t: dict, sla: dict, at: datetime, warn_pct: float) -> dict:
             continue
         span = max((due - created).total_seconds(), 1)
         used = (at - created).total_seconds() / span * 100
-        state = "breached" if at >= due else "at_risk" if used >= warn_pct else "ok"
+        left = (due - at).total_seconds() / 60
+        state = "breached" if at >= due else "at_risk" if used >= warn_pct or left <= warn_minutes else "ok"
         windows[kind] = {"due_at": due, "running": True, "state": state, "minutes_left": _minutes(due - at),
                          "used_pct": round(used, 1)}
     order = {"ok": 0, "at_risk": 1, "breached": 2}
@@ -64,16 +75,14 @@ def clock(t: dict, sla: dict, at: datetime, warn_pct: float) -> dict:
 
 async def sla_state(t: dict, at: datetime | None = None) -> dict:
     """`{response_due_at, resolution_due_at, state: ok|at_risk|breached, minutes_left, windows}` for a ticket."""
-    cfg = await get("service_sla", DEFAULT_SLA)
-    return clock(t, await ensure_sla(t), at or now(), float(cfg.get("warn_at_pct", 75)))
+    return clock(t, await ensure_sla(t), at or now(), *warn_of(await get("service_sla", DEFAULT_SLA)))
 
 
 async def open_states(scope: dict) -> list[tuple[dict, dict]]:
-    cfg = await get("service_sla", DEFAULT_SLA)
-    warn, at, rows = float(cfg.get("warn_at_pct", 75)), now(), []
+    warn, at, rows = warn_of(await get("service_sla", DEFAULT_SLA)), now(), []
     async for t in db.tickets.find({**scope, "status": {"$in": list(OPEN_STATUSES)}, "source": {"$ne": "history"}},
                                    {"events": 0, "notes": 0, "ai": 0}):
-        rows.append((t, clock(t, await ensure_sla(t), at, warn)))
+        rows.append((t, clock(t, await ensure_sla(t), at, *warn)))
     return rows
 
 

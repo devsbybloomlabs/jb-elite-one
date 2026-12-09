@@ -1,5 +1,6 @@
 """Sales orders: created when a customer's PO is recorded against a quotation (LOG-02)."""
 
+import re
 from datetime import date, timedelta
 
 from app.ai import gateway
@@ -13,8 +14,21 @@ from app.modules.inventory import stock
 from app.modules.purchasing.service import raise_request
 
 
+_ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+
+
+def day_words(text: str) -> str:
+    """OPS-16: timeline lines say "Dec 14, 2026", not "2026-12-14"."""
+    def fmt(m):
+        try:
+            return date(int(m[1]), int(m[2]), int(m[3])).strftime("%b %-d, %Y")
+        except ValueError:
+            return m[0]
+    return _ISO_DAY.sub(fmt, text or "")
+
+
 def event(kind: str, text: str, by: dict | None = None, **extra) -> dict:
-    return {"at": now(), "type": kind, "text": text, "by": by or {"id": "system", "name": "System"}, **extra}
+    return {"at": now(), "type": kind, "text": day_words(text), "by": by or {"id": "system", "name": "System"}, **extra}
 
 
 async def add_event(so_id: str, kind: str, text: str, by: dict | None = None, status: str | None = None, **extra):

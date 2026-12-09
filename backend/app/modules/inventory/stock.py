@@ -27,7 +27,11 @@ async def log_movement(kind: str, row: dict, qty: int, *, by: dict | None, ref_t
 
 
 def tier(row: dict) -> str | None:
-    """Reorder urgency of a stock row: "urgent" at or below safety stock, "standard" at the reorder point."""
+    """Reorder urgency of a stock row: "urgent" at or below safety stock, "standard" at the reorder point.
+    OPS-11: a row with no reorder point and no safety stock is not restocked from stock (capital equipment such as
+    handlers, one-off stock a transfer created), so it never raises a reorder alert or an automatic request."""
+    if not (row.get("reorder_point") or 0) and not (row.get("safety_stock") or 0):
+        return None
     avail = row.get("qty_on_hand", 0) - row.get("qty_reserved", 0)
     if avail <= 0 or avail <= row.get("safety_stock", 0):
         return "urgent"

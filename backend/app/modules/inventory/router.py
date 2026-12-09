@@ -60,6 +60,29 @@ async def items(user: dict = Depends(require("inventory")), q: str | None = None
     return {"items": rows, "total": len(rows)}
 
 
+@router.get("/parts")
+async def parts(user: dict = Depends(require("inventory")), q: str | None = None, company_id: str | None = None,
+                limit: int = Query(25, le=100)):
+    """Part picker for operations (purchase requests, after-work reports): one row per SKU with availability.
+    Inventory-view roles may read it; it carries no sales list price (that stays on the sales-only /catalog)."""
+    f = search(q, "sku", "description")
+    seen, rows = set(), []
+    async for r in db.inventory_items.find(f, {"sku": 1, "description": 1, "category": 1}).sort("sku", 1):
+        if r["sku"] in seen:
+            continue
+        seen.add(r["sku"])
+        rows.append({"sku": r["sku"], "description": r.get("description"), "category": r.get("category", "part")})
+        if len(rows) >= limit:
+            break
+    if company_id:
+        ensure_company(user, company_id)
+    company = company_id or next((c for c in user.get("company_ids", []) if c != "*"), "JBE-PH")
+    for it in rows:
+        av = await stock.availability(it["sku"], company)
+        it["available"], it["group_available"] = av["available"], av["group_available"]
+    return {"items": rows}
+
+
 @router.get("/summary")
 async def summary(user: dict = Depends(require("inventory"))):
     by_loc: dict[str, dict] = {}

@@ -40,7 +40,8 @@ def carrier_for_sender(email: str | None) -> str | None:
 class Courier:
     name = "base"
 
-    async def track(self, carrier: str | None, tracking_no: str, *, dispatched: str | None = None) -> dict:
+    async def track(self, carrier: str | None, tracking_no: str, *, dispatched: str | None = None,
+                    dispatched_at=None) -> dict:
         raise NotImplementedError
 
 

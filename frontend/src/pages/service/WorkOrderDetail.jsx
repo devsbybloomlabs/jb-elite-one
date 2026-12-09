@@ -6,9 +6,9 @@ import { fmtDateTime, fmtDistance } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, label, useAction } from "@/components/biz";
+import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, useAction } from "@/components/biz";
 import MapView from "@/components/MapView";
-import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
+import { WO_OPEN, listOf, localInput, useIsManager, woType } from "./common";
 import { locate } from "@/lib/geo";
 import { useDraft } from "@/lib/draft";
 import { enqueue, offlineDelivered, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
@@ -126,7 +126,7 @@ function ReportForm({ wo, reload }) {
           <div className="space-y-2">
             {parts.map((p, i) => (
               <div key={i} className="flex items-end gap-2">
-                <div className="min-w-0 flex-1"><SkuPicker label={`Part ${i + 1}`} value={p.sku} companyId={wo.company_id} onChange={(it) => setPart(i, { sku: it.sku })} /></div>
+                <div className="min-w-0 flex-1"><SkuPicker path="/inventory/parts" label={`Part ${i + 1}`} value={p.sku} companyId={wo.company_id} onChange={(it) => setPart(i, { sku: it.sku })} /></div>
                 <Input aria-label={`Quantity for part ${i + 1}`} type="number" min={1} className="w-20" value={p.qty} onChange={(e) => setPart(i, { qty: e.target.value })} />
                 <Button type="button" variant="ghost" aria-label={`Remove part ${i + 1}`} onClick={() => setParts(parts.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
               </div>
@@ -155,6 +155,14 @@ function ReportForm({ wo, reload }) {
   );
 }
 
+/** OPS-27: "45 min", "2 h 5 min", "Under a minute" (a report filed right after check-in), never "0h 0m". */
+const repairTime = (m) => {
+  if (m == null) return null;
+  if (m < 1) return "Under a minute";
+  const h = Math.floor(m / 60), min = m % 60;
+  return h ? `${h} h${min ? ` ${min} min` : ""}` : `${min} min`;
+};
+
 function ReportView({ r }) {
   return (
     <Card title={<span className="flex items-center gap-2"><ClipboardCheck size={18} className="text-jb" /> After-work report {r.number}</span>}
@@ -166,7 +174,7 @@ function ReportView({ r }) {
         <KeyVals items={[
           ["Root cause", r.root_cause], ["Severity", r.severity && <Status value={r.severity} />],
           ["Repair start", fmtDateTime(r.repair_start)], ["Repair end", fmtDateTime(r.repair_end)],
-          ["Duration", r.duration_minutes != null ? `${Math.floor(r.duration_minutes / 60)}h ${r.duration_minutes % 60}m` : null],
+          ["Duration", repairTime(r.duration_minutes)],
           ["Signed off by", r.customer_signoff_name], ["Engineer", r.engineer?.name], ["Filed", fmtDateTime(r.created_at)],
           offlineDelivered(r) && ["Sent offline", offlineDelivered(r)],
         ]} />
@@ -258,7 +266,7 @@ export default function WorkOrderDetail() {
   return (
     <>
       <PageHeader title={<span><span className="font-mono text-lg text-white/50">{w.number}</span> {w.customer_name}</span>}
-        sub={`${{ repair: "Repair", pm: "Preventive maintenance", install: "Installation" }[w.type] || label(w.type)} · ${w.engineer?.name} · ${fmtDateTime(w.scheduled_start)}`}
+        sub={`${woType(w.type)} · ${w.engineer?.name} · ${fmtDateTime(w.scheduled_start)}`}
         actions={<>
           <Link to={manager ? "/service/work-orders" : "/service/my"}><Button variant="ghost">Back</Button></Link>
           {w.ticket_id && <Link to={`/service/tickets/${w.ticket_id}`}><Button variant="ghost">Open ticket</Button></Link>}
@@ -287,7 +295,7 @@ export default function WorkOrderDetail() {
         <div className="min-w-0 space-y-5">
           <Card title="Work order">
             <KeyVals narrow items={[
-              ["Type", label(w.type)], ["Engineer", w.engineer?.name],
+              ["Type", woType(w.type)], ["Engineer", w.engineer?.name],
               ["Scheduled", fmtDateTime(w.scheduled_start)], ["Until", fmtDateTime(w.scheduled_end)],
               ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
               ["Ticket", w.ticket_number || w.ticket?.number || null],

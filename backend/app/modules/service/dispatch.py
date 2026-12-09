@@ -31,6 +31,9 @@ KEYWORD_SKILLS = [
     (r"\bplc\b|controller|communication|software|interface", "PLC troubleshooting"),
     (r"thermal|chuck|temperature|tri-temp|heater|chiller|soak", "Thermal chuck repair"),
     (r"\bkit\b|changeover|conversion|change kit", "Kit changeover"),
+    # OPS-12: handler mechanics (pick-and-place, vacuum, jams) are handler calibration work whatever the model
+    (r"vacuum|suction|pick[- ]?up|nozzle|plunger|\bjam|pneumatic|gripper|index(er|ing)",
+     "Test handler calibration"),
 ]
 DEFAULT_SKILL = "Test handler calibration"
 MAX_LEVEL = 5
@@ -99,20 +102,24 @@ async def rank(*, company_id: str, skill: str, lat: float | None = None, lng: fl
         reasons.append(f"{st['open_jobs']} open job(s)")
         if st["certifications"]:
             reasons.append("Certified: " + ", ".join(st["certifications"]))
-        available = not st["on_leave"] and not st["absent"] and st["open_jobs"] < max_jobs
+        # OPS-13: only leave or absence makes an engineer unavailable. A full queue (the rule's max_open_jobs) is a
+        # warning that ranks them below engineers with room, not a block that forces an override on every ticket.
+        available = not st["on_leave"] and not st["absent"]
+        at_limit = st["open_jobs"] >= max_jobs
         if st["on_leave"]:
             reasons.append("On approved leave today")
         elif st["absent"]:
             reasons.append("Marked absent today")
-        elif st["open_jobs"] >= max_jobs:
-            reasons.append(f"At the limit of {max_jobs} open jobs")
+        elif at_limit:
+            reasons.append(f"Busy: {st['open_jobs']} open jobs, the guide is {max_jobs}")
         if dist_km is not None and dist_km > max_km:
             reasons.append(f"Beyond {max_km} km")
         out.append({"user_id": st["user_id"], "name": st["name"], "company_id": company_id, "score": score,
                     "skill": skill, "skill_level": level, "certifications": st["certifications"],
-                    "distance_km": dist_km, "open_jobs": st["open_jobs"], "available": available,
+                    "distance_km": dist_km, "open_jobs": st["open_jobs"], "available": available, "at_limit": at_limit,
                     "on_leave": st["on_leave"], "status": st["status"], "reasons": reasons})
-    out.sort(key=lambda c: (not c["available"], -c["score"], c["distance_km"] if c["distance_km"] is not None else 1e9,
+    out.sort(key=lambda c: (not c["available"], c["at_limit"], -c["score"],
+                            c["distance_km"] if c["distance_km"] is not None else 1e9,
                             c["name"] or ""))
     return out
 
