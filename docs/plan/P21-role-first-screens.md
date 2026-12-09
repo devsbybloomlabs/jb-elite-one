@@ -130,7 +130,9 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       Off) and the one reader every animation goes through, the glass surface on the app's chrome, the React Bits
       ports, the compact branch menu and the admin background. Starts with a half-day glass spike with a go/no-go.
       Detail below.
-- [ ] **G Arrival: sign-in, welcome and first-login onboarding** (`p21-arrival`):
+- [x] **G Arrival: sign-in, welcome and first-login onboarding** (`p21-arrival`, built 2026-12-10: `pages/Login.jsx`,
+      `components/arrival/Welcome.jsx`, `components/onboarding/`, `lib/arrival.js`, `lib/prefetch.js`; spec
+      `e2e/tests/p21-arrival.spec.js`):
       - Sign-in: a quiet, cinematic page. The logo resolves out of the JB-blue glow, then the glass form rises in
         with a Specular "Sign in" button. The demo-role grid is grouped by department.
       - Welcome after every sign-in: the luxurious pre-loader (detail below). It only covers real loading.
@@ -430,7 +432,7 @@ Small UI items found while testing offline, outside P20's scope. Fold them into 
 
 ## Status (documented 2026-12-10)
 Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`
-(not pushed): E, 21.0, A, B, C, F, H1, I. Running: D, G. Next: H2.
+(not pushed): E, 21.0, A, B, C, F, H1, I. Running: D. G built on `p21-arrival` (not merged yet). Next: H2.
 
 2026-12-10: second-round ask folded in (leave and overtime approver chain, H split into H1 and H2, glass, React
 Bits components, welcome, compact menu, admin background, Motion and effects setting). When H1 lands, CLAUDE.md gains

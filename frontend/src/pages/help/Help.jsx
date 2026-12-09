@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { openAce } from "@/components/layout/AceLauncher";
-import { Link, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BookOpen, Compass, Search, Sparkles } from "lucide-react";
+import { Link, Route, Routes, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, BookOpen, Compass, Rocket, Search, Sparkles } from "lucide-react";
 import { api, errorText } from "@/lib/api";
+import { openOnboarding } from "@/lib/arrival";
 import { useTour } from "@/lib/tour";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
@@ -107,10 +108,23 @@ function SearchResults({ q }) {
 
 function TourLink() {
   const { start } = useTour();
+  const [params, setParams] = useSearchParams();
+  // /help?welcome=1 (search: "Replay getting started") opens onboarding once, then drops the flag
+  useEffect(() => {
+    if (params.get("welcome") !== "1") return;
+    openOnboarding();
+    setParams((p) => { const n = new URLSearchParams(p); n.delete("welcome"); return n; }, { replace: true });
+  }, [params, setParams]);
   return (
-    <button type="button" onClick={start} className="flex items-center gap-2 rounded-full bg-jb px-4 py-2 text-sm font-bold text-black transition hover:bg-jb-soft active:scale-[0.97]">
-      <Compass size={16} aria-hidden /> Take the tour
-    </button>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={openOnboarding} data-testid="help-replay-onboarding"
+              className="flex items-center gap-2 rounded-full bg-white/[0.06] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.1] active:scale-[0.97] light:ring-1 light:ring-black/10">
+        <Rocket size={16} aria-hidden /> Replay getting started
+      </button>
+      <button type="button" onClick={start} className="flex items-center gap-2 rounded-full bg-jb px-4 py-2 text-sm font-bold text-black transition hover:bg-jb-soft active:scale-[0.97]">
+        <Compass size={16} aria-hidden /> Take the tour
+      </button>
+    </div>
   );
 }
 

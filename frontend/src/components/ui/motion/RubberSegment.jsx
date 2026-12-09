@@ -73,7 +73,7 @@ export default function RubberSegment({ items, value, onChange, className, size 
     <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} onKeyDown={onKey}
          className={cn("relative grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-white/[0.045] p-1", disabled && "opacity-50", className)} {...rest}>
       <span ref={thumb} aria-hidden data-rubber-thumb
-            className={cn("pointer-events-none absolute inset-y-1 rounded-xl bg-white/[0.14] light:bg-white light:shadow-[0_1px_3px_rgba(15,23,42,0.18)]", !ready && "opacity-0")} />
+            className={cn("pointer-events-none absolute inset-y-1 rounded-xl bg-white/[0.14] light:bg-ink-950 light:shadow-[0_1px_3px_rgba(15,23,42,0.18)]", !ready && "opacity-0")} />
       {list.map((it, i) => {
         const on = i === index;
         const Icon = it.icon;

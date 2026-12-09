@@ -33,3 +33,15 @@ test("at Off a step swaps in place", () => {
   expect(screen.getByRole("region", { name: "Items" })).toBeInTheDocument();
   expect(container.querySelector(".jb-step-in-right, .jb-step-in-left")).toBeNull();
 });
+
+test("renderNext swaps the Continue button (P21 G onboarding uses the Specular Button)", () => {
+  const onFinal = jest.fn();
+  render(<Stepper onFinalStepCompleted={onFinal} completeButtonText="Start the tour"
+                  renderNext={({ onClick, label }) => <button type="button" data-testid="next" onClick={onClick}>{label}!</button>}>{three()}</Stepper>);
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  fireEvent.click(screen.getByTestId("next"));
+  fireEvent.click(screen.getByTestId("next"));
+  expect(screen.getByTestId("next")).toHaveTextContent("Start the tour!");
+  fireEvent.click(screen.getByTestId("next"));
+  expect(onFinal).toHaveBeenCalled();
+});

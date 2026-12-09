@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
+/**
+ * Sign-in (P21 G): a quiet, cinematic page. The logo resolves out of a JB-blue glow over the aurora, then the glass form
+ * rises in with the Specular "Sign in" button. With DEMO_LOGIN the one-click demo accounts sit beside it (below it on a
+ * phone), grouped by department. A successful sign-in queues the welcome (components/arrival/Welcome.jsx).
+ * Light and Off: everything is simply there (index.css "Arrival").
+ */
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Alert, Button, Input } from "@/components/ui";
+import { groupByDepartment, queueWelcome } from "@/lib/arrival";
+import { Alert, Input } from "@/components/ui";
 import CodeSlots from "@/components/ui/motion/CodeSlots";
 import AuroraBackdrop from "@/components/ui/motion/AuroraBackdrop";
+import SpecularButton from "@/components/ui/motion/SpecularButton";
 
 export default function Login() {
   const { status, startSession } = useAuth();
@@ -17,6 +26,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState([]);
+  const groups = useMemo(() => groupByDepartment(demo), [demo]);
 
   useEffect(() => {
     api.get("/auth/demo-users").then((r) => setDemo(r.data.items)).catch(() => {});
@@ -25,8 +35,10 @@ export default function Login() {
   if (status === "ready") return <Navigate to={params.get("next") || "/"} replace />;
 
   const finish = async (data) => {
+    const next = params.get("next") || "/";
+    if (!data.mfa_setup_required) queueWelcome(data.user, data.timezone, next);
     await startSession(data.access_token);
-    nav(data.mfa_setup_required ? "/mfa-setup" : params.get("next") || "/", { replace: true });
+    nav(data.mfa_setup_required ? "/mfa-setup" : next, { replace: true });
   };
 
   const submit = async (e) => {
@@ -62,47 +74,72 @@ export default function Login() {
     }
   };
 
+  const showDemo = !mfaToken && demo.length > 0;
+
   return (
-    <div className="board-glow relative grid min-h-screen place-items-center px-4 py-10">
+    <div className="board-glow relative min-h-screen overflow-x-clip px-4 pb-10 pt-[max(2.5rem,env(safe-area-inset-top))]" data-testid="login-page">
       <AuroraBackdrop />
-      <form onSubmit={submit} className="card relative w-full max-w-md space-y-4 p-6 sm:p-8">
-        <div className="mb-2 flex items-center gap-3">
-          <img src="/jb-logo.png" alt="" className="h-10 w-10 rounded-full" />
-          <div>
-            <p className="text-[15px] font-extrabold tracking-wide">JB ELITE ONE</p>
-            <p className="text-xs text-white/45">{mfaToken ? "Enter the 6-digit code from your authenticator app" : "Sign in to continue"}</p>
+      <div className={`relative mx-auto grid w-full max-w-md items-start gap-6 ${showDemo ? "lg:max-w-5xl lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:pt-[8vh]" : "sm:pt-[10vh]"}`}>
+        <div>
+          {/* the logo resolves out of the glow */}
+          <div className="mb-6 flex flex-col items-center text-center">
+            <div className="relative grid h-24 w-24 place-items-center">
+              <span aria-hidden className="jb-arrival-glow jb-glow-in absolute -inset-8 rounded-full" />
+              <img src="/jb-logo.png" alt="" className="jb-logo-resolve relative h-16 w-16 rounded-full" />
+            </div>
+            <p className="jb-logo-resolve mt-4 text-[17px] font-extrabold tracking-[0.18em]">JB ELITE ONE</p>
           </div>
+
+          {/* then the glass form rises in */}
+          <form onSubmit={submit} aria-label="Sign in" className="glass jb-rise-in relative w-full space-y-4 rounded-[28px] p-6 sm:p-8">
+            <div>
+              <h1 className="text-[22px] font-bold leading-tight">{mfaToken ? "One more step" : "Sign in"}</h1>
+              <p className="mt-1 text-[14px] text-white/60">{mfaToken ? "Enter the 6-digit code from your authenticator app" : "Use your JB Elite work email to continue."}</p>
+            </div>
+            {!mfaToken ? (
+              <>
+                <Input label="Work email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              </>
+            ) : (
+              <CodeSlots label="Authentication code" required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+            )}
+            <Alert>{error}</Alert>
+            <SpecularButton type="submit" disabled={!!busy} aria-busy={busy === true || undefined} className="w-full">
+              {busy === true && <Loader2 size={17} aria-hidden className="animate-spin motion-reduce:animate-none" />}
+              {mfaToken ? "Verify" : "Sign in"}
+            </SpecularButton>
+            {mfaToken && (
+              <button type="button" onClick={() => { setMfaToken(null); setCode(""); }} className="w-full text-xs text-white/60 hover:text-white">
+                Use a different account
+              </button>
+            )}
+          </form>
         </div>
-        {!mfaToken ? (
-          <>
-            <Input label="Work email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </>
-        ) : (
-          <CodeSlots label="Authentication code" required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-        )}
-        <Alert>{error}</Alert>
-        <Button type="submit" busy={busy === true} disabled={!!busy} className="w-full py-2.5">{mfaToken ? "Verify" : "Sign in"}</Button>
-        {mfaToken && (
-          <button type="button" onClick={() => { setMfaToken(null); setCode(""); }} className="w-full text-xs text-white/50 hover:text-white">
-            Use a different account
-          </button>
-        )}
-        {!mfaToken && demo.length > 0 && (
-          <div className="border-t border-white/[0.06] pt-4">
-            <p className="mb-2 text-xs font-medium text-white/50">Demo sign-in · synthetic data</p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {demo.map((u) => (
-                <button key={u.id} type="button" disabled={!!busy} onClick={() => demoLogin(u)}
-                        className="rounded-xl bg-white/[0.04] px-3 py-2 text-left transition hover:bg-jb/15 active:scale-[0.98] disabled:opacity-50">
-                  <span className="block truncate text-xs font-semibold text-white">{u.role}</span>
-                  <span className="block truncate text-[11px] text-white/45">{busy === u.id ? "Signing in…" : u.name}</span>
-                </button>
+
+        {showDemo && (
+          <section aria-labelledby="demo-title" className="glass jb-rise-in-late rounded-[28px] p-5 sm:p-6" data-testid="demo-accounts">
+            <h2 id="demo-title" className="text-[15px] font-semibold">Demo sign-in</h2>
+            <p className="mt-0.5 text-[13px] text-white/55">One tap signs in as that role. Synthetic data only.</p>
+            <div className="mt-4 space-y-4">
+              {groups.map(([dept, users]) => (
+                <div key={dept} role="group" aria-label={dept}>
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/55">{dept}</p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                    {users.map((u) => (
+                      <button key={u.id} type="button" disabled={!!busy} onClick={() => demoLogin(u)}
+                              className="min-h-11 rounded-xl bg-white/[0.05] px-3 py-2 text-left transition hover:bg-jb/15 active:scale-[0.98] disabled:opacity-50">
+                        <span className="block truncate text-[13px] font-semibold text-white">{u.role}</span>
+                        <span className="block truncate text-[12px] text-white/55">{busy === u.id ? "Signing in…" : u.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
-      </form>
+      </div>
     </div>
   );
 }

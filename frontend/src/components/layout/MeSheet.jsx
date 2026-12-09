@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, Briefcase, Bug, ChevronRight, ChevronsUpDown, Clock3, Compass, Download, LifeBuoy, LogOut, MapPin, Monitor, Moon, ReceiptText, Sparkles, Sun } from "lucide-react";
+import { Bell, Briefcase, Bug, ChevronRight, ChevronsUpDown, Clock3, Compass, Download, LifeBuoy, LogOut, MapPin, Monitor, Moon, ReceiptText, Rocket, Sparkles, Sun } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 import Avatar from "@/components/layout/Avatar";
 import { openAce } from "@/components/layout/AceLauncher";
@@ -22,6 +22,7 @@ import { roleLabel } from "@/lib/format";
 import { promptInstall, reopenInstall, useInstall } from "@/lib/install";
 import { useTheme } from "@/lib/theme";
 import { useTour } from "@/lib/tour";
+import { openOnboarding } from "@/lib/arrival";
 import { useUnread } from "@/lib/unread";
 import { useApi } from "@/lib/useApi";
 
@@ -194,6 +195,7 @@ function Body({ open, onDone, onReportBug, phone }) {
         {can("ai") && <Row icon={Sparkles} onClick={done(openAce)}>{brandName("ai")}</Row>}
         <Row icon={LifeBuoy} to="/help" onClick={onDone}>{brandName("help")}</Row>
         <Row icon={Compass} onClick={done(start)}>Take the tour</Row>
+        <Row icon={Rocket} onClick={done(openOnboarding)} data-testid="me-replay-onboarding">Replay getting started</Row>
         {onReportBug && <Row icon={Bug} onClick={done(onReportBug)}>Report a bug</Row>}
         {install.available && !install.installed && (
           <Row icon={Download} onClick={done(() => (install.canPrompt ? promptInstall() : reopenInstall()))}>Install the app</Row>

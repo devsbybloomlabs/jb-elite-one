@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { isNetworkError } from "@/lib/offline";
+import { takePrimed } from "@/lib/prefetch";
 
 const mounted = new Set();
 /** Reload every resource the page on screen has loaded (what pulling down on a list page refreshes, P18A). */
@@ -21,7 +22,8 @@ export function useApi(path, params) {
     if (!path) { shown.current = null; setState({ data: null, error: null, loading: false }); return; }
     setState((s) => ({ ...s, loading: true }));
     try {
-      const r = await api.get(path, { params: JSON.parse(key) });
+      // P21 G: the welcome may already have fetched this (lib/prefetch.js); a primed answer is used once
+      const r = (key === "{}" && (await takePrimed(path))) || await api.get(path, { params: JSON.parse(key) });
       if (ticket === latest.current) { shown.current = req; setState({ data: r.data, error: null, loading: false, stale: false }); }
     } catch (e) {
       if (ticket !== latest.current) return;

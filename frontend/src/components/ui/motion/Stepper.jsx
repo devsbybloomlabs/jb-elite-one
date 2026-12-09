@@ -9,7 +9,8 @@
  *   </Stepper>
  *
  * The indicators are buttons (jump back to a done step; ahead only when `linear` is false), the current one carries
- * `aria-current="step"`, and the content is a labelled region. React Bits' hugeicons check is lucide's and its
+ * `aria-current="step"`, and the content is a labelled region. `renderNext({ onClick, label, last })` swaps the Continue
+ * button for another (onboarding uses the Specular Button). React Bits' hugeicons check is lucide's and its
  * `motion/react` slide is a CSS keyframe. Light and Off: steps change without the slide.
  */
 import { Children, useState } from "react";
@@ -23,7 +24,7 @@ export function Step({ children }) {
 
 export default function Stepper({
   children, step, initialStep = 1, onStepChange, onFinalStepCompleted, linear = true, backButtonText = "Back",
-  nextButtonText = "Continue", completeButtonText = "Complete", className, "aria-label": label = "Steps",
+  nextButtonText = "Continue", completeButtonText = "Complete", className, "aria-label": label = "Steps", renderNext,
 }) {
   const steps = Children.toArray(children);
   const total = steps.length;
@@ -56,7 +57,7 @@ export default function Stepper({
             <li key={n} className="flex flex-1 items-center gap-2 last:flex-none">
               <button type="button" onClick={() => reachable && go(n)} disabled={!reachable} aria-current={state === "now" ? "step" : undefined}
                       aria-label={`${title(i)}${state === "done" ? ", done" : ""}`}
-                      className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full text-[13px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb disabled:cursor-default",
+                      data-compact="" className={cn("hit-44 grid h-8 w-8 !min-h-0 !min-w-0 shrink-0 place-items-center rounded-full text-[13px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb disabled:cursor-default",
                         state === "next" ? "bg-white/[0.08] text-white/55" : "bg-jb text-black")}>
                 {state === "done" ? <Check size={15} strokeWidth={3} aria-hidden /> : n}
               </button>
@@ -73,9 +74,11 @@ export default function Stepper({
           {current > 1
             ? <button type="button" onClick={() => go(current - 1)} className="rounded-full px-4 py-2 text-[14px] font-semibold text-white/70 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb">{backButtonText}</button>
             : <span />}
-          <button type="button" onClick={next} className="rounded-full bg-jb px-5 py-2 text-[14px] font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb focus-visible:ring-offset-2">
-            {current === total ? completeButtonText : nextButtonText}
-          </button>
+          {renderNext ? renderNext({ onClick: next, label: current === total ? completeButtonText : nextButtonText, last: current === total }) : (
+            <button type="button" onClick={next} className="rounded-full bg-jb px-5 py-2 text-[14px] font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb focus-visible:ring-offset-2">
+              {current === total ? completeButtonText : nextButtonText}
+            </button>
+          )}
         </div>
       )}
     </div>

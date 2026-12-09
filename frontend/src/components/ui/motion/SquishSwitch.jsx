@@ -34,7 +34,7 @@ const SquishSwitch = forwardRef(function SquishSwitch(
             className={cn("group/sq relative inline-flex shrink-0 cursor-pointer items-center rounded-full p-[3px] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:cursor-not-allowed disabled:opacity-50",
               sm ? "h-5 w-9" : "h-[26px] w-[46px]", on ? "bg-jb" : "bg-white/[0.16] light:bg-black/[0.14]", className)}>
       <span aria-hidden data-squish-thumb
-            className={cn("pointer-events-none block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)] light:bg-white",
+            className={cn("pointer-events-none block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)] light:bg-ink-950",
               sm ? "h-3.5 w-3.5" : "h-5 w-5", on ? (sm ? "translate-x-4" : "translate-x-5") : "translate-x-0")}>
         {/* the squash rides on an inner span so it never fights the travel transform */}
         <span key={moves} className={cn("block h-full w-full rounded-full bg-white", moves > 0 && !reduced && "jb-squish")} />
