@@ -16,7 +16,8 @@ const localInput = (d) => {
   return new Date(d.getTime() - off).toISOString().slice(0, 16);
 };
 
-function PlanVisit({ open, onOpenChange, onDone, startNow }) {
+/** `onCreated(visit)` replaces the default toast and `onDone` (Home shows its own toast with a link to the visit). */
+export function PlanVisit({ open, onOpenChange, onDone, onCreated, startNow }) {
   const { can } = useAuth();
   const manager = can("field", "approve");
   const { data: reps } = useApi(open && manager ? "/field/visits/reps" : null);
@@ -30,8 +31,8 @@ function PlanVisit({ open, onOpenChange, onDone, startNow }) {
     const r = await run("save", () => api.post("/field/visits", {
       customer_code: f.customer_code, purpose: f.purpose || null, rep_id: f.rep_id || null,
       planned_at: startNow ? new Date().toISOString() : new Date(f.planned_at).toISOString(),
-    }), startNow ? "Visit started" : "Visit planned");
-    if (r) { onOpenChange(false); onDone(r.data); }
+    }), onCreated ? undefined : startNow ? "Visit started" : "Visit planned");
+    if (r) { onOpenChange(false); (onCreated || onDone)(r.data); }
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} busy={busy === "save"} onSubmit={submit}
