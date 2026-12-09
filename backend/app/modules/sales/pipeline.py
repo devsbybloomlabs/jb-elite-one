@@ -2,13 +2,13 @@
 
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.core import audit, seq
 from app.core.dates import TZ, local_today
 from app.core.db import db
-from app.core.export import Dataset, register
+from app.core.export import Dataset, register, to_csv, to_xlsx
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
 from app.modules.activity import service as activity
@@ -136,10 +136,8 @@ def _reached(d: dict) -> int:
     return 2 if d.get("quotation_ids") else 1 if d.get("rfq") else 0
 
 
-@router.get("/summary")
-async def summary(user: dict = Depends(require("sales")), mine: bool = False, start: date | None = None,
-                  end: date | None = None, owner: str | None = None):
-    """Won / Lost / Active and the pass-through rate per stage for deals created in the range (Squadzip pipeline)."""
+def _range_filter(user: dict, start: date | None, end: date | None, mine: bool, owner: str | None) -> tuple[dict, date, date]:
+    """Deals created between start and end (local days, default the last 90) and, optionally, one owner's."""
     end = end or local_today()
     start = start or (end - timedelta(days=90))
     if start > end:
@@ -150,6 +148,49 @@ async def summary(user: dict = Depends(require("sales")), mine: bool = False, st
         f["owner.id"] = owner
     elif mine:
         f["owner.id"] = user["_id"]
+    return f, start, end
+
+
+EXPORT_COLUMNS = [("number", "No."), ("title", "Title"), ("customer_name", "Customer"), ("stage", "Stage"),
+                  ("value_minor", "Value", "money"), ("currency", "Currency"), ("owner", "Owner"),
+                  ("expected_close", "Expected close"), ("created", "Created")]
+
+
+@router.get("/export")
+async def export_pipeline(user: dict = Depends(require("sales", "export")), mine: bool = False,
+                          start: date | None = None, end: date | None = None, owner: str | None = None,
+                          format: str = Query("xlsx", pattern="^(csv|xlsx)$")):
+    """SALES-22: the pipeline as the summary shows it (same range and My deals), with stage names and local days."""
+    f, start, end = _range_filter(user, start, end, mine, owner)
+    labels = await _labels()
+    rows = []
+    async for d in db.opportunities.find(f).sort("created_at", -1).limit(20000):
+        created = _aware(d.get("created_at"))
+        close = d.get("expected_close")
+        if isinstance(close, str):
+            try:
+                close = date.fromisoformat(close[:10])
+            except ValueError:
+                pass
+        rows.append({"number": d.get("number"), "title": d.get("title"), "customer_name": d.get("customer_name"),
+                     "stage": labels.get(d.get("stage"), d.get("stage")), "value_minor": d.get("value_minor") or 0,
+                     "currency": d.get("currency"), "owner": (d.get("owner") or {}).get("name"),
+                     "expected_close": close, "created": created.astimezone(TZ).date() if created else None})
+    await audit.log(user, "data.exported", "export", "opportunities",
+                    meta={"format": format, "rows": len(rows), "mine": mine, "start": start.isoformat(), "end": end.isoformat()})
+    fname = f"jbelite-pipeline-{start.isoformat()}-to-{end.isoformat()}.{format}"
+    if format == "csv":
+        body, mime = to_csv(rows, EXPORT_COLUMNS), "text/csv; charset=utf-8"
+    else:
+        body, mime = to_xlsx(rows, EXPORT_COLUMNS, "Sales pipeline"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(body, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@router.get("/summary")
+async def summary(user: dict = Depends(require("sales")), mine: bool = False, start: date | None = None,
+                  end: date | None = None, owner: str | None = None):
+    """Won / Lost / Active and the pass-through rate per stage for deals created in the range (Squadzip pipeline)."""
+    f, start, end = _range_filter(user, start, end, mine, owner)
     labels = await _labels()
     stale_before = now() - timedelta(days=await _stale_days())
     reached = [0, 0, 0, 0]
@@ -266,5 +307,5 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
                                    "link": f"/intel/deals?opp={oid}"}],
                             tags=[activity.activity_tag("lost_order" if changes["stage"] == "lost" else
                                                         "Proposal_Sent" if changes["stage"] == "quoted" else
-                                                        f"Stage_{changes['stage']}")])
+                                                        f"Stage_{changes['stage']}", auto=True)])
     return out(after)

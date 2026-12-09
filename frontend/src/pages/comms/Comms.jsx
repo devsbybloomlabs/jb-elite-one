@@ -14,6 +14,8 @@ import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextAre
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
 const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", complaint: "Complaint",
   invoice: "Invoice", general: "General", spam: "Spam" };
+/** "sales" -> "Sales" (stored keys shown as words). */
+const words = (s) => { const t = label(s); return t ? t[0].toUpperCase() + t.slice(1) : null; };
 const CHANNELS = [{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "viber", label: "Viber" },
   { value: "wechat", label: "WeChat" }];
 
@@ -67,7 +69,8 @@ function Inbox() {
   const dq = useDebounced(q);
   const { data, loading, error, reload } = useApi("/comms/messages", { q: dq || undefined, category: category || undefined,
     status: status || undefined, mine: mine || undefined });
-  const stats = useApi("/comms/stats");
+  // SALES-18: chip counts use the list's own filters (Assigned to me, status, search), so a count is what the chip opens
+  const stats = useApi("/comms/stats", { listed: true, q: dq || undefined, status: status || undefined, mine: mine || undefined });
   const counts = stats.data?.by_category || {};
   return (
     <>
@@ -77,7 +80,7 @@ function Inbox() {
         <Button variant={!category ? "primary" : "ghost"} onClick={() => setCategory("")}>All</Button>
         {CATEGORIES.map((c) => (
           <Button key={c} variant={category === c ? "primary" : "ghost"} onClick={() => setCategory(c)}>
-            {CAT_LABEL[c]}{counts[c] ? <span className="ml-1 text-xs opacity-70">{counts[c]}</span> : null}
+            {CAT_LABEL[c]}{stats.data ? <span className="ml-1 text-xs tabular-nums opacity-70">{counts[c] || 0}</span> : null}
           </Button>
         ))}
       </div>
@@ -226,8 +229,8 @@ function MessageDetail() {
             <KeyVals narrow items={[
               ["Category", m.category ? <span className="flex items-center gap-1"><Status value={m.category} /> {pct(m.confidence)}</span> : "-"],
               ["Status", <Status value={m.status} />],
-              ["Priority", m.priority],
-              ["Department", m.department],
+              ["Priority", words(m.priority)],
+              ["Department", words(m.department)],
               ["Owner", m.assigned_to?.name],
               ["Task due", m.task ? fmtDateTime(m.task.due_at) : null],
             ]} />
@@ -252,7 +255,7 @@ function MessageDetail() {
             <Card title="Quotation">
               {m.quotation ? (
                 <div className="space-y-2 text-sm">
-                  <p><Link className="font-mono text-jb-soft underline" to={`/sales/quotations/${m.quotation.id}`}>{m.quotation.number}</Link> <Status value={m.quotation.status} /></p>
+                  <div className="flex flex-wrap items-center gap-1.5"><Link className="font-mono text-jb-soft underline" to={`/sales/quotations/${m.quotation.id}`}>{m.quotation.number}</Link> <Status value={m.quotation.status} /></div>
                   <p className="tabular-nums">{fmtMoney(m.quotation.total_minor, m.quotation.currency)}</p>
                   <ul className="text-xs text-white/60">{m.quotation.lines.map((l) => <li key={l.sku}>{l.qty} x {l.sku}{l.shortfall ? ` (${l.shortfall} short)` : ""}</li>)}</ul>
                 </div>

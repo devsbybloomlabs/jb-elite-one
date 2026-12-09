@@ -34,11 +34,26 @@ class TaskIn(BaseModel):
     due_at: datetime | None = None
     priority: str = Field("normal", pattern="^(low|normal|high)$")
     status: str = Field("open", pattern="^(open|in_progress)$")
+    captured_at: datetime | None = None  # P20: when it was written, if it waited offline (the outbox stamps it)
 
     @field_validator("title", mode="before")
     @classmethod
     def _strip(cls, v):
         return v.strip() if isinstance(v, str) else v
+
+
+async def _assignee(assignee_id: str | None, user: dict) -> dict:
+    """The person a task goes to: the signed-in user unless another active colleague of the same company is named."""
+    if not assignee_id or assignee_id == user["_id"]:
+        return {"id": user["_id"], "name": user.get("name")}
+    u = await db.users.find_one({"_id": assignee_id, "kind": {"$ne": "customer"}, "active": {"$ne": False}},
+                                {"name": 1, "company_ids": 1})
+    if not u:
+        raise HTTPException(404, "Assignee not found")
+    mine_c, theirs = set(user.get("company_ids") or []), set(u.get("company_ids") or [])
+    if "*" not in mine_c and "*" not in theirs and not mine_c & theirs:
+        raise HTTPException(403, f"{u.get('name')} works in another company")
+    return {"id": u["_id"], "name": u.get("name")}
 
 
 @router.post("")
@@ -48,25 +63,17 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
         cust = await db.customers.find_one({"code": body.customer_code, **scope_filter(user)}, {"code": 1, "name": 1, "company_id": 1})
         if not cust:
             raise HTTPException(404, "Customer not found")
-    assignee = {"id": user["_id"], "name": user.get("name")}
-    if body.assignee_id and body.assignee_id != user["_id"]:
-        u = await db.users.find_one({"_id": body.assignee_id, "kind": {"$ne": "customer"}, "active": {"$ne": False}},
-                                    {"name": 1, "company_ids": 1})
-        if not u:
-            raise HTTPException(404, "Assignee not found")
-        mine_c, theirs = set(user.get("company_ids") or []), set(u.get("company_ids") or [])
-        if "*" not in mine_c and "*" not in theirs and not mine_c & theirs:
-            raise HTTPException(403, f"{u.get('name')} works in another company")
-        assignee = {"id": u["_id"], "name": u.get("name")}
+    assignee = await _assignee(body.assignee_id, user)
     if body.start_at and body.due_at and body.due_at < body.start_at:
         raise HTTPException(422, "The due date is before the start")
-    t = now()
+    occ = await offline.when(body.captured_at, "task_create")  # a task written offline keeps the time it was written
+    t = occ.at
     company_id = (cust or {}).get("company_id") or next((c for c in user.get("company_ids") or [] if c != "*"), None)
     doc = {"_id": new_id("tsk"), "title": body.title.strip(), "note": body.note, "kind": "manual",
            "customer_code": (cust or {}).get("code"), "department": (user.get("department") or "").lower() or None,
            "assigned_to": assignee, "priority": body.priority, "status": body.status, "start_at": body.start_at,
-           "due_at": body.due_at, "company_id": company_id, "created_by": actor(user), "created_at": t, "updated_at": t,
-           "started_at": t if body.status == "in_progress" else None, "hold_seconds": 0}
+           "due_at": body.due_at, "company_id": company_id, "created_by": actor(user), "created_at": t, "updated_at": occ.received_at,
+           "started_at": t if body.status == "in_progress" else None, "hold_seconds": 0, **occ.sets()}
     await db.tasks.insert_one(doc)
     await audit.log(user, "task.created", "task", doc["_id"], company_id=company_id)
     if assignee["id"] != user["_id"]:
@@ -90,6 +97,14 @@ def _aware_dt(d: datetime) -> datetime:
     return d if d.tzinfo else d.replace(tzinfo=now().tzinfo)
 
 
+def _not_before_created(task: dict, t: datetime) -> datetime:
+    """A status time never precedes the task's creation. An offline tick can carry a device time earlier than the
+    moment the server recorded the task (it was queued, or the phone clock was behind); the score card would then show
+    a negative duration, so the creation time is kept instead (the device time stays in `offline.captured_at`)."""
+    created = task.get("created_at")
+    return max(t, _aware_dt(created)) if created else t
+
+
 async def _late_done(task: dict, user: dict, occ, why: str) -> dict:
     """An offline "done" for a task that is already finished (or abandoned). Keep the first done, note this one on the
     task and for the owner, and answer 200 with `conflict`."""
@@ -107,12 +122,12 @@ async def _late_done(task: dict, user: dict, occ, why: str) -> dict:
 async def complete(task: dict, user: dict, occ) -> dict:
     """Mark a task done at `occ.at`. Shared by `/status` (done) and `/{tid}/done`. An offline write for a task that is
     already done keeps whichever was first and notes the other (200 with `conflict`); online keeps the plain 409."""
-    tid, t = task["_id"], occ.at
+    tid, t = task["_id"], _not_before_created(task, occ.at)
     if task["status"] in ("done", "abandoned"):
         if not occ.offline:
             raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
         prev = task.get("done_at")
-        if task["status"] == "done" and prev and occ.at < _aware_dt(prev):  # the offline one happened first
+        if task["status"] == "done" and prev and t < _aware_dt(prev):  # the offline one happened first
             await db.tasks.update_one({"_id": tid, "status": "done"}, {"$set": {"done_at": t, "done_by": actor(user),
                                       "offline": occ.stamp(), "received_at": occ.received_at},
                                       "$push": {"offline_notes": {"action": "done", "by": task.get("done_by"), "at": prev,
@@ -143,9 +158,7 @@ async def complete(task: dict, user: dict, occ) -> dict:
 @router.post("/{tid}/status")
 async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("comms", "edit"))):
     task = await get_scoped("tasks", tid, user, "Task")
-    if user["_id"] not in ((task.get("assigned_to") or {}).get("id"), (task.get("created_by") or {}).get("id")) \
-            and not await can(user, "comms", "approve"):
-        raise HTTPException(403, "Only the person the task is assigned to, its creator or a manager can change it")
+    await _may_change(task, user)
     occ = await offline.when(body.captured_at, f"task_{body.status}")
     if body.status == "done":
         return await complete(task, user, occ)
@@ -153,12 +166,12 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
         raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
     if body.status == task["status"]:
         return out(task)
-    t = occ.at
+    t = _not_before_created(task, occ.at)
     sets: dict = {"status": body.status, "updated_at": occ.received_at, **occ.sets()}
     inc = {}
     if task["status"] == "on_hold" and task.get("hold_since"):
         held = t - (task["hold_since"] if task["hold_since"].tzinfo else task["hold_since"].replace(tzinfo=t.tzinfo))
-        inc["hold_seconds"] = int(held.total_seconds())
+        inc["hold_seconds"] = max(0, int(held.total_seconds()))
         sets["hold_since"] = None
     if body.status == "on_hold":
         sets["hold_since"] = t
@@ -209,12 +222,14 @@ async def scorecard(user: dict = Depends(require("comms")), mine: bool = True, d
         else:
             counts[st] += 1
         created, started, done = (_aware(d.get(k), t) for k in ("created_at", "started_at", "done_at"))
-        if started and created:
+        # a duration below zero is a bad row (an older offline tick stamped before the task was recorded): skip it
+        # rather than let it drag the averages negative
+        if started and created and started >= created:
             resp.append((started - created).total_seconds())
-        if done and created:
+        if done and created and done >= created:
             complete.append((done - created).total_seconds())
-            if started:
-                resol.append((done - started).total_seconds())
+        if done and started and done >= started and (not created or started >= created):
+            resol.append((done - started).total_seconds())
         if d.get("hold_seconds"):
             hold.append(d["hold_seconds"])
     avg = (lambda xs: sum(xs) / len(xs) if xs else None)
@@ -224,3 +239,85 @@ async def scorecard(user: dict = Depends(require("comms")), mine: bool = True, d
             "abandoned_rate": pct(counts["abandoned"]), "late_rate": pct(counts["late"]),
             "avg_complete_hours": _hours(avg(complete)), "avg_response_hours": _hours(avg(resp)),
             "avg_resolution_hours": _hours(avg(resol)), "avg_hold_hours": _hours(avg(hold))}
+
+
+async def _may_change(task: dict, user: dict):
+    if user["_id"] not in ((task.get("assigned_to") or {}).get("id"), (task.get("created_by") or {}).get("id")) \
+            and not await can(user, "comms", "approve"):
+        raise HTTPException(403, "Only the person the task is assigned to, its creator or a manager can change it")
+
+
+@router.get("/{tid}")
+async def get_task(tid: str, user: dict = Depends(require("comms"))):
+    """One task with its customer name, so a manual task (no message or visit behind it) can be opened and read."""
+    task = await get_scoped("tasks", tid, user, "Task")
+    d = out(task)
+    if task.get("customer_code"):
+        c = await db.customers.find_one({"code": task["customer_code"]}, {"name": 1})
+        d["customer_name"] = (c or {}).get("name")
+    d["status_label"] = LABELS.get(task.get("status"), task.get("status"))
+    d["can_edit"] = task.get("status") in ACTIVE and await can(user, "comms", "edit") and (
+        user["_id"] in ((task.get("assigned_to") or {}).get("id"), (task.get("created_by") or {}).get("id"))
+        or await can(user, "comms", "approve"))
+    return d
+
+
+class TaskEdit(BaseModel):
+    """Only the fields sent change. `customer_code` "" clears the customer; due/start null clear the date."""
+    title: str | None = Field(None, min_length=2, max_length=160)
+    note: str | None = Field(None, max_length=4000)
+    customer_code: str | None = None
+    assignee_id: str | None = None
+    start_at: datetime | None = None
+    due_at: datetime | None = None
+    priority: str | None = Field(None, pattern="^(low|normal|high)$")
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+@router.patch("/{tid}")
+async def edit_task(tid: str, body: TaskEdit, user: dict = Depends(require("comms", "edit"))):
+    """Edit a task that is still active (title, note, customer, owner, dates, priority)."""
+    task = await get_scoped("tasks", tid, user, "Task")
+    await _may_change(task, user)
+    if task["status"] not in ACTIVE:
+        raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
+    sent = body.model_dump(exclude_unset=True)
+    sets: dict = {}
+    for k in ("title", "note", "start_at", "due_at", "priority"):
+        if k in sent:
+            if k in ("title", "priority") and sent[k] is None:
+                continue
+            sets[k] = sent[k]
+    if "customer_code" in sent:
+        if sent["customer_code"]:
+            cust = await db.customers.find_one({"code": sent["customer_code"], **scope_filter(user)}, {"code": 1})
+            if not cust:
+                raise HTTPException(404, "Customer not found")
+            sets["customer_code"] = cust["code"]
+        else:
+            sets["customer_code"] = None
+    if sent.get("assignee_id"):
+        sets["assigned_to"] = await _assignee(sent["assignee_id"], user)
+    start, due = sets.get("start_at", task.get("start_at")), sets.get("due_at", task.get("due_at"))
+    if start and due and _aware_dt(due) < _aware_dt(start):
+        raise HTTPException(422, "The due date is before the start")
+    if not sets:
+        return await get_task(tid, user)
+    sets["updated_at"] = now()
+    res = await db.tasks.update_one({"_id": tid, "status": {"$in": ACTIVE}}, {"$set": sets})
+    if not res.modified_count and not res.matched_count:
+        raise HTTPException(409, "The task changed meanwhile; reload it")
+    await audit.log(user, "task.edited", "task", tid, before={k: task.get(k) for k in sets if k != "updated_at"},
+                    after={k: v for k, v in sets.items() if k != "updated_at"}, company_id=task.get("company_id"))
+    new_owner = sets.get("assigned_to")
+    if new_owner and new_owner["id"] not in (user["_id"], (task.get("assigned_to") or {}).get("id")):
+        await activity.post("task_assigned", user=user, module="comms", company_id=task.get("company_id"),
+                            title=f"Assigned a task to {new_owner['name']}: {sets.get('title') or task['title']}",
+                            mentions=[new_owner], refs=[{"type": "task", "id": tid, "label": sets.get("title") or task["title"],
+                                                         "link": "/comms/tasks"}],
+                            key=f"task_assigned:{tid}:{new_owner['id']}")
+    return await get_task(tid, user)

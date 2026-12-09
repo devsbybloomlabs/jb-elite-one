@@ -50,7 +50,7 @@ test.describe("AI comms inbox", () => {
     await page.getByRole("option", { name: "Invoice" }).click();
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByText("Re-sorted and routed")).toBeVisible();
-    await expect(page.getByText("finance", { exact: true })).toBeVisible();
+    await expect(page.getByText("Finance", { exact: true })).toBeVisible();   // SALES-27: department shows as a word
   });
 
   test("COM-04 a complaint reply needs a manager before it is sent", async ({ page, request, browser }) => {

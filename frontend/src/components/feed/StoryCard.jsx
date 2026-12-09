@@ -48,6 +48,9 @@ export function snippet(text, n = 40) {
 }
 
 export const tagHref = (slug) => `/tags/${encodeURIComponent(slug)}`;
+/** SALES-27: a tag the system or a report template put on a post (`auto` from the API) reads as words ("#lost_order"
+ *  shows "#Lost order"). Tags a person typed keep the writer's spelling. */
+export const tagWords = (label) => { const t = String(label || "").replace(/_/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
 
 /** Text with #ziptags turned into links to their tag page. */
 export function TagText({ text }) {
@@ -308,7 +311,7 @@ export default function StoryCard({ post }) {
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-[14px]">
             {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link>)}
             {shownTags.map((t) => (
-              <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">#{t.label}</Link>
+              <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">#{t.auto ? tagWords(t.label) : t.label}</Link>
             ))}
           </p>
         )}

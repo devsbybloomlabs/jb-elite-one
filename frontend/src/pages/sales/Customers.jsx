@@ -53,7 +53,7 @@ export default function Customers() {
           <Button info="Paste from sheet" variant="ghost" onClick={() => setPaste(true)}>Paste from sheet</Button>
           <Button onClick={() => setOpen(true)}><Plus size={15} /> New customer</Button>
         </>} />
-      <BatchPaste entity="customer" label="customers" columns="name, industry, country, payment_terms_days, currency, address" open={paste} onOpenChange={setPaste} />
+      <BatchPaste entity="customer" label="customers" columns="Name, Industry, Country, Payment terms (days), Currency, Address" open={paste} onOpenChange={setPaste} />
       <Input aria-label="Search customers" placeholder="Search by name, code or industry" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
       <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="customers"
         onRowClick={(c) => nav(`/sales/customers/${c.code}`)}

@@ -17,6 +17,18 @@ DEFAULT_MISSED = {"top_customer_no_visit_days": 60, "open_quote_no_visit_days": 
                   "lapsed_order_days": 180}
 
 
+def day_words(v) -> str:
+    """'2027-03-10' (or a date/datetime) -> 'Mar 10, 2027' for text people read (SALES-21). Unreadable values pass through."""
+    if isinstance(v, str):
+        try:
+            v = date.fromisoformat(v[:10])
+        except ValueError:
+            return v
+    if isinstance(v, date):
+        return f"{v.strftime('%b')} {v.day}, {v.year}"
+    return str(v or "")
+
+
 def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """Great-circle distance in metres (haversine)."""
     r = 6_371_000

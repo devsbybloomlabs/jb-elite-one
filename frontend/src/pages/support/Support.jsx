@@ -146,6 +146,20 @@ function LinkContact({ conv, onOpenChange, onDone }) {
   );
 }
 
+// SALES-27: audit actions in words ("support.ai_paused" read "ai paused")
+const AUDIT_TEXT = {
+  "support.ai_paused": "AI paused, staff took over", "support.ai_resumed": "AI resumed", "support.client_verified": "Sender verified",
+  "support.reply": "Replied", "support.request": "Request received", "support.resolved": "Marked resolved",
+  "support.technical_answer": "AI answered a technical question", "support.action.create_ticket": "Ticket opened",
+  "support.action.order_status": "Order status shared", "support.action.request_reschedule": "Reschedule requested",
+  "support.action.technical_query": "Technical question passed on",
+};
+const auditText = (a) => {
+  if (AUDIT_TEXT[a]) return AUDIT_TEXT[a];
+  const t = (a || "").replace(/^support\.(action\.)?/, "").replace(/[._]/g, " ").replace(/\bai\b/g, "AI").trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : "-";
+};
+
 function ConversationDetail() {
   const { id } = useParams();
   const { can } = useAuth();
@@ -163,7 +177,7 @@ function ConversationDetail() {
   const sla = c.sla?.[0];
   return (
     <>
-      <PageHeader title={c.client?.customer_code ? <Link className="hover:underline" to={`/sales/customers/${c.client.customer_code}`}>{c.client.customer_name}</Link> : "Unverified Teams sender"} sub={`${c.client?.name || c.sender_name} · Teams chat ${c.chat_id}`}
+      <PageHeader title={c.client?.customer_code ? <Link className="hover:underline" to={`/sales/customers/${c.client.customer_code}`}>{c.client.customer_name}</Link> : "Unverified Teams sender"} sub={`${c.client?.name || c.sender_name} · Teams chat${c.created_at ? ` since ${fmtDateTime(c.created_at)}` : ""}`}
         actions={<>
           <Link to="/support"><Button variant="ghost">Back</Button></Link>
           {can("support", "edit") && (c.ai_paused
@@ -200,7 +214,8 @@ function ConversationDetail() {
               ["Within target", sla?.within_target == null ? "-" : sla.within_target ? "Yes" : "No"],
             ]} />
             {c.escalation_reason && <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{c.escalation_reason}</p>}
-            {c.client && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" />Verified client: {c.client.name} (<Link className="underline" to={`/sales/customers/${c.client.customer_code}`}>{c.client.customer_code}</Link>)</p>}
+            {c.client && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>Verified client: {c.client.name} (<Link className="underline" to={`/sales/customers/${c.client.customer_code}`}>{c.client.customer_name || c.client.customer_code}</Link>)</span></p>}
             {c.client && can("support", "approve") && (
               <Button variant="ghost" className="mt-3" onClick={() => setUnlinking(true)}>Unlink Teams account</Button>
             )}
@@ -214,7 +229,7 @@ function ConversationDetail() {
             <ol className="max-h-80 space-y-1.5 overflow-y-auto text-xs">
               {c.timeline.map((a) => (
                 <li key={a.id} className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{fmtDateTime(a.at)}</span>
-                  <span>{a.action.replace("support.", "").replace(/_/g, " ")}</span><span className="text-white/40">{a.actor?.name}</span></li>
+                  <span>{auditText(a.action)}</span><span className="text-white/40">{a.actor?.name}</span></li>
               ))}
             </ol>
           </Card>

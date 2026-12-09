@@ -8,6 +8,7 @@ and shows what would be created; commit creates them; undo within 10 minutes rem
 
 import csv
 import io
+import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -133,7 +134,18 @@ def _rows(body: BatchIn) -> list[dict]:
         raise HTTPException(422, "Paste rows with a header row first")
     delim = "\t" if "\t" in body.text.splitlines()[0] else ","
     rdr = csv.DictReader(io.StringIO(body.text.strip()), delimiter=delim)
-    return [{(k or "").strip().lower().replace(" ", "_"): (v or "").strip() for k, v in r.items()} for r in rdr]
+    return [{_header(k): (v or "").strip() for k, v in r.items()} for r in rdr]
+
+
+# SALES-28: a sheet's header may say "Payment terms (days)" or "Terms"; all land on the field name
+HEADER_ALIASES = {"payment_terms": "payment_terms_days", "terms": "payment_terms_days", "terms_days": "payment_terms_days",
+                  "customer": "name", "customer_name": "name", "company": "company_id", "account_owner": "account_owner_email",
+                  "lead_time": "lead_time_days"}
+
+
+def _header(k: str | None) -> str:
+    key = re.sub(r"[^a-z0-9]+", "_", (k or "").strip().lower()).strip("_")
+    return HEADER_ALIASES.get(key, key)
 
 
 async def _validate_customer(r: dict, user: dict) -> tuple[dict | None, str | None]:
@@ -149,7 +161,7 @@ async def _validate_customer(r: dict, user: dict) -> tuple[dict | None, str | No
     try:
         terms = int(r.get("payment_terms_days") or 30)
     except ValueError:
-        return None, "payment_terms_days must be a number"
+        return None, "Payment terms must be a whole number of days"
     return {"name": name, "company_id": company, "country": (r.get("country") or company.split("-")[-1] or "PH").upper()[:2],
             "industry": r.get("industry") or None, "address": r.get("address") or None, "payment_terms_days": terms,
             "currency": (r.get("currency") or "PHP").upper(), "account_owner_email": r.get("account_owner_email") or None,

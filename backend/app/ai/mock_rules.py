@@ -165,7 +165,9 @@ def visit_minutes(prompt: str) -> dict:
         nba.append(f"Offer replacement or upgrade for equipment due: {due}")
     summary = sentences[0] if sentences else "No notes captured."
     if opps or actions or forecast:
-        summary += f" {len(opps)} quotation request(s), {len(actions)} action item(s), {len(forecast)} forecast signal(s)."
+        # SALES-29: counted in words ("1 quotation request, 2 action items"), and only what there is
+        counts = [(len(opps), "quotation request"), (len(actions), "action item"), (len(forecast), "forecast signal")]
+        summary += " " + ", ".join(f"{n} {w}{'' if n == 1 else 's'}" for n, w in counts if n) + "."
     return {"summary": summary[:600], "discussed": sentences[:8], "decisions": [s for s in sentences if "agreed" in s.lower()],
             "action_items": actions, "opportunities": opps, "forecast": forecast, "next_best_actions": nba,
             "confidence": 0.86 if (opps or actions or forecast) else 0.5}

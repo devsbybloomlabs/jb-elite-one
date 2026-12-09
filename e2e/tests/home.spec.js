@@ -32,7 +32,7 @@ test.describe("P11 Home feed", () => {
     await page.getByRole("button", { name: "Post", exact: true }).click();
     const post = page.locator("[data-post]").filter({ hasText: word }).first();
     await expect(post).toBeVisible();
-    await expect(post.getByText("Phone call")).toBeVisible();
+    await expect(post.getByText("Phone call", { exact: true })).toBeVisible();
     await post.getByRole("link", { name: `#${word}` }).click();
     await expect(page).toHaveURL(new RegExp(`/tags/activity(:|%3A)${word.toLowerCase()}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${word}`);
@@ -81,7 +81,9 @@ test.describe("P11 Home feed", () => {
     const s = page.getByRole("region", { name: "Pipeline summary" });
     for (const t of ["Won", "Lost", "Active", "Passed"]) await expect(s.getByText(t, { exact: true })).toBeVisible();
     await expect(s.getByRole("list", { name: "Pass-through by stage" })).toContainText("RFQ received", { timeout: 20000 });
-    await expect(s.getByRole("link", { name: "Export to XLS" })).toHaveAttribute("href", /export\/opportunities\?format=xlsx/);
+    // SALES-22: the export follows the range and My deals, so it downloads through the API rather than a plain link
+    const [download] = await Promise.all([page.waitForEvent("download"), s.getByRole("button", { name: "Export to XLS" }).click()]);
+    expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
   });
 
   test("P11 SAL-01 customer Stories tab: post about the customer and see it in its history", async ({ page, request }) => {

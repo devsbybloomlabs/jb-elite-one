@@ -31,6 +31,7 @@ QUICKTAGS = ["Noted", "Follow up", "Approved", "Great job", "Call me", "Needs ph
 def _post_out(d: dict) -> dict:
     p = out(d)
     p.pop("key", None)
+    p["tags"] = svc.with_auto(p.get("tags"))  # SALES-27: older posts' system tags read as words too
     return p
 
 
@@ -117,13 +118,13 @@ async def _report(template_key: str, answers_raw: str | None, customer_code: str
     if not isinstance(answers, dict):
         raise HTTPException(422, "answers must be an object")
     tpl = _with_required_company(tpl)
-    tags, fields = [svc.activity_tag(tpl["tag"])], []
+    tags, fields = [svc.activity_tag(tpl["tag"], auto=True)], []
     for f in tpl["fields"]:
         val = answers.get(f["key"])
         if f["type"] == "checkbox_group":
             wanted = {str(x).lower() for x in (val or [])}
             picked = [o for o in f.get("options", []) if o["tag"].lower() in wanted or o["label"].lower() in wanted]
-            tags += [svc.activity_tag(o["tag"]) for o in picked]
+            tags += [svc.activity_tag(o["tag"], auto=True) for o in picked]
             if picked:
                 fields.append({"key": f["key"], "label": f["label"], "value": [o["label"] for o in picked]})
         elif f["type"] == "company":  # the company is the post's customer, tagged separately
@@ -396,7 +397,9 @@ async def home(user: dict = Depends(current_user)):
                                    "status": {"$ne": "cancelled"}}).sort("planned_at", 1).limit(100):
         itinerary.append({"type": "visit", "id": v["_id"], "title": v.get("customer_name"), "at": v.get("planned_at"),
                           "done": v["status"] in ("checked_in", "completed"), "link": f"/field/visits/{v['_id']}"})
-    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end}}).sort("due_at", 1).limit(100):
+    # SALES-35: an abandoned task is not part of the day (done ones stay, ticked)
+    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end},
+                                  "status": {"$ne": "abandoned"}}).sort("due_at", 1).limit(100):
         itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
                           "done": t["status"] == "done", "link": "/comms/tasks"})
 

@@ -28,7 +28,8 @@ test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
     await expect(page.getByRole("heading", { name: "Inbound", exact: true })).toBeVisible();
     const connect = page.getByRole("region", { name: "BloomConnect inbox" });
     await expect(connect.getByText("Powered by Bloom DevLabs")).toBeVisible();
-    await expect(connect.locator('iframe[title="BloomConnect inbox"]')).toBeAttached();
+    // SALES-14: a product that refuses to be framed (CSP frame-ancestors) shows the error state at once instead of a blank frame
+    await expect(connect.locator('iframe[title="BloomConnect inbox"]').or(connect.getByRole("alert"))).toBeAttached();
     await expect(page.getByRole("heading", { name: "Recent inbound" })).toBeVisible();
   });
 

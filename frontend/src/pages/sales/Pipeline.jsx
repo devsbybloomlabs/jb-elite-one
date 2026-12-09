@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { api, exportUrl } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
+import { useMyCompanies } from "@/lib/companies";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
@@ -13,7 +14,11 @@ import BloomLaunchers from "@/components/bloom/BloomLaunchers";
 
 /** `stage` is the column whose + was pressed: the deal starts there (a new lead or RFQ is set by the API itself). */
 function NewOpportunity({ open, onOpenChange, onDone, stage }) {
-  const [f, setF] = useState({ customer_code: "", title: "", value: "", currency: "PHP", reference: "" });
+  // SALES-23: a new deal starts in the person's own company currency (SGD for Singapore), not always PHP
+  const home = useMyCompanies()[0]?.currency || "PHP";
+  const blank = () => ({ customer_code: "", title: "", value: "", currency: home, reference: "" });
+  const [f, setF] = useState(blank);
+  useEffect(() => { if (open && !f.customer_code && !f.title) setF((x) => ({ ...x, currency: home })); }, [open, home]); // eslint-disable-line react-hooks/exhaustive-deps
   const [items, setItems] = useState([]);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -28,7 +33,7 @@ function NewOpportunity({ open, onOpenChange, onDone, stage }) {
       if (stage === "quoted") await api.patch(`/opportunities/${made.data.id}`, { stage });
       return made;
     }, "Opportunity added");
-    if (r) { onOpenChange(false); setF({ customer_code: "", title: "", value: "", currency: "PHP", reference: "" }); setItems([]); onDone(r.data); }
+    if (r) { onOpenChange(false); setF(blank()); setItems([]); onDone(r.data); }
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New opportunity" busy={busy === "save"} onSubmit={submit}
@@ -65,6 +70,23 @@ function Summary({ mine, refresh }) {
   const [more, setMore] = useState(false);  // phones: the stage breakdown and range stay one tap away so the board is the first thing seen
   const start = localToday(new Date(Date.now() - (Number(days) - 1) * 86400000));
   const { data } = useApi("/opportunities/summary", { mine, start, refresh });
+  // SALES-22: the export follows the range and My deals shown here, with stage names and local days
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const r = await api.get("/opportunities/export", { params: { mine, start, format: "xlsx" }, responseType: "blob" });
+      const name = /filename="([^"]+)"/.exec(r.headers?.["content-disposition"] || "")?.[1] || "jbelite-pipeline.xlsx";
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const fig = (n, label, tone = "text-white", short) => (
     <div>
       <p className={`text-[24px] font-semibold leading-none tracking-tight tabular-nums md:text-[30px] ${tone}`}>{n ?? "–"}</p>
@@ -82,9 +104,10 @@ function Summary({ mine, refresh }) {
           className="col-span-4 min-h-11 rounded-full text-[13px] font-semibold text-jb-soft md:hidden">{more ? "Hide details" : "Range and stages"}</button>
         <div className={`${more ? "col-span-4 flex" : "hidden"} items-center gap-2 md:ml-auto md:flex`}>
           <Select aria-label="Date range" value={days} onChange={(e) => setDays(e.target.value)} options={RANGES} />
-          <a href={exportUrl("opportunities", "xlsx")} className="rounded-full px-4 py-2 text-[14px] font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white">
-            Export to XLS
-          </a>
+          <button type="button" onClick={download} disabled={busy} aria-busy={busy}
+            className="rounded-full px-4 py-2 text-[14px] font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white disabled:opacity-50">
+            {busy ? "Exporting…" : "Export to XLS"}
+          </button>
         </div>
       </div>
       {data && (
@@ -134,7 +157,9 @@ export default function Pipeline() {
   return (
     <>
       <PageHeader title="Sales pipeline" sub="Leads, customer RFQs, quotations and POs in one place. Drag a deal to move it to another stage."
-        actions={<div className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:px-0 sm:pb-0 [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden">
+        // SALES-31: on a phone the actions wrap (New opportunity on its own row, the two Bloom buttons side by side)
+        // instead of scrolling off the right edge with nothing to say there is more
+        actions={<div className="flex w-full flex-wrap gap-2 sm:w-auto max-sm:[&>button:first-child]:basis-full max-sm:[&>button]:flex-1">
           {can("sales", "create") && <Button onClick={() => setAdding("lead")}><Plus size={15} /> New opportunity</Button>}
           <BloomLaunchers />
         </div>} />

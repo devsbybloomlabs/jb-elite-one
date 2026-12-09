@@ -18,7 +18,7 @@ export default function EquipmentDue() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="installed_equipment" empty="Nothing due in this window."
         onRowClick={(e) => nav(`/sales/customers/${e.customer_code}`)}
         columns={[
-          { key: "replacement_date", label: "Due", render: (e) => <span className="whitespace-nowrap">{day(e.replacement_date)}</span> }, { key: "customer_code", label: "Customer", className: "whitespace-nowrap font-mono text-xs" },
+          { key: "replacement_date", label: "Due", render: (e) => <span className="whitespace-nowrap">{day(e.replacement_date)}</span> }, { key: "customer_name", label: "Customer", render: (e) => e.customer_name || e.customer_code },
           { key: "model", label: "Model" }, { key: "serial_no", label: "Serial", className: "whitespace-nowrap font-mono text-xs" },
           { key: "install_date", label: "Installed", render: (e) => <span className="whitespace-nowrap">{day(e.install_date)}</span> }, { key: "upgrade_note", label: "Plan" },
         ]} />

@@ -121,12 +121,14 @@ const Card = memo(function Card({ o, staleDays, canDrag, gapBefore, lifted, sett
   );
 });
 
-function Column({ col, items, deals, staleDays, canDrag, slot, ctx, activeId, settling, dragging, listRef, colRef, shown, filtered }) {
+function Column({ col, items, deals, staleDays, canDrag, slot, ctx, activeId, settling, dragging, listRef, colRef, loaded, filtered }) {
   const target = slot?.stage === col.key;
   const closedHint = dragging && target && (col.key === "won" || col.key === "lost");
   const blocked = dragging && col.key === "won";
   const gapH = slot?.height || 0;
-  const hidden = filtered ? Math.max(0, col.count - shown) : 0;
+  // SALES-25: the board loads the most recent deals per column; say so only when the column holds more than that
+  // (a filter that hides deals is not "showing some of them": an empty filtered column says "No matching deals")
+  const hidden = Math.max(0, col.count - loaded);
   return (
     <section ref={colRef} data-col={col.key} aria-label={col.label}
       className={`pl-col pl-col-snap flex h-full w-[84vw] shrink-0 flex-col rounded-[22px] bg-white/[0.04] md:w-[296px] ${target && !blocked ? "is-target" : ""} ${blocked ? "is-blocked" : ""}`}>
@@ -155,7 +157,7 @@ function Column({ col, items, deals, staleDays, canDrag, slot, ctx, activeId, se
             {filtered ? "No matching deals" : dragging ? "Drop a deal here" : `Nothing in ${col.label} yet`}
           </li>
         )}
-        {hidden > 0 && <li className="px-2 py-2 text-center text-[12px] text-white/35">Showing {shown} of {col.count}. Search to narrow the list.</li>}
+        {hidden > 0 && <li className="px-2 py-2 text-center text-[12px] text-white/35">{filtered ? `Searched the ${loaded} most recent of ${col.count}.` : `Showing the ${loaded} most recent of ${col.count}.`}</li>}
       </ul>
     </section>
   );
@@ -411,7 +413,7 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
             const ids = (layout[col.key] || []).filter((id) => deals[id] && (!filtered || matches(deals[id]) || id === activeId));
             return (
               <Column key={col.key} col={col} items={ids} deals={deals} staleDays={data.stale_days} canDrag={canEdit} slot={slot} ctx={ctx}
-                activeId={activeId} settling={settling} dragging={dragging} filtered={filtered} shown={ids.length}
+                activeId={activeId} settling={settling} dragging={dragging} filtered={filtered} loaded={(layout[col.key] || []).filter((id) => deals[id]).length}
                 colRef={(el) => { colEls.current[col.key] = el; }} listRef={(el) => { listEls.current[col.key] = el; }} />
             );
           })}

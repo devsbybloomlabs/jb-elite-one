@@ -32,13 +32,9 @@ router = APIRouter(prefix="/comms", tags=["comms"])
 LIST_FIELDS = {"body": 0, "actions": 0, "entities": 0}
 
 
-@router.get("/messages")
-async def list_messages(user: dict = Depends(require("comms")), q: str | None = None, category: str | None = None,
-                        status: str | None = None, mine: bool = False, channel: str | None = None,
-                        limit: int = Query(100, ge=1, le=500), skip: int = Query(0, ge=0)):
+def _message_filter(user: dict, q: str | None, status: str | None, mine: bool, channel: str | None) -> dict:
+    """The inbox list's filter (category aside), shared with /stats so a category count is what its chip opens."""
     f = {**scope_filter(user), **search(q, "subject", "from_email", "from_name", "summary")}
-    if category:
-        f["category"] = category
     if status:
         f["status"] = status
     elif not q:
@@ -47,16 +43,30 @@ async def list_messages(user: dict = Depends(require("comms")), q: str | None = 
         f["channel"] = channel
     if mine:
         f["assigned_to.id"] = user["_id"]
+    return f
+
+
+@router.get("/messages")
+async def list_messages(user: dict = Depends(require("comms")), q: str | None = None, category: str | None = None,
+                        status: str | None = None, mine: bool = False, channel: str | None = None,
+                        limit: int = Query(100, ge=1, le=500), skip: int = Query(0, ge=0)):
+    f = _message_filter(user, q, status, mine, channel)
+    if category:
+        f["category"] = category
     total = await db.messages.count_documents(f)
     items = [out(m) async for m in db.messages.find(f, LIST_FIELDS).sort("received_at", -1).skip(skip).limit(limit)]
     return {"items": items, "total": total}
 
 
 @router.get("/stats")
-async def stats(user: dict = Depends(require("comms"))):
+async def stats(user: dict = Depends(require("comms")), mine: bool = False, q: str | None = None,
+                status: str | None = None, channel: str | None = None, listed: bool = False):
+    """`listed=true` (the Inbox chips) counts each category with the list's own filters (mine, status, search), so the
+    number on a chip is what it opens (SALES-18). Without it: open messages company-wide, as before."""
     f = scope_filter(user)
+    match = _message_filter(user, q, status, mine, channel) if listed else {**f, "status": {"$nin": ["closed", "spam"]}}
     by_cat = {r["_id"]: r["n"] async for r in db.messages.aggregate([
-        {"$match": {**f, "status": {"$nin": ["closed", "spam"]}}}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}])}
+        {"$match": match}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}])}
     by_status = {r["_id"]: r["n"] async for r in db.messages.aggregate([
         {"$match": f}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
     mine = await db.tasks.count_documents({"assigned_to.id": user["_id"], "status": {"$in": ACTIVE_TASKS}})

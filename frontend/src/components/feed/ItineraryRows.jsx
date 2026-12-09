@@ -55,7 +55,8 @@ export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onD
   return (
     <section aria-label="Itineraries">
       <h3 className="text-[17px] font-bold leading-snug text-white">
-        {heading === "completed" ? `${doneCount}/${n} Itineraries Completed Today` : `${n} ${n === 1 ? "Itinerary" : "Itineraries"} Today`}
+        {/* SALES-35: sentence case, like every other heading */}
+        {heading === "completed" ? `${doneCount} of ${n} ${n === 1 ? "itinerary" : "itineraries"} done today` : `${n} ${n === 1 ? "itinerary" : "itineraries"} today`}
       </h3>
       {!n && <p className="mt-2 text-[14px] text-white/60">No visits or tasks due today.</p>}
       <ul className="mt-3 grid gap-2">

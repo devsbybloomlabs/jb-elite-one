@@ -2,6 +2,7 @@ import { useState } from "react";
 import { fmtWhole } from "@/lib/format";
 import { fmtDay } from "../service/common";
 import { useApi } from "@/lib/useApi";
+import { useMyCompanies } from "@/lib/companies";
 import { Alert, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 
@@ -37,11 +38,17 @@ export default function Targets() {
   const [period, setPeriod] = useState(opts[0].value);
   const { data, error, loading } = useApi("/field/targets", { period });
   const rows = data?.rows?.map((r) => ({ ...r, id: r.rep.id }));
+  // SALES-23: targets, actuals and commission are kept in PHP, the group currency. Say so, and name the person's own
+  // currency when it is not PHP, so an SGD rep does not read these as SGD.
+  const own = [...new Set(useMyCompanies().map((c) => c.currency).filter((c) => c && c !== "PHP"))];
   return (
     <>
       <PageHeader title="Targets and commission forecast" sub="Sales targets against actual POs per rep, with forecast commission."
         actions={<Select aria-label="Period" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} options={opts} />} />
       <Alert>{error}</Alert>
+      <p className="mb-3 text-[13px] text-white/60">
+        {`All amounts are PHP group equivalents${own.length ? `: sales in ${own.join(" and ")} are converted to PHP at today's rate` : ""}.`}
+      </p>
       <DataTable rows={rows} loading={loading} empty="No reps in your scope."
         columns={[
           { key: "rep", label: "Rep", render: (r) => r.rep.name },
