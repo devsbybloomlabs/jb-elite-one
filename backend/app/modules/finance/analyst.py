@@ -16,7 +16,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
-from app.modules.common import AI_USER, out, PhpConverter
+from app.modules.common import AI_USER, ensure_company, out, PhpConverter
 from app.modules.finance import ledger
 from app.modules.finance.common import ACC, DEFAULT_FINANCE_ALERTS
 from app.modules.finance.reports import GROUP, budget_vs_actual_data
@@ -102,7 +102,7 @@ async def compute_flags(user: dict) -> dict:
                  "first_week_below": low[0]["start"] if low else None, "weeks_below": len(low)}
     return {"overdue": overdue[:20], "overdue_total_php_minor": sum(o["php_minor"] for o in overdue),
             "overdue_count": len(overdue), "variances": variances[:20], "cash_risk": cash_risk,
-            "period": bva["period"]}
+            "period": bva["period"], "variance_threshold_pct": bva.get("threshold_pct")}
 
 
 def _facts(flags: dict) -> str:
@@ -151,10 +151,20 @@ async def nightly() -> dict:
 jobs.register("finance_analyst", nightly, description="Financial analyst flags (AI-05)", hour=6, minute=30)
 
 
+def narrowed(user: dict, company_id: str | None) -> dict:
+    """FIN-13: the Treasury business picker. The same user, seeing only the picked company (which they must be
+    allowed), so every figure, flag and stored run follows the picker."""
+    if not company_id:
+        return user
+    ensure_company(user, company_id)
+    return {**user, "company_ids": [company_id]}
+
+
 @router.get("/insights")
-async def latest(user: dict = Depends(require("finance"))):
+async def latest(user: dict = Depends(require("finance")), company_id: str | None = None):
     """Latest analyst run for exactly this user's companies (a run is never shown to a wider or narrower
-    scope); made on demand when none exists yet today."""
+    scope), or for the one company picked; made on demand when none exists yet today."""
+    user = narrowed(user, company_id)
     since = datetime.combine(local_today(), time.min, tzinfo=timezone.utc)
     doc = await db.finance_insights.find_one({"scope_key": scope_key(user), "at": {"$gte": since}}, sort=[("at", -1)])
     if not doc:
@@ -163,12 +173,13 @@ async def latest(user: dict = Depends(require("finance"))):
 
 
 @router.post("/insights/run")
-async def run_now(user: dict = Depends(require("finance"))):
-    return out(await run(user))
+async def run_now(user: dict = Depends(require("finance")), company_id: str | None = None):
+    return out(await run(narrowed(user, company_id)))
 
 
 @router.get("/overview")
-async def overview(user: dict = Depends(require("finance"))):
+async def overview(user: dict = Depends(require("finance")), company_id: str | None = None):
+    user = narrowed(user, company_id)
     php = PhpConverter()
     sf = scope_filter(user)
     t = local_today().isoformat()

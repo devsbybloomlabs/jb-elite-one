@@ -104,3 +104,17 @@ def test_fin15_summary_equity_earnings_split_so_the_period_row_equals_net_profit
         assert rows["period_earnings"]["amount_minor"] == net
     assert s["balance_sheet"]["balanced"]
     assert not any(r["name"] == "Earnings to date" for r in s["balance_sheet"]["equity"]["rows"])
+
+
+# ---------- FIN-13 / FIN-14 ----------
+
+def test_fin13_insights_follow_the_business_picker():
+    all_ = ok(requests.get(f"{BASE}/finance/overview", headers=h("finance")))
+    ph = ok(requests.get(f"{BASE}/finance/overview", headers=h("finance"), params={"company_id": "JBE-PH"}))
+    assert ph["receivables_php_minor"] <= all_["receivables_php_minor"]
+    assert set(ph["cash_by_company"]) == {"JBE-PH"}
+    ins = ok(requests.get(f"{BASE}/finance/insights", headers=h("finance"), params={"company_id": "JBE-PH"}))
+    assert ins["scope_key"] == "JBE-PH" and all(o["company_id"] == "JBE-PH" for o in ins["flags"]["overdue"])
+    assert "variance_threshold_pct" in ins["flags"]
+    # an accountant cannot widen their view through the picker
+    assert requests.get(f"{BASE}/finance/overview", headers=h("accountant"), params={"company_id": "JBE-TH"}).status_code == 403

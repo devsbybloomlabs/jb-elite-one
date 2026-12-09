@@ -7,13 +7,16 @@ import { Card, Status, useAction } from "@/components/biz";
 import { Figure, compact, php } from "./common";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import { useChartColors } from "@/lib/theme";
+import { fmtDateTime } from "@/lib/format";
+import { fmtDay } from "../dayText";
+import { useFinance } from "./kit";
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const w = payload[0].payload;
   return (
     <div className="rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-xs">
-      <p className="font-semibold text-white">Week of {w.start}</p>
+      <p className="font-semibold text-white">Week of {fmtDay(w.start)}</p>
       <p className="text-emerald-300">In {php(w.in_minor)}</p>
       <p className="text-amber-300">Out {php(w.out_minor)}</p>
       <p className="text-white/80">Cash after {php(w.closing_minor)}</p>
@@ -21,17 +24,22 @@ function Tip({ active, payload }) {
   );
 }
 
-function Analyst() {
-  const { data, error, reload } = useApi("/finance/insights");
+// FIN-14: what each flagged budget line means (income short of budget, spending over it, or spending nobody budgeted)
+const varianceText = (v) => (v.variance_pct == null ? "spent with no budget"
+  : v.type === "income" ? `${Math.abs(v.variance_pct)}% below budget` : `${v.variance_pct}% over budget`);
+
+function Analyst({ companyId }) {
+  const params = companyId ? { company_id: companyId } : undefined;
+  const { data, error, reload } = useApi(companyId ? "/finance/insights" : null, params);
   const [run, busy] = useAction();
-  const refresh = async () => { if (await run("r", () => api.post("/finance/insights/run"), "Analysis updated")) reload(); };
+  const refresh = async () => { if (await run("r", () => api.post("/finance/insights/run", null, { params }), "Analysis updated")) reload(); };
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
   const f = data.flags;
   return (
     <Card title="Financial analyst" actions={<Button variant="ghost" busy={busy === "r"} onClick={refresh}>Run again</Button>}>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-white/60">
-        <Status value={data.severity} /> <span>{new Date(data.at).toLocaleString()}</span>
+        <Status value={data.severity} /> <span>{fmtDateTime(data.at)}</span>
       </div>
       <p className="max-w-3xl text-lg leading-relaxed text-white">{data.summary}</p>
       {data.actions?.length > 0 && (
@@ -55,13 +63,14 @@ function Analyst() {
           </ul>
         </div>
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-white">Budget lines over threshold ({f.variances.length})</h3>
-          {f.variances.length === 0 && <p className="text-sm text-white/50">Spending is within budget this month.</p>}
+          <h3 className="mb-1 text-sm font-semibold text-white">Budget lines to look at ({f.variances.length})</h3>
+          <p className="mb-2 text-xs text-white/50">Income below budget or spending over it{f.variance_threshold_pct != null ? ` by more than ${f.variance_threshold_pct}%` : ""}, and spending with no budget, this month.</p>
+          {f.variances.length === 0 && <p className="text-sm text-white/50">Income and spending are within budget this month.</p>}
           <ul className="space-y-1">
             {f.variances.slice(0, 6).map((v) => (
               <li key={`${v.account}-${v.department}`} className="flex justify-between gap-3 px-2 py-1.5 text-sm">
                 <span className="min-w-0 truncate text-white/85">{v.name}{v.department ? ` · ${v.department}` : ""}</span>
-                <span className="shrink-0 tabular-nums text-amber-300">{v.variance_pct == null ? "no budget" : v.type === "income" ? `${Math.abs(v.variance_pct)}% under budget` : `${v.variance_pct}% over budget`}</span>
+                <span className="shrink-0 tabular-nums text-amber-300">{varianceText(v)}</span>
               </li>
             ))}
           </ul>
@@ -73,19 +82,23 @@ function Analyst() {
 
 export default function Overview() {
   const cc = useChartColors();
-  const { data, error } = useApi("/finance/overview");
+  // FIN-13: follow the business picker like every other Treasury page
+  const { companyId, company } = useFinance();
+  const { data, error } = useApi(companyId ? "/finance/overview" : null, { company_id: companyId });
   const t = data?.todo;
+  const name = company?.label || company?.name || companyId;
   return (
     <>
-      <PageHeader title="Insights" sub="Receivables, payables and cash across every company, in PHP at today's BSP rate, with the financial analyst's notes." />
+      <PageHeader title="Insights" sub={`Receivables, payables and cash for ${name || "the business picked"}, in PHP at today's BSP rate, with the financial analyst's notes.`} />
       {error && <Alert>{error}</Alert>}
       {data && (
         <div className="space-y-5">
           <section className="card grid grid-cols-2 gap-6 p-6 lg:grid-cols-4">
-            <Figure label="Owed to us" value={compact(data.receivables_php_minor)} title={php(data.receivables_php_minor)} />
-            <Figure label="Overdue" value={compact(data.overdue_php_minor)} title={php(data.overdue_php_minor)} tone={data.overdue_php_minor ? "red" : undefined} />
-            <Figure label="We owe suppliers" value={compact(data.payables_php_minor)} title={php(data.payables_php_minor)} note={`${php(data.payables_due_30_php_minor)} due in 30 days`} />
-            <Figure label="Cash in the books" value={compact(data.cash_php_minor)} title={php(data.cash_php_minor)} tone="blue" />
+            {/* FIN-32: the denser size keeps "PHP 157.4M" on one line in a quarter of the page */}
+            <Figure size="md" label="Owed to us" value={compact(data.receivables_php_minor)} title={php(data.receivables_php_minor)} />
+            <Figure size="md" label="Overdue" value={compact(data.overdue_php_minor)} title={php(data.overdue_php_minor)} tone={data.overdue_php_minor ? "red" : undefined} />
+            <Figure size="md" label="We owe suppliers" value={compact(data.payables_php_minor)} title={php(data.payables_php_minor)} note={`${php(data.payables_due_30_php_minor)} due in 30 days`} />
+            <Figure size="md" label="Cash in the books" value={compact(data.cash_php_minor)} title={php(data.cash_php_minor)} tone="blue" />
           </section>
           {(t.draft_invoices || t.unmatched_bank_lines || t.payments_awaiting_approval || t.journals_awaiting_approval) > 0 && (
             <div className="flex flex-wrap gap-2 text-sm">
@@ -95,7 +108,7 @@ export default function Overview() {
               {t.journals_awaiting_approval > 0 && <Link className="rounded-xl bg-white/5 px-3 py-2 text-white/85 hover:bg-white/10" to="/approvals">{t.journals_awaiting_approval} journals awaiting approval</Link>}
             </div>
           )}
-          <Analyst />
+          <Analyst companyId={companyId} />
           <Card title="Cash, next 13 weeks">
             <p className="-mt-2 mb-4 max-w-3xl text-sm text-white/60">Money in from receivables and out to suppliers, by due date (overdue items fall in week one).
               Cash ends the period at <span className="font-semibold text-white">{php(data.projection.at(-1).closing_minor)}</span>; lowest point {php(Math.min(...data.projection.map((w) => w.closing_minor)))}.</p>

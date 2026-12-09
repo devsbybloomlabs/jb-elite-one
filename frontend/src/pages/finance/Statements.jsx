@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApi } from "@/lib/useApi";
 import { Alert, Input, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
 import { CompanyPicker, Row, periodOptions, today, whole } from "./common";
 import { fmtDay } from "../dayText";
+import { useFinance } from "./kit";
 
 const CUR_COL = "inline-block w-32 text-right";
 const PRIOR_COL = "ml-4 hidden w-28 text-right text-white/45 sm:inline-block";
@@ -109,7 +110,11 @@ function CashFlow({ d }) {
 
 export default function Statements() {
   const [kind, setKind] = useState("pnl");
-  const [company, setCompany] = useState("consolidated");
+  // FIN-13: open on the business picked in Treasury (and follow it); Consolidated stays one pick away
+  const { companyId, companies } = useFinance();
+  const [company, setCompany] = useState(companyId || "consolidated");
+  useEffect(() => { if (companyId) setCompany(companyId); }, [companyId]);
+  const coName = (id) => (id === "consolidated" ? "JB Elite group" : companies?.find((c) => c.value === id)?.label || id);
   const opts = periodOptions();
   const [period, setPeriod] = useState(opts[3].value);
   const [asOf, setAsOf] = useState(today());
@@ -134,7 +139,7 @@ export default function Statements() {
       <section className="card max-w-4xl p-6" aria-busy={loading}>
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xl font-semibold">{KINDS.find(([k]) => k === kind)[1]}</h2>
-          {data && <p className="text-sm text-white/55">{data.company_id === "consolidated" ? "JB Elite group" : data.company_id} · {data.currency}{data.period ? ` · ${data.period}` : ""}</p>}
+          {data && <p className="text-sm text-white/55">{coName(data.company_id)} · {data.currency}{data.period ? ` · ${fmtDay(data.period)}` : ""}</p>}
         </div>
         {data && kind === "pnl" && data.current && <Pnl d={data} />}
         {data && kind === "balance-sheet" && data.assets && <BalanceSheet d={data} />}
