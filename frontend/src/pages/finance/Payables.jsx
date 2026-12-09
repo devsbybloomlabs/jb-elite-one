@@ -8,7 +8,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
 import { Aging } from "./Receivables";
-import { money, today } from "./common";
+import { money, rateText, today } from "./common";
 import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
 
@@ -37,7 +37,7 @@ function PayableDetail({ id }) {
         <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(p.ap?.balance_minor ?? p.total_minor, p.currency)}</p>
         <p className="mt-1 text-sm text-white/70">Still to pay of {money(p.total_minor, p.currency)}</p>
         <div className="mt-6"><KeyVals items={[["Invoice date", fmtDay(p.invoice_date)], ["Due", fmtDay(p.ap?.due_date)], ["Status", p.ap ? <Status value={p.ap.status} /> : "Not yet a payable"],
-          p.ap?.functional && p.ap.functional.currency !== p.currency && ["Booked at", `${money(p.ap.functional.total_minor, p.ap.functional.currency)} (rate ${p.ap.functional.rate})`]]} /></div>
+          p.ap?.functional && p.ap.functional.currency !== p.currency && ["Booked at", `${money(p.ap.functional.total_minor, p.ap.functional.currency)} (rate ${rateText(p.ap.functional.rate)})`]]} /></div>
       </section>
       <Card title="Payments">
         {p.payments?.length ? (

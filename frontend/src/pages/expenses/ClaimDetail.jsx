@@ -10,6 +10,7 @@ import { Card, FileLink, FormDialog, KeyVals, Status, useAction, LoadError } fro
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 import { useCompanyName } from "../hr/common";
+import { rateText } from "../finance/common";
 
 /**
  * Approve or reject the step this person holds (the approval engine checks the role). Deciding is irreversible on the
@@ -115,7 +116,7 @@ export default function ClaimDetail() {
       <section className="card mb-5 p-6">
         <p className="break-words text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">{money(c.original?.amount_minor, c.original?.currency)}</p>
         <p className="mt-1 text-sm text-white/70">
-          {cats.label(c.category)}{foreign ? ` · booked as ${money(c.amount_minor, c.currency)} (rate ${c.fx_rate})` : ""}
+          {cats.label(c.category)}{foreign ? ` · booked as ${money(c.amount_minor, c.currency)} (rate ${rateText(c.fx_rate)})` : ""}
         </p>
         <div className="mt-6"><KeyVals items={[["Status", <Status value={c.status} />], ["Receipt date", fmtDay(c.date)], ["Paid with", settleLabel(c.settle_via)],
           c.advance_number && ["Advance", <Link className="text-jb-soft" to={`/expenses/advances/${c.advance_id}`}>{c.advance_number}</Link>],
