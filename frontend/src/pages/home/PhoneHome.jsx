@@ -9,7 +9,7 @@ import { Avatar } from "@/components/feed/StoryCard";
 import Feed from "@/components/feed/Feed";
 import PhoneComposer from "@/components/feed/PhoneComposer";
 import { ItineraryCtx } from "@/components/feed/ItineraryRows";
-import MePanel from "@/components/attendance/MePanel";
+import { openMyDay } from "@/components/attendance/MyDayHost";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 import { useApi } from "@/lib/useApi";
 
@@ -28,7 +28,6 @@ function Tile({ n, of, label, to }) {
 }
 
 const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope, setScope, params }, feedRef) {
-  const [panel, setPanel] = useState(false);
   const [composer, setComposer] = useState(false);
   const [picker, setPicker] = useState(false);
   const [tpl, setTpl] = useState("");
@@ -51,7 +50,7 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
       <div className="-mt-1 pb-[calc(1rem+var(--bottom-bar-h,0px))]">
         <section aria-label="Write a post" data-tour="composer" className="-mx-4 bg-ink-800 px-4 pb-1.5 pt-3.5 sm:-mx-6 sm:px-6">
           <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setPanel(true)} aria-label="Open your profile and clock" className="rounded-full transition active:scale-95">
+            <button type="button" onClick={openMyDay} aria-label="Open your profile and clock" className="rounded-full transition active:scale-95">
               <Avatar name={user?.name} size={46} userId={user?.id} />
             </button>
             <button type="button" onClick={() => openComposer()} data-testid="phone-composer-open"
@@ -90,7 +89,6 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
         </div>
       </div>
 
-      <MePanel open={panel} onOpenChange={setPanel} home={data} reload={reload} canDone={can("comms", "edit")} />
       <PhoneComposer open={composer} onClose={() => setComposer(false)} user={user} templates={templates} initialTemplate={tpl}
                      onPosted={(p) => feedRef.current?.prepend(p)} />
 
