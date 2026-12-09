@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Building2, Check, ChevronDown, ChevronLeft, ImagePlus, Lock, MapPin, Pencil, Settings, UserRound, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 import { errorText } from "@/lib/api";
-import { locate } from "@/lib/geo";
+import { useLocationGate } from "@/components/attendance/LocationHelp";
 import { sendOrQueue, useOnline } from "@/lib/offline";
 import { Avatar } from "@/components/feed/StoryCard";
 import { hashAt, useTagSearch } from "@/components/feed/Composer";
@@ -112,6 +112,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
   const [useLocation, setUseLocation] = useState(true);
   const [audience, setAudience] = useState("everyone");
   const [busy, setBusy] = useState(false);
+  const [gate, gateUi] = useLocationGate();
   const fileRef = useRef(null);
   const textRef = useRef(null);
   const template = useMemo(() => templates.find((t) => t.key === templateKey), [templates, templateKey]);
@@ -150,7 +151,9 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
       fd.append("via", /Android/i.test(navigator.userAgent) ? "android" : /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "ios" : "web");
       photos.forEach((p) => fd.append("photos", p));
       if (useLocation) {
-        try { const g = await locate(); fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m); } catch { /* never wait on a location */ }
+        const g = await gate({ skipLabel: "Post without location", subject: "You switched Location on for this post." });
+        if (g === null) { setBusy(false); return; }
+        if (g !== "skip") { fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m); }
       }
       const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd });
       if (r.queued) toast.message("Saved offline. It will post when you are back online.");
@@ -279,6 +282,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
                onChange={(e) => { setPhotos((xs) => [...xs, ...Array.from(e.target.files || [])].slice(0, 6)); e.target.value = ""; }} />
         <span className={`ml-auto flex items-center gap-1.5 text-[13px] ${useLocation ? "text-white/70" : "text-white/40"}`}><MapPin size={14} aria-hidden /> {useLocation ? "Location on" : "Location off"}</span>
       </footer>
+      {gateUi}
     </div>,
     document.body,
   );
