@@ -22,7 +22,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.ai import gateway, llm
 from app.core import audit, jobs
-from app.core.dates import local_today
+from app.core.dates import day_words, local_today, plural
 from app.core.db import db
 from app.core.export import Dataset, register, to_csv, to_xlsx
 from app.core.ids import new_id, now
@@ -141,12 +141,16 @@ def _aware(v):
     return v
 
 
+# Stage keys in the words the pipeline board uses (sales/pipeline.STAGES).
+STAGE_WORDS = {"lead": "Lead", "rfq": "RFQ received", "quoted": "Quoted", "won": "PO received", "lost": "Lost"}
+
+
 def score(opp: dict, pol: dict, hist: dict, method: str, today: date) -> dict:
     """Probability of closing, predicted PO date and the drivers behind both."""
     stage = opp["stage"]
     base = float(pol["stage_probability"].get(stage, 0))
     p = base
-    drivers = [{"factor": "stage", "label": f"Stage {stage}: {round(base * 100)}% base probability",
+    drivers = [{"factor": "stage", "label": f"Stage {STAGE_WORDS.get(stage, stage)}: {round(base * 100)}% base probability",
                 "effect": round(base, 3)}]
     created = _aware(opp.get("created_at")) or now()
     age = max(0, (now() - created).days)
@@ -159,7 +163,7 @@ def score(opp: dict, pol: dict, hist: dict, method: str, today: date) -> dict:
             mult = max(0.5, min(1.5, rate / overall))
             p *= mult
             drivers.append({"factor": factor, "effect": round(mult, 2),
-                            "label": f"{who} win rate {round(rate * 100)}% over {n} closed deal(s) "
+                            "label": f"{who} win rate {round(rate * 100)}% over {plural(n, 'closed deal')} "
                                      f"vs {round(overall * 100)}% overall (x{mult:.2f})"})
         if hist["median_cycle_days"]:
             cycle = hist["median_cycle_days"]
@@ -172,15 +176,15 @@ def score(opp: dict, pol: dict, hist: dict, method: str, today: date) -> dict:
     p = round(max(0.01, min(0.95, p)), 3) if method == "history" else round(base, 3)
     if opp.get("expected_close"):
         predicted = opp["expected_close"]
-        drivers.append({"factor": "timing", "effect": None, "label": f"Expected close set to {predicted}"})
+        drivers.append({"factor": "timing", "effect": None, "label": f"Expected close set to {day_words(predicted)}"})
     else:
         predicted = (created.date() + timedelta(days=cycle)).isoformat()
         drivers.append({"factor": "timing", "effect": None,
-                        "label": f"No expected close: created {created.date().isoformat()} + {cycle}-day "
-                                 f"{'median' if method == 'history' and hist['median_cycle_days'] else stage} cycle"})
+                        "label": f"No expected close: created {day_words(created.date())} + {cycle}-day "
+                                 f"{'median' if method == 'history' and hist['median_cycle_days'] else STAGE_WORDS.get(stage, stage)} cycle"})
     if predicted < today.isoformat():
         drivers.append({"factor": "timing", "effect": None,
-                        "label": f"Predicted date {predicted} has passed; counted as closing now"})
+                        "label": f"Predicted date {day_words(predicted)} has passed; counted as closing now"})
         predicted = today.isoformat()
     return {"probability": p, "predicted_po_date": predicted, "drivers": drivers}
 

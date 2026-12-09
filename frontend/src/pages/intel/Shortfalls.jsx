@@ -5,6 +5,8 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, useAction } from "@/components/biz";
+import { useCompanies } from "@/lib/companies";
+import { fmtDate, plural } from "@/lib/format";
 import { PERIODS, php, today } from "./Forecast";
 
 /** Reps and companies forecast below target, with AI-recommended actions that become tasks (FCT-05). */
@@ -20,10 +22,10 @@ function RepCard({ rep, start, canCreate, onDone }) {
     rep_id: rep.rep_id,
     period_start: start,
     actions: rep.actions.filter((_, i) => picked.has(i)).map(({ kind, text, ref_type, ref_id, link }) => ({ kind, text, ref_type, ref_id, link })),
-  })).data, (r) => (r.outcome === "auto" ? `${r.created} task(s) created for ${rep.rep}${r.skipped ? `, ${r.skipped} already created for this period` : ""}` : "Sent for review before tasks are created")).then((r) => r && onDone?.());
+  })).data, (r) => (r.outcome === "auto" ? `${plural(r.created, "task")} created for ${rep.rep}${r.skipped ? `, ${r.skipped} already created for this period` : ""}` : "Sent for review before tasks are created")).then((r) => r && onDone?.());
   return (
     <Card title={rep.rep} className="space-y-3"
-      actions={short ? <Badge tone="red">{php(rep.gap_minor)} short</Badge> : <Badge tone="green">on track</Badge>}>
+      actions={short ? <Badge tone="red">{php(rep.gap_minor)} short</Badge> : <Badge tone="green">On track</Badge>}>
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div><p className="text-xs text-white/40">Target</p><p className="tabular-nums">{php(rep.target_minor)}</p></div>
         <div><p className="text-xs text-white/40">Actual</p><p className="tabular-nums">{php(rep.actual_minor)}</p></div>
@@ -53,6 +55,7 @@ function RepCard({ rep, start, canCreate, onDone }) {
 
 export default function Shortfalls() {
   const { can } = useAuth();
+  const companyName = Object.fromEntries(useCompanies().map((c) => [c.value, c.label]));
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState(today());
   const { data, error, loading, reload } = useApi("/intel/forecast/shortfalls", { period, start });
@@ -71,7 +74,7 @@ export default function Shortfalls() {
         <div className="mb-4 grid gap-3 sm:grid-cols-3" data-testid="shortfall-companies">
           {data.companies.map((c) => (
             <div key={c.company_id} className="card p-4">
-              <p className="text-xs text-white/50">{c.company_id}</p>
+              <p className="text-xs text-white/50">{companyName[c.company_id] || c.company_id}</p>
               <p className="mt-1 text-xl font-bold tabular-nums">{php(c.most_likely_minor)}<span className="text-sm font-normal text-white/40"> of {php(c.target_minor)}</span></p>
               <p className={`mt-0.5 text-xs ${c.gap_minor ? "text-red-300" : "text-emerald-300"}`}>{c.gap_minor ? `${php(c.gap_minor)} gap` : "On track"}</p>
             </div>
@@ -84,7 +87,7 @@ export default function Shortfalls() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {reps.map((r) => <RepCard key={`${r.rep_id}-${data.start}`} rep={r} start={data.start} canCreate={can("intel", "create")} onDone={reload} />)}
       </div>
-      {data && <p className="mt-3 text-xs text-white/40">{data.start} to {lastDay(data.end)} · targets and probabilities are placeholders until JB Elite's rulebook is confirmed.</p>}
+      {data && <p className="mt-3 text-xs text-white/40">{fmtDate(data.start)} to {fmtDate(lastDay(data.end))} · targets and probabilities are placeholders until JB Elite's rulebook is confirmed.</p>}
     </>
   );
 }

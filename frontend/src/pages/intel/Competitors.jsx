@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, ScanSearch } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime, plural } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
@@ -12,7 +12,7 @@ import { COUNTRIES } from "./Briefs";
 import { useCompanies } from "@/lib/companies";
 
 const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-const date = (iso) => (iso ? iso.slice(0, 10) : "-");
+const date = (iso) => (iso ? fmtDate(iso) : "-");
 
 /** Create or edit a competitor (CMI-01, CMI-04). */
 export function CompetitorForm({ open, onOpenChange, initial, onDone }) {
@@ -134,7 +134,7 @@ function VisitIntel({ onDone }) {
   const read = async (v) => {
     const r = await run(v.id, () => api.post(`/intel/competitor-equipment/from-visit/${v.id}`), (res) => {
       const x = res.data;
-      if (x.status === "applied") return `${x.changes.length} installed-base change(s) recorded`;
+      if (x.status === "applied") return `${plural(x.changes.length, "installed-base change")} recorded`;
       if (x.status === "in_review") return "Sent to a manager to check";
       return "No competitor equipment mentioned";
     });
@@ -153,7 +153,7 @@ function VisitIntel({ onDone }) {
                 <span className="ml-2 text-white/70">{v.customer_name}</span>
               </span>
               {v.extraction
-                ? <Badge tone={v.extraction.status === "applied" ? "green" : v.extraction.status === "in_review" ? "amber" : "neutral"}>{label[v.extraction.status] || v.extraction.status}{v.extraction.changes?.length ? `: ${v.extraction.changes.length} change(s)` : ""}</Badge>
+                ? <Badge tone={v.extraction.status === "applied" ? "green" : v.extraction.status === "in_review" ? "amber" : "neutral"}>{label[v.extraction.status] || v.extraction.status}{v.extraction.changes?.length ? `: ${plural(v.extraction.changes.length, "change")}` : ""}</Badge>
                 : can("intel", "create") && <Button variant="ghost" className="px-3 py-1 text-xs" busy={busy === v.id} onClick={() => read(v)}><ScanSearch size={13} /> Read for competitors</Button>}
             </li>
           ))}
@@ -194,7 +194,7 @@ export default function Competitors() {
           <Link key={c.id} to={`/intel/competitors/${c.id}`} className="card block p-4 transition hover:bg-white/[0.04]">
             <p className="font-semibold text-white">{c.name}</p>
             <p className="text-xs text-white/50">{c.brands.join(", ")}{c.hq_country ? ` · HQ ${c.hq_country}` : ""}</p>
-            <p className="mt-2 text-sm text-white/80"><span className="tabular-nums text-lg font-semibold text-white">{c.units}</span> units at {c.accounts} account(s)</p>
+            <p className="mt-2 text-sm text-white/80"><span className="tabular-nums text-lg font-semibold text-white">{c.units}</span> units at {plural(c.accounts, "account")}</p>
           </Link>
         ))}
       </div>
@@ -208,7 +208,7 @@ export default function Competitors() {
             <Select aria-label="Status" className="w-full sm:w-36" value={status} onChange={(e) => setStatus(e.target.value)}
               options={[{ value: "installed", label: "Installed" }, { value: "removed", label: "Removed" }]} />
             {account && <Button variant="ghost" className="text-xs" onClick={() => nav("/intel/competitors")}>Clear account filter</Button>}
-            {eq.data && <p className="pb-2 text-xs text-white/55" role="status">{eq.data.total} record(s)</p>}
+            {eq.data && <p className="pb-2 text-xs text-white/55" role="status">{plural(eq.data.total, "record")}</p>}
           </div>
           <DataTable rows={eq.data?.items} loading={eq.loading} exportDataset={can("intel", "export") ? "competitor_equipment" : undefined}
             empty="No competitor equipment matches."

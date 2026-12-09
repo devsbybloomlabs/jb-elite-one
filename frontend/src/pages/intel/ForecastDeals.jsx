@@ -3,9 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Input, PageHeader, Select } from "@/components/ui";
-import { Status } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
-import { companyOptions, pct, php, today } from "./Forecast";
+import { fmtDate, plural } from "@/lib/format";
+import { STAGE_WORDS, companyOptions, pct, php, today } from "./Forecast";
 
 /** Probability of closing and predicted PO date per open deal, with the factors behind each (FCT-03, FCT-08). */
 
@@ -51,7 +51,7 @@ export default function ForecastDeals() {
       {data && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-white/60">
           <Badge tone={data.method === "history" ? "green" : "blue"}>{data.method === "history" ? "History model" : "Weighted pipeline"}</Badge>
-          {data.total} deal(s) · {data.closed_deals} closed deals in the history
+          {plural(data.total, "deal")} · {plural(data.closed_deals, "closed deal")} in the history
         </div>
       )}
       <DataTable rows={data?.items} loading={loading} empty="No open deals match."
@@ -60,15 +60,15 @@ export default function ForecastDeals() {
             <span>{d.number}<span className="block text-xs text-white/50">{d.title}</span></span>) },
           { key: "customer", label: "Customer", render: (d) => <Link className="text-jb-soft hover:underline" to={`/sales/customers/${d.customer.code}`}>{d.customer.name}</Link> },
           { key: "rep", label: "Rep", render: (d) => d.rep?.name || "-" },
-          { key: "stage", label: "Stage", render: (d) => <Status value={d.stage} /> },
+          { key: "stage", label: "Stage", render: (d) => <Badge tone="blue">{STAGE_WORDS[d.stage] || d.stage}</Badge> },
           { key: "value", label: "Value", className: "text-right", render: (d) => <span className="tabular-nums">{php(d.value_minor)}</span> },
           { key: "p", label: "Probability", render: (d) => <Prob p={d.probability} /> },
           { key: "ev", label: "Expected value", className: "text-right", render: (d) => <span className="tabular-nums font-semibold text-jb-soft">{php(d.expected_value_minor)}</span> },
-          { key: "date", label: "Predicted PO", render: (d) => d.predicted_po_date },
-          { key: "why", label: "Why", className: "min-w-[220px]", render: (d) => (!d.drivers.length ? "-" : (
-            <details className="max-w-xs text-xs text-white/60" onClick={(e) => e.stopPropagation()}>
-              <summary className="cursor-pointer list-none text-white/70 hover:text-white"><span className="line-clamp-1">{d.drivers[0].label}</span>
-                {d.drivers.length > 1 && <span className="text-jb-soft">Show all {d.drivers.length} factors</span>}</summary>
+          { key: "date", label: "Predicted PO", nowrap: true, render: (d) => fmtDate(d.predicted_po_date) },
+          { key: "why", label: "Why", className: "min-w-[240px] whitespace-normal", render: (d) => (!d.drivers.length ? "-" : (
+            <details className="w-60 text-xs text-white/60" onClick={(e) => e.stopPropagation()}>
+              <summary className="cursor-pointer list-none text-white/70 hover:text-white [&::-webkit-details-marker]:hidden"><span className="block">{d.drivers[0].label}</span>
+                {d.drivers.length > 1 && <span className="block text-jb-soft">Show all {d.drivers.length} factors</span>}</summary>
               <ul className="mt-1 list-disc space-y-1 pl-4">{d.drivers.map((x, i) => <li key={i}>{x.label}</li>)}</ul>
             </details>)) },
         ]} />

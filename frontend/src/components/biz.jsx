@@ -254,10 +254,12 @@ export function Figure({ label, value, note, tone, title, size = "lg", info }) {
 /** A small stat card. `tone` is a figure tone ("warn" means amber) or a text class. */
 export function Tile({ label, value, sub, tone, info }) {
   const cls = tone === "warn" ? FIGURE_TONE.amber : FIGURE_TONE[tone] || tone || "";
+  // "PHP 207,500,000": the currency code goes small and the number never breaks between digits (PLAT-18)
+  const money = typeof value === "string" ? value.match(/^([A-Z]{3}) (-?[\d,.]+[KMB]?)$/) : null;
   return (
     <div className="card p-4" data-metric="">
       <p className="flex items-center gap-1 text-xs text-white/50">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} size={13} />}</p>
-      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{value}</p>
+      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{money ? <><span className="text-[0.62em] font-semibold opacity-60">{money[1]}</span> <span className="whitespace-nowrap">{money[2]}</span></> : value}</p>
       {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
     </div>
   );

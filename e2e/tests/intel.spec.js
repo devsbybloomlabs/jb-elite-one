@@ -96,8 +96,8 @@ test.describe("P7 competitor and market intelligence", () => {
     await page.getByLabel("Search visits").fill(v.number);
     const item = page.getByRole("list", { name: "Visits" }).getByRole("listitem").filter({ hasText: v.number });
     await item.getByRole("button", { name: "Read for competitors" }).click();
-    await expect(page.getByText("1 installed-base change(s) recorded")).toBeVisible();
-    await expect(item).toContainText("Recorded: 1 change(s)");
+    await expect(page.getByText("1 installed-base change recorded")).toBeVisible();
+    await expect(item).toContainText("Recorded: 1 change");
     await page.getByLabel("Search installed base").fill(m);
     const row = page.getByRole("row", { name: new RegExp(m) });
     await expect(row).toContainText("6");
@@ -138,7 +138,7 @@ test.describe("P7 competitor and market intelligence", () => {
     await loginAs(page, request, MGR, "/intel/markets");
     await expect(page.getByRole("heading", { name: "Markets", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Check feeds" }).click();
-    await expect(page.getByText("Feed checked: 0 new signal(s)")).toBeVisible();
+    await expect(page.getByText("Feed checked: 0 new signals")).toBeVisible();
     const signals = page.getByRole("list", { name: "Market signals" });
     await expect(signals).toContainText("Penang OSAT adds a second test floor");
     await expect(page.getByText(/Public news \(mock\) \(unlicensed\)/)).toBeVisible();

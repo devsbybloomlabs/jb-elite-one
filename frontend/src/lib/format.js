@@ -52,3 +52,14 @@ export const fmtDistance = (m) => {
   if (Math.round(m) < 1000) return `${Math.round(m)} m`;
   return `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
 };
+
+/** A month key ("2026-11" or a date in it) as "Nov 2026". */
+export const fmtMonth = (v) => {
+  if (!v) return "";
+  const m = String(v).match(/^(\d{4})-(\d{2})/);
+  if (!m) return String(v);
+  return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(+m[1], +m[2] - 1, 1)));
+};
+
+/** "1 deal", "3 deals"; `many` for irregular plurals. Never "deal(s)". */
+export const plural = (n, word, many) => `${(n ?? 0).toLocaleString()} ${n === 1 ? word : many || `${word}s`}`;

@@ -53,5 +53,5 @@ def shortfall(prompt: str) -> dict:
                                                                + "." if actions else " No open deals to push yet."),
                     "actions": actions})
     short = len(out)
-    summary = (f"{short} rep(s) are forecast below target." if short else "Every rep is forecast at or above target.")
+    summary = ((f"{short} reps are forecast below target." if short != 1 else "1 rep is forecast below target.") if short else "Every rep is forecast at or above target.")
     return {"summary": summary, "reps": out, "confidence": 0.85}

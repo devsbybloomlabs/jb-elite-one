@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download } from "lucide-react";
+import { ChevronDown, Download } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtWhole, localToday } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtMonth, fmtWhole, localToday, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -10,6 +10,9 @@ import { Card, Tile, useAction } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
 
 /** Sales forecast by period and dimension with best / most likely / worst (FCT-01/02/04/07/08, SAL-13). */
+
+// Stage keys in the pipeline board's words.
+export const STAGE_WORDS = { lead: "Lead", rfq: "RFQ received", quoted: "Quoted", won: "PO received", lost: "Lost" };
 
 export const php = (m) => (m == null ? "-" : fmtWhole(m, "PHP"));
 export const pct = (p) => (p == null ? "-" : `${Math.round(p * 100)}%`);
@@ -26,10 +29,12 @@ const DIMENSIONS = [
 const COUNTRIES = [{ value: "", label: "All countries" }, { value: "PH", label: "Philippines" },
   { value: "TH", label: "Thailand" }, { value: "SG", label: "Singapore" }];
 
+const COMPANY_NAMES = { "JBE-PH": "JB Elite Philippines", "JBE-TH": "JB Elite Thailand", "JBE-SG": "JB Elite Singapore" };
+
 export function companyOptions(user) {
-  const all = ["JBE-PH", "JBE-TH", "JBE-SG"];
+  const all = Object.keys(COMPANY_NAMES);
   const mine = (user?.company_ids || []).includes("*") ? all : (user?.company_ids || []).filter((c) => all.includes(c));
-  return [{ value: "", label: "All companies" }, ...mine.map((c) => ({ value: c, label: c }))];
+  return [{ value: "", label: "All companies" }, ...mine.map((c) => ({ value: c, label: COMPANY_NAMES[c] }))];
 }
 
 
@@ -41,6 +46,20 @@ export async function download(path, params, filename) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** True on a phone-width screen (under the sm breakpoint), where the filters fold away. */
+function useNarrow() {
+  const q = "(max-width: 639.98px)";
+  const [n, setN] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return undefined;
+    const on = () => setN(m.matches);
+    m.addEventListener?.("change", on);
+    return () => m.removeEventListener?.("change", on);
+  }, []);
+  return n;
 }
 
 function Range({ worst, likely, best, target }) {
@@ -58,6 +77,7 @@ function Range({ worst, likely, best, target }) {
 
 export default function Forecast() {
   const { user, can } = useAuth();
+  const phone = useNarrow();
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState(today());
   const [dimension, setDimension] = useState("customer");
@@ -78,20 +98,27 @@ export default function Forecast() {
           <Button variant="ghost" busy={busy === "csv"} onClick={() => exp("csv")}><Download size={14} /> CSV</Button>
           <Button variant="ghost" busy={busy === "xlsx"} onClick={() => exp("xlsx")}><Download size={14} /> Excel</Button>
         </>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Select label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} options={PERIODS} />
-        <Input label="Period containing" type="date" value={start} onChange={(e) => setStart(e.target.value || today())} />
-        <Select label="View by" value={dimension} onChange={(e) => setDimension(e.target.value)} options={DIMENSIONS} />
-        <Select label="Company" value={companyId} onChange={(e) => setCompanyId(e.target.value)} options={companyOptions(user)} />
-        <Select label="Country" value={country} onChange={(e) => setCountry(e.target.value)} options={COUNTRIES} />
-      </div>
+      {/* phone: the figures come first and the five filters fold into one row that says what is chosen */}
+      <details open={!phone} className="group mb-4">
+        <summary className="mb-3 flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl bg-white/[0.04] px-3 text-sm text-white/70 sm:hidden [&::-webkit-details-marker]:hidden">
+          <span><span className="font-semibold text-white">Filters</span> · {PERIODS.find((p) => p.value === period)?.label} · {DIMENSIONS.find((d) => d.value === dimension)?.label}{companyId ? ` · ${companyOptions(user).find((c) => c.value === companyId)?.label}` : ""}{country ? ` · ${country}` : ""}</span>
+          <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <Select label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} options={PERIODS} />
+          <Input label="Period containing" type="date" value={start} onChange={(e) => setStart(e.target.value || today())} />
+          <Select label="View by" value={dimension} onChange={(e) => setDimension(e.target.value)} options={DIMENSIONS} />
+          <Select label="Company" value={companyId} onChange={(e) => setCompanyId(e.target.value)} options={companyOptions(user)} />
+          <Select label="Country" value={country} onChange={(e) => setCountry(e.target.value)} options={COUNTRIES} />
+        </div>
+      </details>
       <Alert>{error}</Alert>
       {t && (
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="forecast-totals">
-          <Tile label="Actual POs" value={php(t.actual_minor)} sub={`${t.orders} order(s)`} />
+          <Tile label="Actual POs" value={php(t.actual_minor)} sub={plural(t.orders, "order")} />
           <Tile label="Worst case" value={php(t.worst_minor)} sub="Only likely deals, scaled down" />
           <Tile label="Most likely" value={php(t.most_likely_minor)} tone="text-jb-soft"
-            sub={`${t.opportunities} deal(s), ${t.signals} visit signal(s)`} />
+            sub={`${plural(t.opportunities, "deal")}, ${plural(t.signals, "visit signal")}`} />
           <Tile label="Best case" value={php(t.best_minor)} sub="Probabilities scaled up" />
           <Tile label="Target" value={t.target_minor == null ? "-" : php(t.target_minor)}
             sub={t.target_minor ? `${Math.round((100 * t.most_likely_minor) / t.target_minor)}% forecast attainment` : "Targets apply to company and rep views"} />
@@ -113,9 +140,9 @@ export default function Forecast() {
         ]} />
       {data && (
         <p className="mt-3 text-xs text-white/40">
-          {data.start} to {data.last_day} · as of {String(data.as_of).slice(0, 16).replace("T", " ")} UTC
+          {fmtDate(data.start)} to {fmtDate(data.last_day)} · as of {fmtDateTime(data.as_of)}
           {data.rep_only && " · showing your own deals and orders"} · stage probabilities{" "}
-          {Object.entries(data.assumptions.stage_probability).map(([k, v]) => `${k} ${pct(v)}`).join(", ")}; visit signals{" "}
+          {Object.entries(data.assumptions.stage_probability).map(([k, v]) => `${STAGE_WORDS[k] || k} ${pct(v)}`).join(", ")}; visit signals{" "}
           {pct(data.assumptions.signal_probability)}. Rates are placeholders until JB Elite's rulebook is confirmed.
         </p>
       )}
@@ -134,11 +161,11 @@ export default function Forecast() {
                   <th className="py-2 text-right">Accuracy</th><th className="py-2">Within range</th></tr></thead>
                 <tbody>{m.accuracy_last_periods.map((a) => (
                   <tr key={a.start} className="border-t border-white/[0.05]">
-                    <td className="py-2">{a.start.slice(0, 7)}</td>
+                    <td className="py-2">{fmtMonth(a.start)}</td>
                     <td className="py-2 text-right tabular-nums">{php(a.forecast_minor)}</td>
                     <td className="py-2 text-right tabular-nums">{php(a.actual_minor)}</td>
                     <td className="py-2 text-right tabular-nums">{a.accuracy_pct == null ? "-" : `${a.accuracy_pct}%`}</td>
-                    <td className="py-2">{a.within_range ? <Badge tone="green">yes</Badge> : <Badge tone="amber">no</Badge>}</td>
+                    <td className="py-2">{!a.forecast_minor && !a.actual_minor ? "-" : a.within_range ? <Badge tone="green">Yes</Badge> : <Badge tone="amber">No</Badge>}</td>
                   </tr>
                 ))}</tbody>
               </table>
