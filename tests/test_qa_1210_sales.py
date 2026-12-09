@@ -66,3 +66,20 @@ def test_sales19_a_manual_task_opens_and_edits():
     ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/done", headers=h("rep.ph")))
     assert requests.patch(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph"), json={"title": "too late"}).status_code == 409
     assert ok(requests.get(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph")))["can_edit"] is False
+
+
+def test_sales14_frame_verdict_reads_csp_and_xfo():
+    from app.integrations.bloom.frame import verdict
+    app, bloom = "http://localhost:3023", "https://app.connect.bybloomlabs.com"
+    assert verdict({"Content-Security-Policy": "frame-ancestors 'self'", "X-Frame-Options": "SAMEORIGIN"}, app, bloom)["frameable"] is False
+    assert verdict({"X-Frame-Options": "DENY"}, app, bloom)["frameable"] is False
+    assert verdict({"X-Frame-Options": "SAMEORIGIN"}, app, bloom)["frameable"] is False
+    assert verdict({}, app, bloom)["frameable"] is True
+    assert verdict({"content-security-policy": "default-src 'self'; frame-ancestors 'self' http://localhost:3023"}, app, bloom)["frameable"] is True
+    assert verdict({"content-security-policy": "frame-ancestors https://*.jbelite.com"}, "https://app.jbelite.com", bloom)["frameable"] is True
+    assert verdict({"content-security-policy": "frame-ancestors *", "x-frame-options": "DENY"}, app, bloom)["frameable"] is True
+    assert verdict({"content-security-policy": "frame-ancestors 'none'"}, app, bloom)["frameable"] is False
+
+
+def test_sales14_embed_check_needs_a_known_product():
+    assert requests.get(f"{BASE}/marketing/embed-check", headers=h("rep.ph"), params={"product": "http://evil"}).status_code == 422

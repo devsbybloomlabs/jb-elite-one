@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { CONNECT_ORIGIN } from "@/components/connect/ConnectModal";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useRuntime } from "@/lib/runtimeConfig";
 
@@ -18,8 +19,10 @@ export function bloomProducts({ engageEmbed, connectEmbed }) {
   };
 }
 
-// PLAT-12: a frame the other side refuses (CSP frame-ancestors) never fires `load`, so no load within this long means "couldn't load"
-const LOAD_TIMEOUT_MS = 10000;
+// PLAT-12 / SALES-14: Chrome still fires `load` on its own error page when the other side refuses the frame (CSP
+// frame-ancestors), so the page cannot tell. The server reads the product's headers first (/marketing/embed-check);
+// a refusal shows "couldn't load" at once. When the check cannot answer, no load within this long means "couldn't load".
+const LOAD_TIMEOUT_MS = 8000;
 const READY_DELAY_MS = 9000; // Bloom's SPAs render (or redirect to sign-in) several seconds after load
 
 export function PoweredBy({ text = "Powered by Bloom DevLabs", className }) {
@@ -31,14 +34,23 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
   const p = bloomProducts(useRuntime())[product];
   const [state, setState] = useState("loading"); // loading | ready | error
   const [nonce, setNonce] = useState(0);
+  const [frameOk, setFrameOk] = useState(null); // null: asking, true: may frame (or unknown), false: refused
   const loaded = useRef(false);
   const openUrl = `${p.open}${path}`;
 
   useEffect(() => {
+    let live = true;
     setState("loading");
+    setFrameOk(null);
     loaded.current = false;
+    api.get("/marketing/embed-check", { params: { product, origin: window.location.origin }, timeout: 7000 })
+      .then((r) => {
+        if (!live) return;
+        if (r.data?.frameable === false) { setFrameOk(false); setState("error"); } else setFrameOk(true);
+      })
+      .catch(() => live && setFrameOk(true)); // the check itself failed: try the frame and fall back to the timeout
     const t = setTimeout(() => { if (!loaded.current) setState((s) => (s === "loading" ? "error" : s)); }, LOAD_TIMEOUT_MS);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [product, path, nonce]);
 
   const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/75 transition hover:bg-white/10";
@@ -54,7 +66,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
         <button type="button" className={btn} onClick={() => setNonce((n) => n + 1)}><RefreshCw size={13} aria-hidden="true" /> Reload</button>
         <a className={btn} href={openUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden="true" /> Open in new tab</a>
       </div>
-      <div className={cn("relative bg-black", fill ? "min-h-0 flex-1" : state === "error" ? "min-h-[180px]" : "h-[60vh] min-h-[360px]")}>
+      <div className={cn("relative bg-inset", fill ? "min-h-0 flex-1" : state === "error" ? "min-h-[180px]" : "h-[60vh] min-h-[360px]")}>
         {state === "loading" && (
           <div className="absolute inset-0 animate-pulse space-y-3 p-6" role="status" aria-busy="true" aria-label={`Loading ${p.name}`}>
             <div className="h-8 w-1/3 rounded-lg bg-ink-800" />
@@ -68,8 +80,10 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
             <div className="max-w-sm">
               <h3 className="text-base font-semibold">{p.name} couldn't load here</h3>
               <p className="mt-2 text-sm text-white/55">
-                It may refuse to be shown inside another site, or need you to sign in. Open it in a new tab, or ask an
-                admin to allow this site (Control Room, Integrations).
+                {frameOk === false
+                  ? <>{p.name} does not allow itself to be shown inside another site. Open it in a new tab, or ask an admin to set a framing-friendly address (Control Room, Integrations).</>
+                  : <>It may refuse to be shown inside another site, or need you to sign in. Open it in a new tab, or ask an
+                    admin to allow this site (Control Room, Integrations).</>}
               </p>
               <div className="mt-4 flex justify-center gap-2">
                 <button type="button" onClick={() => setNonce((n) => n + 1)} className={btn}><RefreshCw size={13} aria-hidden="true" /> Retry</button>
@@ -78,6 +92,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
             </div>
           </div>
         )}
+        {frameOk && (
         <iframe
           key={`${product}-${path}-${nonce}`}
           title={title}
@@ -86,7 +101,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
           referrerPolicy="strict-origin"
           allow="clipboard-write"
           className={cn("h-full w-full border-0", state === "ready" ? "" : state === "error" && !fill ? "hidden" : "invisible")}
-        />
+        />)}
       </div>
     </section>
   );

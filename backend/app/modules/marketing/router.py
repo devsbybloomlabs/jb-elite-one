@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.core import audit
+from app.core.auth import current_user
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -109,6 +110,16 @@ async def mock_event(body: MockEventIn, user: dict = Depends(require("marketing"
 
 
 # ---- MKT-01 / MKT-03 campaigns and stats ----
+
+@router.get("/embed-check")
+async def embed_check(request: Request, product: str = Query(..., pattern="^(connect|engage)$"),
+                      origin: str | None = Query(None, max_length=200), user: dict = Depends(current_user)):
+    """SALES-14: whether the configured Bloom embed address lets this app show it in a frame, read from its headers.
+    Any signed-in staff member may ask (Deal Room opens Bloom Engage too); only the configured address is fetched."""
+    from app.integrations.bloom import frame
+    app_origin = frame._origin(origin) or frame._origin(request.headers.get("origin")) or frame._origin(request.headers.get("referer"))
+    return await frame.check(product, app_origin)
+
 
 @router.get("/status")
 async def status(user: dict = Depends(require("marketing"))):
