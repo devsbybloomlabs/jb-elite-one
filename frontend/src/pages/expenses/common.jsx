@@ -32,7 +32,8 @@ export function useCategories() {
   return { items, label: (k) => items.find((c) => c.key === k)?.label || label(k) };
 }
 
-const SETTLE = { reimbursement: "Payroll reimbursement", advance: "Cash advance", petty_cash: "Petty cash" };
+// FIN-21: one wording for "paid with" on the form, the claim and the approval card
+const SETTLE = { reimbursement: "Own money, paid back in payroll", advance: "A cash advance", petty_cash: "Petty cash" };
 export const settleLabel = (s) => SETTLE[s] || label(s);
 
 /** One claim as a tappable row: merchant and amount on top, number, date and flags below, and "Sent offline, delivered

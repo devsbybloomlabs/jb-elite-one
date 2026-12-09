@@ -9,6 +9,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FileLink, FormDialog, KeyVals, Status, useAction, LoadError } from "@/components/biz";
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
+import { useCompanyName } from "../hr/common";
 
 /**
  * Approve or reject the step this person holds (the approval engine checks the role). Deciding is irreversible on the
@@ -90,6 +91,7 @@ export default function ClaimDetail() {
   const { user, finance } = useRoles();
   const { can } = useAuth();
   const cats = useCategories();
+  const coName = useCompanyName();
   const { data: c, error, reload } = useApi(`/expenses/claims/${id}`);
   const [run, busy] = useAction();
   const [vOpen, setVOpen] = useState(false);
@@ -102,7 +104,7 @@ export default function ClaimDetail() {
   return (
     <>
       <Link to={mine ? "/expenses" : "/expenses/approvals"} className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> {mine ? "My claims" : "Approvals"}</Link>
-      <PageHeader title={<>{c.merchant || "Claim"} · <span className="whitespace-nowrap">{c.number}</span></>} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${c.company_id}`}
+      <PageHeader title={<>{c.merchant || "Claim"} · <span className="whitespace-nowrap">{c.number}</span></>} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${coName(c.company_id)}`}
         actions={<>
           {mine && c.status === "draft" && <Button busy={busy === "submit"} onClick={() => act("submit", () => api.post(`/expenses/claims/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
           {mine && c.status === "draft" && <Button variant="ghost" busy={busy === "del"} onClick={async () => { if (await run("del", () => api.delete(`/expenses/claims/${id}`), "Draft deleted")) nav("/expenses"); }}>Delete draft</Button>}
