@@ -4,7 +4,7 @@ and phrased by a deterministic template; when a live model is configured it rewr
 only use those facts. Every line cites a record in `sources`. Cached per person per day; the Regenerate button
 rebuilds it."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.ai import llm
 from app.ai import router as ai_router
@@ -17,11 +17,16 @@ SYSTEM = ("You write a short, calm morning note for one staff member of a compan
           "no greeting, no em dashes, no markdown. Use only the facts given. Mention the single suggested first action last.")
 
 
-BRIEF_VERSION = 2  # bump when the note's content changes, so briefs cached earlier today are rebuilt
+BRIEF_VERSION = 3  # bump when the note's content changes, so briefs cached earlier today are rebuilt
 
 
 def _t(dt) -> str:
-    return dt.astimezone(TZ).strftime("%H:%M") if dt else ""
+    """'1:59 AM' in company time (SALES-30: the app writes times on a 12-hour clock). Naive times are UTC."""
+    if not dt:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(TZ).strftime("%I:%M %p").lstrip("0")
 
 
 async def _facts(user: dict, home: dict, stale_days: int) -> dict:

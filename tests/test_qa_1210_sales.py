@@ -158,3 +158,13 @@ def test_sales28_paste_from_sheet_reads_plain_headers():
     assert r["valid"] == 1 and rows["QA1210 Paste Co"]["ok"]
     bad = next(p for p in r["preview"] if not p["ok"])
     assert "payment_terms_days" not in bad["error"] and "days" in bad["error"]
+
+
+def test_sales30_brief_times_use_a_12_hour_clock():
+    import re
+    from test_field import plan
+    plan(purpose="QA1210 brief", planned_at=(datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat())
+    b = ok(requests.get(f"{BASE}/activity/brief", headers=h("rep.ph"), params={"refresh": True}))
+    text = str(b)
+    assert not re.search(r"\bat \d\d:\d\d\b", text), text
+    assert re.search(r"at \d{1,2}:\d\d [AP]M", text), text
