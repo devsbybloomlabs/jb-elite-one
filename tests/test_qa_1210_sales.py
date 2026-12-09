@@ -83,3 +83,13 @@ def test_sales14_frame_verdict_reads_csp_and_xfo():
 
 def test_sales14_embed_check_needs_a_known_product():
     assert requests.get(f"{BASE}/marketing/embed-check", headers=h("rep.ph"), params={"product": "http://evil"}).status_code == 422
+
+
+def test_sales18_inbox_chip_counts_match_the_list_they_open():
+    for mine in (True, False):
+        st = ok(requests.get(f"{BASE}/comms/stats", headers=h("rep.ph"), params={"listed": True, "mine": mine}))
+        for cat, n in st["by_category"].items():
+            if not cat:
+                continue
+            got = ok(requests.get(f"{BASE}/comms/messages", headers=h("rep.ph"), params={"category": cat, "mine": mine, "limit": 1}))
+            assert got["total"] == n, (mine, cat, n, got["total"])

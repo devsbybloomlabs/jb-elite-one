@@ -67,7 +67,8 @@ function Inbox() {
   const dq = useDebounced(q);
   const { data, loading, error, reload } = useApi("/comms/messages", { q: dq || undefined, category: category || undefined,
     status: status || undefined, mine: mine || undefined });
-  const stats = useApi("/comms/stats");
+  // SALES-18: chip counts use the list's own filters (Assigned to me, status, search), so a count is what the chip opens
+  const stats = useApi("/comms/stats", { listed: true, q: dq || undefined, status: status || undefined, mine: mine || undefined });
   const counts = stats.data?.by_category || {};
   return (
     <>
@@ -77,7 +78,7 @@ function Inbox() {
         <Button variant={!category ? "primary" : "ghost"} onClick={() => setCategory("")}>All</Button>
         {CATEGORIES.map((c) => (
           <Button key={c} variant={category === c ? "primary" : "ghost"} onClick={() => setCategory(c)}>
-            {CAT_LABEL[c]}{counts[c] ? <span className="ml-1 text-xs opacity-70">{counts[c]}</span> : null}
+            {CAT_LABEL[c]}{stats.data ? <span className="ml-1 text-xs tabular-nums opacity-70">{counts[c] || 0}</span> : null}
           </Button>
         ))}
       </div>
