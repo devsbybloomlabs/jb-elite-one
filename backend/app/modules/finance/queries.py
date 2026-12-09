@@ -71,3 +71,19 @@ async def sales_tax_rate(company_id: str, customer_country: str | None = None) -
     if (customer_country or co.get("country")) != co.get("country"):
         return 0.0
     return await ledger.tax_rate(company_id)
+
+
+def overdue_filter(scope: dict, as_of: str) -> dict:
+    """Sales invoices still owed (issued or part paid) whose due date is before `as_of`: the one filter behind
+    `GET /finance/invoices?overdue=1` (Treasury > Sales invoices, Overdue) and the first screens (P21)."""
+    from app.modules.finance.invoices import OPEN
+    return {**scope, "status": {"$in": list(OPEN)}, "due_date": {"$lt": as_of}}
+
+
+async def overdue_invoices(scope: dict, as_of: str, limit: int = 3) -> tuple[int, list[dict]]:
+    """(how many are overdue, the oldest `limit` of them)."""
+    f = overdue_filter(scope, as_of)
+    n = await db.invoices.count_documents(f)
+    rows = [i async for i in db.invoices.find(f, {"number": 1, "customer_name": 1, "due_date": 1, "balance_minor": 1,
+                                                  "currency": 1}).sort("due_date", 1).limit(limit)]
+    return n, rows

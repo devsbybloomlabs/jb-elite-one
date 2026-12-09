@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.auth import current_user
 from app.core.dates import local_today
 from app.core.rbac import can
-from app.modules.today import registry
+from app.modules.today import registry, team
 
 router = APIRouter(prefix="/today", tags=["today"])
 NEEDS_MAX = 3
@@ -24,8 +24,16 @@ async def assemble(user: dict, screen: dict) -> dict:
                 seen.add(it["key"])
                 needs.append({**it, "section": s["key"]})
     needs.sort(key=lambda it: it.get("urgency", 5))
-    hidden = needs[NEEDS_MAX:]  # "N more" opens the list behind the first item that did not fit
-    more = registry.SECTIONS[hidden[0]["section"]].more or None if hidden else None
+    # "N more" opens the list behind the first item left off: the section's own more_link, else its registered
+    # `more=`, else the sign-off desk for approvals
+    cut = needs[NEEDS_MAX:]
+    more_link = None
+    if cut:
+        key = cut[0]["section"]
+        src = next((s for s in needs_sections if s["key"] == key), {})
+        reg = registry.SECTIONS.get(key)
+        more_link = (src.get("more_link") or (reg.more if reg else "")
+                     or ("/approvals" if src.get("module") == "approvals" else None))
     lists = await registry.build(user, screen.get("lists", []), day)
     shortcuts = []
     for sc in screen.get("shortcuts", []):
@@ -39,7 +47,7 @@ async def assemble(user: dict, screen: dict) -> dict:
                 continue
         shortcuts.append(out)
     return {"date": day.isoformat(), "title": screen.get("title", "Today"), "intro": screen.get("intro"),
-            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "needs_more_link": more, "lists": lists,
+            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "needs_more_link": more_link, "lists": lists,
             "shortcuts": shortcuts}
 
 
@@ -55,6 +63,17 @@ async def today(user: dict = Depends(current_user)):
     if view:
         out["view_id"] = view["view_id"]
     return out
+
+
+@router.get("/team/workload")
+async def team_workload(user: dict = Depends(current_user)):
+    """P21 B: open tasks, jobs and deals per member of the departments the caller heads (department_heads rule).
+    Anyone who heads no department gets 403, so a rep never sees colleagues' counts."""
+    depts = await team.managed_departments(user)
+    if not depts:
+        raise HTTPException(403, "Only department heads can see their team's workload")
+    rows = await team.workload(user, depts)
+    return {"departments": depts, "items": rows, "total": len(rows)}
 
 
 @router.get("/sections")

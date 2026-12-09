@@ -178,7 +178,7 @@ export function pageTitle(path) {
 // Pages that belong to nobody's module: always available.
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
-  ["home", "/today", "Today", "my day first screen what needs me numbers shortcuts"],
+  ["home", "/today", "Today", "my day first screen what needs me numbers shortcuts my department team workload kpis late"],
   ["home", "/today/studio", "Lead studio", "generated dashboard my view build a dashboard summary leads"],
   ["me", "/account/work", "My work", "my space hr my details overview record assets skills"],
   ["me", "/account/work/attendance", "Attendance clock", "clock in out my attendance time"],

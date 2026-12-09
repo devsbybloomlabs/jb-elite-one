@@ -50,6 +50,16 @@ def required_skill(model: str | None, text: str = "") -> str:
     return DEFAULT_SKILL
 
 
+async def open_jobs(uid: str) -> int:
+    """One person's open jobs: open tickets assigned to them plus open work orders that have no ticket (a ticket's own
+    work orders are the same job). Dispatch ranks on it; the department workload (P21 /today/team/workload) counts it."""
+    open_tickets = await db.tickets.count_documents({"assigned_to.id": uid, "status": {"$in": list(common.OPEN_STATUSES)},
+                                                  "source": {"$ne": "history"}})
+    other_wos = await db.work_orders.count_documents({"engineer.id": uid, "status": {"$in": list(common.WO_OPEN)},
+                                                      "ticket_id": None})
+    return open_tickets + other_wos
+
+
 async def engineer_state(u: dict, today: str | None = None) -> dict:
     """Skills, certifications, leave/attendance today, open jobs and last known position of one engineer."""
     day = today or local_today().isoformat()
@@ -65,17 +75,13 @@ async def engineer_state(u: dict, today: str | None = None) -> dict:
           "$or": [{"user_id": u["_id"]}] + ([{"employee_id": emp["_id"]}] if emp else [])}
     on_leave = bool(await db.leave_requests.find_one(lq, {"_id": 1}))
     absent = bool(await db.attendance.find_one({"user_id": u["_id"], "date": day, "status": "absent"}, {"_id": 1}))
-    open_tickets = await db.tickets.count_documents({"assigned_to.id": u["_id"], "status": {"$in": list(common.OPEN_STATUSES)},
-                                                  "source": {"$ne": "history"}})
-    other_wos = await db.work_orders.count_documents({"engineer.id": u["_id"], "status": {"$in": list(common.WO_OPEN)},
-                                                      "ticket_id": None})
     on_job = bool(await db.tickets.find_one({"assigned_to.id": u["_id"], "status": "in_progress"}, {"_id": 1})) or \
         bool(await db.work_orders.find_one({"engineer.id": u["_id"], "status": {"$in": ["en_route", "on_site"]}}, {"_id": 1}))
     pos = await db.engineer_positions.find_one({"user_id": u["_id"]}, sort=[("at", -1)])
     status = "on_leave" if on_leave else "absent" if absent else "on_job" if on_job else "available"
     return {"user_id": u["_id"], "name": u.get("name"), "company_id": (u.get("company_ids") or [None])[0],
             "company_ids": u.get("company_ids") or [], "skills": skills, "certifications": certs,
-            "on_leave": on_leave, "absent": absent, "open_jobs": open_tickets + other_wos, "status": status,
+            "on_leave": on_leave, "absent": absent, "open_jobs": await open_jobs(u["_id"]), "status": status,
             "position": {"lat": pos["lat"], "lng": pos["lng"], "at": pos["at"]} if pos else None}
 
 

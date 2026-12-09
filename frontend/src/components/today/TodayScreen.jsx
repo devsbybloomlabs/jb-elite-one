@@ -32,7 +32,7 @@ export default function TodayScreen({ path = "/today", intro, children, before, 
       <p className="text-[15px] leading-snug text-white/60">{intro ?? `${dayName(d.date)}.${d.intro ? ` ${d.intro}` : ""}`}</p>
       {before}
       <FigureRow figures={d.figures} />
-      <NeedsYou items={d.needs} more={Math.max(0, (d.needs_total || 0) - (d.needs?.length || 0))} moreLink={d.needs_more_link || "/approvals"} />
+      <NeedsYou items={d.needs} more={Math.max(0, (d.needs_total || 0) - (d.needs?.length || 0))} moreLink={d.needs_more_link === undefined ? "/approvals" : d.needs_more_link} />
       <Shortcuts items={d.shortcuts} />
       <TodayLists lists={d.lists} />
       {children}

@@ -3,11 +3,13 @@
  * clock, lib/clock.jsx) and `search` (the Search sheet). The API only returns shortcuts the person may use.
  */
 import { Link } from "react-router-dom";
-import { Clock, FilePlus2, ListPlus, MapPin, Search, Sparkles, UserSearch } from "lucide-react";
+import { BarChart3, Clock, FilePlus2, Kanban, ListPlus, ListTodo, Map as MapIcon, MapPin, Package, Receipt, Search, ShoppingCart, Sparkles, Stamp, Truck, UserSearch, Wrench, Building2 } from "lucide-react";
 import { useClock } from "@/lib/clock";
 import { openSearch } from "@/components/layout/CommandPalette";
 
-const ICON = { clock: Clock, search: Search, new_task: ListPlus, new_quote: FilePlus2, check_in: MapPin, find_customer: UserSearch };
+const ICON = { clock: Clock, search: Search, new_task: ListPlus, new_quote: FilePlus2, check_in: MapPin, find_customer: UserSearch,
+  approvals: Stamp, pipeline: Kanban, scoreboard: BarChart3, dispatch: MapIcon, tickets: Wrench, purchase_orders: ShoppingCart,
+  suppliers: Building2, orders: Package, shipments: Truck, invoices: Receipt, receipts: ListTodo };
 
 export default function Shortcuts({ items }) {
   const clock = useClock();
