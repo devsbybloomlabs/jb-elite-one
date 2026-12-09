@@ -16,13 +16,14 @@
  */
 import { useEffect, useRef } from "react";
 import { haptic } from "@/lib/haptics";
+import { reducedMotion } from "@/lib/effects";
 
 const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const LOCK = 8;       // px before we decide which way a gesture goes
 const FLING = 0.55;   // px per ms that counts as a flick
 const HINT_KEY = "jb_swipe_hint";
 
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
 
 export default function SwipeRow({ as: Tag = "li", right, left, enabled = true, hint = false, className = "", innerClassName = "", children, ...rest }) {

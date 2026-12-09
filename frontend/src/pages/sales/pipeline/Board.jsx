@@ -9,13 +9,14 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { fmtCompact, fmtMoney, timeAgo } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { reducedMotion } from "@/lib/effects";
 import { Input } from "@/components/ui";
 import { FormDialog } from "@/components/biz";
 import DealSheet from "./DealSheet";
 import "./pipeline.css";
 
 const LABEL = { lead: "Lead", rfq: "RFQ received", quoted: "Quoted", won: "PO received", lost: "Lost" };
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
 
 // a drag starts anywhere on a card except its own controls (the stage menu and buttons keep working)
 const free = (e) => !e.target.closest?.("[data-no-drag]");

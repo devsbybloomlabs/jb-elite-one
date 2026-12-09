@@ -20,9 +20,29 @@ function apply(resolved) {
   el.classList.toggle("light", resolved === "light");
   el.classList.toggle("dark", resolved !== "light");
   el.style.colorScheme = resolved;
-  // the browser and installed-app chrome (status bar, Android task bar) follows the page colour
+  requestAnimationFrame(syncThemeColor);
+}
+
+const rgbOf = (s) => (String(s).match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+const hex = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * The browser and installed-app chrome (status bar, Android task bar) takes the glass top bar's resting colour (P21 H1,
+ * fixes PLAT-21): the glass tint over the page at its opacity floor, or the solid tint at Motion and effects Off.
+ */
+export function syncThemeColor() {
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) requestAnimationFrame(() => meta.setAttribute("content", getComputedStyle(document.body).backgroundColor || (resolved === "light" ? "#F0F2F5" : "#000000")));
+  if (!meta) return;
+  const root = getComputedStyle(document.documentElement);
+  const page = rgbOf(getComputedStyle(document.body).backgroundColor);
+  const tint = rgbOf(root.getPropertyValue("--glass-tint"));
+  const off = document.documentElement.dataset.effects === "off";
+  const alpha = off ? 1 : parseFloat(root.getPropertyValue("--glass-alpha")) || 1;
+  if (tint.length !== 3 || page.length !== 3) return;
+  meta.setAttribute("content", hex(tint.map((t, i) => t * alpha + page[i] * (1 - alpha))));
+}
+if (typeof window !== "undefined" && typeof MutationObserver === "function") {
+  new MutationObserver(() => requestAnimationFrame(syncThemeColor)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-effects"] });
 }
 
 const Ctx = createContext({ pref: "dark", theme: "dark", setPref: () => {} });

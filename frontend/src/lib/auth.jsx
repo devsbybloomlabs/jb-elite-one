@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, getToken, setToken } from "@/lib/api";
 import { adoptFeedback } from "@/lib/haptics";
+import { adoptEffectsPrefs } from "@/lib/effects";
 
 const AuthCtx = createContext(null);
 
@@ -13,8 +14,10 @@ export function AuthProvider({ children }) {
       const me = (await api.get("/auth/me")).data;
       if (me.mfa_setup_required) return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
       adoptFeedback(me.user?.prefs?.feedback);  // P18A: sounds and haptics follow the person across devices
+      // P21 H1: Motion and effects, Menu and Background follow the person too (background only where the rule offers it)
+      adoptEffectsPrefs(me.user?.prefs, { backgrounds: !!me.appearance?.backgrounds });
       const nav = (await api.get("/meta/nav")).data;
-      setState({ status: "ready", user: me.user, modules: nav.modules, permissions: nav.permissions });
+      setState({ status: "ready", user: me.user, appearance: me.appearance || {}, modules: nav.modules, permissions: nav.permissions });
     } catch (e) {
       const code = e.response?.status;
       if (code === 403 && e.response?.data?.detail === "mfa_setup_required") {

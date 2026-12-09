@@ -13,7 +13,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { useEffects } from "@/lib/effects";
 import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -52,14 +53,16 @@ export function useSteps() {
 }
 
 export default function MultiStepLoader({ open, steps = [], at = 0, done, title }) {
-  const still = useReducedMotion();
+  const { reduced: still, off } = useEffects();  // P21 H1: Motion and effects, not only the OS setting
   if (typeof document === "undefined") return null;
   return createPortal(
+    // the motion library follows Motion and effects too (MotionConfig lives here, inside the lazy chunk, so `motion` stays out of main)
+    <MotionConfig reducedMotion={still ? "always" : "never"}>
     <AnimatePresence>
       {open && (
         <motion.div role="status" aria-live="polite" data-testid="multi-step-loader"
           initial={{ opacity: 0, y: still ? 0 : 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: still ? 0 : 8 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={off ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottom-bar-h,0px)+1rem)] z-[90] flex justify-center px-4">
           <div className="surface-raised w-full max-w-sm rounded-2xl bg-panel p-4 shadow-2xl shadow-black/40">
             {title && <p className="mb-2 text-[13px] font-semibold text-white/55">{title}</p>}
@@ -84,7 +87,8 @@ export default function MultiStepLoader({ open, steps = [], at = 0, done, title 
           </div>
         </motion.div>
       )}
-    </AnimatePresence>,
+    </AnimatePresence>
+    </MotionConfig>,
     document.body,
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
+import { motionOff, reducedMotion } from "@/lib/effects";
 
 // Shared motion vocabulary. Snappy: UI moves stay under ~320ms, ease-out for entrances.
 export const EASE_OUT = "power3.out";
@@ -9,12 +10,13 @@ export const EASE_IN_OUT = "power2.inOut";
 export const CHART_RESIZE_MS = 400;
 export const DUR = { fast: 0.16, base: 0.24, panel: 0.32 };
 
-export const prefersReducedMotion = () =>
-  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+// P21 H1: one reader for how much may move (lib/effects.js): true at Motion and effects Light and Off, and on Auto
+// when the OS asks for reduced motion. Kept under its old name for the components that import it from here.
+export const prefersReducedMotion = reducedMotion;
 
-// Reduced motion keeps the change but drops the travel: a short fade, no movement.
+// Reduced motion keeps the change but drops the travel: a short fade, no movement. Off drops the fade too.
 export const travel = (px) => (prefersReducedMotion() ? 0 : px);
-export const dur = (seconds) => (prefersReducedMotion() ? Math.min(seconds, 0.12) : seconds);
+export const dur = (seconds) => (motionOff() ? 0 : prefersReducedMotion() ? Math.min(seconds, 0.12) : seconds);
 
 // Stagger children marked data-rise inside a container. Runs once on mount.
 // Elements are cleared back to their natural style afterwards, so nothing stays hidden or transformed.
