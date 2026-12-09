@@ -112,7 +112,7 @@ export default function App() {
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
               <Route path="assistant" element={<Guard module="ai"><Ace /></Guard>} />
-              <Route path="ai/reviews" element={<AiReviews />} />
+              <Route path="ai/reviews/:id?"element={<AiReviews />} />
               <Route path="account" element={<Account />} />
               <Route path="help/*" element={<Help />} />
               <Route path="admin/*" element={<Guard module="admin"><Admin /></Guard>} />

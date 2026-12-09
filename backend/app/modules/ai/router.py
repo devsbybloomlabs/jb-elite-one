@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.ai import gateway
+from app.ai import gateway, review_view
 from app.core import audit
 from app.core.db import db
 from app.core.ids import now
@@ -34,7 +34,32 @@ async def reviews(user: dict = Depends(current_user), status: str = "open", mine
             q["company_id"] = {"$in": companies + [None]}
     elif mine:
         q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}}]
-    return {"items": [out(r) async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)]}
+    return {"items": [await _shape(r) async for r in db.ai_reviews.find(q).sort("created_at", -1).limit(limit)]}
+
+
+async def _shape(r: dict) -> dict:
+    """The stored review plus a plain-words `view` (what it is, the proposal, sources, rule) and who is involved."""
+    d = out(r)
+    d["view"] = await review_view.present(r)
+    ids = [x for x in (r.get("assigned_to"), r.get("resolved_by")) if x]
+    names = {u["_id"]: u.get("name") async for u in db.users.find({"_id": {"$in": ids}}, {"name": 1})} if ids else {}
+    d["assigned_name"] = names.get(r.get("assigned_to"))
+    d["resolved_name"] = names.get(r.get("resolved_by"))
+    d["route_role_label"] = (r.get("route_to_role") or "").replace("_", " ")
+    return d
+
+
+@router.get("/reviews/{rid}")
+async def review_one(rid: str, user: dict = Depends(current_user)):
+    item = await db.ai_reviews.find_one({"_id": rid})
+    if not item:
+        raise HTTPException(404, "Not found")
+    roles = user.get("role_ids", [])
+    if "super_admin" not in roles and item.get("assigned_to") != user["_id"] and item.get("route_to_role") not in roles:
+        raise HTTPException(403, "Not assigned to you")
+    if "super_admin" not in roles and not _covers(user, item):
+        raise HTTPException(403, "Not assigned to you")
+    return await _shape(item)
 
 
 class ResolveIn(BaseModel):
