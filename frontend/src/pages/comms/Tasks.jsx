@@ -37,6 +37,7 @@ function Donut({ value }) {
 
 function ScoreCard({ mine }) {
   const [days, setDays] = useState("30");
+  const [more, setMore] = useState(false);  // phones: one summary line, so the list of tasks is what you see first
   const { data } = useApi("/comms/tasks/scorecard", { mine, days });
   const c = data?.counts || {};
   const rows = [["open", "Not started"], ["in_progress", "In progress"], ["done", "Completed"], ["late", "Late"], ["on_hold", "On hold"], ["abandoned", "Abandoned"]];
@@ -44,10 +45,18 @@ function ScoreCard({ mine }) {
     <section aria-label="Task score card" className="mb-5 rounded-[20px] bg-ink-800 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Task score card <InfoTip label="Task score card" /></h2>
-        <Select aria-label="Score card period" className="w-40" value={days} onChange={(e) => setDays(e.target.value)}
+        <button type="button" data-compact aria-expanded={more} onClick={() => setMore((v) => !v)}
+          className="-my-2 min-h-11 rounded-full px-2 text-[13px] font-semibold text-jb-soft md:hidden">{more ? "Hide" : "Details"}</button>
+        {!more && (
+          <p className="w-full text-[14px] text-white/70 md:hidden">
+            <span className="font-semibold text-white">{data?.completion_rate == null ? "–" : `${Math.round(data.completion_rate)}%`}</span> completed
+            {c.late ? <> · <span className="font-semibold text-amber-300">{c.late} late</span></> : null} · {(c.open ?? 0) + (c.in_progress ?? 0)} unfinished
+          </p>
+        )}
+        <Select aria-label="Score card period" className={`w-40 ${more ? "" : "hidden md:block"}`} value={days} onChange={(e) => setDays(e.target.value)}
           options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }]} />
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-10 gap-y-6">
+      <div className={`${more ? "flex" : "hidden md:flex"} mt-4 flex-wrap items-center gap-x-10 gap-y-6`}>
         <div className="flex items-center gap-4">
           <Donut value={data?.completion_rate} />
           <div className="text-[14px] text-white/65">
