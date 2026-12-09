@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.core import audit, files, seq
+from app.core import audit, files, offline, seq
 from app.core.dates import local_today, TZ
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -380,17 +380,49 @@ async def ticket_still_open(wo: dict):
         raise HTTPException(409, f"Ticket {wo.get('ticket_number') or ''} is {tk['status']}".replace("  ", " "))
 
 
+async def _keep_wo_conflict(wo: dict, user: dict, occ, why: str, extra: dict | None = None) -> dict:
+    """P20: an offline check-in that no longer fits (already on site, cancelled, ticket closed): keep it as a note on
+    the work order and for the service manager, answer 200 with `conflict` so the sender's outbox can say why."""
+    note = {"action": "check_in", "by": actor(user), "at": occ.at, "offline": occ.stamp("conflict"), "reason": why,
+            "kept_at": now(), **(extra or {})}
+    await db.work_orders.update_one({"_id": wo["_id"]}, {"$push": {"offline_notes": note}})
+    await audit.log(user, "work_order.check_in_conflict", "work_order", wo["_id"], company_id=wo["company_id"], reason=why)
+    await offline.review(occ, user, module="service", entity="work_order", entity_id=wo["_id"],
+                         summary=f"{user.get('name')}'s offline check-in on {wo.get('number')} needs a look",
+                         link="/service/work-orders", company_id=wo["company_id"], conflict=why)
+    return {**await detail(await db.work_orders.find_one({"_id": wo["_id"]})),
+            "conflict": why[:1].upper() + why[1:] + ". The check-in was kept as a note on the work order.",
+            "offline": note["offline"]}
+
+
 @router.post("/work-orders/{wid}/check-in")
 async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..., ge=-90, le=90),
                    lng: float = Form(..., ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
-                   user: dict = Depends(require("service", "edit"))):
-    """SVC-05: arrival photo and GPS position. Outside the radius is allowed but flagged (as for field visits)."""
+                   captured_at: str | None = Form(None), user: dict = Depends(require("service", "edit"))):
+    """SVC-05: arrival photo and GPS position. Outside the radius is allowed but flagged (as for field visits).
+    P20: `captured_at` is when the engineer arrived, if the check-in waited offline."""
     wo = await get_wo(wid, user)
     if wo["engineer"]["id"] != user["_id"]:
         raise HTTPException(403, f"Only {wo['engineer']['name']} can check in on this job")
+    return await do_check_in(wo, user, photo, lat, lng, accuracy_m, await offline.when(captured_at, "wo_check_in"))
+
+
+async def do_check_in(wo: dict, user: dict, photo, lat: float, lng: float, accuracy_m: float | None, occ) -> dict:
+    """Check in at `occ.at`. `photo` is an UploadFile, or None for a queued check-in sent in a sync batch (kept,
+    flagged `no_photo`)."""
+    wid = wo["_id"]
+    geo_extra = {"lat": lat, "lng": lng, "accuracy_m": accuracy_m}
     if wo["status"] not in ("scheduled", "en_route"):
+        if occ.offline:
+            return await _keep_wo_conflict(wo, user, occ, "the job was already checked in" if wo.get("checkin")
+                                           else f"the work order was {wo['status'].replace('_', ' ')}", geo_extra)
         raise HTTPException(409, "Already checked in" if wo.get("checkin") else f"Work order is {wo['status']}")
-    await ticket_still_open(wo)
+    try:
+        await ticket_still_open(wo)
+    except HTTPException as e:
+        if not occ.offline:
+            raise
+        return await _keep_wo_conflict(wo, user, occ, str(e.detail)[:1].lower() + str(e.detail)[1:], geo_extra)
     cust = await db.customers.find_one({"code": wo["customer_code"]}, {"lat": 1, "lng": 1})
     radius = int(await get("service_checkin_radius_m", DEFAULT_CHECKIN_RADIUS_M) or DEFAULT_CHECKIN_RADIUS_M)
     # GPS accuracy widens the radius only a little, so a vague (or spoofed) fix can't count as on site
@@ -402,20 +434,26 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
         in_radius = dist <= radius + slack
     else:
         dist, in_radius = None, None
-    ref = await files.save(photo, user=user, module="service", entity="work_order", entity_id=wid,
-                           kind="arrival_photo", company_id=wo["company_id"], allowed=PHOTO_TYPES)
-    t = now()
+    ref = None
+    if photo is not None:
+        ref = await files.save(photo, user=user, module="service", entity="work_order", entity_id=wid,
+                               kind="arrival_photo", company_id=wo["company_id"], allowed=PHOTO_TYPES)
+    t = occ.at
     pin_set = bool(cust) and not has_pin and not low_accuracy
     # SVC-05: outside the radius is allowed but flagged; the warning goes back to the web and mobile apps
     warning = (f"You checked in {fmt_distance(dist)} from the customer's location, outside the {fmt_distance(radius)} "
                "check-in radius. "
                "The check-in is flagged for your manager.") if in_radius is False else None
     checkin = {"at": t, "lat": lat, "lng": lng, "accuracy_m": accuracy_m, "distance_m": dist, "in_radius": in_radius,
-               "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy, "warning": warning}
+               "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy, "warning": warning,
+               **({"no_photo": True} if ref is None else {})}
     res = await db.work_orders.update_one({"_id": wid, "status": {"$in": ["scheduled", "en_route"]}},
                                           {"$set": {"checkin": checkin, "status": "on_site", "repair_start": t,
-                                                    "updated_at": t}})
+                                                    "updated_at": occ.received_at, **occ.sets("checkin_")}})
     if not res.modified_count:
+        if occ.offline:
+            return await _keep_wo_conflict(await db.work_orders.find_one({"_id": wid}) or wo, user, occ,
+                                           "the job was already checked in", geo_extra)
         raise HTTPException(409, "Already checked in")
     if pin_set:  # no pin yet: the first accurate on-site check-in places the customer on the map
         await customers.set_pin_if_missing(wo["customer_code"], lat, lng, "service_checkin")
@@ -433,7 +471,11 @@ async def check_in(wid: str, photo: UploadFile = File(...), lat: float = Form(..
         await db.tickets.update_one({"_id": tid, "first_response_at": None}, {"$set": {"first_response_at": t}})
     await audit.log(user, "work_order.checked_in", "work_order", wid,
                     after={k: checkin[k] for k in ("lat", "lng", "distance_m", "in_radius")}, company_id=wo["company_id"])
-    return await detail(await db.work_orders.find_one({"_id": wid}))
+    await offline.review(occ, user, module="service", entity="work_order", entity_id=wid,
+                         summary=f"{user.get('name')}'s check-in on {wo.get('number')} was sent offline",
+                         link="/service/work-orders", company_id=wo["company_id"])
+    res = await detail(await db.work_orders.find_one({"_id": wid}))
+    return {**res, "offline": occ.stamp()} if occ.stamp() else res
 
 
 @router.get("/schedule")
