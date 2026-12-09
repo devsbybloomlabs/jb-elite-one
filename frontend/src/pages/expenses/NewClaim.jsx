@@ -44,7 +44,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
     const keep = async () => {
       const id = await enqueue({ label: `Receipt: ${file.name}`, path: "/expenses/receipts", form: fd, kind: "expense_receipt", local: { name: file.name } });
       setScan({ queued: true, queuedId: id, file: { name: file.name } });
-      toast.message("Receipt saved on this device. Type the merchant, date and amount; it is read when you are back online.");
+      // the card says it in place (no toast: on small screens a toast covered Save draft)
       return null;
     };
     if (!navigator.onLine) { await keep(); return; }

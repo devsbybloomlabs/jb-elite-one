@@ -10,7 +10,7 @@ import { Building2, Check, ChevronDown, ChevronLeft, ImagePlus, Lock, MapPin, Pe
 import { toast } from "sonner";
 import { errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
-import { postLocal } from "@/components/feed/PendingPost";
+import { postLabel, postLocal } from "@/components/feed/PendingPost";
 import { sendOrQueue, useOnline } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import { useScrollLock } from "@/lib/scrollLock";
@@ -154,7 +154,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
         if (g === null) { setBusy(false); return; }
         if (g !== "skip") { fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m); }
       }
-      const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd, kind: "post",
+      const r = await sendOrQueue({ label: postLabel({ body, template, photos }), path: "/activity/stories", form: fd, kind: "post",
         local: postLocal({ user, body, template, answers, audience, company }) });
       if (r.queued) toast.message("Saved offline. It will post when you are back online.");
       else { onPosted?.(r.data); cue("sent"); toast.success("Posted"); }
@@ -200,7 +200,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
             <PopoverTrigger asChild>
               <button type="button" aria-label="Post settings" className="grid h-10 w-10 place-items-center rounded-full text-white active:bg-white/10"><Settings size={21} /></button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-64 rounded-2xl border-0 bg-ink-700 p-2 shadow-2xl"> {/* taste-skill-ignore: floating menu */}
+            <PopoverContent align="end" className="z-[80] w-64 rounded-2xl border-0 bg-ink-700 p-2 shadow-2xl"> {/* taste-skill-ignore: floating menu */}
               <button type="button" role="switch" aria-checked={useLocation} onClick={() => setUseLocation((v) => !v)}
                       className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] text-white active:bg-white/10">
                 <span className="flex items-center gap-2"><MapPin size={16} aria-hidden /> Add my location</span>

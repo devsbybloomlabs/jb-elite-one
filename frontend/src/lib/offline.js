@@ -45,7 +45,9 @@ async function tx(mode, fn) {
 }
 const mine = (it) => !it.user || it.user === uid; // items queued before P20 carry no owner
 const when = (it) => new Date(it.captured_at || it.created).getTime();
-const all = () => tx("readonly", (s) => s.getAll()).then((x) => (x || []).filter(mine).sort((a, b) => when(a) - when(b)));
+// capture order, then the order they were queued (a claim and its submit can share one millisecond)
+const order = (it) => it.seq ?? it.created ?? 0;
+const all = () => tx("readonly", (s) => s.getAll()).then((x) => (x || []).filter(mine).sort((a, b) => when(a) - when(b) || order(a) - order(b)));
 const put = (it) => tx("readwrite", (s) => s.put(it));
 const del = (id) => tx("readwrite", (s) => s.delete(id));
 const get = (id) => tx("readonly", (s) => s.get(id));
@@ -97,7 +99,9 @@ function unpackBody(b) {
   return body;
 }
 
-const record = (o) => ({ user: uid, kind: o.kind || "other", local: o.local || null, method: o.method || "post", tries: 0, created: Date.now(), ...o });
+let lastSeq = 0;
+const nextSeq = () => (lastSeq = Math.max(Date.now() * 1000, lastSeq + 1)); // strictly increasing within this browser
+const record = (o) => ({ user: uid, kind: o.kind || "other", local: o.local || null, method: o.method || "post", tries: 0, created: Date.now(), seq: nextSeq(), ...o });
 
 /**
  * Queue a write. `form` is a FormData (photos kept as Blobs) or a plain object sent as JSON.
@@ -142,6 +146,9 @@ let flushing = null;
 export function flush(onRefused) {
   if (flushing || !navigator.onLine || !uid) return flushing;
   flushing = (async () => {
+    // a step whose earlier step was still waiting is held back, then sent on a second pass once that one is delivered
+    for (let pass = 0, held = true; held && pass < 3; pass++) {
+    held = false;
     for (const stale of await all()) {
       const it = await get(stale.id); // fresh: an earlier step may just have filled in what this one needs
       if (!it || it.status === "failed" || it.status === "conflict") continue;
@@ -149,6 +156,8 @@ export function flush(onRefused) {
         const parent = await get(it.dep.on);
         if (!parent) { await put({ ...it, status: "failed", reason: "The step before this one was removed, so it cannot send." }); continue; }
         if (parent.status === "failed" || parent.status === "conflict") { await put({ ...it, status: "waiting", reason: "Waiting for the step before it to be accepted." }); continue; }
+        held = true; // not delivered yet: never send a step before the one it depends on
+        continue;
       }
       await put({ ...it, status: "sending" });
       emit();
@@ -166,12 +175,13 @@ export function flush(onRefused) {
         const code = e?.response?.status;
         if (isNetworkError(e) || !code || code >= 500 || code === 401 || code === 408 || code === 429) {
           await put({ ...it, status: "waiting", tries: it.tries + 1 });
-          break;
+          return; // connection trouble: the rest keeps waiting for the next try
         }
         const why = errorText(e);
         await put({ ...it, status: "failed", reason: why, tries: it.tries + 1 });
         onRefused?.(it, why);
       }
+    }
     }
   })().finally(() => { flushing = null; emit(); });
   return flushing;
@@ -231,14 +241,31 @@ export function pendingPhotos(it, field = "photos") {
   });
 }
 
-/** "Sent offline, delivered 11:40 AM" for a record the server marked `offline` (or "" when it was sent live). */
-export function offlineNote(rec) {
-  const o = rec?.offline;
+/** "Sent offline, delivered 11:40 AM" for a record the server marked offline (or "" when it was sent live). The stamp
+ * is `offline` on posts, comments and reports, and per action elsewhere: `checkin_offline`, `checkout_offline` (visits,
+ * work orders), `clock_in_offline`, `clock_out_offline` (attendance). */
+export function offlineNote(rec, field = "offline") {
+  const o = rec?.[field];
   if (!o) return "";
+  if ((o.flags || []).includes("clock_skew")) return "The phone clock was ahead, so the time it reached us is kept";
+  const at = deliveredAt(o, rec);
+  return at ? `Sent offline, delivered ${at}` : "Sent offline";
+}
+
+/** "Delivered 2:15 AM" (or with the date when not today) for a key/value row labelled "Sent offline"; "" if sent live. */
+export function offlineDelivered(rec, field = "offline") {
+  const o = rec?.[field];
+  if (!o) return "";
+  if ((o.flags || []).includes("clock_skew")) return "Phone clock was ahead; time of arrival kept";
+  const at = deliveredAt(o, rec);
+  return at ? `Delivered ${at}` : "Yes";
+}
+
+function deliveredAt(o, rec) {
   const at = o.received_at || rec.received_at;
-  if (!at) return "Sent offline";
+  if (!at) return "";
   const d = new Date(at), today = new Date().toDateString() === d.toDateString();
-  return `Sent offline, delivered ${new Intl.DateTimeFormat("en-PH", today ? { hour: "numeric", minute: "2-digit" } : { dateStyle: "medium", timeStyle: "short" }).format(d)}`;
+  return new Intl.DateTimeFormat("en-PH", today ? { hour: "numeric", minute: "2-digit" } : { dateStyle: "medium", timeStyle: "short" }).format(d);
 }
 
 export function useOnline() {

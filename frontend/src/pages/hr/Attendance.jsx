@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { ArrowRight, Upload } from "lucide-react";
 import { api, attendancePhotoUrl } from "@/lib/api";
 import PlaceButton from "@/components/PlaceButton";
 import { useApi } from "@/lib/useApi";
@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, SectionTabs, useAction } from "@/components/biz";
-import { Route, Routes } from "react-router-dom";
+import { Link, Route, Routes } from "react-router-dom";
 import { offlineNote } from "@/lib/offline";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
 import { fmtDay } from "../dayText";
@@ -43,6 +43,37 @@ export function ClockProof({ rec, name }) {
   );
 }
 
+// P20: why a clock was flagged, in plain words (the hover title says more)
+const FLAG = {
+  offline_on_time: ["On time only offline", "Sent offline before the shift start but reached the server after it"],
+  offline_late: ["Sent very late", "It reached the server days after it happened"],
+  clock_skew: ["Phone clock ahead", "The phone's clock was ahead, so the time it arrived is kept"],
+  past_day: ["Closes an earlier day", "A clock-out sent offline that closes an earlier day"],
+  outside_fence: ["Outside the office area", "Clocked in outside the office or site area"],
+  mocked_location: ["Location may be faked", "The phone reported a mock location"],
+  low_accuracy: ["Rough location", "The location was not accurate"],
+  approximate_only: ["Approximate location", "Only an approximate location was shared"],
+  no_photo: ["No photo", "Sent without a photo"],
+};
+const hhmm = (t) => (t ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(t)) : "");
+
+/** Flags on a day's clock-in and clock-out, plus clock events held for HR (sent offline but not applied). */
+export function ClockFlags({ rec, forHr = false }) {
+  const flags = [...new Set([...(rec?.clock_in_flags || []), ...(rec?.clock_out_flags || [])])].filter((f) => FLAG[f]);
+  const held = rec?.offline_events || [];
+  if (!flags.length && !held.length) return null;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {flags.map((f) => <span key={f} title={FLAG[f][1]}><Badge tone="amber">{FLAG[f][0]}</Badge></span>)}
+      {held.map((ev, i) => (
+        <span key={`${ev.action}-${i}`} title={ev.reason}>
+          <Badge tone="red">{forHr ? `Held clock-${ev.action} ${hhmm(ev.at)}` : `Clock-${ev.action} ${hhmm(ev.at)} waits for HR`}</Badge>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export const ATT_TONE = { present: "green", late: "amber", absent: "red", leave: "blue", no_record: "neutral", holiday: "neutral", rest_day: "neutral" };
 export const ST = ({ v }) => <Badge tone={ATT_TONE[v] || "neutral"}>{(v || "").replace("_", " ")}</Badge>;
 
@@ -51,6 +82,8 @@ function Board() {
   const [day, setDay] = useState(todayIso());
   const [company, setCompany] = useState("");
   const { data, loading, error, reload } = useApi("/hr/attendance/board", { on: day, company_id: company || undefined });
+  // P20: offline clock events waiting for HR (held, on time only offline, very late)
+  const { data: checks } = useApi(can("hr", "approve") ? "/ai/reviews" : null, { action: "offline_review", mine: false, limit: 100 });
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
   const file = useRef(null);
@@ -67,8 +100,15 @@ function Board() {
     if (r) reload();
   };
   const c = data?.counts || {};
+  const looks = checks?.items?.length || 0;
   return (
     <>
+      {looks > 0 && (
+        <Link to="/ai/reviews?kind=offline_review" className="mb-4 flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-amber-400/10 px-4 py-2.5 text-[14px] text-amber-200 light:text-amber-800 hover:bg-amber-400/15">
+          <span>{looks === 1 ? "1 clock-in or clock-out done offline needs a look" : `${looks >= 100 ? "100+" : looks} clock-ins or clock-outs done offline need a look`}</span>
+          <ArrowRight size={16} aria-hidden className="shrink-0" />
+        </Link>
+      )}
       <PageHeader title="Attendance" sub="Daily board from clock-ins, the biometric import and HR corrections."
         actions={can("hr", "edit") && (
           <>
@@ -94,9 +134,9 @@ function Board() {
         columns={[
           { key: "name", label: "Employee", render: (r) => <><span className="text-white">{r.name}</span><span className="block text-xs text-white/45">{r.department} · {r.company_id}</span></> },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <ST v={r.status} /> },
-          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.record?.time_in)}{r.record?.offline && <span className="block text-[11px] text-white/45">{offlineNote(r.record)}</span>}</> },
-          { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => timeOf(r.record?.time_out) },
-          { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r.record} name={r.name} /> },
+          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.record?.time_in)}{r.record?.clock_in_offline && <span className="block max-w-[11rem] whitespace-normal text-[11px] text-white/45">{offlineNote(r.record, "clock_in_offline")}</span>}</> },
+          { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.record?.time_out)}{r.record?.clock_out_offline && <span className="block max-w-[11rem] whitespace-normal text-[11px] text-white/45">{offlineNote(r.record, "clock_out_offline")}</span>}</> },
+          { key: "proof", label: "Clock-in photo and place", render: (r) => <span className="flex flex-col gap-1.5"><ClockProof rec={r.record} name={r.name} /><ClockFlags rec={r.record} forHr /></span> },
           { key: "late", label: "Late", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
           { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.record?.hours || "-" },
         ]} />

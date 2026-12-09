@@ -12,7 +12,7 @@ import AtSite from "./AtSite";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
 import { locate } from "@/lib/geo";
-import { offlineNote, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
+import { offlineDelivered, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import NativeSelect from "@/components/ui/NativeSelect";
 
 const NATIVE_SELECT = "rounded-xl border border-white/10 bg-ink-900 px-2 py-2 text-sm text-white focus:border-jb focus:outline-none";
@@ -378,10 +378,11 @@ export default function VisitDetail() {
               ["Status", <Status value={v.status} />],
               ["Purpose", v.purpose],
               ["Checked in", v.checkin ? fmtDateTime(v.checkin.at) : null],
-              offlineNote(v) && ["Sent", offlineNote(v)],
+              offlineDelivered(v, "checkin_offline") && ["Check-in sent offline", offlineDelivered(v, "checkin_offline")],
               ["Location", v.checkin ? <AtSite checkin={v.checkin} /> : null],
               ["GPS accuracy", v.checkin?.accuracy_m != null ? `${v.checkin.accuracy_m} m` : null],
               ["Checked out", v.checkout_at ? fmtDateTime(v.checkout_at) : null],
+              offlineDelivered(v, "checkout_offline") && ["Check-out sent offline", offlineDelivered(v, "checkout_offline")],
               ["Address", c.address],
               ["Customer", <Link className="text-jb-soft hover:underline" to={`/sales/customers/${v.customer_code}`}>{v.customer_name}</Link>],
             ]} />

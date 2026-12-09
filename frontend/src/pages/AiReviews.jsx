@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { tabClass } from "@/lib/tabs";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, photoUrl } from "@/lib/api";
@@ -124,6 +124,7 @@ function Detail({ r, onDone }) {
   const [why, setWhy] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const check = v.framing === "check"; // a person's check (e.g. something done offline), not an AI proposal
 
   const resolve = async (approve) => {
     setErr("");
@@ -151,7 +152,7 @@ function Detail({ r, onDone }) {
 
   return (
     <div onKeyDown={keys} className="divide-y divide-white/[0.07] px-5 pb-5 md:px-6">
-      <Block title="What the AI wants to do">
+      <Block title={check ? "What needs a look" : "What the AI wants to do"}>
         <p className="text-[15px] font-medium leading-snug">{v.title}</p>
         {v.quote?.text && (
           <figure className="mt-3">
@@ -161,7 +162,7 @@ function Detail({ r, onDone }) {
         )}
       </Block>
 
-      <Block title="The AI's proposal">
+      <Block title={check ? "Details" : "The AI's proposal"}>
         {editing && ed ? (
           <TextArea label={ed.label} rows={ed.field === "json" ? 10 : 8} value={text} onChange={(e) => setText(e.target.value)} />
         ) : <Proposal p={v.proposal} />}
@@ -187,15 +188,15 @@ function Detail({ r, onDone }) {
         )}
       </Block>
 
-      <Block title="Why a person is asked">
+      <Block title={check ? "Why it is here" : "Why a person is asked"}>
         <p className="text-[14px] leading-snug">{v.rule.text}</p>
         {v.rule.detail && <p className="mt-1 text-[13px] text-white/55">{v.rule.detail}</p>}
         {v.reasons?.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[14px] text-white/75">{v.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
-        <Confidence v={v} />
+        {!check && <Confidence v={v} />}
       </Block>
 
       {v.sources?.length > 0 && (
-        <Block title="Based on">
+        <Block title={check ? "Record" : "Based on"}>
           <ul className="space-y-1.5">
             {v.sources.map((s, i) => (
               <li key={`${s.type}-${s.id}-${i}`}>
@@ -285,7 +286,9 @@ export default function AiReviews() {
   const [status, setStatus] = useState("open");
   const [mine, setMine] = useState(true);
   const picked = useRef(false);   // true once the person chose a scope themselves
-  const { data, error, reload } = useApi("/ai/reviews", { status, mine });
+  const [sp] = useSearchParams();
+  const [kind, setKind] = useState(() => sp.get("kind") || null); // e.g. offline_review, from People Hub > Attendance
+  const { data, error, reload } = useApi("/ai/reviews", { status, mine, action: kind || undefined });
   const [openId, setOpenId] = useState(id || null);
   const refs = useRef({});
   const items = data?.items || [];
@@ -316,7 +319,12 @@ export default function AiReviews() {
 
   return (
     <>
-      <PageHeader title="AI review queue" sub="Things the AI will not do on its own. Open one to see exactly what it wants to do and why, then approve or reject." />
+      {kind === "offline_review" ? (
+        <PageHeader title="Done offline: needs a look" sub="Things done on a phone without a connection that arrived late, no longer fit what was on record, or change pay. Open one to see what happened, then approve to mark it checked."
+          actions={<Button variant="ghost" onClick={() => { setKind(null); setOpenId(null); nav("/ai/reviews", { replace: true }); }}>Show the whole queue</Button>} />
+      ) : (
+        <PageHeader title="AI review queue" sub="Things the AI will not do on its own. Open one to see exactly what it wants to do and why, then approve or reject." />
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
       <div role="tablist" aria-label="Show" className="flex gap-1 overflow-x-auto">
         {TABS.map((t) => (
