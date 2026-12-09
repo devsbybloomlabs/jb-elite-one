@@ -95,7 +95,7 @@ export default function Bank() {
       {account && (
         <>
           <div className="mb-4 flex flex-wrap items-end gap-3">
-            <Select label="Account" className="w-80" value={account.id} onChange={(e) => setAid(e.target.value)}
+            <Select label="Account" className="w-full sm:w-[32rem] sm:max-w-full" value={account.id} onChange={(e) => setAid(e.target.value)}
               options={accts.items.map((a) => ({ value: a.id, label: `${a.name} ${a.currency} ··${a.account_last4} (${a.company_id})${a.unmatched ? ` · ${a.unmatched} to match` : ""}` }))} />
             <Select label="Show" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}
               options={[{ value: "unmatched", label: "To match" }, { value: "matched", label: "Matched" }, { value: "ignored", label: "Set aside" }, { value: "", label: "All" }]} />
