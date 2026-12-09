@@ -348,6 +348,7 @@ export default function Settings() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
   const everywhere = async () => {
     try { await api.post("/auth/sessions/end-all"); } catch (e) { toast.error(errorText(e)); return; }
     logout();
@@ -361,8 +362,9 @@ export default function Settings() {
         <Row icon={KeyRound} title="Password" value="Change it any time. Other devices are signed out when you do.">
           <PasswordEditor />
         </Row>
-        <Row icon={ShieldCheck} title="Two-factor sign-in" value={user?.mfa_enabled ? "On" : "Off. Add a second step to protect your account."} tone={user?.mfa_enabled ? "good" : "warn"}>
-          <MfaEditor />
+        <Row icon={ShieldCheck} title="Two-factor sign-in" value={user?.mfa_enabled ? "On" : "Off. Add a second step to protect your account."} tone={user?.mfa_enabled ? "good" : "warn"} onToggle={setMfaOpen}>
+          {/* mounted only when opened: setup mints a new authenticator secret, so it must not run on page load */}
+          {mfaOpen && <MfaEditor />}
         </Row>
         <Row icon={Laptop} title="Where you are signed in" value="Devices that can open your account right now." defaultOpen>
           <Devices />
