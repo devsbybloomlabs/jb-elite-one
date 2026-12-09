@@ -5,6 +5,10 @@ import { api, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
+import TextGenerate from "@/components/ui/motion/TextGenerate";
+import ShinyText from "@/components/ui/motion/ShinyText";
+import { CyclingPlaceholder, Vanish } from "@/components/ui/motion/VanishInput";
+import { StateTick } from "@/components/ui";
 
 export const ACE_TIP = "JB AI reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
 // suggestions follow the person's modules, so nobody is offered a question their role cannot answer
@@ -18,22 +22,6 @@ const EXAMPLE_SETS = [
 export const examplesFor = (can) => [
   ...EXAMPLE_SETS.filter(([m]) => m && can(m)).slice(0, 4), ...EXAMPLE_SETS.filter(([m]) => !m),
 ].slice(0, 6).map(([, q]) => q);
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-/** The answer appears word by word, like it is being written (a short beat, never slower than about a second). */
-function Typed({ text, onDone }) {
-  const words = text.split(/(\s+)/);
-  const [n, setN] = useState(() => (reduced() ? words.length : 0));
-  const done = useRef(onDone);
-  done.current = onDone;
-  useEffect(() => {
-    if (n >= words.length) { done.current?.(); return undefined; }
-    const step = Math.max(1, Math.ceil(words.length / 40));
-    const t = setTimeout(() => setN((x) => Math.min(words.length, x + step)), 22);
-    return () => clearTimeout(t);
-  }, [n, words.length]);
-  return <>{words.slice(0, n).join("")}</>;
-}
 
 /** One tool the assistant used: what it read (a read), or what it wants to do (a change, with Confirm / Cancel). */
 function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
@@ -68,7 +56,7 @@ function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
           {proposed && state === "running" && <p className="mt-2 text-xs text-white/50" role="status">Running…</p>}
           {proposed && state === "executed" && (
             <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-emerald-300" role="status">
-              <Check size={13} aria-hidden /> Done{step.summary && step.summary !== "Waiting for your confirmation." ? `: ${step.summary}` : ""}
+              <StateTick size={14} /> Done{step.summary && step.summary !== "Waiting for your confirmation." ? `: ${step.summary}` : ""}
               {step.link && <Link to={step.link} onClick={onNavigate} className="inline-flex items-center gap-1 text-jb-soft hover:underline">Open <ExternalLink size={11} aria-hidden /></Link>}
             </p>
           )}
@@ -93,7 +81,8 @@ function Turn({ turn, onSettled, ...handlers }) {
     <div className="mr-auto w-full max-w-[94%] space-y-2">
       {turn.text && (
         <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-ink-900 px-4 py-3 text-[15px] leading-relaxed text-white/90">
-          {turn.fresh && !shown ? <Typed text={turn.text} onDone={() => setShown(true)} /> : turn.text}
+          {/* a fresh answer comes in word by word (Text Generate Effect), then the step cards and sources follow */}
+          {turn.fresh ? <TextGenerate text={turn.text} onDone={() => setShown(true)} /> : turn.text}
         </div>
       )}
       {(shown || !turn.text) && (turn.steps || []).filter((s) => !s.say).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} answer={turn.text} {...handlers} />)}
@@ -138,6 +127,9 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
   const { can } = useAuth();
   const examples = examplesFor(can);
   const own = useRef(null); // a session this chat started itself: its turns are already on screen
+  const inputRef = useRef(null);
+  const vanish = useRef(null);  // the sent words drift away as the input clears (Placeholders and Vanish Input)
+  const placeholders = ["Ask JB AI anything", ...examples];
 
   useEffect(() => {
     setSid(sessionId || null);
@@ -155,6 +147,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
   const send = useCallback(async (message) => {
     const m = message.trim();
     if (!m || busy) return;
+    if (inputRef.current?.value.trim() === m) vanish.current?.go(inputRef.current);
     setErr(""); setText(""); setBusy(true); asking.current = true;
     setTurns((ts) => [...ts, { role: "user", text: m }]);
     try {
@@ -198,7 +191,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
       {busy && (
         <p role="status" className="flex items-center gap-2 text-sm text-white/55">
           <span className="flex gap-1" aria-hidden>{[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-jb" style={{ animationDelay: `${d * 160}ms` }} />)}</span>
-          JB AI is working
+          <ShinyText>JB AI is working</ShinyText>
         </p>
       )}
       <div ref={endRef} />
@@ -218,8 +211,12 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
         <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-0 sm:px-5">
           <Sparkles size={22} className="shrink-0 text-jb" aria-hidden />
           <label htmlFor={inputId} className="sr-only">Message JB AI</label>
-          <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000} autoComplete="off" enterKeyHint="send" data-testid="ace-input"
-                 placeholder="Ask JB AI anything" className="h-12 min-w-0 flex-1 bg-transparent text-[18px] font-medium text-white placeholder:text-white/40 focus:outline-none sm:text-[20px]" />
+          <div className="relative min-w-0 flex-1">
+            <input ref={inputRef} id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000} autoComplete="off" enterKeyHint="send" data-testid="ace-input"
+                   placeholder="Ask JB AI anything" className="h-12 w-full bg-transparent text-[18px] font-medium text-white placeholder:text-transparent focus:outline-none sm:text-[20px]" />
+            <CyclingPlaceholder items={placeholders} show={!text} className="text-[18px] font-medium text-white/40 sm:text-[20px]" />
+            <Vanish ref={vanish} />
+          </div>
           {turns.length > 0 && (
             <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/70 transition active:scale-90"><Plus size={17} /></button>
           )}
@@ -277,9 +274,13 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
       {notes}
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="mt-3 flex items-center gap-2 rounded-full bg-ink-900 py-1.5 pl-4 pr-1.5">
         <label htmlFor={inputId} className="sr-only">Message JB AI</label>
-        <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000}
-               placeholder="Ask JB AI, for example: show overdue invoices"
-               className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-white placeholder:text-white/45 focus:outline-none" />
+        <div className="relative min-w-0 flex-1">
+          <input ref={inputRef} id={inputId} value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} maxLength={2000}
+                 placeholder="Ask JB AI, for example: show overdue invoices"
+                 className="w-full bg-transparent py-1.5 text-sm text-white placeholder:text-transparent focus:outline-none" />
+          <CyclingPlaceholder items={placeholders} show={!text} className="text-sm text-white/45" />
+          <Vanish ref={vanish} />
+        </div>
         {turns.length > 0 && (
           <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white">
             <Plus size={16} />

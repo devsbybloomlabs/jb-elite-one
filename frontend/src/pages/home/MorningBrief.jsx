@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { ChevronDown, RefreshCw, Sparkles, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
+import TextGenerate from "@/components/ui/motion/TextGenerate";
 
 const hideKey = (uid, date) => `jb_brief_hidden:${uid}:${date}`;
 
@@ -50,7 +51,7 @@ export default function MorningBrief({ className = "" }) {
           </button>
         </div>
       </div>
-      <p className="mt-1 pl-11 text-[15px] leading-snug text-white/75">{brief.summary}</p>
+      <p className="mt-1 pl-11 text-[15px] leading-snug text-white/75"><TextGenerate key={brief.summary} text={brief.summary} /></p>
       {(() => {
         const hl = brief.highlights || [];
         const shown = more ? hl : hl.slice(0, 3);
