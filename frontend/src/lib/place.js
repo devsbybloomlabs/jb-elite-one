@@ -1,4 +1,8 @@
-/** Readable place lines for a stored location (P14B). geo = { lat, lng, accuracy_m, near, near_inside, near_m, fence }. */
+/**
+ * Readable place lines for a stored location. geo = { lat, lng, accuracy_m, place, place_kind, place_ref, place_pending,
+ * near, near_inside, fence }. `place` is the label the server worked out: "At <office or site>", "At <customer>", a short
+ * street address, or rounded coordinates. It is never a distance to the office: field staff work at client sites.
+ */
 
 export const LOW_ACCURACY_M = 150;
 
@@ -7,15 +11,21 @@ export function fmtDistance(m) {
   return m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km` : `${Math.round(m)} m`;
 }
 
-/** "At Makati office", "Near Makati office, 98 m", or rounded coordinates when no office or site is known. */
+const coords = (geo) => `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`;
+
+/** "At JB Elite Philippines office", "At <customer>", "Ayala Ave, Bel-Air, Makati City", or rounded coordinates. */
 export function placeLine(geo) {
   if (!geo || geo.lat == null) return "";
-  if (geo.near) {
-    if (geo.near_inside === true) return `At ${geo.near}`;
-    if (geo.near_inside === false) return `Near ${geo.near}, ${fmtDistance(geo.near_m)}`;
-    return `Near ${geo.near}`; // older posts: a free-text place such as a customer name
-  }
-  return `${geo.lat.toFixed(3)}, ${geo.lng.toFixed(3)}`;
+  if (geo.place) return geo.place;
+  // rows saved before place labels: only a place the person was inside (or a free-text name) is worth saying
+  if (geo.near && geo.near_inside === true) return `At ${geo.near}`;
+  if (geo.near && geo.near_inside == null) return `Near ${geo.near}`;
+  return coords(geo);
+}
+
+/** The customer page for a place that is a customer's site, else null. */
+export function placeHref(geo) {
+  return geo?.place_kind === "customer" && geo.place_ref ? `/sales/customers/${encodeURIComponent(geo.place_ref)}` : null;
 }
 
 /** The part after the place: the GPS accuracy, flagged when vague. */

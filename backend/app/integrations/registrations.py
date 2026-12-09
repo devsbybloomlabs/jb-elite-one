@@ -418,6 +418,43 @@ register("maps", "Map tiles", "Maps", mode_fn=lambda: "live", check=_check_tiles
                 _link("OpenStreetMap tile policy", "https://operations.osmfoundation.org/policies/tiles/")])
 
 
+async def _check_geocode():
+    from app.integrations import geocode
+    if geocode.provider() == "off":
+        return {"ok": True, "detail": "Switched off: places show as rounded coordinates unless inside an office or at a customer pin"}
+    label = await geocode.lookup(14.5547, 121.0244, timeout=8)  # Ayala Avenue, Makati
+    if not label:
+        raise RuntimeError("The provider answered but found no address for the test point")
+    return {"ok": True, "detail": f"{geocode.provider()} answered: {label}"}
+
+
+def _geocode_mode() -> str:
+    from app.integrations import geocode
+    return "off" if geocode.provider() == "off" else "live"
+
+
+register("geocode", "Reverse geocoding", "Maps", mode_fn=_geocode_mode, check=_check_geocode, icon="map", optional=True,
+         blurb="Turns a clock-in, story or visit location into a street address such as \"Ayala Ave, Bel-Air, Makati City\".",
+         docs="Order of the place label: inside an office fence, then at a customer's map pin, then this address lookup, then "
+              "coordinates. The coordinates of each clock-in or post are sent to the provider you choose here; results are "
+              "cached by place (about 25 m) for 90 days so a spot is never looked up twice. Nominatim (OpenStreetMap) is free "
+              "and fine for demos, but its policy allows one request a second and no bulk use. Use Google or Mapbox at go-live.",
+         fields=[field("GEOCODE_PROVIDER", "Provider", choices=list(("nominatim", "google", "mapbox", "off")), default="nominatim",
+                       optional=True, help="Nominatim is for dev and demo. Off keeps coordinates only."),
+                 field("GEOCODE_GOOGLE_KEY", "Google Geocoding API key", secret=True, optional=True,
+                       help="Only for provider google."),
+                 field("GEOCODE_MAPBOX_TOKEN", "Mapbox access token", secret=True, optional=True,
+                       help="Only for provider mapbox. A token with the geocoding scope.")],
+         steps=["Nominatim needs nothing: leave the provider on nominatim for demos. It is rate limited to one request a second.",
+                "For go-live pick Google or Mapbox. Google: in Google Cloud Console enable the Geocoding API, create an API key and restrict it to that API and to your server address.",
+                "Mapbox: create an account, open Access tokens and create a secret or public token that allows geocoding, then paste it as the Mapbox token.",
+                "Choose the provider, paste its key, press Save, then Test. It looks up a point on Ayala Avenue, Makati and shows the address it found.",
+                "Privacy: the coordinates of clock-ins, stories and visits are sent to the provider you choose. Tell staff in the privacy notice."],
+         links=[_link("Nominatim usage policy", "https://operations.osmfoundation.org/policies/nominatim/"),
+                _link("Google Geocoding API", "https://developers.google.com/maps/documentation/geocoding/get-started"),
+                _link("Mapbox Geocoding API", "https://docs.mapbox.com/api/search/geocoding/")])
+
+
 # ---- Data ----
 
 async def _check_market():

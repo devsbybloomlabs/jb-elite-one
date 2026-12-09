@@ -17,6 +17,7 @@ from app.core.rbac import require, scope_filter
 from app.modules.activity import service as activity
 from app.modules.comms.routing import pick_person
 from app.modules.common import AI_USER, actor, ensure_company, out, page, search
+from app.modules.geo import place as places
 from app.modules.field.common import DEFAULT_RADIUS_M, distance_m, is_manager, period_start, visit_filter
 from app.modules.sales import customers
 from app.modules.sales import pricing
@@ -269,14 +270,18 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
     await audit.log(user, "visit.checked_in", "visit", vid, after={k: checkin[k] for k in
                                                                     ("lat", "lng", "distance_m", "in_radius")},
                     company_id=v["company_id"])
-    cust_full = await db.customers.find_one({"code": v["customer_code"]}, {"address": 1})
-    await activity.post("visit_checkin", user=user, module="field", company_id=v["company_id"],
-                        title=f"Checked in at {v['customer_name']}", body=v.get("purpose"),
-                        customer={"code": v["customer_code"], "name": v["customer_name"]},
-                        geo=activity.geo_of(lat, lng, accuracy_m, (cust_full or {}).get("address") or v["customer_name"]),
-                        refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
-                        tags=[activity.activity_tag("Face_to_face")],
-                        attachments=[{**ref, "via_visit": vid}], key=f"visit_checkin:{vid}")
+    # on site (or no pin to judge by): "At <customer>"; elsewhere the real street address, not the customer's
+    geo = activity.geo_of(lat, lng, accuracy_m)
+    fields = (places.customer_place(v["customer_code"], v["customer_name"]) if in_radius or not has_pin
+              else await places.resolve(user, v["company_id"], lat, lng, accuracy_m))
+    places.apply(geo, fields)
+    posted = await activity.post("visit_checkin", user=user, module="field", company_id=v["company_id"],
+                                 title=f"Checked in at {v['customer_name']}", body=v.get("purpose"),
+                                 customer={"code": v["customer_code"], "name": v["customer_name"]}, geo=geo,
+                                 refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
+                                 tags=[activity.activity_tag("Face_to_face")],
+                                 attachments=[{**ref, "via_visit": vid}], key=f"visit_checkin:{vid}")
+    places.schedule_fill(geo, [("activity", posted["_id"], ["geo"])] if posted else [])
     return await _detail(await db.visits.find_one({"_id": vid}))
 
 

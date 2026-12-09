@@ -162,13 +162,10 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     pid = new_id("act")
     attachments = [await files.save(p, user=user, module="activity", entity="activity", entity_id=pid, kind="story",
                                     company_id=company_id) for p in photos]
-    near = (cust or {}).get("address") or ((cust or {}).get("name"))
-    geo = svc.geo_of(lat, lng, accuracy_m, near)
-    if geo and not near:  # a readable place line when the post was made at or near an office or site (P17B)
-        from app.modules.geo import router as geofence  # late import: geo imports activity
-        place = await geofence.describe(user, company_id, lat, lng, accuracy_m)
-        if place and (place["inside"] or place["distance_m"] <= 2000):
-            geo.update(near=place["name"], near_inside=place["inside"], near_m=place["distance_m"], fence=place["fence"])
+    geo = svc.geo_of(lat, lng, accuracy_m)
+    if geo:  # where the poster is: office, customer site or street address (never a distance to the office)
+        from app.modules.geo import place as places  # late import: geo imports activity
+        places.apply(geo, await places.resolve(user, company_id, lat, lng, accuracy_m))
     doc = await svc.post("story", user=user, module="activity", company_id=company_id, body=text,
                          customer={"code": cust["code"], "name": cust["name"]} if cust else None,
                          geo=geo, tags=tag_list, mentions=people,
@@ -176,6 +173,8 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     if not doc:
         raise HTTPException(500, "The story could not be saved")
     await audit.log(user, "activity.story_posted", "activity", doc["_id"], company_id=company_id)
+    if geo:
+        places.schedule_fill(geo, [("activity", doc["_id"], ["geo"])])
     return _post_out(doc)
 
 
@@ -449,7 +448,7 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
             geo = a.get("clock_in_geo") or {}
             row.update(time_in=a.get("time_in"), time_out=a.get("time_out"), last_seen_at=seen, via=p.get("last_seen_via"),
                        accuracy_m=geo.get("accuracy_m"), photo=(a.get("clock_in_photo") or {}).get("id"),
-                       geo={k: geo.get(k) for k in ("lat", "lng", "accuracy_m", "near", "near_inside", "near_m", "fence")} if geo.get("lat") is not None else None)
+                       geo={k: geo.get(k) for k in ("lat", "lng", "accuracy_m", "place", "place_kind", "place_ref", "near", "near_inside", "near_m", "fence")} if geo.get("lat") is not None else None)
         items.append(row)
     order = {"online": 0, "clocked_in": 1, "away": 2, "offline": 3}
     items.sort(key=lambda r: (r["id"] != user["_id"], order[r["state"]], (r["name"] or "").lower()))  # me first

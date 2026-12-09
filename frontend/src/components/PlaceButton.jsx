@@ -5,7 +5,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/shadcn/dialog";
-import { accuracyNote, fmtDistance, placeLine } from "@/lib/place";
+import { Link } from "react-router-dom";
+import { accuracyNote, placeHref, placeLine } from "@/lib/place";
 
 const MapView = lazy(() => import("@/components/MapView"));
 
@@ -28,6 +29,7 @@ export function LocationDialog({ open, onOpenChange, geo, photoUrl, title = "Whe
   if (!geo) return null;
   const f = geo.fence;
   const acc = accuracyNote(geo);
+  const customerHref = placeHref(geo);
   const circles = [];
   if (geo.accuracy_m) circles.push({ lat: geo.lat, lng: geo.lng, radius: geo.accuracy_m, color: "#F5A524", fill: 0.12 });
   if (f && !f.polygon?.length && f.lat != null && f.radius_m) circles.push({ lat: f.lat, lng: f.lng, radius: f.radius_m, color: "#1F99DD", dashed: true });
@@ -38,9 +40,13 @@ export function LocationDialog({ open, onOpenChange, geo, photoUrl, title = "Whe
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="text-white/60">
-            {[who, when, placeLine(geo), acc?.text].filter(Boolean).join(" · ")}
+            {[who, when, acc?.text].filter(Boolean).join(" · ")}
           </DialogDescription>
         </DialogHeader>
+        <p className="flex items-center gap-1.5 text-[15px] font-semibold text-white" data-testid="place-label">
+          <MapPin size={15} className="shrink-0 text-jb-soft" aria-hidden />
+          {customerHref ? <Link to={customerHref} className="text-jb-soft hover:underline">{placeLine(geo)}</Link> : placeLine(geo)}
+        </p>
         <div className={photoUrl ? "grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}>
           <Suspense fallback={<div className="h-[360px] animate-pulse rounded-2xl bg-inset" />}>
             <MapView label="Location map" height={360} bounds={extent(geo)}
@@ -54,7 +60,7 @@ export function LocationDialog({ open, onOpenChange, geo, photoUrl, title = "Whe
           )}
         </div>
         <p className="text-[13px] text-white/60">
-          {f ? <>Dashed outline: {f.name}{geo.near_inside === false && geo.near_m != null ? `, ${fmtDistance(geo.near_m)} away` : ""}. </> : null}
+          {f ? <>Dashed outline: {f.name}. </> : null}
           {geo.accuracy_m ? "Amber circle: how far off the GPS fix could be." : "No accuracy was recorded for this fix."}
         </p>
       </DialogContent>

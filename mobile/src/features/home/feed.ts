@@ -1,7 +1,7 @@
 // P11 Home feed helpers (Squadzip reference): pure functions so they are unit tested without a phone.
 
 export type Tag = { slug: string; type: string; label: string };
-export type Geo = { lat: number; lng: number; accuracy_m?: number | null; near?: string | null } | null;
+export type Geo = { lat: number; lng: number; accuracy_m?: number | null; near?: string | null; place?: string | null; place_kind?: string | null; place_ref?: string | null } | null;
 export type Post = {
   id: string; kind: string; at: string; title?: string | null; body?: string | null; visibility: string;
   actor: { id: string; name?: string; role?: string | null; department?: string | null };
@@ -24,13 +24,13 @@ export function initials(name?: string | null): string {
   return (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 }
 
-/** "Near Ayala Ave · 28 m", flagged when the fix is too vague to trust. */
+/** "Ayala Ave, Makati City · 28 m" (the server's place label), flagged when the fix is too vague to trust. */
 export function whereLine(geo: Geo): { text: string; vague: boolean } | null {
   if (!geo) return null;
-  const place = geo.near || `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`;
+  const place = geo.place || (geo.near ? `Near ${geo.near}` : `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`);
   const acc = geo.accuracy_m != null ? Math.round(geo.accuracy_m) : null;
   const vague = acc != null && acc > LOW_ACCURACY_M;
-  return { text: `Near ${place}${acc != null ? ` · ${acc} m${vague ? ", vague fix" : ""}` : ""}`, vague };
+  return { text: `${place}${acc != null ? ` · ${acc} m${vague ? ", vague fix" : ""}` : ""}`, vague };
 }
 
 export function timeAgo(iso: string, now = Date.now()): string {
