@@ -56,7 +56,7 @@ export default function ApprovalDetail() {
     setBusy(true);
     try {
       const item = await outbox.submit({
-        label: `${approve ? "Approve" : "Reject"} ${d.title}`, group, path: `/approvals/${id}/decide`,
+        label: `${approve ? "Approve" : "Reject"} ${d.title}`, group, stamp: false, path: `/approvals/${id}/decide`,
         json: approve ? { approve: true } : { approve: false, comment: comment.trim() },
       });
       setNotice(item.status === "waiting" || item.status === "sending" ? null : noticeFor(item, approve ? "Approved" : "Rejected"));

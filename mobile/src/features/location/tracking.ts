@@ -86,7 +86,7 @@ export async function withdrawConsent(userId: string, version: string, kv?: KV):
   await saveConsent(c && c.userId === userId ? { ...c, granted: false, needsAgain: false } : null, kv);
   await clearBuffer(kv);
   await stopTracking();
-  const item = await outbox.submit({ label: "Stop sharing location", group: CONSENT_GROUP, path: "/location/consent",
+  const item = await outbox.submit({ label: "Stop sharing location", group: CONSENT_GROUP, stamp: false, path: "/location/consent",
     json: { granted: false, version } }, 5000);
   return item.status === "sent" ? "server" : item.status === "parked" ? "refused" : "queued";
 }
