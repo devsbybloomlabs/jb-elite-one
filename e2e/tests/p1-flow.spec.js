@@ -57,7 +57,8 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
   await loginAs(boss, request, "usr_purmgr", "/approvals");
   await boss.getByRole("cell", { name: /Metro Industrial Supply/ }).first().click();
   await boss.getByRole("button", { name: "Approve" }).click();
-  await expect(boss.getByText("approved").first()).toBeVisible();
+  await expect(boss.getByText(/^Approved: /)).toBeVisible();
+  await boss.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
   await ctx.close();
 
   // Buyer: send, log supplier update, receive, invoice with three-way match (PUR-03, PUR-06)

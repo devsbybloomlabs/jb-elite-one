@@ -144,7 +144,8 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
     await loginAs(page, request, APPROVER[a.steps[a.current].role], `/approvals/${r.approval_id}`);
     await expect(page.getByRole("heading", { name: new RegExp(`Payroll ${run.number}`) })).toBeVisible();
     await page.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^Approved: /)).toBeVisible();
+    await page.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
   }
 
   // approved: the payroll journal is posted and balances; then HR marks it paid and the payment posts
@@ -232,7 +233,8 @@ test("P5 KPI-04 SAL-12 commissions computed from the rules engine and posted", a
     expect(role).not.toBe("finance_manager");
     await loginAs(page, request, APPROVER[role], `/approvals/${r.approval.id}`);
     await page.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^Approved: /)).toBeVisible();
+    await page.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
   }
 
   // posted Dr 6120 sales commissions / Cr 2340 commissions payable, and queued for payroll
