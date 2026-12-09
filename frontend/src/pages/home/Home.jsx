@@ -16,6 +16,8 @@ import { fmtMinutes, useClock } from "@/lib/clock";
 import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import { recall, remember } from "@/lib/offline";
+import PhoneHome from "@/pages/home/PhoneHome";
+import { usePhone } from "@/components/feed/phone";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
@@ -167,6 +169,10 @@ export default function Home() {
   const [scope, setScope] = useState(() => localStorage.getItem("jb_home_scope") || "all");
   useEffect(() => { localStorage.setItem("jb_home_scope", scope); }, [scope]);
   const first = (user?.name || "").split(" ")[0];
+  const phone = usePhone();
+  if (phone) {
+    return <PhoneHome ref={feed} user={user} data={data} reload={reload} can={can} scope={scope} setScope={setScope} params={feedParams(scope)} />;
+  }
   return (
     <div className="mx-auto max-w-[1180px] pb-16">
       <h1 className="text-[34px] font-bold leading-tight tracking-tight text-white sm:text-[40px]">{greeting()}, {first}</h1>
