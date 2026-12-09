@@ -97,3 +97,15 @@ def test_ceo_brief_covers_sales_money_and_service():
 def test_command_deck_simple_calls_sales_bookings():
     d = ok(requests.get(f"{BASE}/dashboard/simple", headers=h("ceo")))
     assert d["numbers"][0]["label"] == "Bookings this month"
+
+
+# ---------- PLAT-28: a view-only JB AI role sees only items sent to it ----------
+def test_view_only_ai_roles_see_only_their_own_reviews():
+    for who, uid, role in (("qa", "usr_qa", "staff"), ("hr", "usr_hr", "hr_officer")):
+        d = ok(requests.get(f"{BASE}/ai/reviews", params={"mine": "false"}, headers=h(who)))
+        assert d["team"] is False and d["all"] is False, who
+        for it in d["items"]:
+            assigned = (it.get("assigned_to") or {}).get("id") if isinstance(it.get("assigned_to"), dict) else it.get("assigned_to")
+            assert assigned in (uid, None), (who, it.get("id"))
+    admin = ok(requests.get(f"{BASE}/ai/reviews", params={"mine": "false"}, headers=h("admin")))
+    assert admin["team"] is True and admin["all"] is True
