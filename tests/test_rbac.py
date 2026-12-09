@@ -12,7 +12,7 @@ def test_admin_sees_every_tab(admin):
 def test_staff_sees_only_allowed_tabs():
     h = headers_for("qa@jbelite.demo")
     keys = [m["key"] for m in requests.get(f"{BASE}/meta/nav", headers=h).json()["modules"]]
-    assert keys == ["expenses"]
+    assert keys == ["expenses", "ai"]  # P20: every staff member may ask JB AI, which still reads only what their role allows
     assert requests.get(f"{BASE}/admin/roles", headers=h).status_code == 403
 
 
