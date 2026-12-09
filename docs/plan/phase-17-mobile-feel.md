@@ -33,4 +33,4 @@ Built and merged: 17A (attached top bar, five-tab bottom bar, swipe to dismiss f
 buttons in the Deal Room), 17B (clock-in everywhere with permission help, place line and map preview on posts, composer
 sheets in place), 17C (My Space pages fixed, then moved into Account > My work by P19). 17D was a polish pass, not a
 checklist. The "My day" entry and the My Space sidebar entry are gone; the Me sheet (P19A) replaced them.
-Not done: locking body scroll behind open sheets (`lib/scrollLock.js` was planned but never merged).
+Page scroll behind open sheets is frozen by one shared lock (`lib/scrollLock.js`, added after this phase).
