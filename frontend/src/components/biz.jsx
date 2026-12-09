@@ -141,7 +141,7 @@ export function KeyVals({ items, narrow }) {
       {items.filter(Boolean).map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="flex items-center gap-1 text-xs text-white/40">{k}{typeof k === "string" && <InfoTip label={k} size={12} />}</dt>
-          <dd className="mt-0.5 truncate text-white/85" title={typeof v === "string" || typeof v === "number" ? String(v) : undefined}>{v ?? "-"}</dd>
+          <dd className="mt-0.5 break-words text-white/85" title={typeof v === "string" || typeof v === "number" ? String(v) : undefined}>{v ?? "-"}</dd>
         </div>
       ))}
     </dl>
@@ -151,7 +151,7 @@ export function KeyVals({ items, narrow }) {
 const FIGURE_TONE = { red: "text-red-300", blue: "text-jb-soft", green: "text-emerald-300", amber: "text-amber-300" };
 const FIGURE_SIZE = {
   lg: "truncate text-[1.65rem] sm:text-4xl", // headline dashboards (KPI, finance)
-  md: "break-words text-xl sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
+  md: "whitespace-nowrap text-lg sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
   sm: "text-xl sm:text-2xl",
 };
 
