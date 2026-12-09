@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import { useRoles } from "./common";
 import MyClaims from "./MyClaims";
@@ -26,8 +26,8 @@ export default function Expenses() {
         <Route path="approvals" element={<Approvals />} />
         <Route path="advances" element={<Advances />} />
         <Route path="advances/:id" element={<AdvanceDetail />} />
-        <Route path="review" element={<Review />} />
-        <Route path="liquidation" element={<Liquidation />} />
+        <Route path="review" element={seesAll ? <Review /> : <Navigate to="/expenses" replace />} />
+        <Route path="liquidation" element={seesAll ? <Liquidation /> : <Navigate to="/expenses" replace />} />
       </Routes>
     </>
   );

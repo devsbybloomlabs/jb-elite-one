@@ -20,7 +20,7 @@ export function DecideButtons({ approval, onDone }) {
   if (!roles.includes(step.role) && !roles.includes("super_admin")) return null;
   const decide = async (approve) => {
     if (await run(approve ? "ok" : "no", () => api.post(`/approvals/${approval.id}/decide`, { approve, comment: approve ? null : why }),
-      approve ? "Approved" : "Rejected")) { setOpen(false); onDone?.(); }
+      approve ? "Approved" : "Rejected")) { setOpen(false); setWhy(""); onDone?.(); }
   };
   return (
     <>
