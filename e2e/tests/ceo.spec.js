@@ -22,10 +22,10 @@ test.describe("P7 CEO view", () => {
     await expect(head.getByTestId("headline-cash").getByText("Floor", { exact: true })).toBeVisible();
   });
 
-  test("CEO-03 operations: quotations, POs, deliveries, delayed orders, collections, receivables, payables", async ({ page, request }) => {
+  test("CEO-03 operations: delayed orders, collections, receivables, payables", async ({ page, request }) => {
     await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
     const ops = page.getByRole("region", { name: "Operations" });
-    for (const t of ["Open quotations", "Purchase orders", "Deliveries", "Collections this period", "Receivables", "Payables"]) {
+    for (const t of ["Collections this period", "Receivables", "Payables"]) {
       await expect(ops.getByText(t, { exact: true })).toBeVisible();
     }
     await expect(ops.getByRole("heading", { name: /Delayed orders \(\d+\)/ })).toBeVisible();

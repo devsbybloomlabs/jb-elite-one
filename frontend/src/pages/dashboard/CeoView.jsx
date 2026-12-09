@@ -47,14 +47,19 @@ export function FilterBar({ filters, setFilters }) {
   );
 }
 
-function HeadCard({ h, index = 0 }) {
+const HEAD_LINK = { revenue: "/finance/sales-invoices", gross_profit: "/finance/reports", cash: "/finance" };
+
+function HeadCard({ h, index = 0, from }) {
   const riseRef = useRiseSelf(index);
+  const { can } = useAuth();
+  const to = h.key === "bookings" ? `/logistics?status=&from=${from}` : HEAD_LINK[h.key];  // SVC-02: the figure opens its records
+  const link = to && can(to.split("/")[1].split("?")[0]) ? to : null;
   const floor = h.target_kind === "floor";
   const ratio = h.target_minor ? Math.min(1, Math.max(0, h.value_minor / h.target_minor)) : null;
   return (
-    <div ref={riseRef} className="card p-4" data-testid={`headline-${h.key}`} data-metric="">
+    <div ref={riseRef} className="card relative p-4" data-testid={`headline-${h.key}`} data-metric="">
       <div className="flex items-start justify-between gap-2">
-        <p className="flex items-center gap-1 text-xs text-white/50">{h.label}<InfoTip label={h.label} size={12} /></p>
+        <p className="flex items-center gap-1 text-xs text-white/50">{link ? <Link to={link} className="after:absolute after:inset-0 hover:underline">{h.label}</Link> : h.label}<span className="relative z-10"><InfoTip label={h.label} size={12} /></span></p>
         {h.delta_pct != null && (
           <Badge tone={h.delta_pct >= 0 ? "green" : "amber"}>{h.delta_pct >= 0 ? "+" : ""}{h.delta_pct}% vs {floor ? "floor" : "target"}</Badge>
         )}
@@ -92,15 +97,11 @@ function Tile({ title, value, sub, to }) {
 
 function Operations({ ops }) {
   const { can } = useAuth();
-  const q = ops.quotations, po = ops.purchase_orders, d = ops.deliveries;
   return (
     <section className="card p-5" aria-label="Operations">
       <h2 className="card-title">Operations</h2>
-      <p className="card-sub">Open work across sales, purchasing, logistics and finance</p>
+      <p className="card-sub">Money in and out, and orders running late. Open quotations, purchase orders and deliveries are under Live today.</p>
       <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3">
-        {q && <Tile title="Open quotations" value={`${q.open} · ${php(q.value_minor)}`} sub={`${q.pending_approval} waiting for approval`} to="/sales/quotations" />}
-        <Tile title="Purchase orders" value={`${po.open} · ${php(po.value_minor)}`} sub={`${po.late} past supplier date`} to="/purchasing/orders" />
-        <Tile title="Deliveries" value={`${d.open} open`} sub={`${d.late} late · ${d.due_14} due in 14 days`} to="/logistics" />
         {ops.collections && <Tile title="Collections this period" value={php(ops.collections.collected_minor)}
           sub={`${ops.collections.receipts} receipts · ${ops.collections.overdue_count} invoices overdue`} to="/finance/sales-invoices" />}
         {ops.receivables && <Tile title="Receivables" value={php(ops.receivables.open_minor)} sub={`${php(ops.receivables.overdue_minor)} overdue`} to="/finance/sales-invoices" />}
@@ -270,7 +271,7 @@ export default function CeoView({ filters }) {
           <h2 className="text-sm font-semibold text-white/80">{fa.label} · {fa.companies.length === 1 ? fa.companies[0] : `${fa.companies.length} companies`}</h2>
           <p className="text-xs text-white/40">Targets are placeholders until the client's targets arrive</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{data.headline.map((h, i) => <HeadCard key={h.key} h={h} index={i} />)}</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{data.headline.map((h, i) => <HeadCard key={h.key} h={h} index={i} from={fa.start} />)}</div>
         {fa.notes?.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-white/45">{fa.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       </section>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_3fr] [&>*]:min-w-0">
