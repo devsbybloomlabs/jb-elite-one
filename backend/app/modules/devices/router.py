@@ -64,3 +64,13 @@ async def unregister(body: TokenIn, user: dict = Depends(current_user)):
 @router.get("/mine")
 async def mine(user: dict = Depends(current_user)):
     return {"items": [_out(d) async for d in db.devices.find({"user_id": user["_id"]}).sort("last_seen", -1)]}
+
+
+@router.delete("/{device_id}")
+async def remove(device_id: str, user: dict = Depends(current_user)):
+    """Stop alerts to one of my own phones. Someone else's device id answers 404, the same as a missing one."""
+    r = await db.devices.delete_one({"_id": device_id, "user_id": user["_id"]})
+    if not r.deleted_count:
+        raise HTTPException(404, "That phone is already removed")
+    await audit.log(user, "device.removed", "device", device_id)
+    return {"ok": True}
