@@ -25,7 +25,7 @@ function Pipeline({ req, onChange, edit }) {
   const cands = data?.items || [];
   return (
     <Card title={`${req.position} · ${req.department}`} actions={edit && req.status === "open" && <Button variant="ghost" onClick={() => setDlg({ kind: "add" })}>Add candidate</Button>}>
-      <p className="-mt-2 mb-3 text-xs text-white/50">{req.number} · {req.company_id} · {req.hired}/{req.headcount} hired <Status value={req.status === "filled" ? "completed" : req.status} />{req.reason ? ` · ${req.reason}` : ""}</p>
+      <div className="-mt-2 mb-3 flex flex-wrap items-center gap-x-1.5 text-xs text-white/50">{req.number} · {req.company_id} · {req.hired}/{req.headcount} hired <Status value={req.status === "filled" ? "completed" : req.status} />{req.reason ? ` · ${req.reason}` : ""}</div>
       <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {STAGES.map((s) => (
           <div key={s} className="min-w-0 rounded-xl bg-white/[0.03] p-2">
