@@ -9,8 +9,9 @@ const EXPECTED = {
   // PLT-02: the CEO reads every business module but not Control Room
   usr_ceo: ALL.filter((t) => t !== "Control Room"),
   usr_rep_ph: ["Deal Room", "Fieldwork", "Stockroom", "Freight Hub", "Expenses", "Radar", "Spotlight", "The Desk", "Care Line", "JB AI"],
-  usr_qa: ["Expenses"],
-  usr_hr: ["Expenses", "People Hub", "Scoreboard", "Sign-off Desk"],
+  // staff and hr_officer may use the assistant (ai: view, seed/roles.py AI_GRANTS); the review queue shows them only their own items
+  usr_qa: ["Expenses", "JB AI"],
+  usr_hr: ["Expenses", "People Hub", "Scoreboard", "Sign-off Desk", "JB AI"],
   usr_fin: ["Command Deck", "Sourcing", "Freight Hub", "Treasury", "Expenses", "People Hub", "Scoreboard",
     "The Desk", "JB AI", "Sign-off Desk"],
   usr_svcmgr: ["Stockroom", "Expenses", "Scoreboard", "Service Bay", "Radar", "The Desk", "Care Line", "JB AI", "Sign-off Desk"],
