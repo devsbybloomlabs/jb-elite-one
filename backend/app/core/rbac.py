@@ -93,6 +93,7 @@ def require(module: str, action: str = "view"):
             raise HTTPException(403, "This part of the system is switched off")
         return user
 
+    dep.rbac = (module, action)  # read by the AI agent's tool catalog (app/ai/agent/catalog.py)
     return dep
 
 
