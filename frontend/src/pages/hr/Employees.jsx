@@ -6,7 +6,7 @@ import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, fromMinor, toMinor, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
 import { CompanySelect, money } from "./common";
 import { fmtDay } from "../dayText";
 
@@ -63,7 +63,7 @@ function EmployeeDetail({ id }) {
   const { data: e, error, reload } = useApi(`/hr/employees/${id}`);
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/hr" back="Employees" />;
   if (!e) return null;
   const save = async () => {
     if (await run("s", () => api.patch(`/hr/employees/${id}`, body(f)), "Saved")) { setF(null); reload(); }

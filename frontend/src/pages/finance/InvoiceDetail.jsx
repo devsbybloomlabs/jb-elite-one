@@ -6,8 +6,8 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
 import { money, today } from "./common";
 import { InvoicePaper, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
@@ -50,7 +50,7 @@ export default function InvoiceDetail() {
   const [f, setF] = useState({});
   const close = () => { setDialog(null); setF({}); };
   const act = async (key, fn, msg) => { if (await run(key, fn, msg)) { close(); reload(); } };
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/finance/sales-invoices" back="Sales invoices" />;
   if (!inv) return null;
   const open = ["issued", "partially_paid"].includes(inv.status);
   const companyName = companies.find((c) => c.value === inv.company_id)?.label || inv.company_id;
@@ -67,6 +67,7 @@ export default function InvoiceDetail() {
           {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
+          {inv.number && inv.status !== "void" && can("finance", "create") && <Button variant="ghost" onClick={() => nav(`/finance/notes?credit=${id}`)}>Credit note</Button>}
           {can("finance", "edit") && <Button variant="ghost" onClick={() => nav(`/finance/sales-invoices/new?clone=${id}`)}><Copy size={14} /> Clone</Button>}
           <Button variant="ghost" onClick={() => window.print()} title="Print, or choose Save as PDF in the print dialog"><Printer size={14} /> Print or PDF</Button>
           {inv.number && <Button variant="ghost" onClick={() => { window.location.href = mailto; }}><Mail size={14} /> Email</Button>}

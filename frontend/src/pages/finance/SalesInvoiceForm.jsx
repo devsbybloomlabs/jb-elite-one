@@ -7,7 +7,6 @@ import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, toMinor, useAction } from "@/components/biz";
-import { cn } from "@/lib/utils";
 import { amt, Panel, useFinance } from "./kit";
 
 const TAX = [{ value: "vat", label: "VAT" }, { value: "zero_rated", label: "Zero rated" }, { value: "exempt", label: "Exempt" }];
@@ -22,7 +21,7 @@ export default function SalesInvoiceForm() {
   const { data: accts } = useApi(companyId ? "/finance/accounts" : null, { company_id: companyId });
   const income = (accts?.items || []).filter((a) => a.type === "income" && a.active !== false)
     .map((a) => ({ value: a.code, label: `${a.code} ${a.name}` }));
-  const [f, setF] = useState({ issue_date: localToday(), due: "net", due_days: "", due_date: "", customer: null, description: "" });
+  const [f, setF] = useState({ issue_date: localToday(), due: "net", due_days: "", due_date: "", customer: sp.get("customer") ? { code: sp.get("customer"), name: sp.get("customer") } : null, description: "" });
   const [lines, setLines] = useState([blank()]);
   const [run, busy] = useAction();
   useEffect(() => {
@@ -56,9 +55,9 @@ export default function SalesInvoiceForm() {
           <div className="grid gap-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
             <Input label="Issue date" type="date" max={localToday()} value={f.issue_date} onChange={(e) => set("issue_date", e.target.value)} />
             <div className="flex items-end gap-2">
-              <Select label="Due" className="w-36" value={f.due} onChange={(e) => set("due", e.target.value)}
+              <Select label="Due" className="w-36 shrink-0" value={f.due} onChange={(e) => set("due", e.target.value)}
                 options={[{ value: "immediate", label: "Immediately" }, { value: "net", label: "In days" }, { value: "by", label: "By date" }]} />
-              {f.due === "net" && <Input aria-label="Days until due" className="flex-1" type="number" min="0" placeholder="Customer terms"
+              {f.due === "net" && <Input aria-label="Days until due" className="flex-1" type="number" min="0" placeholder="Per terms" title="Leave blank to use the customer's payment terms"
                 value={f.due_days} onChange={(e) => set("due_days", e.target.value)} />}
               {f.due === "by" && <Input aria-label="Due date" className="flex-1" type="date" min={f.issue_date} value={f.due_date}
                 onChange={(e) => set("due_date", e.target.value)} />}
@@ -75,23 +74,24 @@ export default function SalesInvoiceForm() {
 
         <Panel title="Lines" bodyClassName="space-y-3">
           {lines.map((l, i) => (
-            <div key={i} className={cn("grid items-end gap-2 rounded-xl bg-white/[0.03] p-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_80px_130px_90px_130px_120px_auto] md:bg-transparent md:p-0",
-              i > 0 && "md:[&>div>div:has(>label)]:hidden")}>
-              <Select label="Account" aria-label={`Line ${i + 1} account`} value={l.account} options={income}
+            <div key={i} className="grid grid-cols-12 items-end gap-x-2 gap-y-3 rounded-xl bg-white/[0.03] p-3">
+              <Select label="Account" className="col-span-12 sm:col-span-5" aria-label={`Line ${i + 1} account`} value={l.account} options={income}
                 onChange={(e) => setLine(i, "account", e.target.value)} />
-              <Input label="Description" aria-label={`Line ${i + 1} description`} required value={l.description}
+              <Input label="Description" className="col-span-12 sm:col-span-7" aria-label={`Line ${i + 1} description`} required value={l.description}
                 onChange={(e) => setLine(i, "description", e.target.value)} />
-              <Input label="Qty" aria-label={`Line ${i + 1} quantity`} type="number" min="0" step="any" value={l.qty}
+              <Input label="Qty" className="col-span-4 sm:col-span-2" aria-label={`Line ${i + 1} quantity`} type="number" min="0" step="any" value={l.qty}
                 onChange={(e) => setLine(i, "qty", e.target.value)} />
-              <Input label="Unit price" aria-label={`Line ${i + 1} unit price`} inputMode="decimal" required value={l.price}
+              <Input label="Unit price" className="col-span-8 sm:col-span-3" aria-label={`Line ${i + 1} unit price`} inputMode="decimal" required value={l.price}
                 onChange={(e) => setLine(i, "price", e.target.value)} />
-              <Input label="Discount %" aria-label={`Line ${i + 1} discount`} type="number" min="0" max="99" step="any" value={l.discount}
+              <Input label="Discount %" className="col-span-5 sm:col-span-2" aria-label={`Line ${i + 1} discount`} type="number" min="0" max="99" step="any" value={l.discount}
                 onChange={(e) => setLine(i, "discount", e.target.value)} />
-              <Select label="Tax" aria-label={`Line ${i + 1} tax`} value={l.tax_code} options={TAX}
+              <Select label="Tax" className="col-span-7 sm:col-span-3" aria-label={`Line ${i + 1} tax`} value={l.tax_code} options={TAX}
                 onChange={(e) => setLine(i, "tax_code", e.target.value)} />
-              <p className="whitespace-nowrap pb-2.5 text-right text-sm tabular-nums text-white">{amt(lineAmount(l))}</p>
-              <Button type="button" variant="ghost" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1}
-                onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
+              <div className="col-span-12 flex items-center justify-end gap-3 sm:col-span-2">
+                <p className="whitespace-nowrap text-sm font-medium tabular-nums text-white">{amt(lineAmount(l))}</p>
+                <Button type="button" variant="ghost" className="min-h-11 min-w-11" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1}
+                  onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
+              </div>
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">

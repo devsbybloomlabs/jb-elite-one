@@ -6,7 +6,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, useAction, LoadError } from "@/components/biz";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 import { toast } from "sonner";
 import { CompanySelect, Figure, Figures, Payslip, cycleLabel, money, thisMonth, todayIso, whole } from "./common";
@@ -35,7 +35,7 @@ function RunDetail({ id }) {
   const [slip, setSlip] = useState(null);
   const [paidOn, setPaidOn] = useState(null);
   const [cancelReason, setCancelReason] = useState(null); // HR-03: cancelling asks for a reason first
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/hr/payroll" back="Payroll runs" />;
   if (!r) return null;
   const cur = r.currency;
   const t = r.totals;

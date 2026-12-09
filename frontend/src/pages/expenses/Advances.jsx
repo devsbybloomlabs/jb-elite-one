@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import SearchPicker from "@/components/SearchPicker";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
 import { ApprovalChain, Figure, money, today, useRoles } from "./common";
 import { DecideButtons } from "./ClaimDetail";
 import { useMyCompanies } from "@/lib/companies";
@@ -153,7 +153,7 @@ export function AdvanceDetail() {
   const [run, busy] = useAction();
   const [dlg, setDlg] = useState(null);
   const [f, setF] = useState({});
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/expenses/advances" back="Advances" />;
   if (!a) return null;
   const t = a.totals || {};
   const submit = async () => {

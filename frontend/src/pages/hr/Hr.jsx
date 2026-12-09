@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import Employees, { OrgChart } from "./Employees";
 import Attendance from "./Attendance";
@@ -15,7 +15,7 @@ export default function Hr() {
   return (
     <>
       <SectionTabs tabs={[
-        { to: "/hr", label: "Employees", end: true },
+        { to: "/hr", label: "Employees", end: true, also: ["/hr/employees"] },
         { to: "/hr/org", label: "Org chart" },
         { to: "/hr/attendance", label: "Attendance" },
         { to: "/hr/geofences", label: "Geofences" },
@@ -41,6 +41,7 @@ export default function Hr() {
         <Route path="parallel" element={<Parallel />} />
         <Route path="geofences" element={<Geofences />} />
         <Route path="statutory" element={<Statutory />} />
+        <Route path="*" element={<Navigate to="/hr" replace />} />
       </Routes>
     </>
   );

@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Circle } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction } from "@/components/biz";
+import { Card, FileInput, FileLink, FormDialog, KeyVals, SectionTabs, Status, label, statusLabel, useAction, LoadError } from "@/components/biz";
 import Tracking from "./Tracking";
 import { fmtDay } from "../dayText";
 
@@ -157,7 +157,7 @@ function OrderDetail() {
   const { data: o, error, reload } = useApi(`/logistics/orders/${id}`);
   const [dlg, setDlg] = useState(null);
   const [run, busy] = useAction();
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/logistics" back="Orders" />;
   if (!o) return null;
   const edit = can("logistics", "edit");
   const payer = edit || can("finance", "edit");
@@ -270,10 +270,14 @@ function OrderDetail() {
 function Shipments() {
   const nav = useNavigate();
   const { data, loading, error } = useApi("/logistics/shipments");
+  const [show, setShow] = useState("active");   // what is on the road first; delivered ones are one tap away
+  const rows = data?.items?.filter((s) => show === "all" || (show === "delivered") === (s.status === "delivered"));
   return (
     <>
       <PageHeader title="Shipments" sub="Carrier status entered by hand; proof of delivery kept with each shipment." />
-      <DataTable rows={data?.items} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
+      <div className="mb-4"><Select aria-label="Show shipments" className="w-52" value={show} onChange={(e) => setShow(e.target.value)}
+        options={[{ value: "active", label: "On the way" }, { value: "delivered", label: "Delivered" }, { value: "all", label: "All" }]} /></div>
+      <DataTable rows={rows} empty={show === "active" ? "Nothing is on the way. Delivered shipments are under Delivered." : "No shipments."} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
         { key: "number", label: "Shipment", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
         { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier", className: "whitespace-nowrap" },
         { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && <Badge tone="red">late</Badge>}</span> },
@@ -302,12 +306,13 @@ function Payments() {
 export default function Logistics() {
   return (
     <>
-      <SectionTabs tabs={[{ to: "/logistics", label: "Orders", end: true }, { to: "/logistics/shipments", label: "Shipments" }, { to: "/logistics/payments", label: "Payments" }]} />
+      <SectionTabs tabs={[{ to: "/logistics", label: "Orders", end: true, also: ["/logistics/orders"] }, { to: "/logistics/shipments", label: "Shipments" }, { to: "/logistics/payments", label: "Payments" }]} />
       <Routes>
         <Route index element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="shipments" element={<Shipments />} />
         <Route path="payments" element={<Payments />} />
+        <Route path="*" element={<Navigate to="/logistics" replace />} />
       </Routes>
     </>
   );

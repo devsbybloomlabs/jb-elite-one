@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import { useRoles } from "./common";
 import MyClaims from "./MyClaims";
@@ -14,7 +14,7 @@ export default function Expenses() {
   return (
     <>
       <SectionTabs tabs={[
-        { to: "/expenses", label: "My claims", end: true },
+        { to: "/expenses", label: "My claims", end: true, also: ["/expenses/new", "/expenses/claims"] },
         { to: "/expenses/approvals", label: "Approvals and team" },
         { to: "/expenses/advances", label: "Advances and petty cash" },
         ...(seesAll ? [{ to: "/expenses/review", label: "Review queue" }, { to: "/expenses/liquidation", label: "Liquidation" }] : []),
@@ -26,8 +26,9 @@ export default function Expenses() {
         <Route path="approvals" element={<Approvals />} />
         <Route path="advances" element={<Advances />} />
         <Route path="advances/:id" element={<AdvanceDetail />} />
-        <Route path="review" element={<Review />} />
-        <Route path="liquidation" element={<Liquidation />} />
+        <Route path="review" element={seesAll ? <Review /> : <Navigate to="/expenses" replace />} />
+        <Route path="liquidation" element={seesAll ? <Liquidation /> : <Navigate to="/expenses" replace />} />
+        <Route path="*" element={<Navigate to="/expenses" replace />} />
       </Routes>
     </>
   );

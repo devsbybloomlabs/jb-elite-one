@@ -5,10 +5,10 @@ import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, Status, fromMinor, toMinor, useAction } from "@/components/biz";
+import { Card, FormDialog, Status, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
 
 export function Rfqs() {
@@ -65,7 +65,7 @@ export function RfqDetail() {
   const { data: rfq, error, reload } = useApi(`/purchasing/rfqs/${id}`);
   const [quoting, setQuoting] = useState(null);
   const [run, busy] = useAction();
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/purchasing/rfqs" back="Supplier RFQs" />;
   if (!rfq) return null;
   const quoted = rfq.suppliers.filter((s) => s.status === "quoted");
   const award = async (code) => {

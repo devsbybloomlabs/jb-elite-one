@@ -2,23 +2,26 @@
  * Finance > Books (P13c, Manager.io depth): fixed assets with monthly depreciation and disposal, credit and debit notes,
  * and the lock date. Every action posts one balanced journal entry.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtMoney, fmtWhole } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Button, Input, PageHeader, Select } from "@/components/ui";
+import { Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Figure, FormDialog, toMinor, useAction } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { useFinance } from "./kit";
 
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
 
 export function FixedAssets() {
   const { can, user } = useAuth();
-  const companies = (user?.company_ids || []).filter((c) => c !== "*");
-  const [company, setCompany] = useState(companies[0] || "JBE-PH");
+  const { companyId } = useFinance();   // the business picked in the side list, not a second picker
+  const company = companyId || (user?.company_ids || []).find((c) => c !== "*") || "JBE-PH";
   const { data, loading, error, reload } = useApi("/finance/fixed-assets", { company_id: company });
   const [f, setF] = useState(null);
   const [dep, setDep] = useState(null);
@@ -48,7 +51,6 @@ export function FixedAssets() {
           {can("finance", "approve") && <Button info="Run depreciation" variant="ghost" onClick={() => setDep(lastMonth())}>Run depreciation</Button>}
           {can("finance", "create") && <Button onClick={() => setF({ name: "", category: "equipment", cost: "", salvage: "0", life_months: "60", acquired_on: new Date().toISOString().slice(0, 10), post_acquisition: false })}><Plus size={15} /> New asset</Button>}
         </>} />
-      <div className="mb-4 w-44"><Select label="Company" value={company} onChange={(e) => setCompany(e.target.value)} options={companies.length ? companies : ["JBE-PH"]} /></div>
       <section className="card mb-5 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3">
         <Figure size="md" label="Cost of assets in use" value={fmtWhole(cost, "PHP")} title={m(cost)} info="What the active assets cost when bought." />
         <Figure size="md" label="Book value" value={fmtWhole(book, "PHP")} title={m(book)} tone="blue" info="Cost minus the depreciation charged so far." />
@@ -97,6 +99,46 @@ export function FixedAssets() {
   );
 }
 
+/** Find the invoice or supplier bill by number or name instead of pasting an ID. */
+function DocPicker({ kind, companyId, value, onPick }) {
+  const [q, setQ] = useState("");
+  const dq = useDebounced(q);
+  const path = kind === "credit" ? "/finance/invoices" : "/finance/payables";
+  const { data } = useApi(!value && dq && companyId ? path : null, { company_id: companyId, q: dq, limit: 6 });
+  if (value) {
+    return (
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-white/60">{kind === "credit" ? "Sales invoice" : "Supplier bill"}</p>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2.5 text-sm">
+          <span className="min-w-0 truncate">{value.label}</span>
+          <Button type="button" variant="ghost" className="min-h-11 shrink-0 px-3 text-xs" onClick={() => onPick(null)}>Change</Button>
+        </div>
+      </div>
+    );
+  }
+  const rows = (data?.items || []).slice(0, 6);
+  return (
+    <div>
+      <Input label={kind === "credit" ? "Sales invoice" : "Supplier bill"} required autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+        placeholder={kind === "credit" ? "Type the invoice number or customer" : "Type the bill number or supplier"} />
+      {dq && data && !rows.length && <p className="mt-2 text-sm text-white/50">Nothing matches. Check the number or try the customer name.</p>}
+      {rows.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {rows.map((r) => {
+            const label = kind === "credit" ? `${r.number || "Draft"} · ${r.customer_name}` : `${r.invoice_no} · ${r.supplier_name}`;
+            const total = kind === "credit" ? fmtMoney(r.total_minor, r.currency) : fmtMoney(r.ap?.balance_minor ?? 0, r.currency);
+            return (
+              <li key={r.id}><button type="button" onClick={() => onPick({ id: r.id, label })}
+                className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-white/5 px-3 text-left text-sm hover:bg-white/10">
+                <span className="min-w-0 truncate">{label}</span><span className="shrink-0 tabular-nums text-white/60">{total}</span></button></li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Notes() {
   const { can, user } = useAuth();
   const [kind, setKind] = useState("credit");
@@ -104,17 +146,28 @@ export function Notes() {
   const dn = useApi("/finance/debit-notes");
   const [f, setF] = useState(null);
   const [run, busy] = useAction();
-  const companies = (user?.company_ids || []).filter((c) => c !== "*");
-  const lock = useApi("/finance/lock-date", { company_id: companies[0] || "JBE-PH" });
+  const { companyId } = useFinance();
+  // "Credit note" on an invoice lands here with the invoice already chosen
+  const [sp, setSp] = useSearchParams();
+  const fromInvoice = sp.get("credit");
+  const inv = useApi(fromInvoice ? `/finance/invoices/${fromInvoice}` : null);
+  useEffect(() => {
+    if (!fromInvoice || !inv.data) return;
+    setKind("credit");
+    setF({ doc: { id: fromInvoice, label: `${inv.data.number} · ${inv.data.customer_name}` }, amount: "", reason: "" });
+    setSp({}, { replace: true });
+  }, [fromInvoice, inv.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const company = companyId || (user?.company_ids || []).find((c) => c !== "*") || "JBE-PH";
+  const lock = useApi("/finance/lock-date", { company_id: company });
   const [lockDate, setLockDate] = useState(null);
   const data = kind === "credit" ? cn : dn;
   const save = async () => {
-    const url = kind === "credit" ? `/finance/invoices/${f.doc}/credit-notes` : `/finance/supplier-invoices/${f.doc}/debit-notes`;
+    const url = kind === "credit" ? `/finance/invoices/${f.doc.id}/credit-notes` : `/finance/supplier-invoices/${f.doc.id}/debit-notes`;
     const r = await run("save", () => api.post(url, { amount_minor: toMinor(f.amount), reason: f.reason }), kind === "credit" ? "Credit note posted" : "Debit note posted");
     if (r) { setF(null); cn.reload(); dn.reload(); }
   };
   const saveLock = async () => {
-    const r = await run("lock", () => api.put("/finance/lock-date", { company_id: companies[0] || "JBE-PH", lock_date: lockDate.value || null, reason: lockDate.reason }), "Lock date saved");
+    const r = await run("lock", () => api.put("/finance/lock-date", { company_id: company, lock_date: lockDate.value || null, reason: lockDate.reason }), "Lock date saved");
     if (r) { setLockDate(null); lock.reload(); }
   };
   return (
@@ -123,7 +176,7 @@ export function Notes() {
         actions={<>
           {can("finance", "approve") && <Button variant="ghost" onClick={() => setLockDate({ value: lock.data?.lock_date || "", reason: "" })}>
             {lock.data?.lock_date ? `Locked to ${fmtDay(lock.data.lock_date)}` : "Set lock date"}</Button>}
-          {can("finance", "create") && <Button onClick={() => setF({ doc: "", amount: "", reason: "" })}><Plus size={15} /> New {kind} note</Button>}
+          {can("finance", "create") && <Button onClick={() => setF({ doc: null, amount: "", reason: "" })}><Plus size={15} /> New {kind} note</Button>}
         </>} />
       <div className="mb-4 flex flex-wrap gap-2">
         {["credit", "debit"].map((k) => <Button key={k} variant={kind === k ? "primary" : "ghost"} onClick={() => setKind(k)}>{k === "credit" ? "Credit notes (customers)" : "Debit notes (suppliers)"}</Button>)}
@@ -137,10 +190,9 @@ export function Notes() {
           { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (n) => fmtMoney(n.amount_minor, n.currency) },
           { key: "reason", label: "Reason" },
         ]} />
-      <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title={`New ${kind} note`} busy={busy === "save"} onSubmit={save}>
+      <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title={`New ${kind} note`} busy={busy === "save"} onSubmit={() => (f.doc ? save() : toast.error("Choose the invoice first"))}>
         {f && <>
-          <Input label={kind === "credit" ? "Sales invoice ID" : "Purchase invoice ID"} required value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })}
-            hint="Open the invoice and copy its ID from the address bar (starts with inv_ or sin_)." />
+          <DocPicker kind={kind} companyId={companyId} value={f.doc} onPick={(d) => setF({ ...f, doc: d })} />
           <Input label="Amount, tax included" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           <Input label="Reason" required value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
         </>}

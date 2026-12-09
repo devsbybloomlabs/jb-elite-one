@@ -23,6 +23,10 @@ export default function NewClaim() {
   const { data: advs } = useApi(f.settle_via === "advance" ? "/expenses/advances" : null, { scope: "mine", status: "open" });
   const { data: funds } = useApi(f.settle_via === "petty_cash" ? "/expenses/funds/options" : null, { company_id: f.company_id });
 
+  // when there is exactly one open advance or one fund for the company, it is the one they mean
+  const advanceId = f.advance_id || (advs?.items?.length === 1 ? advs.items[0].id : "");
+  const fundId = f.fund_id || (funds?.items?.length === 1 ? funds.items[0].id : "");
+
   const onFile = async (file) => {
     if (!file) return;
     const fd = new FormData();
@@ -41,7 +45,7 @@ export default function NewClaim() {
   const save = async (submit) => {
     const body = { company_id: f.company_id, receipt_id: scan?.id, merchant: f.merchant, date: f.date, amount_minor: toMinor(f.amount),
       currency: f.currency, category: f.category || null, description: f.description, settle_via: f.settle_via,
-      advance_id: f.settle_via === "advance" ? f.advance_id : null, fund_id: f.settle_via === "petty_cash" ? f.fund_id : null };
+      advance_id: f.settle_via === "advance" ? advanceId : null, fund_id: f.settle_via === "petty_cash" ? fundId : null };
     let created = null;
     const r = await run(submit ? "submit" : "draft", async () => {
       created = (await api.post("/expenses/claims", body)).data;
@@ -63,6 +67,7 @@ export default function NewClaim() {
             <Button type="button" onClick={() => camera.current?.click()} busy={busy === "scan"}><Camera size={16} /> Take photo</Button>
             <Button type="button" variant="ghost" onClick={() => upload.current?.click()}><FileUp size={16} /> Upload photo or PDF</Button>
           </div>
+          {busy === "scan" && <p role="status" className="mt-3 text-sm text-white/60">Reading the receipt. This takes a few seconds.</p>}
           {/* camera on phones; the second input allows PDFs and gallery picks */}
           <input ref={camera} type="file" accept="image/*,application/pdf" capture="environment" className="hidden" aria-label="Take receipt photo"
             onChange={(e) => onFile(e.target.files?.[0])} />
@@ -73,9 +78,9 @@ export default function NewClaim() {
               {ocr.readable && ocr.outcome === "auto" ? (
                 <Alert kind="info">Read {ocr.merchant || "the receipt"}: {ocr.total_minor ? money(ocr.total_minor, ocr.currency || f.currency) : "no total"}{ocr.date ? ` on ${fmtDay(ocr.date)}` : ""} ({Math.round(ocr.confidence * 100)}% sure). Check the figures below.</Alert>
               ) : (
-                <Alert>We couldn't read this receipt clearly. Type the merchant, date and amount from the receipt.</Alert>
+                <Alert kind="warning">The photo is saved, but it wasn't clear enough to read. Type the merchant, date and amount from the receipt, or retake the photo in better light.</Alert>
               )}
-              {scan.duplicate_of && <Alert>This receipt is already on claim {scan.duplicate_of}.</Alert>}
+              {scan.duplicate_of && <Alert kind="warning">This receipt is already on claim {scan.duplicate_of}.</Alert>}
               <p className="text-xs text-white/50">{scan.file?.name}</p>
             </div>
           )}
@@ -98,11 +103,11 @@ export default function NewClaim() {
               options={[{ value: "reimbursement", label: "My own money (paid back in payroll)" }, { value: "advance", label: "A cash advance I received" },
                 { value: "petty_cash", label: "Petty cash" }]} />
             {f.settle_via === "advance" && (
-              <Select label="Cash advance" value={f.advance_id || ""} onChange={set("advance_id")}
+              <Select label="Cash advance" value={advanceId} onChange={set("advance_id")}
                 options={[{ value: "", label: advs?.items?.length ? "Choose" : "No open advance" }, ...(advs?.items || []).map((a) => ({ value: a.id, label: `${a.number} · ${money(a.amount_minor, a.currency)}` }))]} />
             )}
             {f.settle_via === "petty_cash" && (
-              <Select label="Petty cash fund" value={f.fund_id || ""} onChange={set("fund_id")}
+              <Select label="Petty cash fund" value={fundId} onChange={set("fund_id")}
                 options={[{ value: "", label: funds?.items?.length ? "Choose" : "No fund for this company" }, ...(funds?.items || []).map((x) => ({ value: x.id, label: x.name }))]} />
             )}
             <div className="flex flex-wrap gap-2 pt-2">

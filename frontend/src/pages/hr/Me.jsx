@@ -1,12 +1,12 @@
 /** HR-08 self-service at /me, for every signed-in user: profile, clock, leave, overtime, payslips, requests, KPIs. */
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { LogIn, LogOut, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction, useConfirm } from "@/components/biz";
 import { Figure, Figures, LEVEL_TONE, cycleLabel, money, thisMonth, timeOf, todayIso } from "./common";
 import { PayslipDialog } from "./Payroll";
 import { ClockProof, ST } from "./Attendance";
@@ -62,7 +62,7 @@ function Clock() {
         <div className="min-w-0">
           <p className="text-sm text-white/60">Today, {fmtDay(data.date)}</p>
           <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight">{t?.time_in ? timeOf(t.time_in) : "--:--"}<span className="text-white/30"> to </span>{t?.time_out ? timeOf(t.time_out) : "--:--"}</p>
-          <p className="mt-1 text-sm text-white/60">{t ? <><ST v={t.status} />{t.late_minutes ? ` ${t.late_minutes} min late` : ""}{t.hours ? ` · ${t.hours} h` : ""}</> : "Not clocked in yet"}</p>
+          <div className="mt-1 flex items-center gap-1.5 text-sm text-white/60">{t ? <><ST v={t.status} />{t.late_minutes ? ` ${t.late_minutes} min late` : ""}{t.hours ? ` · ${t.hours} h` : ""}</> : "Not clocked in yet"}</div>
         </div>
         <div className="flex gap-2">
           {!t?.time_in && t?.status !== "leave" && <Button busy={busy} onClick={() => clock("in")}><LogIn size={16} /> Clock in</Button>}
@@ -86,12 +86,13 @@ function Clock() {
 }
 
 function ApprovalLink({ id }) {
-  return id ? <Link className="text-xs text-jb-soft hover:underline" to={`/approvals/${id}`}>Approval</Link> : null;
+  return id ? <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${id}`}>Approval</Link> : null;
 }
 
 function MyLeave() {
   const { data, error, reload } = useApi("/hr/me/leave");
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const [f, setF] = useState(null);
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
@@ -101,6 +102,7 @@ function MyLeave() {
   const cancel = async (r) => { if (await run(r.id, () => api.post(`/hr/me/leave/${r.id}/cancel`), "Cancelled")) reload(); };
   return (
     <>
+      {confirmUi}
       <PageHeader title="My leave" sub={`Balances for ${new Date().getFullYear()}.`} actions={<Button onClick={() => setF({ type: data.types[0]?.type, start: todayIso(), end: todayIso(), reason: "" })}><Plus size={15} /> File leave</Button>} />
       <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4" aria-label="Leave balances">
         {data.balances.map((b) => (
@@ -114,14 +116,14 @@ function MyLeave() {
           { key: "days", label: "Days", className: "whitespace-nowrap text-right tabular-nums" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} />
-              {r.status === "pending" && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(r)}>Cancel</Button>}</span>) },
+              {r.status === "pending" && <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id} onClick={() => ask({ title: "Cancel this request?", text: "Your approver will no longer see it.", action: "Cancel the request" }, () => cancel(r))}>Cancel</Button>}</span>) },
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="File leave" busy={busy === "f"} onSubmit={file} submitLabel="File">
           <Select label="Type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={data.types.map((t) => ({ value: t.type, label: t.label }))} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="From" type="date" required value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end < e.target.value ? e.target.value : f.end })} />
-            <Input label="To" type="date" required value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
+            <Input label="To" type="date" required min={f.start} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
           </div>
           <TextArea label="Reason" rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
         </FormDialog>
@@ -133,6 +135,7 @@ function MyLeave() {
 function MyOvertime() {
   const { data, error, reload } = useApi("/hr/me/overtime");
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const [f, setF] = useState(null);
   if (error) return <Alert>{error}</Alert>;
   const file = async () => {
@@ -141,6 +144,7 @@ function MyOvertime() {
   const cancel = async (r) => { if (await run(r.id, () => api.post(`/hr/me/overtime/${r.id}/cancel`), "Cancelled")) reload(); };
   return (
     <>
+      {confirmUi}
       <PageHeader title="My overtime" sub="Approved overtime is paid on the next payroll."
         actions={<Button onClick={() => setF({ date: todayIso(), hours: "2", kind: "regular", reason: "" })}><Plus size={15} /> File overtime</Button>} />
       <DataTable rows={data?.items} empty="No overtime filed yet."
@@ -149,7 +153,7 @@ function MyOvertime() {
           { key: "reason", label: "Reason", render: (r) => r.reason || "-" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
             <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} />
-              {r.status === "pending" && <Button variant="ghost" className="px-2 py-1 text-xs" busy={busy === r.id} onClick={() => cancel(r)}>Cancel</Button>}</span>) },
+              {r.status === "pending" && <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id} onClick={() => ask({ title: "Cancel this request?", text: "Your approver will no longer see it.", action: "Cancel the request" }, () => cancel(r))}>Cancel</Button>}</span>) },
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="File overtime" busy={busy === "f"} onSubmit={file} submitLabel="File">
@@ -175,7 +179,7 @@ function MyPayslips() {
     <>
       {latest && (
         <Figures label="Latest payslip">
-          <Figure label={`Net pay, ${latest.period} ${cycleLabel(latest).toLowerCase()}`} value={money(latest.net_minor, latest.currency)} tone="blue" note={`Paid ${latest.paid_on || latest.pay_date}`} />
+          <Figure label={`Net pay, ${fmtDay(latest.period)} ${cycleLabel(latest).toLowerCase()}`} value={money(latest.net_minor, latest.currency)} tone="blue" note={`Paid ${fmtDay(latest.paid_on || latest.pay_date)}`} />
           <Figure label="Gross pay" value={money(latest.gross_minor, latest.currency)} />
           <Figure label="Contributions and tax" value={money(latest.employee_contrib_minor + latest.withholding_minor, latest.currency)} />
           <Figure label="Reimbursements and commissions" value={money(latest.reimbursement_minor + latest.commission_minor, latest.currency)} />
@@ -183,7 +187,7 @@ function MyPayslips() {
       )}
       <DataTable rows={data?.items} onRowClick={(r) => setOpen(r.id)} empty="No payslips yet. They appear here once a payroll run is approved."
         columns={[
-          { key: "period", label: "Period", render: (r) => <>{r.period}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
+          { key: "period", label: "Period", render: (r) => <>{fmtDay(r.period)}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
           { key: "gross", label: "Gross", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.gross_minor, r.currency) },
           { key: "net", label: "Net", className: "whitespace-nowrap text-right tabular-nums", render: (r) => <span className="font-semibold text-white">{money(r.net_minor, r.currency)}</span> },
           { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
@@ -248,6 +252,7 @@ export default function Me() {
           <Route path="payslips" element={<MyPayslips />} />
           <Route path="requests" element={<MyRequests />} />
           <Route path="kpis" element={<MyKpis />} />
+          <Route path="*" element={<Navigate to="/me" replace />} />
         </Routes>
       </Suspense>
     </>

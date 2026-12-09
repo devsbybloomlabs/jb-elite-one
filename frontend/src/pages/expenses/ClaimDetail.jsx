@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FileLink, FormDialog, KeyVals, Status, useAction } from "@/components/biz";
+import { Card, FileLink, FormDialog, KeyVals, Status, useAction, LoadError } from "@/components/biz";
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 
@@ -20,7 +20,7 @@ export function DecideButtons({ approval, onDone }) {
   if (!roles.includes(step.role) && !roles.includes("super_admin")) return null;
   const decide = async (approve) => {
     if (await run(approve ? "ok" : "no", () => api.post(`/approvals/${approval.id}/decide`, { approve, comment: approve ? null : why }),
-      approve ? "Approved" : "Rejected")) { setOpen(false); onDone?.(); }
+      approve ? "Approved" : "Rejected")) { setOpen(false); setWhy(""); onDone?.(); }
   };
   return (
     <>
@@ -71,7 +71,7 @@ export default function ClaimDetail() {
   const [run, busy] = useAction();
   const [vOpen, setVOpen] = useState(false);
   const [v, setV] = useState({});
-  if (error) return <Alert>{error}</Alert>;
+  if (error) return <LoadError error={error} to="/expenses" back="My claims" />;
   if (!c) return null;
   const mine = c.employee?.id === user?.id;
   const foreign = c.original && c.original.currency !== c.currency;

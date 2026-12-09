@@ -3,8 +3,8 @@
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
 import { useEffect, useState } from "react";
-import { NavLink, useMatch, useResolvedPath } from "react-router-dom";
-import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
+import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
+import { ArrowLeft, Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
@@ -22,7 +22,9 @@ import InfoTip from "@/components/ui/InfoTip";
 // One tab. Only the open tab carries its "i", inside its own pill, so inactive tabs keep even spacing and nothing
 // floats outside the highlight.
 function SectionTab({ t }) {
-  const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end });
+  const here = useLocation().pathname;
+  // `also`: other path prefixes that belong to this tab (a request's detail page keeps "Requests" lit)
+  const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end }) || !!t.also?.some((p) => here === p || here.startsWith(`${p}/`));
   const tip = active && typeof t.label === "string";
   return (
     <span className={cn("flex shrink-0 items-center rounded-xl text-sm font-semibold transition",
@@ -33,6 +35,16 @@ function SectionTab({ t }) {
       </NavLink>
       {tip && <InfoTip label={t.label} size={13} className="mr-2 text-current opacity-60 hover:opacity-100" />}
     </span>
+  );
+}
+
+/** A page that failed to load: say what happened and offer the way back, instead of a bare red box. */
+export function LoadError({ error, to, back }) {
+  return (
+    <div className="space-y-3">
+      <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</div>
+      {to && <Link to={to} className="inline-flex min-h-11 items-center gap-1 text-sm text-jb-soft hover:underline"><ArrowLeft size={14} /> {back}</Link>}
+    </div>
   );
 }
 
@@ -125,6 +137,27 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
   );
 }
 
+/** Ask before a request is withdrawn or something is undone. `const [confirmUi, ask] = useConfirm()`; render `{confirmUi}` once and
+ *  call `ask({ title, text, action }, () => doIt())`. The dialog says what happens and names the button for it. */
+export function useConfirm() {
+  const [req, setReq] = useState(null);
+  const ui = (
+    <Dialog open={!!req} onOpenChange={(o) => !o && setReq(null)}>
+      <DialogContent className="border-white/10 bg-ink-800 text-white sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{req?.title}</DialogTitle>
+          {req?.text && <DialogDescription className="text-white/60">{req.text}</DialogDescription>}
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="ghost" onClick={() => setReq(null)}>{req?.keep || "Keep it"}</Button>
+          <Button type="button" variant="danger" onClick={() => { const go = req.go; setReq(null); go(); }}>{req?.action || "Yes, cancel it"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+  return [ui, (opts, go) => setReq({ ...opts, go })];
+}
+
 /** Runs an API call, toasts the result. Returns [run, busyKey]. */
 export function useAction() {
   const [busy, setBusy] = useState(null);
@@ -150,7 +183,7 @@ export function KeyVals({ items, narrow }) {
       {items.filter(Boolean).map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="flex items-center gap-1 text-xs text-white/40">{k}{typeof k === "string" && <InfoTip label={k} size={12} />}</dt>
-          <dd className="mt-0.5 truncate text-white/85" title={typeof v === "string" || typeof v === "number" ? String(v) : undefined}>{v ?? "-"}</dd>
+          <dd className="mt-0.5 break-words text-white/85" title={typeof v === "string" || typeof v === "number" ? String(v) : undefined}>{v ?? "-"}</dd>
         </div>
       ))}
     </dl>
@@ -160,7 +193,7 @@ export function KeyVals({ items, narrow }) {
 const FIGURE_TONE = { red: "text-red-300", blue: "text-jb-soft", green: "text-emerald-300", amber: "text-amber-300" };
 const FIGURE_SIZE = {
   lg: "truncate text-[1.65rem] sm:text-4xl", // headline dashboards (KPI, finance)
-  md: "break-words text-xl sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
+  md: "whitespace-nowrap text-lg sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
   sm: "text-xl sm:text-2xl",
 };
 

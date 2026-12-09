@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 import { toMinor } from "@/components/biz";
 import { amt } from "./kit";
@@ -165,6 +165,7 @@ export default function BirSheet({ sheet, parts, pending, editable = false, onEd
   }));
   const box = useRef(null);
   const [scale, setScale] = useState(1);
+  const [big, setBig] = useState(false);   // phones: fit-to-width is too small to read, so offer a readable size that scrolls sideways
   useLayoutEffect(() => {
     if (!fit || !box.current) return undefined;
     const set = () => setScale(Math.min(1, (box.current.clientWidth || 816) / (sheet.w * (96 / 72))));
@@ -175,7 +176,12 @@ export default function BirSheet({ sheet, parts, pending, editable = false, onEd
   }, [fit, sheet.w]);
   return (
     <div ref={box} className="bir-sheets" data-form-sheet>
-      <div style={{ zoom: scale }}>
+      {fit && (scale < 0.7 || big) && (
+        <button type="button" onClick={() => setBig((b) => !b)} className="sticky left-0 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white/10 px-3.5 text-sm font-semibold text-white">
+          {big ? <><ZoomOut size={15} /> Fit to screen</> : <><ZoomIn size={15} /> Enlarge to read</>}
+        </button>
+      )}
+      <div style={{ zoom: big ? 0.95 : scale }}>
         {sheet.pages.map((pg, i) => (
           <Page key={i} page={pg} w={sheet.w} h={sheet.h} values={values} kinds={kinds} items={items} pending={pending} overridden={overridden}
             editable={editable} onEdit={onEdit} onReset={onReset} />
