@@ -102,6 +102,7 @@ async def me(user: dict = Depends(current_user_allow_setup)):
 class PrefsIn(BaseModel):
     theme: str | None = Field(None, pattern="^(system|light|dark)$")
     ceo_view: str | None = Field(None, pattern="^(simplified|full)$")  # P14B: the CEO dashboard's Simplified or Full view
+    tour_done: str | None = Field(None, max_length=8)  # P14F: set once the guided tour was taken or dismissed
 
 
 @router.patch("/me/prefs")

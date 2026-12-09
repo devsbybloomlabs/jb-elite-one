@@ -17,7 +17,7 @@ export default function InfoTip({ label, text, how, className, size = 14 }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`About ${label || "this figure"}`} data-infotip=""
+        <button type="button" aria-label={`About ${label || "this figure"}`} data-infotip="" data-tour="infotip"
                 onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}
                 className={cn("inline-grid h-5 w-5 shrink-0 place-items-center rounded-full align-middle text-white/40 transition hover:text-white focus-visible:text-white", className)}>
           <Info size={size} aria-hidden />

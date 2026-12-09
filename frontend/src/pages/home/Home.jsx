@@ -108,7 +108,7 @@ function Itinerary({ items, done, onDone, canDone }) {
     try { await api.post(`/comms/tasks/${it.id}/done`); onDone(); } catch (e) { toast.error(errorText(e)); }
   };
   return (
-    <section aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
+    <section data-tour="today" aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
       <h2 className="text-[17px] font-semibold text-white">Today <InfoTip label="Today" /> <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span></h2>
       {!items.length && <p className="mt-3 text-[14px] text-white/60">No visits or tasks due today.</p>}
       <ul className="mt-3 grid gap-1">

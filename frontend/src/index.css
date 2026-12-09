@@ -165,3 +165,8 @@ html.light .board-glow { background: rgb(var(--ink-900)); }
 @media (prefers-reduced-motion: reduce) {
   .rise { animation: none; }
 }
+
+/* Guided tour (P14F): the card and welcome dialog ease in. */
+@keyframes tour-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.tour-pop { animation: tour-pop 0.22s cubic-bezier(0.23, 1, 0.32, 1); }
+@media (prefers-reduced-motion: reduce) { .tour-pop { animation: none; } }

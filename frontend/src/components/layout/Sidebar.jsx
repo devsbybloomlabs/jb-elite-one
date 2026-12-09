@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Bug, ChevronDown, House, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { Bug, Compass, ChevronDown, House, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
+import { useTour } from "@/lib/tour";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 
@@ -96,6 +97,17 @@ function CountPill({ n, className = "" }) {
   );
 }
 
+function TourButton({ rail, onNavigate }) {
+  const { start } = useTour();
+  return (
+    <button type="button" onClick={() => { onNavigate?.(); start(); }} aria-label={rail ? "Take the tour" : undefined} title={rail ? "Take the tour" : undefined}
+            className={rowClass(false).replace("flex-1", "")}>
+      <Compass size={17} className="shrink-0" />
+      {!rail && "Take the tour"}
+    </button>
+  );
+}
+
 function ModuleRow({ item, onNavigate }) {
   const { pathname } = useLocation();
   const { pinned, togglePin, lastPaths, badges } = useContext(NavCtx);
@@ -103,7 +115,7 @@ function ModuleRow({ item, onNavigate }) {
   const active = isModuleActive(item.key, pathname);
   const isPinned = pinned.includes(item.key);
   return (
-    <div className="group/row relative flex items-center">
+    <div data-tour={`nav-${item.key}`} className="group/row relative flex items-center">
       <Link to={lastPaths[item.key] || modulePath(item.key)} onClick={onNavigate} aria-current={active ? "page" : undefined} className={rowClass(active)}>
         <span data-nav-dot className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${active ? "bg-jb" : "bg-transparent"}`} />
         {Icon && <Icon size={16} className="shrink-0" />}
@@ -248,6 +260,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
             {[{ to: "/me", label: "My HR", icon: IdCard }, { to: "/help", label: "Help", icon: LifeBuoy }].map(({ to, label, icon: Icon }) => (
               <PersonalLink key={to} to={to} label={label} icon={Icon} rail={rail} onNavigate={onNavigate} />
             ))}
+            <TourButton rail={rail} onNavigate={onNavigate} />
             {onReportBug && (
               <button type="button" onClick={onReportBug} aria-label={rail ? "Report a bug" : undefined} title={rail ? "Report a bug" : undefined}
                       className={rowClass(false).replace("flex-1", "")}>

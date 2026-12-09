@@ -101,7 +101,7 @@ function useCeoView() {
 function ViewToggle({ view, setView }) {
   const opts = [{ value: "simplified", label: "Simplified" }, { value: "full", label: "Full" }];
   return (
-    <div role="group" aria-label="Dashboard view" className="flex rounded-full bg-white/[0.06] p-1">
+    <div role="group" data-tour="ceo-view" aria-label="Dashboard view" className="flex rounded-full bg-white/[0.06] p-1">
       {opts.map((o) => (
         <button key={o.value} type="button" aria-pressed={view === o.value} onClick={() => setView(o.value)} data-testid={`ceo-view-${o.value}`}
           className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition active:scale-[0.97] ${view === o.value ? "bg-jb text-black" : "text-white/65 hover:text-white"}`}>

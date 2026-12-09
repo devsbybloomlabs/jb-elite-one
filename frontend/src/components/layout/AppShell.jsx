@@ -4,6 +4,7 @@ import ThemeToggle from "@/components/layout/ThemeToggle";
 import ClockButton from "@/components/attendance/ClockButton";
 import { ClockProvider } from "@/lib/clock";
 import OfflineBar from "@/components/layout/OfflineBar";
+import { TourProvider } from "@/lib/tour";
 import { useTheme } from "@/lib/theme";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
@@ -22,7 +23,7 @@ import ReportBugDialog from "@/components/layout/ReportBugDialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
 export default function AppShell() {
-  return <ClockProvider><Shell /></ClockProvider>;
+  return <ClockProvider><TourProvider><Shell /></TourProvider></ClockProvider>;
 }
 
 function Shell() {
@@ -89,7 +90,7 @@ function Shell() {
     <div className="board-glow flex min-h-screen overflow-x-clip">
       {/* One in-flow sidebar whose width is a CSS transition (compositor-friendly easing, no JS per frame). Its contents have fixed
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
-      <aside className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
+      <aside data-tour="sidebar" className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
         <div className="h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
           <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
         </div>
@@ -105,23 +106,23 @@ function Shell() {
 
       <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
         <header className="mb-5 flex items-center gap-3">
-          <button aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
+          <button data-tour="menu" aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
             <Menu size={20} />
           </button>
           <div className="flex min-w-0 flex-1 items-center"><Breadcrumb /></div>
-          <button type="button" onClick={() => setPalette(true)} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"
+          <button type="button" onClick={() => setPalette(true)} data-tour="search" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"
                   className="hidden items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/55 transition hover:bg-white/10 hover:text-white sm:flex">
             <Search size={14} />
             <span>Search</span>
             <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/60">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
           </button>
-          <ClockButton />
-          <ThemeToggle />
-          <NavLink to="/help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
+          <span data-tour="clock" className="contents"><ClockButton /></span>
+          <span data-tour="theme" className="contents"><ThemeToggle /></span>
+          <NavLink to="/help" data-tour="help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <CircleQuestionMark size={18} />
           </NavLink>
-          <NotificationBell />
-          <NavLink to="/account" aria-label="Account and security" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
+          <span data-tour="notifications" className="contents"><NotificationBell /></span>
+          <NavLink to="/account" data-tour="account" aria-label="Account and security" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
             <UserCog size={18} />
           </NavLink>
           <div className="hidden text-right sm:block">

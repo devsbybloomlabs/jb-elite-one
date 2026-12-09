@@ -196,7 +196,7 @@ export function TaxForms() {
     <>
       <PageHeader title="Tax forms (BIR)" sub={`Filled from payroll and the books for ${company?.label || "this company"}. Check each one, fix the gaps, then file it with BIR.`}
         actions={<Link to="/hr/statutory" className="rounded-xl bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10">HR statutory reports</Link>} />
-      <div role="tablist" className="mb-5 flex gap-1">
+      <div role="tablist" data-tour="tax-forms" className="mb-5 flex w-fit gap-1">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setSp(k === "forms" ? {} : { tab: k })}
             className={cn("rounded-xl px-3.5 py-2 text-sm font-semibold transition", tab === k ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>{label}</button>

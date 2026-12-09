@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BookOpen, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Compass, Search, Sparkles } from "lucide-react";
 import { api, errorText } from "@/lib/api";
+import { useTour } from "@/lib/tour";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Empty, PageHeader } from "@/components/ui";
@@ -102,6 +103,15 @@ function SearchResults({ q }) {
   );
 }
 
+function TourLink() {
+  const { start } = useTour();
+  return (
+    <button type="button" onClick={start} className="flex items-center gap-2 rounded-full bg-jb px-4 py-2 text-sm font-bold text-black transition hover:bg-jb-soft active:scale-[0.97]">
+      <Compass size={16} aria-hidden /> Take the tour
+    </button>
+  );
+}
+
 function HelpHome() {
   const { user } = useAuth();
   const { data, error, loading } = useApi("/help/guides");
@@ -109,7 +119,7 @@ function HelpHome() {
   const mine = new Set(user?.role_ids || []);
   return (
     <>
-      <PageHeader title="Help center" sub="Step-by-step guides for every part of JB Elite One. Search them, or ask how to do something." />
+      <PageHeader title="Help center" sub="Step-by-step guides for every part of JB Elite One. Search them, or ask how to do something." actions={<TourLink />} />
       <div className="space-y-5">
         <AskBox />
         <div className="relative">

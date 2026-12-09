@@ -168,7 +168,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
   };
 
   return (
-    <form onSubmit={submit} className="rounded-[20px] bg-ink-800 p-4 sm:p-5" aria-label="Write a story">
+    <form onSubmit={submit} data-tour="composer" className="rounded-[20px] bg-ink-800 p-4 sm:p-5" aria-label="Write a story">
       <div className="flex gap-3">
         <Avatar name={user?.name} />
         <div className="relative min-w-0 flex-1">
