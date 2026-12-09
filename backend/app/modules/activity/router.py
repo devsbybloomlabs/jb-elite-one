@@ -298,10 +298,11 @@ async def stats(user: dict = Depends(current_user), days: int = Query(30, ge=1, 
     series = [per_day.get(d, {"date": d, "posts": 0, "comments": 0})
               for d in ((start + timedelta(days=i)).isoformat() for i in range(days))]
     match_tag = {"tags.type": type} if type else {}
-    top = [{"slug": r["_id"]["slug"], "label": r["_id"]["label"], "type": r["_id"]["type"], "count": r["n"]}
+    # one row per tag: the same tag can be spelled with different capitals, and the chart keys on the slug
+    top = [{"slug": r["_id"], "label": r["label"], "type": r["type"], "count": r["n"]}
            async for r in db.activity.aggregate([
                {"$match": q}, {"$unwind": "$tags"}, *([{"$match": match_tag}] if match_tag else []),
-               {"$group": {"_id": {"slug": "$tags.slug", "label": "$tags.label", "type": "$tags.type"}, "n": {"$sum": 1}}},
+               {"$group": {"_id": "$tags.slug", "label": {"$first": "$tags.label"}, "type": {"$first": "$tags.type"}, "n": {"$sum": 1}}},
                {"$sort": {"n": -1}}, {"$limit": 15}])]
     return {"days": days, "per_day": series, "top_tags": top}
 
