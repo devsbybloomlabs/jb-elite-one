@@ -46,7 +46,7 @@ function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
       <div className="flex items-start gap-2">
         <Icon size={15} className={`mt-0.5 shrink-0 ${step.write ? "text-amber-300" : "text-jb"}`} aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-white/90">{step.write ? "Wants to do" : "Looked at"}: {step.label}</p>
+          <p className="font-medium text-white/90">{step.write ? "Wants to do" : failed ? "Couldn't look at" : "Looked at"}: {step.label}</p>
           {step.write && step.where && <p className="text-xs text-white/50">In {step.where.label}</p>}
           {!proposed && !step.write && step.ok !== false && step.where && (
             <p className="mt-1 text-xs text-white/50">

@@ -71,10 +71,12 @@ function AccountLines({ lines, setLines, accounts, defaultType }) {
   );
 }
 
-/** Open documents with an amount box each and a Full shortcut. */
-function Allocation({ rows, values, setValues, label }) {
+/** Open documents with an amount box each and a Full shortcut. `pin` (the invoice "Record receipt" came from) goes first,
+ *  so it is on screen even when the customer has more unpaid invoices than one page holds. */
+function Allocation({ rows, values, setValues, label, pin }) {
+  const ordered = pin ? [...rows.filter((r) => r.id === pin), ...rows.filter((r) => r.id !== pin)] : rows;
   return (
-    <DataTable rows={rows} empty="Nothing unpaid." columns={[
+    <DataTable rows={ordered} empty="Nothing unpaid." columns={[
       { key: "ref", label, className: "whitespace-nowrap", render: (r) => r.ref },
       { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => fmtDay(r.due) },
       { key: "open", label: "Open balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => fmtMoney(r.open, r.currency) },
@@ -228,7 +230,7 @@ function ReceiptForm() {
         {f.customer && (
           <Panel title="Unpaid invoices" bodyClassName="space-y-4 p-5">
             {open.error && <Alert>{open.error}</Alert>}
-            <Allocation label="Invoice" values={alloc} setValues={setAlloc}
+            <Allocation label="Invoice" values={alloc} setValues={setAlloc} pin={preInvoice}
               rows={(open.data?.items || []).map((i) => ({ id: i.id, ref: i.number, due: i.due_date, open: i.balance_minor, currency: i.currency }))} />
             {open.data?.items?.length > 0 && (
               <Input label="Or an amount for the oldest invoices first" className="w-72" inputMode="decimal" value={f.rest} onChange={(e) => set("rest", e.target.value)} />
