@@ -34,9 +34,19 @@ def test_ops1_buyer_raises_a_purchase_request_with_a_picked_part():
 def test_ops6_carrier_email_with_own_number_is_not_a_mismatch():
     from datetime import datetime, timezone
     import uuid
-    from test_machine_ai import new_shipment
+    from test_machine_ai import MONGO, new_shipment
     tn = f"LBC-77{uuid.uuid4().int % 10**7:07d}"
     s = new_shipment(tn, 0)
+    try:
+        _ops6_checks(s, tn)
+    finally:  # the test's own throwaway order and shipment (later customer tests would pick the open order up)
+        MONGO.ai_reviews.delete_many({"context.kind": "carrier_email", "context.shipment_id": s["id"]})
+        MONGO.shipments.delete_one({"_id": s["id"], "test": True})
+        MONGO.sales_orders.delete_one({"_id": s["so_id"], "test": True})
+
+
+def _ops6_checks(s, tn):
+    from datetime import datetime, timezone
     r = ok(requests.post(f"{BASE}/logistics/shipments/{s['id']}/tracking/parse-email", headers=h("logistics"),
                          json={"from_email": "notify@lbcexpress.com", "subject": f"Tracking update for {tn}",
                                "body": f"Hello,\nYour parcel {tn} is in transit to the Laguna hub.\nLBC Express"}))
