@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
@@ -21,7 +21,18 @@ export default function Notifications() {
   const nav = useNavigate();
   usePullToRefresh(() => Promise.all([reload(), refreshUnread()]));
   useLive(["notification", "resync"], reload);  // a new alert slides in without a refresh (P18A)
-  const items = data?.items || [];
+  // SVC-20: the same alert sent twice shows once, and unread urgent ones come first (the rest stay newest first)
+  const items = useMemo(() => {
+    const seen = new Map();
+    for (const n of data?.items || []) {
+      const key = `${n.tier}|${n.title}|${n.link || ""}`;
+      const first = seen.get(key);
+      if (!first) seen.set(key, n);
+      else if (!n.read && first.read) seen.set(key, { ...first, read: false, id: n.id });  // keep it unread, and markable
+    }
+    const rank = (n) => (!n.read && n.tier === "urgent" ? 0 : 1);
+    return [...seen.values()].sort((a, b) => rank(a) - rank(b));
+  }, [data]);
   const unread = items.filter((n) => !n.read).length;
   const open = async (n) => {
     if (!n.read) await api.post(`/notifications/${n.id}/read`).catch(() => {});
