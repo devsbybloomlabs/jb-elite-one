@@ -1,0 +1,12 @@
+import { cn } from "@/lib/utils";
+
+/** The one tab pill. Every tab row in the app (section tabs, admin, finance, radix Tabs, in-page switches) uses it, so
+ *  height, padding, radius, weight and the active tint match everywhere. Tabs never carry an info tip: those belong on
+ *  the page title. */
+export const TAB_BASE = "inline-flex h-9 shrink-0 select-none items-center justify-center whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb";
+export const TAB_ON = "bg-jb/15 text-jb-soft";
+export const TAB_OFF = "text-white/55 hover:bg-white/5 hover:text-white";
+export const tabClass = (active, extra) => cn(TAB_BASE, active ? TAB_ON : TAB_OFF, extra);
+
+/** The scrolling row the pills sit in. */
+export const TAB_ROW = "-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";

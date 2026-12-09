@@ -3,7 +3,8 @@
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
 import { useEffect, useState } from "react";
-import { NavLink, useMatch, useResolvedPath } from "react-router-dom";
+import { NavLink } from "react-router-dom";
+import { TAB_ROW, tabClass } from "@/lib/tabs";
 import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
@@ -19,26 +20,18 @@ import {
 import { cn } from "@/lib/utils";
 import InfoTip from "@/components/ui/InfoTip";
 
-// One tab. Only the open tab carries its "i", inside its own pill, so inactive tabs keep even spacing and nothing
-// floats outside the highlight.
+// One tab: the shared pill from lib/tabs. No info tip on tabs; tips live on the page title.
 function SectionTab({ t }) {
-  const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end });
-  const tip = active && typeof t.label === "string";
   return (
-    <span className={cn("flex shrink-0 items-center rounded-xl text-sm font-semibold transition",
-      active ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/5 hover:text-white")}>
-      <NavLink to={t.to} end={t.end} aria-current={active ? "page" : undefined}
-        className={cn("whitespace-nowrap rounded-xl py-2 pl-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb", tip ? "pr-1" : "pr-3.5")}>
-        {t.label}
-      </NavLink>
-      {tip && <InfoTip label={t.label} size={13} className="mr-2 text-current opacity-60 hover:opacity-100" />}
-    </span>
+    <NavLink to={t.to} end={t.end} className={({ isActive }) => tabClass(isActive)}>
+      {t.label}
+    </NavLink>
   );
 }
 
 export function SectionTabs({ tabs }) {
   return (
-    <nav aria-label="Section" className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1">
+    <nav aria-label="Section" className={TAB_ROW}>
       {tabs.map((t) => <SectionTab key={t.to} t={t} />)}
     </nav>
   );

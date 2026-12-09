@@ -159,7 +159,7 @@ function Performance({ p }) {
       <h2 className="card-title">Performance</h2>
       <p className="card-sub">One subject at a time. Pick a tab.</p>
       <Tabs value={tab} onValueChange={setTab} className="mt-3">
-        <TabsList className="flex h-auto w-full justify-start overflow-x-auto bg-white/5">
+        <TabsList>
           {tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
         </TabsList>
         {vc && <TabsContent value="sales">

@@ -8,6 +8,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { tabClass } from "@/lib/tabs";
 import { useSearchParams } from "react-router-dom";
 import { money, today } from "./common";
 import { fmtDay } from "../dayText";
@@ -242,7 +243,7 @@ export default function Ledger({ title = "General ledger", sub = "Every posting 
         <div role="tablist" aria-label="Ledger views" className="flex flex-wrap gap-1">
           {shownViews.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-              className={cn("rounded-xl px-3 py-2 text-sm font-semibold transition", view === k ? "bg-white/10 text-white" : "text-white/55 hover:bg-white/5 hover:text-white")}>{l}</button>
+              className={tabClass(view === k)}>{l}</button>
           ))}
         </div>
       </div>
