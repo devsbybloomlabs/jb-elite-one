@@ -1,9 +1,9 @@
 /**
  * The cards at the very top of Home that are about today rather than the feed (P18B), in one mount for the desktop and
- * phone layouts: the AI morning brief, "You're at the office. Clock in?" and the "Allow notifications" ask.
+ * phone layouts: the AI morning brief, the office clock-in hint (shown on the feed clock card) and the "Allow notifications" ask.
  */
 import { useEffect, useState } from "react";
-import { BellRing, MapPin, X } from "lucide-react";
+import { BellRing } from "lucide-react";
 import { api } from "@/lib/api";
 import { geoPermission, locateChecked } from "@/lib/geo";
 import { useClock } from "@/lib/clock";
@@ -12,42 +12,38 @@ import MorningBrief from "@/pages/home/MorningBrief";
 
 const RECHECK_MS = 10 * 60 * 1000;
 
-/** Inside one of the company's geofences, in work hours, not clocked in: offer the one-tap clock-in. */
-function OfficeClockCard() {
-  const { state, busy, begin } = useClock();
-  const [fence, setFence] = useState(null);
-  const [dismissed, setDismissed] = useState(false);
+// The office the person is standing in (or null), shared with the feed clock card so Home shows one clock-in card.
+let officeNow = null;
+const officeSubs = new Set();
+const setOffice = (f) => { officeNow = f; officeSubs.forEach((fn) => fn(f)); };
+export function useOfficeFence() {
+  const [f, setF] = useState(officeNow);
+  useEffect(() => { officeSubs.add(setF); return () => officeSubs.delete(setF); }, []);
+  return f;
+}
+
+/** Inside one of the company's geofences, in work hours, not clocked in: tell the feed clock card which office. */
+function OfficeWatcher() {
+  const { state } = useClock();
   const waiting = !!state?.has_employee && !state.time_in && state.status !== "leave";
 
   useEffect(() => {
-    if (!waiting) { setFence(null); return undefined; }
+    if (!waiting) { setOffice(null); return undefined; }
     let live = true;
     const look = async () => {
       if (document.visibilityState !== "visible" || (await geoPermission()) !== "granted") return;  // never ask for location just to look
       try {
         const g = await locateChecked({ highAccuracy: false });
         const { data } = await api.post("/geofences/check", g);
-        if (live) setFence(data.inside && data.work_hours && data.fence ? data.fence : null);
-      } catch { if (live) setFence(null); }
+        if (live) setOffice(data.inside && data.work_hours && data.fence ? data.fence : null);
+      } catch { if (live) setOffice(null); }
     };
     look();
     const t = setInterval(look, RECHECK_MS);
     document.addEventListener("visibilitychange", look);
     return () => { live = false; clearInterval(t); document.removeEventListener("visibilitychange", look); };
   }, [waiting]);
-
-  if (!waiting || !fence || dismissed) return null;
-  return (
-    <section aria-label="Clock in at the office" data-testid="office-clock-card" className="flex items-center gap-3 rounded-[20px] bg-jb/10 p-3 pl-4">
-      <MapPin size={20} aria-hidden className="shrink-0 text-jb-soft" />
-      <p className="min-w-0 flex-1 text-[15px] leading-snug text-white"><span className="font-semibold">You're at {fence.name}.</span> Clock in?</p>
-      <button type="button" disabled={busy} onClick={() => begin("in")}
-              className="h-11 shrink-0 rounded-full bg-jb px-5 text-[15px] font-bold text-black transition active:scale-[0.97] disabled:opacity-50">
-        {busy ? "Working" : "Clock in"}
-      </button>
-      <button type="button" onClick={() => setDismissed(true)} aria-label="Not now" className="grid h-11 w-9 shrink-0 place-items-center text-white/50 transition hover:text-white"><X size={16} /></button>
-    </section>
-  );
+  return null;
 }
 
 /** Asks once, at a good moment, to allow notifications. On iPhone it says to install the app first. */
@@ -83,7 +79,7 @@ export default function DayCards({ hasReason = false, className = "" }) {
   return (
     <div className={`grid gap-3 empty:hidden ${className}`}>
       <MorningBrief />
-      <OfficeClockCard />
+      <OfficeWatcher />
       <NotifyCard hasReason={hasReason} />
     </div>
   );

@@ -6,11 +6,13 @@
  */
 import { Clock3, LogOut } from "lucide-react";
 import { fmtMinutes, useClock } from "@/lib/clock";
+import { useOfficeFence } from "@/pages/home/DayCards";
 
 const hhmm = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 export default function ClockFeedCard({ className = "" }) {
   const { state, busy, begin, minutesIn } = useClock();
+  const office = useOfficeFence();  // standing in an office or site area: say so on this one card
   if (!state?.has_employee || state.status === "leave" || state.time_out) return null;
   if (state.time_in) {
     return (
@@ -30,9 +32,9 @@ export default function ClockFeedCard({ className = "" }) {
   }
   return (
     <section aria-label="Clock in" data-testid="feed-clock-card" className={`rounded-[20px] bg-ink-800 p-4 ${className}`}>
-      <p className="text-[17px] font-bold leading-tight tracking-tight text-white">You have not clocked in today</p>
+      <p className="text-[17px] font-bold leading-tight tracking-tight text-white">{office ? `You're at ${office.name}` : "You have not clocked in today"}</p>
       <p className="mt-1 text-[14px] leading-snug text-white/65">
-        {state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}
+        {office ? "You have not clocked in yet. " : ""}{state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}
       </p>
       <button type="button" disabled={busy} onClick={() => begin("in")} data-testid="feed-clock-in"
         className="mt-3 flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:max-w-xs">
