@@ -63,7 +63,7 @@ async def _session(user: dict, session_id: str | None, first_message: str) -> di
         s = await db.ai_agent_sessions.find_one({"_id": session_id, "user_id": user["_id"]})
         if s:
             return s
-    s = {"_id": new_id("ace"), "user_id": user["_id"], "title": first_message.strip()[:60] or "New chat", "turns": [],
+    s = {"_id": new_id("ace"), "user_id": user["_id"], "title": _title(first_message), "turns": [],
          "created_at": now(), "updated_at": now()}
     await db.ai_agent_sessions.insert_one(s)
     return s
@@ -174,6 +174,15 @@ async def _find_customer(user: dict, name: str) -> dict | None:
         found = await db.customers.find(f, {"code": 1, "name": 1}).sort("name", 1).to_list(5)
     exact = [c for c in found if c["name"].lower() == name.lower()]
     return (exact or found or [None])[0]
+
+
+def _title(message: str) -> str:
+    """The first question as the chat's title, cut at a word with an ellipsis, never mid-word."""
+    m = " ".join(message.split())
+    if len(m) <= 60:
+        return m or "New chat"
+    cut = m[:60].rsplit(" ", 1)[0]
+    return (cut if len(cut) > 20 else m[:60]).rstrip(",;:.-") + "…"
 
 
 def _last_intent(session: dict) -> str | None:

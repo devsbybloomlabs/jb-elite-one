@@ -2,11 +2,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUp, Check, Eye, ExternalLink, MessageSquare, Pencil, Plus, Search, Sparkles, X } from "lucide-react";
 import { api, errorText } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 
 export const ACE_TIP = "JB AI reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
-const EXAMPLES = ["Which customers are due for maintenance?", "Revenue forecast for next month", "Show overdue invoices", "List my open tasks", "What is waiting for my approval?", "Create a task to follow up on the pending quotes"];
+// suggestions follow the person's modules, so nobody is offered a question their role cannot answer
+const EXAMPLE_SETS = [
+  ["sales", "Which customers haven't I visited this month?"], ["sales", "Which deals are going quiet?"],
+  ["service", "Which customers are due for maintenance?"], ["intel", "Revenue forecast for next month"],
+  ["finance", "Show overdue invoices"], ["purchasing", "Which purchase orders are late?"],
+  ["logistics", "Which shipments are late?"], ["hr", "Who is on leave this week?"], ["inventory", "What stock is running low?"],
+  [null, "What is waiting for my approval?"], [null, "List my open tasks"], [null, "Create a task to call a customer tomorrow"],
+];
+export const examplesFor = (can) => [
+  ...EXAMPLE_SETS.filter(([m]) => m && can(m)).slice(0, 4), ...EXAMPLE_SETS.filter(([m]) => !m),
+].slice(0, 6).map(([, q]) => q);
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** The answer appears word by word, like it is being written (a short beat, never slower than about a second). */
@@ -71,6 +82,10 @@ function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
 
 function Turn({ turn, onSettled, ...handlers }) {
   const [shown, setShown] = useState(!turn.fresh);
+  const settled = useRef(onSettled);
+  settled.current = onSettled;
+  // scroll once the step cards (a Confirm card) are on screen, not when the last word is typed
+  useEffect(() => { if (shown && turn.fresh) settled.current?.(); }, [shown, turn.fresh]);
   if (turn.role === "user") {
     return <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-jb/15 px-4 py-2.5 text-[15px] text-white">{turn.text}</div>;
   }
@@ -78,7 +93,7 @@ function Turn({ turn, onSettled, ...handlers }) {
     <div className="mr-auto w-full max-w-[94%] space-y-2">
       {turn.text && (
         <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-ink-900 px-4 py-3 text-[15px] leading-relaxed text-white/90">
-          {turn.fresh && !shown ? <Typed text={turn.text} onDone={() => { setShown(true); onSettled?.(); }} /> : turn.text}
+          {turn.fresh && !shown ? <Typed text={turn.text} onDone={() => setShown(true)} /> : turn.text}
         </div>
       )}
       {(shown || !turn.text) && (turn.steps || []).filter((s) => !s.say).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} answer={turn.text} {...handlers} />)}
@@ -118,12 +133,15 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
   const [err, setErr] = useState("");
   const [mock, setMock] = useState(false);
   const endRef = useRef(null);
-  const sent = useRef(false);
+  const sent = useRef(""); // the hand-over question already asked
+  const asking = useRef(false); // a question is on its way: an empty-session reset must not wipe it
+  const { can } = useAuth();
+  const examples = examplesFor(can);
   const own = useRef(null); // a session this chat started itself: its turns are already on screen
 
   useEffect(() => {
     setSid(sessionId || null);
-    if (!sessionId) { own.current = null; setTurns([]); return; }
+    if (!sessionId) { own.current = null; if (!asking.current) setTurns([]); return; }
     if (sessionId === own.current) return;
     api.get(`/ai/agent/sessions/${sessionId}`).then((r) => setTurns(r.data.turns || [])).catch((e) => setErr(errorText(e)));
   }, [sessionId]);
@@ -137,7 +155,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
   const send = useCallback(async (message) => {
     const m = message.trim();
     if (!m || busy) return;
-    setErr(""); setText(""); setBusy(true);
+    setErr(""); setText(""); setBusy(true); asking.current = true;
     setTurns((ts) => [...ts, { role: "user", text: m }]);
     try {
       const { data } = await api.post("/ai/agent/chat", { message: m, session_id: sid });
@@ -146,12 +164,12 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
       setTurns((ts) => [...ts, { role: "assistant", fresh: true, text: data.answer, steps: data.steps, sources: data.sources, notice: data.notice }]);
     } catch (e) {
       setErr(errorText(e));
-    } finally { setBusy(false); }
+    } finally { setBusy(false); asking.current = false; }
   }, [busy, sid, onSession]);
 
   // a question handed over from Search is asked as soon as the popup opens
   useEffect(() => {
-    if (initialQuestion && !sent.current) { sent.current = true; send(initialQuestion); }
+    if (initialQuestion && sent.current !== initialQuestion) { sent.current = initialQuestion; send(initialQuestion); }
   }, [initialQuestion, send]);
 
   const confirm = async (step) => {
@@ -216,13 +234,13 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
               )}
               <p className="px-3 pb-1 pt-2 text-[13px] font-semibold text-white/45">Try asking</p>
               <ul>
-                {EXAMPLES.map((q) => <li key={q}><SuggestionRow icon={ArrowRight} onClick={() => send(q)}>{q}</SuggestionRow></li>)}
+                {examples.map((q) => <li key={q}><SuggestionRow icon={ArrowRight} onClick={() => send(q)}>{q}</SuggestionRow></li>)}
               </ul>
               {sessions.length > 0 && (
                 <>
                   <p className="px-3 pb-1 pt-4 text-[13px] font-semibold text-white/45">Recent chats</p>
                   <ul>
-                    {sessions.slice(0, 4).map((s) => <li key={s.id}><SuggestionRow icon={MessageSquare} onClick={() => onPickSession?.(s.id)}>{s.title}</SuggestionRow></li>)}
+                    {sessions.filter((s, i, all) => all.findIndex((o) => o.title === s.title) === i).slice(0, 4).map((s) => <li key={s.id}><SuggestionRow icon={MessageSquare} onClick={() => onPickSession?.(s.id)}>{s.title}</SuggestionRow></li>)}
                   </ul>
                 </>
               )}
@@ -247,7 +265,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
               <h2 className="text-lg font-semibold text-white">Ask JB AI</h2>
               <p className="mt-1 text-sm text-white/60">Look things up across JB Elite One, or ask JB AI to prepare a task or action for you to confirm.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {EXAMPLES.map((s) => (
+                {examples.map((s) => (
                   <button key={s} type="button" onClick={() => send(s)} className="rounded-full bg-white/5 px-3 py-1.5 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">{s}</button>
                 ))}
               </div>
