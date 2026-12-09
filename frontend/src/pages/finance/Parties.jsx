@@ -30,11 +30,11 @@ export function Customers() {
         columns={[
           { key: "name", label: "Customer", render: (r) => <Link to={`/sales/customers/${r.code}`} className="text-white hover:text-jb-soft">{r.name}</Link> },
           { key: "code", label: "Code", className: "whitespace-nowrap" },
-          { key: "currency", label: "Currency" },
-          { key: "invoices", label: "Invoices", className: "text-right tabular-nums", render: (r) => r.invoices || "" },
-          { key: "balance", label: "Owes us", className: "text-right tabular-nums", render: (r) => (r.balance_due_minor
+          { key: "currency", label: "Currency", className: "whitespace-nowrap" },
+          { key: "invoices", label: "Invoices", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.invoices || "" },
+          { key: "balance", label: "Owes us", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.balance_due_minor
             ? <Link to={`/finance/sales-invoices?q=${encodeURIComponent(r.name)}`} className="text-jb-soft hover:underline">{amt(r.balance_due_minor)}</Link> : "") },
-          { key: "overdue", label: "Overdue", className: "text-right tabular-nums", render: (r) => (r.overdue_minor
+          { key: "overdue", label: "Overdue", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.overdue_minor
             ? <span className="text-red-300">{amt(r.overdue_minor)}</span> : "") },
         ]} />
     </>
@@ -55,10 +55,10 @@ export function Suppliers() {
         columns={[
           { key: "name", label: "Supplier" },
           { key: "code", label: "Code", className: "whitespace-nowrap" },
-          { key: "currency", label: "Currency" },
+          { key: "currency", label: "Currency", className: "whitespace-nowrap" },
           { key: "email", label: "Email", render: (r) => r.email || "" },
-          { key: "invoices", label: "Invoices", className: "text-right tabular-nums", render: (r) => r.invoices || "" },
-          { key: "balance", label: "We owe", className: "text-right tabular-nums", render: (r) => (r.balance_due_minor
+          { key: "invoices", label: "Invoices", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.invoices || "" },
+          { key: "balance", label: "We owe", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.balance_due_minor
             ? <Link to={`/finance/purchase-invoices?q=${encodeURIComponent(r.name)}`} className="text-jb-soft hover:underline">{amt(r.balance_due_minor)}</Link> : "") },
         ]} />
     </>

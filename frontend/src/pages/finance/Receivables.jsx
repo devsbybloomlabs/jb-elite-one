@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, useAction } from "@/components/biz";
 import { localToday } from "@/lib/format";
 import { money, php } from "./common";
+import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
 
 const BUCKET_LABEL = { current: "Not yet due", "1_30": "1-30 days", "31_60": "31-60 days", "61_90": "61-90 days", over_90: "Over 90 days" };
@@ -57,9 +58,9 @@ function Unapplied({ reload: reloadList }) {
     <section className="mt-6">
       <h2 className="mb-2 text-lg font-semibold">Payments not yet applied</h2>
       <DataTable rows={data.items} columns={[
-        { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order" },
-        { key: "bank_reference", label: "Reference" }, { key: "received_date", label: "Received" },
-        { key: "amt", label: "Amount", className: "text-right", render: (p) => money(p.amount_minor, p.currency) },
+        { key: "customer_name", label: "Customer" }, { key: "so_number", label: "Order", className: "whitespace-nowrap" },
+        { key: "bank_reference", label: "Reference", className: "whitespace-nowrap" }, { key: "received_date", label: "Received", className: "whitespace-nowrap", render: (p) => fmtDay(p.received_date) },
+        { key: "amt", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (p) => money(p.amount_minor, p.currency) },
         { key: "act", label: "", render: (p) => <Button variant="ghost" onClick={() => setApplying(p)}>Apply</Button> },
       ]} />
       <FormDialog open={!!applying} onOpenChange={(o) => !o && setApplying(null)} title="Apply payment to an invoice" busy={busy === "a"} onSubmit={apply} submitLabel="Apply">
@@ -96,15 +97,15 @@ export default function Receivables() {
       <DataTable rows={data?.items} loading={loading} exportDataset="invoices" onRowClick={(i) => nav(`/finance/sales-invoices/${i.id}`)}
         empty="No invoices match."
         columns={[
-          { key: "number", label: "Invoice", render: (i) => i.number || <span className="text-white/50">Draft</span> },
-          { key: "issue_date", label: "Issued", className: "whitespace-nowrap", render: (i) => i.issue_date || "" },
+          { key: "number", label: "Invoice", className: "whitespace-nowrap", render: (i) => i.number || <span className="text-white/50">Draft</span> },
+          { key: "issue_date", label: "Issued", className: "whitespace-nowrap", render: (i) => fmtDay(i.issue_date) },
           { key: "customer_name", label: "Customer" },
-          { key: "so_number", label: "Order", render: (i) => i.so_number ? `${i.so_number}${i.milestone ? ` · ${i.milestone.pct}%` : ""}` : "" },
-          { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (i) => i.due_date || "" },
-          { key: "status", label: "Status", render: (i) => (i.status === "partially_paid" && !i.overdue
+          { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (i) => i.so_number ? `${i.so_number}${i.milestone ? ` · ${i.milestone.pct}%` : ""}` : "" },
+          { key: "due_date", label: "Due", className: "whitespace-nowrap", render: (i) => fmtDay(i.due_date) },
+          { key: "status", label: "Status", className: "whitespace-nowrap", render: (i) => (i.status === "partially_paid" && !i.overdue
             ? <Status value={i.status} /> : <DueBadge status={i.status} dueDate={i.due_date} daysOverdue={i.days_overdue} today={localToday()} />) },
-          { key: "total", label: "Total", className: "text-right", render: (i) => money(i.total_minor, i.currency) },
-          { key: "balance", label: "Owed", className: "text-right", render: (i) => money(i.balance_minor, i.currency) },
+          { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.total_minor, i.currency) },
+          { key: "balance", label: "Owed", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.balance_minor, i.currency) },
         ]} />
       <Unapplied reload={reload} />
     </>

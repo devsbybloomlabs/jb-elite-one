@@ -11,6 +11,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, toMinor, useAction } from "@/components/biz";
 import { amt, Panel, PaperSheet, useFinance } from "./kit";
+import { fmtDay } from "../dayText";
 import "./document.css";
 
 const CASH_CODES = ["1010", "1020", "1030"];
@@ -72,9 +73,9 @@ function AccountLines({ lines, setLines, accounts, defaultType }) {
 function Allocation({ rows, values, setValues, label }) {
   return (
     <DataTable rows={rows} empty="Nothing unpaid." columns={[
-      { key: "ref", label, render: (r) => r.ref },
-      { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => r.due || "" },
-      { key: "open", label: "Open balance", className: "text-right tabular-nums", render: (r) => `${amt(r.open)} ${r.currency}` },
+      { key: "ref", label, className: "whitespace-nowrap", render: (r) => r.ref },
+      { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => fmtDay(r.due) },
+      { key: "open", label: "Open balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => `${amt(r.open)} ${r.currency}` },
       { key: "pay", label: "Amount", className: "w-56 text-right", render: (r) => (
         <span className="flex items-center justify-end gap-2">
           <input aria-label={`Amount for ${r.ref}`} inputMode="decimal" value={values[r.id] || ""}
@@ -103,9 +104,9 @@ export function BankAccounts() {
           { key: "name", label: "Account" },
           { key: "kind", label: "Type", render: (r) => (r.kind === "bank" ? `Bank${r.bank ? `, ${r.bank}` : ""}` : "Cash") },
           { key: "currency", label: "Currency" },
-          { key: "unmatched", label: "To match", className: "text-right tabular-nums", render: (r) => (r.kind === "bank" && r.unmatched ? <Badge tone="amber">{r.unmatched} lines</Badge> : "") },
-          { key: "balance", label: "Balance", className: "text-right tabular-nums", render: (r) => (r.kind === "cash" ? amt(r.balance_minor)
-            : r.statement_balance_minor != null ? <span title={`Statement of ${r.statement_date}`}>{amt(r.statement_balance_minor)}</span> : "") },
+          { key: "unmatched", label: "To match", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.kind === "bank" && r.unmatched ? <Badge tone="amber">{r.unmatched} lines</Badge> : "-") },
+          { key: "balance", label: "Balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.kind === "cash" ? amt(r.balance_minor)
+            : r.statement_balance_minor != null ? <span title={`Statement of ${fmtDay(r.statement_date)}`}>{amt(r.statement_balance_minor)}</span> : <span className="text-white/40">-</span>) },
         ]} />
       {data && <p className="mt-3 text-sm text-white/55">Bank balances are from each bank's last statement. In the books every bank shares
         account 1010 (<Link to="/finance/accounts/1010" className="text-jb-soft hover:underline">{amt(data.bank_gl_balance_minor)}</Link>) until JB Elite's chart of accounts is loaded.</p>}
@@ -139,11 +140,11 @@ function ReceiptList() {
       <Input label="Search" className="mb-4 w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Reference, payer or invoice" />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No receipts match." onRowClick={(r) => nav(`/finance/receipts/${r.id}`)}
         columns={[
-          { key: "date", label: "Date", className: "whitespace-nowrap" },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },
           { key: "reference", label: "Reference", className: "whitespace-nowrap" },
           { key: "payer", label: "Paid by" },
           { key: "received_in_name", label: "Received in" },
-          { key: "for", label: "For", render: (r) => r.description || r.lines.map((l) => l.invoice_number || l.account).join(", ") },
+          { key: "for", label: "For", className: "whitespace-nowrap", render: (r) => r.description || r.lines.map((l) => l.invoice_number || l.account).join(", ") },
           { key: "cleared", label: "Bank", render: (r) => (r.cleared ? <Badge tone="green">Cleared</Badge> : <Badge>Pending</Badge>) },
           { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => `${amt(r.amount_minor)} ${r.currency}` },
         ]} />
@@ -230,7 +231,7 @@ function ReceiptView() {
   return (
     <>
       <BackLink to="/finance/receipts" label="Receipts" />
-      <PageHeader title={`Receipt ${r.number}`} sub={`${r.payer || "Payer not named"} · ${r.date}`}
+      <PageHeader title={`Receipt ${r.number}`} sub={`${r.payer || "Payer not named"} · ${fmtDay(r.date)}`}
         actions={<Button variant="ghost" onClick={() => window.print()}><Printer size={14} /> Print or PDF</Button>} />
       <div className="max-w-3xl">
         <PaperSheet label="Receipt document">
@@ -242,8 +243,8 @@ function ReceiptView() {
             </div>
             <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-start text-right">
               <dt className="col-span-2 mb-2 font-semibold text-neutral-900">{company?.label}</dt>
-              <dt className="text-neutral-500">Receipt number</dt><dd>{r.number}</dd>
-              <dt className="text-neutral-500">Date</dt><dd>{r.date}</dd>
+              <dt className="text-neutral-500">Receipt number</dt><dd className="whitespace-nowrap">{r.number}</dd>
+              <dt className="text-neutral-500">Date</dt><dd>{fmtDay(r.date)}</dd>
             </dl>
           </header>
           {r.description && <p className="mt-6">{r.description}</p>}
@@ -292,11 +293,11 @@ function PaymentList() {
       <Input label="Search" className="mb-4 w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Reference, payee or invoice" />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No payments match."
         columns={[
-          { key: "date", label: "Date", className: "whitespace-nowrap" },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },
           { key: "number", label: "Reference", className: "whitespace-nowrap" },
           { key: "payee", label: "Paid to" },
           { key: "for", label: "For", render: (r) => (r.supplier_invoice_id
-            ? <Link to={`/finance/purchase-invoices/${r.supplier_invoice_id}`} className="text-jb-soft hover:underline">Invoice {r.invoice_no}</Link>
+            ? <Link to={`/finance/purchase-invoices/${r.supplier_invoice_id}`} className="whitespace-nowrap text-jb-soft hover:underline">Invoice {r.invoice_no}</Link>
             : r.description || (r.lines || []).map((l) => l.account).join(", ")) },
           { key: "status", label: "Status", render: (r) => (r.status === "pending_approval" && r.approval_id
             ? <Link to={`/approvals/${r.approval_id}`}><Badge tone="amber">{PAY_LABEL[r.status]}</Badge></Link>
@@ -395,12 +396,12 @@ export function Transfers() {
         actions={can("finance", "edit") && <Button onClick={() => setF({ date: localToday(), from: "", to: "", amount: "", description: "" })}><Plus size={15} /> New transfer</Button>} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No transfers yet."
         columns={[
-          { key: "date", label: "Date", className: "whitespace-nowrap" },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },
           { key: "number", label: "Reference", className: "whitespace-nowrap" },
           { key: "from", label: "From", render: (r) => r.from?.name },
           { key: "to", label: "To", render: (r) => r.to?.name },
           { key: "description", label: "Description", render: (r) => r.description || "" },
-          { key: "amount", label: "Amount", className: "text-right tabular-nums", render: (r) => `${amt(r.amount_minor)} ${r.currency}` },
+          { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (r) => `${amt(r.amount_minor)} ${r.currency}` },
         ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title="New transfer" busy={busy === "save"} submitLabel="Record transfer"
         onSubmit={save} submitDisabled={!f?.from || !f?.to || num(f?.amount) <= 0}>
@@ -438,12 +439,12 @@ export function ReconciliationRecords({ account }) {
         {can("finance", "edit") && <Button variant="ghost" onClick={() => setF({ date: localToday(), balance: "" })}>Reconcile to a statement balance</Button>}
       </div>
       <DataTable rows={rows} empty="No reconciliations recorded yet." columns={[
-        { key: "date", label: "Statement date", className: "whitespace-nowrap" },
-        { key: "statement", label: "Statement balance", className: "text-right tabular-nums", render: (r) => amt(r.statement_balance_minor) },
-        { key: "book", label: "Books", className: "text-right tabular-nums", render: (r) => (r.book_balance_minor == null ? <span title={r.note} className="text-white/45">By statement lines</span> : amt(r.book_balance_minor)) },
-        { key: "gap", label: "Difference", className: "text-right tabular-nums", render: (r) => (r.discrepancy_minor ? <span className="text-red-300">{amt(r.discrepancy_minor)}</span> : r.discrepancy_minor === 0 ? amt(0) : "") },
-        { key: "lines", label: "Lines to match", className: "text-right tabular-nums", render: (r) => r.unmatched_lines || "" },
-        { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "reconciled" ? "green" : "red"}>{r.status === "reconciled" ? "Reconciled" : "Not reconciled"}</Badge> },
+        { key: "date", label: "Statement date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },
+        { key: "statement", label: "Statement balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => amt(r.statement_balance_minor) },
+        { key: "book", label: "Books", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.book_balance_minor == null ? <span title={r.note} className="text-white/45">By statement lines</span> : amt(r.book_balance_minor)) },
+        { key: "gap", label: "Difference", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.discrepancy_minor ? <span className="text-red-300">{amt(r.discrepancy_minor)}</span> : r.discrepancy_minor === 0 ? amt(0) : "") },
+        { key: "lines", label: "Lines to match", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.unmatched_lines || "" },
+        { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <Badge tone={r.status === "reconciled" ? "green" : "red"}>{r.status === "reconciled" ? "Reconciled" : "Not reconciled"}</Badge> },
       ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title="Reconcile to a statement balance" busy={busy === "save"} onSubmit={save}
         submitLabel="Record" description="The closing balance printed on the bank statement. The difference against the books is what is left to find.">

@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from "@/components/biz";
 import { Aging } from "./Receivables";
 import { money, today } from "./common";
+import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
 
 function PayableDetail({ id }) {
@@ -35,7 +36,7 @@ function PayableDetail({ id }) {
       <section className="card mb-5 p-6">
         <p className="text-4xl font-bold tracking-tight tabular-nums text-white">{money(p.ap?.balance_minor ?? p.total_minor, p.currency)}</p>
         <p className="mt-1 text-sm text-white/70">Still to pay of {money(p.total_minor, p.currency)}</p>
-        <div className="mt-6"><KeyVals items={[["Invoice date", p.invoice_date], ["Due", p.ap?.due_date], ["Status", p.ap ? <Status value={p.ap.status} /> : "Not yet a payable"],
+        <div className="mt-6"><KeyVals items={[["Invoice date", fmtDay(p.invoice_date)], ["Due", fmtDay(p.ap?.due_date)], ["Status", p.ap ? <Status value={p.ap.status} /> : "Not yet a payable"],
           p.ap?.functional && p.ap.functional.currency !== p.currency && ["Booked at", `${money(p.ap.functional.total_minor, p.ap.functional.currency)} (rate ${p.ap.functional.rate})`]]} /></div>
       </section>
       <Card title="Payments">
@@ -43,7 +44,7 @@ function PayableDetail({ id }) {
           <ul className="space-y-2 text-sm">
             {p.payments.map((x) => (
               <li key={x.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-white/80">{x.number} · {x.paid_date || x.pay_date} <Status value={x.status} /></span>
+                <span className="text-white/80">{x.number} · {fmtDay(x.paid_date || x.pay_date)} <Status value={x.status} /></span>
                 <span className="flex items-center gap-3">
                   <span className="tabular-nums">{money(x.amount_minor, x.currency)}</span>
                   {x.status === "approved" && can("finance", "edit") && (
@@ -92,13 +93,13 @@ export default function Payables() {
       {data?.awaiting_match > 0 && <p className="mb-3 text-sm text-amber-300">{data.awaiting_match} supplier invoices are waiting on a three-way match in Purchasing before they can be paid.</p>}
       <DataTable rows={data?.items} loading={loading} exportDataset="payables" onRowClick={(r) => nav(`/finance/purchase-invoices/${r.id}`)} empty="No payables match."
         columns={[
-          { key: "invoice_date", label: "Issued", className: "whitespace-nowrap" },
-          { key: "supplier_name", label: "Supplier" }, { key: "invoice_no", label: "Invoice" }, { key: "po_number", label: "PO" },
-          { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => r.ap.due_date },
-          { key: "status", label: "Status", render: (r) => <span className="flex flex-wrap gap-1">
+          { key: "invoice_date", label: "Issued", className: "whitespace-nowrap", render: (r) => fmtDay(r.invoice_date) },
+          { key: "supplier_name", label: "Supplier" }, { key: "invoice_no", label: "Invoice", className: "whitespace-nowrap" }, { key: "po_number", label: "PO", className: "whitespace-nowrap" },
+          { key: "due", label: "Due", className: "whitespace-nowrap", render: (r) => fmtDay(r.ap.due_date) },
+          { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <span className="flex flex-wrap gap-1">
             <DueBadge status={r.ap.status === "paid" ? "paid" : "issued"} dueDate={r.ap.due_date} daysOverdue={r.days_overdue} today={today()} />
             {r.pending_payment && <Status value={r.pending_payment.status} />}</span> },
-          { key: "bal", label: "To pay", className: "text-right", render: (r) => money(r.ap.balance_minor, r.currency) },
+          { key: "bal", label: "To pay", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.ap.balance_minor, r.currency) },
         ]} />
     </>
   );

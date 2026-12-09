@@ -3,6 +3,10 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Input, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { CompanyPicker, Row, periodOptions, today, whole } from "./common";
+import { fmtDay } from "../dayText";
+
+const CUR_COL = "inline-block w-32 text-right";
+const PRIOR_COL = "ml-4 hidden w-28 text-right text-white/45 sm:inline-block";
 
 const KINDS = [["pnl", "Profit and loss"], ["balance-sheet", "Balance sheet"], ["cash-flow", "Cash flow"]];
 
@@ -13,7 +17,7 @@ function Section({ title, rows, cur, compare }) {
       <p className="pt-3 text-sm font-semibold text-white/70">{title}</p>
       {rows.map((r) => (
         <Row key={r.account} indent name={`${r.account} ${r.name}`}
-          amount={<>{whole(r.amount_minor, cur)}{compare && <span className="ml-4 hidden w-28 text-white/45 sm:inline-block">{whole(compare[r.account] || 0, cur)}</span>}</>} />
+          amount={compare ? <><span className={CUR_COL}>{whole(r.amount_minor, cur)}</span><span className={PRIOR_COL}>{whole(compare[r.account] || 0, cur)}</span></> : whole(r.amount_minor, cur)} />
       ))}
     </div>
   );
@@ -23,14 +27,14 @@ function Pnl({ d }) {
   const c = d.current;
   const cur = d.currency;
   const prior = Object.fromEntries([...d.prior.income, ...d.prior.cost_of_sales, ...d.prior.expenses].map((r) => [r.account, r.amount_minor]));
-  const both = (a, b) => <>{whole(a, cur)}<span className="ml-4 hidden w-28 text-white/45 sm:inline-block">{whole(b, cur)}</span></>;
+  const both = (a, b) => <><span className={CUR_COL}>{whole(a, cur)}</span><span className={PRIOR_COL}>{whole(b, cur)}</span></>;
   // accounts that only moved in the prior period still get a row
   const withPrior = (curRows, priorRows) => [...curRows, ...priorRows.filter((p) => !curRows.some((r) => r.account === p.account)).map((p) => ({ ...p, amount_minor: 0 }))]
     .sort((a, b) => a.account.localeCompare(b.account));
   const lastDay = new Date(new Date(d.end).getTime() - 86400000).toISOString().slice(0, 10);
   return (
     <>
-      <div className="mb-2 flex justify-end text-xs text-white/50"><span>{d.start} to {lastDay}</span><span className="ml-4 hidden w-28 text-right sm:inline-block">Prior period</span></div>
+      <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-white/50"><span>{fmtDay(d.start)} to {fmtDay(lastDay)}</span><span><span className={CUR_COL}>This period</span><span className={PRIOR_COL}>Prior period</span></span></div>
       <Section title="Income" rows={withPrior(c.income, d.prior.income)} cur={cur} compare={prior} />
       <Row strong name="Total income" amount={both(c.total_income_minor, d.prior.total_income_minor)} />
       <Section title="Cost of sales" rows={withPrior(c.cost_of_sales, d.prior.cost_of_sales)} cur={cur} compare={prior} />
@@ -54,7 +58,7 @@ function BalanceSheet({ d }) {
   const cur = d.currency;
   return (
     <>
-      <p className={cn("mb-3 text-sm", d.balanced ? "text-emerald-300" : "text-red-300")}>{d.balanced ? "Assets equal liabilities plus equity." : "Does not balance."} As of {d.as_of}.</p>
+      <p className={cn("mb-3 text-sm", d.balanced ? "text-emerald-300" : "text-red-300")}>{d.balanced ? "Assets equal liabilities plus equity." : "Does not balance."} As of {fmtDay(d.as_of)}.</p>
       <div className="grid gap-8 lg:grid-cols-2">
         <div>
           <Section title="Assets" rows={d.assets} cur={cur} />

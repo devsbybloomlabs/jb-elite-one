@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
+import { fmtDay } from "../dayText";
 import NativeSelect from "@/components/ui/NativeSelect";
 
 const FinanceContext = createContext({ companyId: null, company: null, setCompanyId: () => {}, counts: {}, reloadCounts: () => {} });
@@ -189,14 +190,15 @@ export function InvoicePaper({ inv, companyName }) {
         </div>
         <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-start text-right">
           <dt className="col-span-2 mb-2 font-semibold text-neutral-900">{companyName}</dt>
-          <dt className="text-neutral-500">Invoice number</dt><dd>{inv.number || "Not issued"}</dd>
-          <dt className="text-neutral-500">Issue date</dt><dd>{inv.issue_date || "-"}</dd>
-          <dt className="text-neutral-500">Due date</dt><dd>{inv.due_date || `${inv.terms_days} days after issue`}</dd>
-          {inv.so_number && <><dt className="text-neutral-500">Order</dt><dd>{inv.so_number}</dd></>}
+          <dt className="text-neutral-500">Invoice number</dt><dd className="whitespace-nowrap">{inv.number || "Not issued"}</dd>
+          <dt className="text-neutral-500">Issue date</dt><dd className="whitespace-nowrap">{fmtDay(inv.issue_date) || "-"}</dd>
+          <dt className="text-neutral-500">Due date</dt><dd className="whitespace-nowrap">{fmtDay(inv.due_date) || `${inv.terms_days} days after issue`}</dd>
+          {inv.so_number && <><dt className="text-neutral-500">Order</dt><dd className="whitespace-nowrap">{inv.so_number}</dd></>}
         </dl>
       </header>
       {(inv.description || inv.milestone) && <p className="mt-6 text-neutral-700">{inv.description || inv.milestone.label}</p>}
-      <table className="mt-8 w-full text-left">
+      <div className="mt-8 overflow-x-auto">
+      <table className="w-full min-w-[420px] text-left">
         <thead className="text-[13px] text-neutral-500">
           <tr><th className="pb-2 font-semibold">Description</th><th className="pb-2 text-right font-semibold">Qty</th>
             <th className="pb-2 text-right font-semibold">Unit price</th>{disc && <th className="pb-2 text-right font-semibold">Discount</th>}
@@ -223,6 +225,7 @@ export function InvoicePaper({ inv, companyName }) {
           </>}
         </tfoot>
       </table>
+      </div>
     </PaperSheet>
   );
 }

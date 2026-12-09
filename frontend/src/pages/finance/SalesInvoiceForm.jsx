@@ -7,6 +7,7 @@ import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, toMinor, useAction } from "@/components/biz";
+import { cn } from "@/lib/utils";
 import { amt, Panel, useFinance } from "./kit";
 
 const TAX = [{ value: "vat", label: "VAT" }, { value: "zero_rated", label: "Zero rated" }, { value: "exempt", label: "Exempt" }];
@@ -74,20 +75,21 @@ export default function SalesInvoiceForm() {
 
         <Panel title="Lines" bodyClassName="space-y-3">
           {lines.map((l, i) => (
-            <div key={i} className="grid items-end gap-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_80px_130px_90px_130px_120px_auto]">
-              <Select label={i === 0 ? "Account" : undefined} aria-label={`Line ${i + 1} account`} value={l.account} options={income}
+            <div key={i} className={cn("grid items-end gap-2 rounded-xl bg-white/[0.03] p-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_80px_130px_90px_130px_120px_auto] md:bg-transparent md:p-0",
+              i > 0 && "md:[&>div>div:has(>label)]:hidden")}>
+              <Select label="Account" aria-label={`Line ${i + 1} account`} value={l.account} options={income}
                 onChange={(e) => setLine(i, "account", e.target.value)} />
-              <Input label={i === 0 ? "Description" : undefined} aria-label={`Line ${i + 1} description`} required value={l.description}
+              <Input label="Description" aria-label={`Line ${i + 1} description`} required value={l.description}
                 onChange={(e) => setLine(i, "description", e.target.value)} />
-              <Input label={i === 0 ? "Qty" : undefined} aria-label={`Line ${i + 1} quantity`} type="number" min="0" step="any" value={l.qty}
+              <Input label="Qty" aria-label={`Line ${i + 1} quantity`} type="number" min="0" step="any" value={l.qty}
                 onChange={(e) => setLine(i, "qty", e.target.value)} />
-              <Input label={i === 0 ? "Unit price" : undefined} aria-label={`Line ${i + 1} unit price`} inputMode="decimal" required value={l.price}
+              <Input label="Unit price" aria-label={`Line ${i + 1} unit price`} inputMode="decimal" required value={l.price}
                 onChange={(e) => setLine(i, "price", e.target.value)} />
-              <Input label={i === 0 ? "Discount %" : undefined} aria-label={`Line ${i + 1} discount`} type="number" min="0" max="99" step="any" value={l.discount}
+              <Input label="Discount %" aria-label={`Line ${i + 1} discount`} type="number" min="0" max="99" step="any" value={l.discount}
                 onChange={(e) => setLine(i, "discount", e.target.value)} />
-              <Select label={i === 0 ? "Tax" : undefined} aria-label={`Line ${i + 1} tax`} value={l.tax_code} options={TAX}
+              <Select label="Tax" aria-label={`Line ${i + 1} tax`} value={l.tax_code} options={TAX}
                 onChange={(e) => setLine(i, "tax_code", e.target.value)} />
-              <p className="pb-2.5 text-right text-sm tabular-nums text-white">{amt(lineAmount(l))}</p>
+              <p className="whitespace-nowrap pb-2.5 text-right text-sm tabular-nums text-white">{amt(lineAmount(l))}</p>
               <Button type="button" variant="ghost" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1}
                 onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
             </div>
@@ -100,7 +102,7 @@ export default function SalesInvoiceForm() {
         </Panel>
 
         {!f.customer && <Alert kind="info">Choose the customer to bill.</Alert>}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" busy={busy === "create"} disabled={!f.customer || subtotal <= 0}>Create</Button>
           <Button type="button" variant="ghost" onClick={() => nav("/finance/sales-invoices")}>Cancel</Button>
         </div>

@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Figure, FormDialog, toMinor, useAction } from "@/components/biz";
+import { fmtDay } from "../dayText";
 
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
 
@@ -49,21 +50,21 @@ export function FixedAssets() {
         </>} />
       <div className="mb-4 w-44"><Select label="Company" value={company} onChange={(e) => setCompany(e.target.value)} options={companies.length ? companies : ["JBE-PH"]} /></div>
       <section className="card mb-5 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3">
-        <Figure label="Cost of assets in use" value={m(cost)} info="What the active assets cost when bought." />
-        <Figure label="Book value" value={m(book)} tone="blue" info="Cost minus the depreciation charged so far." />
-        <Figure label="Assets" value={items.length} info="Assets in the register, active and disposed." />
+        <Figure size="md" label="Cost of assets in use" value={m(cost)} info="What the active assets cost when bought." />
+        <Figure size="md" label="Book value" value={m(book)} tone="blue" info="Cost minus the depreciation charged so far." />
+        <Figure size="md" label="Assets" value={items.length} info="Assets in the register, active and disposed." />
       </section>
       <DataTable rows={items} loading={loading} error={error} empty="No fixed assets yet."
         columns={[
-          { key: "number", label: "No." },
+          { key: "number", label: "No.", className: "whitespace-nowrap" },
           { key: "name", label: "Asset", render: (a) => <span className="text-white">{a.name}</span> },
-          { key: "acquired_on", label: "Acquired" },
-          { key: "cost", label: "Cost", className: "text-right", render: (a) => m(a.cost_minor) },
-          { key: "monthly", label: "Per month", className: "text-right", render: (a) => m(a.monthly_minor) },
-          { key: "acc", label: "Depreciated", className: "text-right", render: (a) => m(a.accumulated_minor) },
-          { key: "bv", label: "Book value", className: "text-right", render: (a) => m(a.book_value_minor) },
-          { key: "status", label: "Status", render: (a) => (a.status === "disposed" ? `Disposed ${a.disposed_on}` : "In use") },
-          { key: "act", label: "", render: (a) => a.status === "active" && can("finance", "approve") && (
+          { key: "acquired_on", label: "Acquired", className: "whitespace-nowrap", render: (a) => fmtDay(a.acquired_on) },
+          { key: "cost", label: "Cost", className: "whitespace-nowrap text-right tabular-nums", render: (a) => m(a.cost_minor) },
+          { key: "monthly", label: "Per month", className: "whitespace-nowrap text-right tabular-nums", render: (a) => m(a.monthly_minor) },
+          { key: "acc", label: "Depreciated", className: "whitespace-nowrap text-right tabular-nums", render: (a) => m(a.accumulated_minor) },
+          { key: "bv", label: "Book value", className: "whitespace-nowrap text-right tabular-nums", render: (a) => m(a.book_value_minor) },
+          { key: "status", label: "Status", className: "whitespace-nowrap", render: (a) => (a.status === "disposed" ? `Disposed ${fmtDay(a.disposed_on)}` : "In use") },
+          { key: "act", label: "", className: "whitespace-nowrap text-right", render: (a) => a.status === "active" && can("finance", "approve") && (
             <Button variant="ghost" onClick={() => setDisp({ id: a.id, name: a.name, on: new Date().toISOString().slice(0, 10), proceeds: "0", reason: "" })}>Dispose</Button>) },
         ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title="New fixed asset" busy={busy === "save"} onSubmit={save}>
@@ -121,19 +122,19 @@ export function Notes() {
       <PageHeader title="Credit and debit notes" sub="Correct a posted invoice with a credit note, or a supplier bill with a debit note. Invoices are never edited after posting."
         actions={<>
           {can("finance", "approve") && <Button variant="ghost" onClick={() => setLockDate({ value: lock.data?.lock_date || "", reason: "" })}>
-            {lock.data?.lock_date ? `Locked to ${lock.data.lock_date}` : "Set lock date"}</Button>}
+            {lock.data?.lock_date ? `Locked to ${fmtDay(lock.data.lock_date)}` : "Set lock date"}</Button>}
           {can("finance", "create") && <Button onClick={() => setF({ doc: "", amount: "", reason: "" })}><Plus size={15} /> New {kind} note</Button>}
         </>} />
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {["credit", "debit"].map((k) => <Button key={k} variant={kind === k ? "primary" : "ghost"} onClick={() => setKind(k)}>{k === "credit" ? "Credit notes (customers)" : "Debit notes (suppliers)"}</Button>)}
       </div>
       <DataTable rows={data.data?.items} loading={data.loading} error={data.error} empty={`No ${kind} notes yet.`}
         columns={[
-          { key: "number", label: "No." },
-          { key: "date", label: "Date" },
-          { key: "doc", label: kind === "credit" ? "Invoice" : "Supplier bill", render: (n) => n.invoice_number || n.invoice_no },
+          { key: "number", label: "No.", className: "whitespace-nowrap" },
+          { key: "date", label: "Date", className: "whitespace-nowrap", render: (n) => fmtDay(n.date) },
+          { key: "doc", label: kind === "credit" ? "Invoice" : "Supplier bill", className: "whitespace-nowrap", render: (n) => n.invoice_number || n.invoice_no },
           { key: "party", label: kind === "credit" ? "Customer" : "Supplier", render: (n) => n.customer_name || n.supplier_name },
-          { key: "amount", label: "Amount", className: "text-right", render: (n) => fmtMoney(n.amount_minor, n.currency) },
+          { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (n) => fmtMoney(n.amount_minor, n.currency) },
           { key: "reason", label: "Reason" },
         ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title={`New ${kind} note`} busy={busy === "save"} onSubmit={save}>
