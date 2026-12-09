@@ -22,6 +22,14 @@ export const fmtCompact = (minor, currency) => {
 export const fmtDateTime = (iso) =>
   iso ? new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "";
 
+/** A date-only value ("2026-02-10") or timestamp as "Feb 10, 2026". Date-only strings are read as calendar days, not shifted by timezone. */
+export const fmtDate = (v) => {
+  if (!v) return "";
+  const dayOnly = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? String(v) : new Intl.DateTimeFormat("en-US", { dateStyle: "medium", ...(dayOnly ? { timeZone: "UTC" } : {}) }).format(d);
+};
+
 export const timeAgo = (iso) => {
   if (!iso) return "";
   const s = (Date.now() - new Date(iso).getTime()) / 1000;

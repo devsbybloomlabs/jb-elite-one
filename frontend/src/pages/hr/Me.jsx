@@ -11,6 +11,7 @@ import { Figure, Figures, LEVEL_TONE, cycleLabel, money, thisMonth, timeOf, toda
 import { PayslipDialog } from "./Payroll";
 import { ClockProof, ST } from "./Attendance";
 import { useClock } from "@/lib/clock";
+import { fmtDate } from "@/lib/format";
 
 const MyKpis = lazy(() => import("@/pages/kpi/MyKpis"));
 
@@ -19,8 +20,8 @@ function Profile({ me }) {
     <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
       <Card title="My record" className="lg:col-span-2">
         <KeyVals items={[["Employee number", me.employee_no], ["Position", me.position], ["Department", me.department], ["Company", me.company_id],
-          ["Manager", me.manager?.name], ["Hire date", me.hire_date], ["Type", me.employment_type?.replace("_", " ")], ["Email", me.email]]} />
-        <p className="mt-4 text-xs text-white/45">Government IDs and bank details on file (masked): {[...Object.entries(me.gov_ids || {}), ...Object.entries(me.bank || {})].map(([k, v]) => `${k.replace("_", " ")} ${v}`).join(" · ") || "none"}. Ask HR to change them.</p>
+          ["Manager", me.manager?.name], ["Hire date", fmtDate(me.hire_date)], ["Type", me.employment_type?.replace("_", " ").replace(/^./, (c) => c.toUpperCase())], ["Email", me.email]]} />
+        <p className="mt-4 text-xs text-white/45">Government IDs and bank details on file (masked): {[...Object.entries(me.gov_ids || {}), ...Object.entries(me.bank || {})].map(([k, v]) => `${k.replace("_", " ").replace(/^./, (c) => c.toUpperCase())} ${v}`).join(" · ") || "none"}. Ask HR to change them.</p>
       </Card>
       <Card title="Company assets I hold">
         {me.assets.length ? (
