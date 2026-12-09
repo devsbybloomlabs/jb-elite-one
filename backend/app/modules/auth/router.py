@@ -6,6 +6,7 @@ import segno
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app import rules
 from app.core import audit, config
 from app.core.auth import check_login_lock, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
 from app.core.db import db
@@ -157,9 +158,17 @@ async def mfa_verify(body: MfaVerifyIn, request: Request):
     return await _session(user, mfa=True, request=request)
 
 
+async def may_choose_background(user: dict) -> bool:
+    """P21 H1: the ambient background is offered only to the roles in rule `appearance_backgrounds`."""
+    value = await rules.get("appearance_backgrounds", {"roles": ["super_admin"]})
+    allowed = (value.get("roles") or []) if isinstance(value, dict) else []
+    return bool(set(user.get("role_ids") or []) & set(allowed))
+
+
 @router.get("/me")
 async def me(user: dict = Depends(current_user_allow_setup)):
-    return {"user": public_user(user), "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user)}
+    return {"user": public_user(user), "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
+            "appearance": {"backgrounds": await may_choose_background(user)}}
 
 
 class PrefsIn(BaseModel):
@@ -168,12 +177,18 @@ class PrefsIn(BaseModel):
     tour_done: str | None = Field(None, max_length=8)  # P14F: set once the guided tour was taken or dismissed
     notify: dict[str, dict[str, bool]] | None = None  # P15: {tier: {email: bool, push: bool}}; in-app is always on
     feedback: bool | None = None  # P18A: haptics and subtle sounds on key actions (default on)
+    effects: str | None = Field(None, pattern="^(auto|full|light|off)$")  # P21 H1: Motion and effects
+    nav: str | None = Field(None, pattern="^(normal|compact)$")  # P21 H1: the sidebar as a list or a compact branch menu
+    background: str | None = Field(None, pattern="^(none|dots|fibers)$")  # P21 H1: rule appearance_backgrounds decides who
 
 
 @router.patch("/me/prefs")
 async def set_prefs(body: PrefsIn, user: dict = Depends(current_user_allow_setup)):
     """Personal display choices that follow the person across devices (P11.1: light or dark theme)."""
     given = body.model_dump(exclude_none=True)
+    # "none" is always allowed, so a role that lost the right can still switch it off; the rest only for the rule's roles
+    if given.get("background", "none") != "none" and not await may_choose_background(user):
+        raise HTTPException(403, "Backgrounds are not offered to your role")
     if "notify" in given:
         given["notify"] = {t: {c: bool(v) for c, v in ch.items() if c in ("email", "push")}
                            for t, ch in given["notify"].items() if t in ("admin", "urgent", "standard")}
