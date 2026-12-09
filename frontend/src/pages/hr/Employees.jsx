@@ -7,10 +7,16 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
-import { CompanySelect, money } from "./common";
+import { CompanySelect, money, useCompanyName } from "./common";
 import { fmtDay } from "../dayText";
 
-const TYPES = ["regular", "probationary", "contractual", "part_time"].map((v) => ({ value: v, label: v.replace("_", " ") }));
+// FIN-24: stored keys in words
+const ID_LABEL = { tin: "TIN", sss: "SSS", philhealth: "PhilHealth", pagibig: "Pag-IBIG", hdmf: "Pag-IBIG", umid: "UMID" };
+const BANK_LABEL = { bank_name: "Bank", account_no: "Account number", account_name: "Account name", branch: "Branch" };
+const words = (k) => (k ? k[0].toUpperCase() + k.slice(1).replace(/_/g, " ") : "");
+const typeText = (t) => ({ project_based: "Project-based", part_time: "Part-time" }[t] || words(t));
+
+const TYPES = ["regular", "probationary", "contractual", "part_time"].map((v) => ({ value: v, label: typeText(v) }));
 
 function useDepartments(companyId) {
   const { data } = useApi(companyId ? "/hr/departments" : null, { company_id: companyId });
@@ -63,6 +69,7 @@ function EmployeeDetail({ id }) {
   const { data: e, error, reload } = useApi(`/hr/employees/${id}`);
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
+  const coName = useCompanyName();
   if (error) return <LoadError error={error} to="/hr" back="Employees" />;
   if (!e) return null;
   const save = async () => {
@@ -72,11 +79,11 @@ function EmployeeDetail({ id }) {
   return (
     <>
       <Link to="/hr" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Employees</Link>
-      <PageHeader title={e.name} sub={`${e.employee_no} · ${e.position || "No position"} · ${e.department} · ${e.company_id}`}
+      <PageHeader title={e.name} sub={`${e.employee_no} · ${e.position || "No position"} · ${e.department} · ${coName(e.company_id)}`}
         actions={can("hr", "edit") && <Button onClick={edit}>Edit</Button>} />
       <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
         <Card title="Employment" className="lg:col-span-2">
-          <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", e.employment_type?.replace("_", " ")], ["Hire date", fmtDay(e.hire_date)],
+          <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", typeText(e.employment_type)], ["Hire date", fmtDay(e.hire_date)],
             ["Manager", e.manager?.name], ["Email", e.email], ["Phone", e.phone], ["Country", e.country],
             ["Pay", e.pay ? `${money(e.pay.base_minor, e.pay.currency)} ${e.pay.basis === "daily" ? "a day" : "a month"}` : "-"],
             ["Platform login", e.user?.email || "Not linked"]]} />
@@ -85,8 +92,8 @@ function EmployeeDetail({ id }) {
           <p className="mb-3 text-xs text-white/45">{e.sensitive_visible ? "Shown in full because you are in HR."
             : e.bank_visible ? "Bank details shown for salary payment. Government IDs are masked; only HR can see them in full."
               : "Masked. Only HR can see the full values."}</p>
-          <KeyVals narrow items={[...Object.entries(e.gov_ids || {}).map(([k, v]) => [k.toUpperCase(), v]),
-            ...Object.entries(e.bank || {}).map(([k, v]) => [k.replace("_", " "), v])]} />
+          <KeyVals narrow items={[...Object.entries(e.gov_ids || {}).map(([k, v]) => [ID_LABEL[k] || k.toUpperCase(), v]),
+            ...Object.entries(e.bank || {}).map(([k, v]) => [BANK_LABEL[k] || words(k), v])]} />
         </Card>
       </div>
       {e.reports?.length > 0 && (
@@ -107,6 +114,7 @@ function EmployeeDetail({ id }) {
 
 function OrgNode({ n, depth = 0 }) {
   const [open, setOpen] = useState(depth < 2);
+  const coName = useCompanyName();
   return (
     <li className="min-w-0">
       <div className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]">
@@ -116,7 +124,7 @@ function OrgNode({ n, depth = 0 }) {
           </button>
         ) : <span className="w-5" />}
         <Link to={`/hr/employees/${n.id}`} className="min-w-0 truncate font-medium text-white hover:text-jb-soft">{n.name}</Link>
-        <span className="hidden truncate text-xs text-white/50 sm:inline">{n.position} · {n.department} · {n.company_id}</span>
+        <span className="hidden truncate text-xs text-white/50 sm:inline">{n.position} · {n.department} · {coName(n.company_id)}</span>
         {n.reports.length > 0 && <span className="ml-auto shrink-0 text-xs text-white/40">{n.reports.length}</span>}
       </div>
       {open && n.reports.length > 0 && (
@@ -128,6 +136,7 @@ function OrgNode({ n, depth = 0 }) {
 
 export function OrgChart() {
   const [company, setCompany] = useState("");
+  const coName = useCompanyName();
   const { data, error } = useApi("/hr/org/chart", { company_id: company || undefined });
   const { data: deps } = useApi("/hr/departments", { company_id: company || undefined });
   return (
@@ -143,7 +152,7 @@ export function OrgChart() {
           <ul className="space-y-2 text-sm">
             {(deps?.items || []).filter((d) => d.headcount > 0 || d.head).map((d) => (
               <li key={d.id} className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0"><span className="text-white">{d.name}</span> <span className="text-xs text-white/40">{d.company_id}</span>
+                <span className="min-w-0"><span className="text-white">{d.name}</span> <span className="text-xs text-white/40">{coName(d.company_id)}</span>
                   {d.head && <span className="block truncate text-xs text-white/50">Head: {d.head.name}</span>}</span>
                 <span className="shrink-0 tabular-nums text-white/70">{d.headcount}</span>
               </li>
@@ -159,6 +168,7 @@ export default function Employees() {
   const { id } = useParams();
   const nav = useNavigate();
   const { can } = useAuth();
+  const coName = useCompanyName();
   const [company, setCompany] = useState("");
   const [status, setStatus] = useState("active");
   const [q, setQ] = useState("");
@@ -185,7 +195,7 @@ export default function Employees() {
         empty="No employees match."
         columns={[
           { key: "name", label: "Name", render: (r) => <><span className="font-medium text-white">{r.name}</span><span className="block text-xs text-white/45">{r.employee_no}</span></> },
-          { key: "position", label: "Position" }, { key: "department", label: "Department" }, { key: "company_id", label: "Company", className: "whitespace-nowrap" },
+          { key: "position", label: "Position" }, { key: "department", label: "Department" }, { key: "company_id", label: "Company", className: "whitespace-nowrap", render: (r) => coName(r.company_id) },
           { key: "manager_name", label: "Manager", render: (r) => r.manager_name || "-" },
           { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "active" ? "green" : "neutral"}>{r.status}</Badge> },
         ]} />

@@ -18,6 +18,12 @@ def local_today() -> date:
     return local_now().date()
 
 
+def day_label(d: date | str) -> str:
+    """A calendar day for people: "Dec 17, 2026" (titles, notifications; never an ISO date)."""
+    day = date.fromisoformat(d[:10]) if isinstance(d, str) else d
+    return f"{day.strftime('%b')} {day.day}, {day.year}"
+
+
 def utc_midnight(d: date | str) -> datetime:
     """Midnight UTC at the start of `d` (for comparing date-only fields with stored UTC datetimes)."""
     day = date.fromisoformat(d) if isinstance(d, str) else d

@@ -43,7 +43,9 @@ DEFAULT_MATRIX = {
     ],
     "leave": [{"up_to": None, "approver_role": DEPT_MANAGER}],
     "overtime": [{"up_to": None, "approver_role": DEPT_MANAGER}],
-    "admin_request": [{"up_to": None, "approver_role": DEPT_MANAGER}],
+    # FIN-18: HR issues certificates of employment, IDs and the like, so HR decides admin requests (and then fulfils
+    # them). Leave and overtime stay with the department head; HR only views those.
+    "admin_request": [{"up_to": None, "approver_role": "hr_officer"}],
     "payroll": [
         {"up_to": 1_000_000, "approver_role": "finance_manager"},
         {"up_to": None, "approver_role": "ceo"},

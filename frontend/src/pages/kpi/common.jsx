@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
-import { fmtCompact, fmtMoney, fmtWhole } from "@/lib/format";
+import { fmtCompact, fmtMoney, fmtWhole, localMonth } from "@/lib/format";
 import { Alert, Select } from "@/components/ui";
 import { Card, label as human } from "@/components/biz";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,17 @@ export const money = (m, c = "PHP") => fmtMoney(m, c);
 /** PHP 103.4M / PHP 845K for headline figures; the exact amount goes in the title. */
 export const compact = fmtCompact;
 export const pct = (v) => (v == null ? "-" : `${v}%`);
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** FIN-25: a period key for people: "2026-12" -> "Dec 2026", "2026-Q4" -> "Q4 2026", "2026" stays. */
+export const periodText = (p) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(p || "");
+  if (m) return `${MONTHS[+m[2] - 1]} ${m[1]}`;
+  const q = /^(\d{4})-Q([1-4])$/i.exec(p || "");
+  return q ? `Q${q[2]} ${q[1]}` : p || "";
+};
+/** True when the period is the calendar month we are in (its figures are "so far"). */
+export const isThisMonth = (p) => p === localMonth(0);
 export const num = (v) => (v == null ? "-" : Number(v).toLocaleString());
 
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;

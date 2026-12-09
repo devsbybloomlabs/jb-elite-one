@@ -10,6 +10,7 @@ import { Card, Status, label } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { Figure as BizFigure } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { useCompanyName } from "../hr/common";
 
 export const money = (m, c) => fmtMoney(m, c);
 export const today = () => localToday();
@@ -32,7 +33,8 @@ export function useCategories() {
   return { items, label: (k) => items.find((c) => c.key === k)?.label || label(k) };
 }
 
-const SETTLE = { reimbursement: "Payroll reimbursement", advance: "Cash advance", petty_cash: "Petty cash" };
+// FIN-21: one wording for "paid with" on the form, the claim and the approval card
+const SETTLE = { reimbursement: "Own money, paid back in payroll", advance: "A cash advance", petty_cash: "Petty cash" };
 export const settleLabel = (s) => SETTLE[s] || label(s);
 
 /** One claim as a tappable row: merchant and amount on top, number, date and flags below, and "Sent offline, delivered
@@ -124,14 +126,15 @@ function BudgetLine({ name, b }) {
 
 /** EXP-04: person, department and business unit, after this claim. */
 export function BudgetPanel({ budget }) {
+  const coName = useCompanyName();
   if (!budget) return null;
   return (
-    <Card title={`Budget check, ${budget.month}`}
+    <Card title={`Budget check, ${fmtDay(budget.month)}`}
       actions={budget.over ? <Badge tone="red">over budget</Badge> : <Badge tone="green">within budget</Badge>}>
       <div className="space-y-4">
         <BudgetLine name="This person (monthly cap)" b={budget.person} />
         <BudgetLine name={`Department${budget.department?.name ? `: ${budget.department.name}` : ""}`} b={budget.department} />
-        <BudgetLine name={`Business unit: ${budget.company?.name}`} b={budget.company} />
+        <BudgetLine name={`Business unit: ${coName(budget.company?.name)}`} b={budget.company} />
       </div>
       <p className="mt-3 text-xs text-white/40">Account {budget.account}. Amounts include this claim and other claims waiting for approval.</p>
     </Card>

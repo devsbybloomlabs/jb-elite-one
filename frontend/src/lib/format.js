@@ -46,6 +46,13 @@ export const roleLabel = (id) => ROLE_NAMES[id] || id.replace(/_/g, " ").replace
 // until 08:00 and made default dates (receipts, claims) fall before the documents they belong to.
 export const localToday = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+/** A month (YYYY-MM) in the user's own time zone, `back` months before this one: localMonth(1) is last month.
+ * toISOString() is UTC: "the 1st of last month" read that way is the month before it in Manila until 08:00. */
+export const localMonth = (back = 0, d = new Date()) => {
+  const m = new Date(d.getFullYear(), d.getMonth() - back, 1);
+  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`;
+};
+
 /** Distances: metres under 1 km ("850 m"), kilometres above ("25 km", "2.4 km"); same rule as the mobile app. */
 export const fmtDistance = (m) => {
   if (m == null) return "";

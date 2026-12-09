@@ -149,6 +149,10 @@ async def seed_rules(db):
             if doc_type not in auth["value"]:
                 await db.rules.update_one({"_id": "authority_matrix"},
                                           {"$set": {f"value.{doc_type}": DEFAULT_MATRIX[doc_type]}})
+        # FIN-18: admin requests moved from the department head to HR; only a chain nobody edited is moved
+        if auth["value"].get("admin_request") == [{"up_to": None, "approver_role": "dept_manager"}]:
+            await db.rules.update_one({"_id": "authority_matrix"},
+                                      {"$set": {"value.admin_request": DEFAULT_MATRIX["admin_request"]}})
     heads = await db.rules.find_one({"_id": "department_heads"}, {"value": 1})
     if heads and "HR" not in heads["value"]:
         await db.rules.update_one({"_id": "department_heads"}, {"$set": {"value.HR": DEFAULT_DEPT_HEADS["HR"]}})

@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
-import { CURRENCIES, money, today, useCategories, useRoles } from "./common";
+import { CURRENCIES, money, settleLabel, today, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 import { enqueue, isNetworkError } from "@/lib/offline";
 
@@ -57,6 +57,9 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
     if (o.readable && o.outcome === "auto") {
       setF((p) => ({ ...p, merchant: o.merchant || p.merchant || "", date: o.date || p.date,
         amount: o.total_minor ? fromMinor(o.total_minor) : p.amount, currency: o.currency || p.currency }));
+    } else {
+      // FIN-23: an unread receipt must not quietly keep today's date as the receipt date: the person types it
+      setF((p) => (p.date === today() ? { ...p, date: "" } : p));
     }
   };
 
@@ -147,7 +150,10 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
             {companies.length > 1 && <Select label="Company" value={f.company_id} onChange={set("company_id")} options={companies} />}
             <Input label="Merchant" value={f.merchant || ""} onChange={set("merchant")} placeholder="Where you paid" />
             <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-              <Input label="Receipt date" type="date" required value={f.date} max={today()} onChange={set("date")} />
+              <div>
+                <Input label="Receipt date" type="date" required value={f.date} max={today()} onChange={set("date")} />
+                {ocr && !f.date && <p className="mt-1 text-xs text-amber-300">Enter the date printed on the receipt.</p>}
+              </div>
               <Select label="Currency" value={f.currency} onChange={set("currency")} options={CURRENCIES} />
             </div>
             <Input label="Amount" required inputMode="decimal" value={f.amount || ""} onChange={set("amount")} placeholder="0.00" />
@@ -155,8 +161,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
               options={[{ value: "", label: "Let the AI pick" }, ...cats.items.map((c) => ({ value: c.key, label: c.label }))]} />
             <TextArea label="What was it for" rows={2} value={f.description || ""} onChange={set("description")} />
             <Select label="Paid with" value={f.settle_via} onChange={set("settle_via")}
-              options={[{ value: "reimbursement", label: "My own money (paid back in payroll)" }, { value: "advance", label: "A cash advance I received" },
-                { value: "petty_cash", label: "Petty cash" }]} />
+              options={["reimbursement", "advance", "petty_cash"].map((v) => ({ value: v, label: settleLabel(v) }))} />
             {f.settle_via === "advance" && (
               <Select label="Cash advance" value={advanceId} onChange={set("advance_id")}
                 options={[{ value: "", label: advs?.items?.length ? "Choose" : "No open advance" }, ...(advs?.items || []).map((a) => ({ value: a.id, label: `${a.number} · ${money(a.amount_minor, a.currency)}` }))]} />

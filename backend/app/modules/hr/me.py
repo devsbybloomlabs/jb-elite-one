@@ -3,7 +3,7 @@ user's own employee record: profile, attendance clock, leave, overtime, payslips
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
 from app.core import audit, events, files, offline
@@ -311,11 +311,13 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
 
 
 @router.get("/leave")
-async def my_leave(user: dict = Depends(current_user)):
+async def my_leave(user: dict = Depends(current_user), year: int | None = Query(None, ge=2000, le=2100)):
+    """`year`: balances for another year (FIN-17: leave filed for next January is checked against next year's)."""
     emp = await _maybe_employee(user)
     if not emp:
         return {"balances": [], "types": [], "items": [], "has_employee": False}
-    return {"balances": await tm.leave_balances(emp),
+    year = year or local_today().year
+    return {"year": year, "balances": await tm.leave_balances(emp, year),
             "types": [{"type": k, **v} for k, v in (await leave_types(emp.get("country", "PH"))).items()],
             "items": await tm._with_waiting([out(r) async for r in db.leave_requests.find({"employee_id": emp["_id"]}).sort("created_at", -1)])}
 

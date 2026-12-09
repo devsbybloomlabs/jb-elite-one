@@ -10,7 +10,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, useAction } from "@/components/biz";
 import { localToday } from "@/lib/format";
-import { money, php } from "./common";
+import { money } from "./common";
 import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
 
@@ -23,12 +23,17 @@ export function Aging({ kind, companyId }) {
   if (!data) return null;
   const total = data.totals.total_php_minor || 1;
   const title = `${kind === "ar" ? "Receivables" : "Payables"} by age`;
+  const amt = (m) => money(m, data.currency || "PHP");  // exact, so it can be ticked against the Summary
+  // FIN-9: say why this can be read against the books (and when it can't: several companies at today's rate)
+  const basis = companyId
+    ? `At the rates the documents were booked at, so the total matches Accounts ${kind === "ar" ? "receivable" : "payable"} on the Summary.`
+    : "All companies in PHP at today's BSP rate, so the total can differ from each company's books by the rate move on foreign-currency documents.";
   if (phone && !more) {
     return (
       <button type="button" aria-label={title} aria-expanded="false" onClick={() => setMore(true)}
         className="card mb-4 flex w-full items-center justify-between gap-2 px-4 py-3 text-left">
         <span className="text-sm text-white/70">{title}</span>
-        <span className="flex items-center gap-2 font-semibold tabular-nums text-white">{php(data.totals.total_php_minor)}<ChevronDown size={15} className="text-white/50" /></span>
+        <span className="flex items-center gap-2 font-semibold tabular-nums text-white">{amt(data.totals.total_php_minor)}<ChevronDown size={15} className="text-white/50" /></span>
       </button>
     );
   }
@@ -36,7 +41,7 @@ export function Aging({ kind, companyId }) {
     <section className="card mb-5 p-5" aria-label={title}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold text-white">{title}</h2>
-        <p className="text-2xl font-bold tabular-nums text-white">{php(data.totals.total_php_minor)}</p>
+        <p className="text-2xl font-bold tabular-nums text-white">{amt(data.totals.total_php_minor)}</p>
       </div>
       <div className="flex h-3 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
         {data.buckets.map((b, i) => (
@@ -48,10 +53,11 @@ export function Aging({ kind, companyId }) {
         {data.buckets.map((b) => (
           <div key={b}>
             <dt className="text-white/55">{BUCKET_LABEL[b]}</dt>
-            <dd className="tabular-nums text-white">{php(data.totals[b])}</dd>
+            <dd className="tabular-nums text-white">{amt(data.totals[b])}</dd>
           </div>
         ))}
       </dl>
+      <p className="mt-3 text-xs text-white/45" data-testid="aging-basis">{basis}</p>
     </section>
   );
 }

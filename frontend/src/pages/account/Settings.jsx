@@ -289,10 +289,10 @@ function Notifications() {
 function Appearance() {
   const { pref, setPref } = useTheme();
   const [on, setOn] = useState(feedbackOn);
-  const opts = [["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "Same as device", Monitor]];
+  const opts = [["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "Auto", Monitor]];  // FIN-21: the Me sheet's word
   return (
     <Section title="Appearance">
-      <Row icon={Palette} title="Theme" value="JB Elite One remembers it on every device you sign in on.">
+      <Row icon={Palette} title="Theme" value="Auto follows your device's light or dark setting. JB Elite One remembers your choice on every device you sign in on.">
         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
           {opts.map(([v, label, I]) => (
             <button key={v} type="button" role="radio" aria-checked={pref === v} onClick={() => setPref(v)}

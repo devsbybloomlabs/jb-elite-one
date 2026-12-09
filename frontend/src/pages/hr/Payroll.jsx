@@ -9,7 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, useAction, LoadError } from "@/components/biz";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
 import { toast } from "sonner";
-import { CompanySelect, Figure, Figures, Payslip, cycleLabel, money, thisMonth, todayIso, whole } from "./common";
+import { CompanySelect, Figure, Figures, Payslip, cycleLabel, inputKind, money, thisMonth, todayIso, useCompanyName } from "./common";
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from "@/components/ui/shadcn/dialog";
@@ -42,6 +42,7 @@ function RunDetail({ id }) {
   const [slip, setSlip] = useState(null);
   const [paidOn, setPaidOn] = useState(null);
   const [cancelReason, setCancelReason] = useState(null); // HR-03: cancelling asks for a reason first
+  const coName = useCompanyName();
   if (error) return <LoadError error={error} to="/hr/payroll" back="Payroll runs" />;
   if (!r) return null;
   const cur = r.currency;
@@ -51,7 +52,7 @@ function RunDetail({ id }) {
   return (
     <>
       <Link to="/hr/payroll" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Payroll runs</Link>
-      <PageHeader title={<><span className="whitespace-nowrap">{r.number}</span> · {fmtDay(r.period)}</>} sub={`${r.company_id} · ${cycleLabel(r)} (${fmtDay(r.start)} to ${fmtDay(r.end)}) · pay date ${fmtDay(r.pay_date)}${r.kind === "partial" ? " · selected employees" : ""}`}
+      <PageHeader title={<><span className="whitespace-nowrap">{r.number}</span> · {fmtDay(r.period)}</>} sub={`${coName(r.company_id)} · ${cycleLabel(r)} (${fmtDay(r.start)} to ${fmtDay(r.end)}) · pay date ${fmtDay(r.pay_date)}${r.kind === "partial" ? " · selected employees" : ""}`}
         actions={edit && (
           <>
             {["draft", "computed", "rejected"].includes(r.status) && <Button variant={r.status === "draft" ? "primary" : "ghost"} busy={busy === "c"} onClick={() => act("c", "compute", "Computed")}>{r.status === "draft" ? "Compute" : "Recompute"}</Button>}
@@ -68,10 +69,11 @@ function RunDetail({ id }) {
       </div>
       {r.warnings?.length > 0 && <div className="mb-4"><Alert kind="info">{r.warnings.join(" · ")}</Alert></div>}
       <Figures label="Run totals">
-        <Figure label="Net pay" value={whole(t.net_minor, cur)} tone="blue" note={`${r.employee_count} ${r.employee_count === 1 ? "employee" : "employees"}`} />
-        <Figure label="Gross pay" value={whole(t.gross_minor, cur)} note="Basic, allowances, overtime" />
-        <Figure label="Commissions and reimbursements" value={whole(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued inputs`} />
-        <Figure label="Statutory and tax" value={whole(t.employee_contrib_minor + t.employer_contrib_minor + t.withholding_minor, cur)} note="Employee + employer + withholding" />
+        {/* FIN-32: exact amounts, the same as the payslip table below */}
+        <Figure label="Net pay" value={money(t.net_minor, cur)} tone="blue" note={`${r.employee_count} ${r.employee_count === 1 ? "employee" : "employees"}`} />
+        <Figure label="Gross pay" value={money(t.gross_minor, cur)} note="Basic, allowances, overtime" />
+        <Figure label="Commissions and reimbursements" value={money(t.commission_minor + t.reimbursement_minor, cur)} note={`${r.inputs.length} queued ${r.inputs.length === 1 ? "input" : "inputs"}`} />
+        <Figure label="Statutory and tax" value={money(t.employee_contrib_minor + t.employer_contrib_minor + t.withholding_minor, cur)} note="Employee + employer + withholding" />
       </Figures>
       <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
         <div className="lg:col-span-2">
@@ -91,7 +93,7 @@ function RunDetail({ id }) {
               <ul className="space-y-2 text-sm">
                 {r.inputs.map((i) => (
                   <li key={i.id} className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0"><span className="text-white">{i.employee.name}</span><span className="block truncate text-xs text-white/50">{i.kind.replace("_", " ")} · {i.label}</span></span>
+                    <span className="min-w-0"><span className="text-white">{i.employee.name}</span><span className="block truncate text-xs text-white/50">{inputKind(i.kind)} · {i.label}</span></span>
                     <span className="shrink-0 tabular-nums">{money(i.amount_minor, i.currency)}</span>
                   </li>
                 ))}
@@ -163,10 +165,15 @@ function EmployeePicker({ companyId, value, onChange }) {
   );
 }
 
+// FIN-33: the company's pay set-up as a sentence
+const FREQ = { semi_monthly: "Semi-monthly", monthly: "Monthly", weekly: "Weekly", bi_weekly: "Every two weeks" };
+const payBasis = (c) => `${FREQ[c.frequency] || c.frequency} pay, ${c.working_days_per_month} working days a month. Statutory: ${c.statutory.contributions.map((x) => x.label).join(", ")}, and ${c.statutory.withholding.label}.`;
+
 export default function Payroll() {
   const { id } = useParams();
   const nav = useNavigate();
   const { can } = useAuth();
+  const coName = useCompanyName();
   const [company, setCompany] = useState("");
   const { data, loading, error } = useApi(id ? null : "/hr/payroll/runs", { company_id: company || undefined });
   const pending = useApi(id ? null : "/hr/payroll/inputs", { company_id: company || undefined, status: "pending" });
@@ -199,14 +206,14 @@ export default function Payroll() {
       {queued.length > 0 && (
         <div className="mb-4">
           <p className="text-sm text-white/70">{queued.length} payroll {queued.length === 1 ? "input" : "inputs"} waiting for the next run
-            ({[...new Set(queued.map((i) => i.kind.replace("_", " ")))].join(", ")}).{" "}
+            ({[...new Set(queued.map((i) => inputKind(i.kind).toLowerCase()))].join(", ")}).{" "}
             <button type="button" className="text-jb-soft hover:underline" aria-expanded={showQueued} onClick={() => setShowQueued((v) => !v)}>{showQueued ? "Hide the list" : "See which"}</button></p>
           {showQueued && (
             <div className="mt-2">
               <DataTable rows={queued} empty="Nothing queued."
                 columns={[
                   { key: "who", label: "Employee", render: (i) => i.employee?.name || "-" },
-                  { key: "kind", label: "Kind", render: (i) => i.kind.replace("_", " ") },
+                  { key: "kind", label: "Kind", render: (i) => inputKind(i.kind) },
                   { key: "label", label: "What", render: (i) => i.label },
                   { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.amount_minor, i.currency) },
                   { key: "why", label: "Why it is held", render: (i) => <span className={i.held_reason?.startsWith("No employee") ? "text-amber-300" : "text-white/70"}>{i.held_reason}</span> },
@@ -218,10 +225,13 @@ export default function Payroll() {
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} loading={loading} exportDataset="payroll_runs" onRowClick={(r) => nav(`/hr/payroll/${r.id}`)} empty="No payroll runs yet."
         columns={[
-          { key: "number", label: "Run", className: "whitespace-nowrap", render: (r) => <><span className="text-white">{r.number}</span><span className="block text-xs text-white/45">{r.company_id}</span></> },
+          { key: "number", label: "Run", className: "whitespace-nowrap", render: (r) => <><span className="text-white">{r.number}</span><span className="block text-xs text-white/45">{coName(r.company_id)}</span></> },
           { key: "period", label: "Period", className: "whitespace-nowrap", render: (r) => <>{fmtDay(r.period)}<span className="block text-xs text-white/45">{cycleLabel(r)}</span></> },
           { key: "employee_count", label: "People", className: "whitespace-nowrap text-right tabular-nums" },
           { key: "gross", label: "Gross", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.totals.gross_minor, r.currency) },
+          // FIN-16: reimbursements and commissions are paid on top of gross, so net can be more than gross
+          { key: "added", label: "Commissions and reimbursements", className: "whitespace-nowrap text-right tabular-nums",
+            render: (r) => money((r.totals.commission_minor || 0) + (r.totals.reimbursement_minor || 0), r.currency) },
           { key: "net", label: "Net", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.totals.net_minor, r.currency) },
           { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
         ]} />
@@ -239,7 +249,7 @@ export default function Payroll() {
             <Checkbox checked={f.offCycle} onCheckedChange={(v) => setF({ ...f, offCycle: !!v })} /> Off-cycle: choose employees
           </label>
           {f.offCycle && <EmployeePicker companyId={f.company_id} value={f.employee_ids} onChange={(ids) => setF({ ...f, employee_ids: ids })} />}
-          {cfg.data && <p className="text-xs text-white/50">{cfg.data.frequency.replace("_", "-")} pay, {cfg.data.working_days_per_month} working days a month, statutory: {cfg.data.statutory.contributions.map((c) => c.label).join(", ")}; {cfg.data.statutory.withholding.label}.</p>}
+          {cfg.data && <p className="text-xs text-white/50">{payBasis(cfg.data)}</p>}
         </FormDialog>
       )}
     </>

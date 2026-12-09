@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, useAction, LoadError } from "@/components/biz";
-import { money, today } from "./common";
+import { money, rateText, today } from "./common";
 import { InvoicePaper, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
 import "./document.css";
@@ -85,7 +85,7 @@ export default function InvoiceDetail() {
             <div className="mt-6">
               <KeyVals narrow items={[["Issued", fmtDay(inv.issue_date)], ["Due", inv.due_date ? fmtDay(inv.due_date) : `${inv.terms_days} days after issue`],
                 ["Terms", `${inv.terms_days} days`], ["Send to", inv.customer_email], inv.promise_date && ["Promised to pay", fmtDay(inv.promise_date)],
-                inv.functional && inv.functional.currency !== inv.currency && ["Booked at", `${money(inv.functional.total_minor, inv.functional.currency)} (rate ${inv.functional.rate})`],
+                inv.functional && inv.functional.currency !== inv.currency && ["Booked at", `${money(inv.functional.total_minor, inv.functional.currency)} (rate ${rateText(inv.functional.rate)})`],
                 inv.credit_note && ["Credit note", inv.credit_note.number]]} />
             </div>
           </section>

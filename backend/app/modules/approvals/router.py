@@ -103,6 +103,8 @@ async def get_one(aid: str, user: dict = Depends(current_user)):
                                "lines": [{"sku": ln.get("sku"), "description": ln.get("description"), "qty": ln.get("qty"),
                                           "discount_pct": ln.get("discount_pct"), "line_total_minor": ln.get("line_total_minor")}
                                          for ln in (qt.get("lines") or [])]}
+    if d["doc_type"] in approvals.DESCRIBE:
+        res.update(await approvals.DESCRIBE[d["doc_type"]](d, user) or {})
     return res
 
 

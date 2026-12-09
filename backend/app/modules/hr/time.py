@@ -19,7 +19,7 @@ from app.core.ids import new_id, now
 from app.core.auth import current_user
 from app.core.rbac import can, require, scope_filter
 from app.modules.common import ensure_company, out
-from app.core.dates import local_now, local_today, TZ
+from app.core.dates import day_label, local_now, local_today, TZ
 from app.modules.hr.common import attendance_policy, get_employee, leave_types, month_bounds, parse_day, working_days
 
 router = APIRouter()
@@ -292,6 +292,11 @@ class LeaveIn(BaseModel):
     reason: str | None = Field(None, max_length=500)
 
 
+def _leave_title(label: str, name: str, days: int, s: date, e: date) -> str:
+    when = day_label(s) if s == e else f"{day_label(s)} to {day_label(e)}"
+    return f"{label}: {name}, {days:g} day{'' if days == 1 else 's'}, {when}"
+
+
 async def file_leave(emp: dict, user: dict, body: LeaveIn) -> dict:
     s, e = parse_day(body.start, "start"), parse_day(body.end, "end")
     if e < s:
@@ -316,7 +321,7 @@ async def file_leave(emp: dict, user: dict, body: LeaveIn) -> dict:
            "reason": body.reason, "status": "pending", "created_at": now(), "updated_at": now()}
     await db.leave_requests.insert_one(doc)
     apr = await approvals.request(doc_type="leave", doc_id=doc["_id"], requester=user, amount_minor=0,
-                                  title=f"{types[body.type]['label']}: {emp['name']}, {days} day(s) from {s.isoformat()}",
+                                  title=_leave_title(types[body.type]['label'], emp['name'], days, s, e),
                                   company_id=emp["company_id"], department=emp.get("department"),
                                   reason=body.reason, link=f"/hr/leave?req={doc['_id']}")
     await db.leave_requests.update_one({"_id": doc["_id"]}, {"$set": {"approval_id": apr["_id"]}})
@@ -383,6 +388,72 @@ async def _with_waiting(items: list[dict]) -> list[dict]:
     return items
 
 
+async def _viewer_link(user: dict, req: dict, hr_link: str, own_path: str) -> str | None:
+    """FIN-6: People Hub for HR, the requester's own page for the requester, and nothing for an approver outside HR
+    (department heads cannot open People Hub; the Sign-off Desk card carries the details instead)."""
+    if await can(user, "hr", "view"):
+        return hr_link
+    if req.get("user_id") and req["user_id"] == user["_id"]:
+        return own_path
+    return None
+
+
+@approvals.describe("leave")
+async def _leave_card(apr: dict, user: dict) -> dict:
+    req = await db.leave_requests.find_one({"_id": apr["doc_id"]})
+    if not req:
+        return {}
+    start = date.fromisoformat(req["start"])
+    facts = [{"label": "Type", "value": req.get("type_label") or req["type"]},
+             {"label": "Dates", "kind": "date_range", "start": req["start"], "end": req["end"]},
+             {"label": "Working days", "value": f"{req['days']:g} day{'' if req['days'] == 1 else 's'}"}]
+    if not req.get("paid", True):
+        facts.append({"label": "Pay", "value": "Unpaid leave"})
+    emp = await db.employees.find_one({"_id": req["employee_id"]})
+    others = []
+    if emp:
+        bal = next((b for b in await leave_balances(emp, start.year) if b["type"] == req["type"]), None)
+        if bal and bal["entitled"] is not None:
+            # leave_balances already counts a pending or approved request; a decided-against one is not in it
+            after = bal["balance"] if req["status"] in ("pending", "approved") else bal["balance"] - req["days"]
+            facts.append({"label": "Balance after this", "tone": "red" if after < 0 else None,
+                          "value": f"{after:g} of {bal['entitled']:g} days ({start.year})"})
+            other_pending = bal["pending"] - (req["days"] if req["status"] == "pending" else 0)
+            if other_pending:
+                facts.append({"label": "Other requests waiting", "value": f"{other_pending:g} day{'' if other_pending == 1 else 's'}"})
+        async for r in db.leave_requests.find({"employee_id": req["employee_id"], "_id": {"$ne": req["_id"]},
+                                               "status": {"$in": ["pending", "approved"]},
+                                               "start": {"$gte": f"{start.year}-01-01", "$lte": f"{start.year}-12-31"}},
+                                              {"number": 1, "type_label": 1, "start": 1, "end": 1, "days": 1, "status": 1}
+                                              ).sort("start", 1).limit(10):
+            others.append({"label": r.get("type_label"), "start": r["start"], "end": r["end"], "days": r["days"],
+                           "status": r["status"]})
+    if req.get("reason"):
+        facts.append({"label": "Reason", "value": req["reason"]})
+    # FIN-25: requests filed before the titles were reworded still read "2 day(s) from 2026-12-17"; show today's wording
+    title = _leave_title(req.get("type_label") or req["type"], req["employee_name"], req["days"], start,
+                         date.fromisoformat(req["end"]))
+    return {"title": title, "document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts,
+                         "history": others, "history_title": f"Other leave in {start.year}"},
+            "link": await _viewer_link(user, req, f"/hr/leave?req={req['_id']}", "/account/work/leave")}
+
+
+@approvals.describe("overtime")
+async def _ot_card(apr: dict, user: dict) -> dict:
+    req = await db.overtime_requests.find_one({"_id": apr["doc_id"]})
+    if not req:
+        return {}
+    kinds = {"regular": "Regular day", "rest_day": "Rest day", "holiday": "Holiday"}
+    facts = [{"label": "Date", "kind": "date", "value": req["date"]},
+             {"label": "Hours", "value": f"{req['hours']:g} h"},
+             {"label": "Day", "value": kinds.get(req.get("kind"), req.get("kind"))}]
+    if req.get("reason"):
+        facts.append({"label": "Reason", "value": req["reason"]})
+    title = f"Overtime: {req['employee_name']}, {req['hours']:g} h on {day_label(date.fromisoformat(req['date']))}"
+    return {"title": title, "document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts},
+            "link": await _viewer_link(user, req, f"/hr/leave?req={req['_id']}", "/account/work/overtime")}
+
+
 @router.get("/leave")
 async def list_leave(user: dict = Depends(require("hr")), company_id: str | None = None, status: str | None = None,
                      employee_id: str | None = None):
@@ -422,7 +493,7 @@ async def file_overtime(emp: dict, user: dict, body: OvertimeIn) -> dict:
            "reason": body.reason, "status": "pending", "created_at": now(), "updated_at": now()}
     await db.overtime_requests.insert_one(doc)
     apr = await approvals.request(doc_type="overtime", doc_id=doc["_id"], requester=user, amount_minor=0,
-                                  title=f"Overtime: {emp['name']}, {body.hours:g} h on {d.isoformat()}",
+                                  title=f"Overtime: {emp['name']}, {body.hours:g} h on {day_label(d)}",
                                   company_id=emp["company_id"], department=emp.get("department"), reason=body.reason,
                                   link=f"/hr/leave?req={doc['_id']}")
     await db.overtime_requests.update_one({"_id": doc["_id"]}, {"$set": {"approval_id": apr["_id"]}})

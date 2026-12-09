@@ -11,6 +11,8 @@ export const compact = (m) => fmtCompact(m, "PHP");
 export const money = (m, c) => fmtMoney(m, c);
 export const whole = fmtWhole;
 export const today = () => localToday();
+/** FIN-28: an exchange rate as the forms show it, 4 decimals ("58.4269"), not the stored 8. */
+export const rateText = (r) => (r == null || r === "" || Number.isNaN(Number(r)) ? String(r ?? "") : Number(r).toFixed(4));
 
 export function useCompanies() {
   const { data } = useApi("/finance/companies");

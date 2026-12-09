@@ -455,6 +455,10 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
         q["_id"] = {"$in": [i for i in ids.split(",") if i][:200]}
     else:
         dept = department or user.get("department")
+        # FIN-19: HR looks after everyone, so HR's "Who's in today" is the whole company, not the HR department
+        # (often just the HR officer: "0 of 1 clocked in" while the attendance board had 113 present)
+        if not department and (dept == "HR" or "hr_officer" in (user.get("role_ids") or [])):
+            dept = None
         if dept:
             q["department"] = dept
         companies = [c for c in user.get("company_ids") or [] if c != "*"]
@@ -491,7 +495,7 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
         items.append(row)
     order = {"online": 0, "clocked_in": 1, "away": 2, "offline": 3}
     items.sort(key=lambda r: (r["id"] != user["_id"], order[r["state"]], (r["name"] or "").lower()))  # me first
-    return {"items": items, "details": details, "counts": {
+    return {"items": items, "details": details, "scope": "department" if q.get("department") else "company", "counts": {
         "people": len(items), "online": sum(r["online"] for r in items), "clocked_in": sum(r["clocked_in"] for r in items)}}
 
 
