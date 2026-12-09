@@ -123,7 +123,7 @@ export default function Tasks() {
   useEffect(() => {
     if (sp.get("new") !== "1") return;
     if (can("comms", "create")) setOpen(true);
-    setSp((cur) => { const n = new URLSearchParams(cur); n.delete("new"); return n; }, { replace: true });
+    setTimeout(() => setSp((cur) => { const n = new URLSearchParams(cur); n.delete("new"); return n; }, { replace: true }), 0);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { data, loading, error, reload, pager } = usePagedApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
   const [run] = useAction();

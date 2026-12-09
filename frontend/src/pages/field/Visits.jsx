@@ -83,7 +83,7 @@ export default function Visits() {
   useEffect(() => {
     if (sp.get("new") !== "1") return;
     if (can("field", "create")) setDialog("plan");
-    setSp((cur) => { const n = new URLSearchParams(cur); n.delete("new"); return n; }, { replace: true });
+    setTimeout(() => setSp((cur) => { const n = new URLSearchParams(cur); n.delete("new"); return n; }, { replace: true }), 0);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const dq = useDebounced(q);
   const { data, error, loading, pager } = usePagedApi("/field/visits", { status: status || undefined, q: dq || undefined });
