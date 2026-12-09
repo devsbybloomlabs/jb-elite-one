@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bot, Boxes, CheckSquare, CircleDollarSign, Coins, Ellipsis, Headset, House, Inbox, LayoutGrid, Lightbulb, MapPin, Megaphone, Package,
+  BarChart3, Bot, Boxes, CheckSquare, CircleDollarSign, Coins, Ellipsis, Gauge, Headset, Inbox, LayoutGrid, Lightbulb, MapPin, Megaphone, Package,
   Receipt, Settings, Shield, ShoppingCart, Target, TrendingUp, Truck, Users, Wrench,
 } from "lucide-react";
 
@@ -28,7 +28,7 @@ export const modulePath = (key) => MODULE_META[key]?.path || `/m/${key}`;
 
 // Sidebar sections. Each groups modules; a section renders only when the user can open one of them.
 export const NAV_SECTIONS = [
-  { key: "overview", label: "Overview", icon: House, modules: ["dashboard", "kpi", "intel", "approvals", "ai"] },
+  { key: "overview", label: "Overview", icon: Gauge, modules: ["dashboard", "kpi", "intel", "approvals", "ai"] },
   { key: "sales", label: "Sales", icon: TrendingUp, modules: ["sales", "field", "marketing"] },
   { key: "communication", label: "Communication", icon: Inbox, modules: ["comms", "support"] },
   { key: "operations", label: "Operations", icon: Package, modules: ["inventory", "purchasing", "logistics", "service"] },
