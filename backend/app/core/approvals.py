@@ -10,7 +10,7 @@ from typing import Awaitable, Callable
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
-from app.core import audit
+from app.core import audit, events
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -71,6 +71,8 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     await audit.log(requester, "approval.requested", doc_type, doc_id, after={"approval_id": doc["_id"], "steps": steps},
                     reason=reason, company_id=company_id)
     if steps:
+        events.publish("approval", {"id": doc["_id"], "status": "pending", "why": "created"},
+                       roles=[steps[0]["role"]], users=[requester["_id"]])
         await notify(title=f"Approval needed: {title}", body=reason or "", roles=[steps[0]["role"]],
                      link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
     return doc
@@ -109,6 +111,8 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
     await audit.log(user, f"approval.{'approved' if approve else 'rejected'}", doc["doc_type"], doc["doc_id"],
                     before=before, after={"status": doc["status"], "current": doc["current"]}, reason=comment,
                     company_id=doc.get("company_id"))
+    events.publish("approval", {"id": approval_id, "status": doc["status"], "why": "decided"},
+                   roles=[s["role"] for s in doc["steps"]], users=[doc["requester"]["id"]])
     if doc["status"] == "pending":
         nxt = doc["steps"][doc["current"]]["role"]
         await notify(title=f"Approval needed: {doc['title']}", roles=[nxt], link=f"/approvals/{approval_id}",

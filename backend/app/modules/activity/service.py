@@ -12,6 +12,7 @@ import logging
 import re
 
 from app import rules
+from app.core import events
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import MODULE_KEYS, can
@@ -88,6 +89,7 @@ async def post(kind: str, *, user: dict, module: str, company_id: str | None, bo
         if key:
             doc["key"] = key
         await db.activity.insert_one(doc)
+        announce("post", doc["_id"], actor_id=doc["actor"]["id"], kind=kind)
         return doc
     except Exception:  # the feed is a view; it must never break the write that caused it
         log.exception("activity post failed: %s", kind)
@@ -107,6 +109,13 @@ async def visible_filter(user: dict) -> dict:
     shared = {"$or": audiences}
     return {"$or": [{"actor.id": user["_id"]}, {"mentions.id": user["_id"]},
                     {"$and": [scope, shared]} if scope else shared]}
+
+
+def announce(event: str, pid: str, **data):
+    """Tell every open live stream whose person may see this post (the same test the feed uses)."""
+    async def may_see(user: dict) -> bool:
+        return bool(await db.activity.find_one({"_id": pid, **await visible_filter(user)}, {"_id": 1}))
+    events.publish(event, {"post_id": pid, **data}, check=may_see)
 
 
 def geo_of(lat=None, lng=None, accuracy_m=None, near: str | None = None) -> dict | None:

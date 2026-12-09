@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
-from app.core import files
+from app.core import events, files
 from app.core.ids import now
 
 from app.core.db import db
@@ -196,6 +196,7 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
                         title="Clocked in" if body.action == "in" else "Clocked out", geo=geo,
                         tags=[activity.activity_tag("Attendance")], via=body.via, attachments=[ref] if ref else [],
                         key=f"clock:{att['_id']}:{body.action}")
+    events.publish("presence", {"user_id": user["_id"], "state": "clocked_in" if body.action == "in" else "clocked_out"}, everyone=True)
     return tm.att_out(att)
 
 

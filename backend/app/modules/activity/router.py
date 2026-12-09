@@ -4,14 +4,14 @@ Any staff user can read the feed; what each person sees follows `service.visible
 and audience). Writing a story needs only a staff login; attachments are served here, checked against the post."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app import rules
-from app.core import audit, files
+from app.core import audit, events, files
 from app.core.auth import current_user
 from app.core.dates import TZ, local_today
 from app.core.db import db
@@ -217,6 +217,7 @@ async def add_comment(pid: str, body: CommentIn, user: dict = Depends(current_us
     await db.activity_comments.insert_one(c)
     await db.activity.update_one({"_id": pid}, {"$inc": {"comment_count": 1}})
     await audit.log(user, "activity.commented", "activity", pid, company_id=d.get("company_id"))
+    svc.announce("comment", pid, actor_id=user["_id"])
     return out(c)
 
 
@@ -244,6 +245,7 @@ async def react(pid: str, body: ReactionIn, user: dict = Depends(current_user)):
     counts = {r["_id"]: r["n"] async for r in db.activity_reactions.aggregate([
         {"$match": {"post_id": pid}}, {"$group": {"_id": "$type", "n": {"$sum": 1}}}])}
     await db.activity.update_one({"_id": pid}, {"$set": {"reactions": counts}})
+    svc.announce("reaction", pid, actor_id=user["_id"], reactions=counts)
     return {"on": on, "reactions": counts}
 
 
@@ -386,7 +388,10 @@ class PresenceIn(BaseModel):
 @router.post("/presence")
 async def heartbeat(body: PresenceIn, user: dict = Depends(current_user)):
     """Sent every minute by a visible web tab or the foregrounded app."""
+    seen = user.get("last_seen_at")
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "last_seen_via": body.via}})
+    if not seen or (now() - seen.replace(tzinfo=timezone.utc)).total_seconds() > ONLINE_S:  # came back online
+        events.publish("presence", {"user_id": user["_id"], "state": "online"}, everyone=True)
     return {"ok": True}
 
 

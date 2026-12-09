@@ -1,5 +1,6 @@
 """Notifications (PLT-06): in-app, email and push, sorted into admin, urgent and standard tiers."""
 
+from app.core import events
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.integrations.messaging import send_email, send_push
@@ -62,6 +63,7 @@ async def notify(
             "_id": new_id("ntf"), "user_id": r["_id"], "tier": tier, "title": title, "body": body, "link": link,
             "entity": entity, "entity_id": entity_id, "channels": mine, "read": False, "created_at": now(),
         })
+        events.publish("notification", {"tier": tier, "entity": entity}, users=[r["_id"]])
         if "email" in mine and r.get("email"):
             await send_email(r["email"], f"[{tier.upper()}] {title}" if tier != "standard" else title, body,
                              {"link": link})
