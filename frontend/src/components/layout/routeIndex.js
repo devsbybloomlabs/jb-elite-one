@@ -147,6 +147,7 @@ const M = {
     ["/admin/rules", "Rules and approvals", "authority matrix limits workflows"],
     ["/admin/audit", "Audit trail", "log history who changed"],
     ["/admin/import", "Data import", "upload csv excel load"],
+    ["/admin/custom-fields", "Custom fields", "extra fields customers suppliers invoices add column"],
     ["/admin/fx", "Exchange rates", "currency fx rates"],
     ["/admin/jobs", "Jobs", "background scheduled tasks"],
     ["/admin/integrations", "Integrations", "microsoft teams graph bloom connectors keys"],
