@@ -7,7 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney, fmtWhole } from "@/lib/format";
+import { fmtMoney, fmtWhole, localMonth, localToday } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader } from "@/components/ui";
@@ -16,7 +16,7 @@ import { Figure, FormDialog, toMinor, useAction } from "@/components/biz";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
 
-const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
+const lastMonth = () => localMonth(1);  // FIN-10: the user's own month, not UTC's
 
 export function FixedAssets() {
   const { can, user } = useAuth();
@@ -49,7 +49,7 @@ export function FixedAssets() {
       <PageHeader title="Fixed assets" sub="Equipment, demo units and vehicles at cost, depreciated straight-line each month."
         actions={<>
           {can("finance", "approve") && <Button info="Run depreciation" variant="ghost" onClick={() => setDep(lastMonth())}>Run depreciation</Button>}
-          {can("finance", "create") && <Button onClick={() => setF({ name: "", category: "equipment", cost: "", salvage: "0", life_months: "60", acquired_on: new Date().toISOString().slice(0, 10), post_acquisition: false })}><Plus size={15} /> New asset</Button>}
+          {can("finance", "create") && <Button onClick={() => setF({ name: "", category: "equipment", cost: "", salvage: "0", life_months: "60", acquired_on: localToday(), post_acquisition: false })}><Plus size={15} /> New asset</Button>}
         </>} />
       <section className="card mb-5 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3">
         <Figure size="md" label="Cost of assets in use" value={fmtWhole(cost, "PHP")} title={m(cost)} info="What the active assets cost when bought." />
@@ -67,7 +67,7 @@ export function FixedAssets() {
           { key: "bv", label: "Book value", className: "whitespace-nowrap text-right tabular-nums", render: (a) => m(a.book_value_minor) },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (a) => (a.status === "disposed" ? `Disposed ${fmtDay(a.disposed_on)}` : "In use") },
           { key: "act", label: "", className: "whitespace-nowrap text-right", render: (a) => a.status === "active" && can("finance", "approve") && (
-            <Button variant="ghost" onClick={() => setDisp({ id: a.id, name: a.name, on: new Date().toISOString().slice(0, 10), proceeds: "0", reason: "" })}>Dispose</Button>) },
+            <Button variant="ghost" onClick={() => setDisp({ id: a.id, name: a.name, on: localToday(), proceeds: "0", reason: "" })}>Dispose</Button>) },
         ]} />
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title="New fixed asset" busy={busy === "save"} onSubmit={save}>
         {f && <>

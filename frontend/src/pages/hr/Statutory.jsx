@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { API, getToken } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, localMonth } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -20,7 +20,7 @@ const REPORTS = [
   { value: "alphalist", label: "Alphalist and 2316 figures (year)", kind: "year" },
   { value: "13th-month", label: "13th month pay (year)", kind: "year" },
 ];
-const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
+const lastMonth = () => localMonth(1);  // FIN-10: the user's own month, not UTC's
 
 export default function Statutory() {
   const [report, setReport] = useState("sss");

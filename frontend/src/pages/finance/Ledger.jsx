@@ -13,6 +13,7 @@ import { useSearchParams } from "react-router-dom";
 import { money, today } from "./common";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
+import { localMonth } from "@/lib/format";
 
 const VIEWS = [["journal", "Journal"], ["tb", "Trial balance"], ["coa", "Chart of accounts"], ["adjust", "Manual journals"], ["periods", "Periods"]];
 const SOURCES = ["", "invoice", "receipt", "delivery", "goods_receipt", "supplier_invoice", "ap_payment", "bank", "manual", "reversal", "import", "intercompany", "opening",
@@ -204,7 +205,7 @@ function Adjustments({ company, startOpen }) {
 function Periods({ company }) {
   const { can } = useAuth();
   const { data, reload } = useApi("/finance/periods", { company_id: company });
-  const [period, setPeriod] = useState(() => { const d = new Date(); d.setDate(0); return d.toISOString().slice(0, 7); });
+  const [period, setPeriod] = useState(() => localMonth(1));
   const [reason, setReason] = useState("");
   const [run, busy] = useAction();
   const call = async (action) => {
