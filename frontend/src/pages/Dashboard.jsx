@@ -28,7 +28,7 @@ function Kpi({ k, index = 0 }) {
   const body = (
     <>
       <p className="text-xs text-white/50">{k.label}</p>
-      <p className="mt-2 text-2xl font-bold tabular-nums">{k.value_minor != null ? php(k.value_minor) : k.count}</p>
+      <p className="mt-2 text-[22px] font-bold tabular-nums sm:text-2xl">{k.value_minor != null ? php(k.value_minor) : k.count}</p>
       <p className="mt-1 text-xs text-white/45">
         {k.count != null && k.value_minor != null && <>{k.count} open · </>}{k.sub}
       </p>
@@ -72,7 +72,7 @@ function ServiceToday({ d }) {
             </>
           );
           const to = r.work_order_id ? `/service/work-orders/${r.work_order_id}` : r.ticket_id ? `/service/tickets/${r.ticket_id}` : null;
-          return <li key={r.id}>{link && to ? <Link to={to} className="flex items-center gap-2 py-2 hover:text-white">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
+          return <li key={r.id}>{link && to ? <Link to={to} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 hover:text-white sm:flex-nowrap">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
         })}
         {reports && !reports.length && <li className="py-4 text-white/40">No reports filed yet today.</li>}
       </ul>
@@ -89,7 +89,7 @@ function Tip({ active, payload }) {
 function useCeoView() {
   const { user } = useAuth();
   const [view, setViewState] = useState(() => {
-    try { return localStorage.getItem(`jb_ceo_view:${user?.id}`) || user?.prefs?.ceo_view || "full"; } catch { return user?.prefs?.ceo_view || "full"; }
+    try { return localStorage.getItem(`jb_ceo_view:${user?.id}`) || user?.prefs?.ceo_view || "simplified"; } catch { return user?.prefs?.ceo_view || "simplified"; }
   });
   const setView = (v) => {
     setViewState(v);
@@ -105,7 +105,7 @@ function ViewToggle({ view, setView }) {
     <div role="group" data-tour="ceo-view" aria-label="Dashboard view" className="flex rounded-full bg-white/[0.06] p-1">
       {opts.map((o) => (
         <button key={o.value} type="button" aria-pressed={view === o.value} onClick={() => setView(o.value)} data-testid={`ceo-view-${o.value}`}
-          className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition active:scale-[0.97] ${view === o.value ? "bg-jb text-black" : "text-white/65 hover:text-white"}`}>
+          className={`min-h-9 rounded-full px-4 py-1.5 text-[13px] font-semibold transition active:scale-[0.97] ${view === o.value ? "bg-jb text-black" : "text-white/65 hover:text-white"}`}>
           {o.label}
         </button>
       ))}
@@ -117,8 +117,8 @@ export default function Dashboard() {
   const [view, setView] = useCeoView();
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5"><h1 className="text-2xl font-bold tracking-tight">Command Deck <span className="ml-1 align-middle text-[11px] font-medium tracking-normal text-white/40">CEO dashboard</span></h1><InfoTip label="Command Deck" size={16} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
+        <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold tracking-tight sm:text-2xl">Command Deck<span className="ml-2 hidden align-middle text-[11px] font-medium tracking-normal text-white/40 min-[420px]:inline">CEO dashboard</span></h1><InfoTip label="Command Deck" size={16} /></div>
         <ViewToggle view={view} setView={setView} />
       </div>
       {view === "simplified" ? <Simple onShowFull={() => setView("full")} /> : <FullView />}
@@ -141,7 +141,7 @@ function FullView() {
       <FilterBar filters={filters} setFilters={setFilters} />
       <CeoView filters={filters} />
       <h2 className="pt-2 text-sm font-semibold text-white/80">Live today</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{d.kpis.map((k, i) => <Kpi key={k.key} k={k} index={i} />)}</div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{d.kpis.map((k, i) => <Kpi key={k.key} k={k} index={i} />)}</div>
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <section className="card p-5" aria-label="Sales by month">
           <h2 className="card-title">Sales by month</h2>
@@ -165,9 +165,9 @@ function FullView() {
             {d.deliveries.on_time_pct_90d != null && ` · ${d.deliveries.on_time_pct_90d}% on time (90 days)`}</p>
           <ul className="mt-3 divide-y divide-white/[0.05] text-sm">
             {d.deliveries.items.map((o) => {
-              const row = <><span className="min-w-0 flex-1 truncate">{o.customer}</span><Status value={o.status} />
-                <span className={`w-24 text-right text-xs ${o.late ? "text-rose-300" : "text-white/50"}`}>{o.committed_date}</span></>;
-              return <li key={o.id}>{can("logistics") ? <Link to={`/logistics/orders/${o.id}`} className="flex items-center gap-2 py-2 hover:text-white">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
+              const row = <><span className="w-full truncate sm:w-auto sm:min-w-0 sm:flex-1">{o.customer}</span><Status value={o.status} />
+                <span className={`ml-auto text-xs sm:w-24 sm:text-right ${o.late ? "text-rose-300" : "text-white/50"}`}>{o.committed_date}</span></>;
+              return <li key={o.id}>{can("logistics") ? <Link to={`/logistics/orders/${o.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 hover:text-white sm:flex-nowrap">{row}</Link> : <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 sm:flex-nowrap">{row}</div>}</li>;
             })}
             {!d.deliveries.items.length && <li className="py-4 text-white/40">No open deliveries.</li>}
           </ul>
@@ -179,8 +179,8 @@ function FullView() {
           <p className="card-sub">{d.quotations.open} open worth {php(d.quotations.value_minor)} · {d.quotations.pending_approval} waiting for approval</p>
           <ul className="mt-3 divide-y divide-white/[0.05] text-sm">
             {d.quotations.items.map((q) => {
-              const row = <><span className="min-w-0 flex-1 truncate">{q.customer}</span><Status value={q.status} /><span className="w-32 text-right tabular-nums">{fmtMoney(q.total_minor, q.currency)}</span></>;
-              return <li key={q.id}>{can("sales") ? <Link to={`/sales/quotations/${q.id}`} className="flex items-center gap-2 py-2 hover:text-white">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
+              const row = <><span className="w-full truncate sm:w-auto sm:min-w-0 sm:flex-1">{q.customer}</span><Status value={q.status} /><span className="ml-auto tabular-nums sm:w-32 sm:text-right">{fmtMoney(q.total_minor, q.currency)}</span></>;
+              return <li key={q.id}>{can("sales") ? <Link to={`/sales/quotations/${q.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 hover:text-white sm:flex-nowrap">{row}</Link> : <div className="flex items-center gap-2 py-2">{row}</div>}</li>;
             })}
           </ul>
         </section>

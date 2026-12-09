@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useRiseSelf } from "@/lib/motion";
 import { useApi } from "@/lib/useApi";
@@ -17,9 +18,16 @@ export function FilterBar({ filters, setFilters }) {
   const { data: o } = useApi("/dashboard/ceo/options");
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const all = (label) => [{ value: "", label }];
+  const [open, setOpen] = useState(false);  // phones keep the filters folded until asked for
+  const active = ["company_id", "country", "department", "supplier", "product_line"].filter((k) => filters[k]).length;
   return (
     <section className="card p-4" aria-label="CEO view filters">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+              className="flex min-h-11 w-full items-center justify-between text-left text-[15px] font-semibold sm:hidden">
+        <span>Filters{active ? ` (${active} on)` : ""}<span className="ml-2 font-normal text-white/55">{filters.period === "month" ? "This month" : filters.period === "quarter" ? "This quarter" : "This year"}</span></span>
+        <ChevronDown size={18} aria-hidden className={`text-white/55 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div className={`${open ? "mt-3 grid" : "hidden sm:grid"} grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7`}>
         <Select label="Period" value={filters.period} onChange={set("period")}
           options={[{ value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }, { value: "year", label: "Year" }]} />
         {/* no empty mm/dd/yyyy box: until a date is picked the period is the one containing today */}
@@ -159,7 +167,7 @@ function Performance({ p }) {
       <h2 className="card-title">Performance</h2>
       <p className="card-sub">One subject at a time. Pick a tab.</p>
       <Tabs value={tab} onValueChange={setTab} className="mt-3">
-        <TabsList>
+        <TabsList className="[mask-image:linear-gradient(90deg,#000_calc(100%-32px),transparent)] [-webkit-mask-image:linear-gradient(90deg,#000_calc(100%-32px),transparent)] sm:[mask-image:none] sm:[-webkit-mask-image:none]">
           {tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
         </TabsList>
         {vc && <TabsContent value="sales">
