@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { Check, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { deferWithUndo } from "@/lib/undo";
 import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import { FormDialog } from "@/components/biz";
+import { useLive } from "@/lib/live";
+import { usePullToRefresh } from "@/lib/pullToRefresh";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
 const NO_AMOUNT = ["leave", "overtime", "admin_request"];
@@ -75,6 +79,10 @@ export default function Approvals() {
   const [tab, setTab] = useState("inbox");
   const { data, loading, error, reload } = useApi(`/approvals/${tab}`);
   const [q, setQ] = useState("");
+  usePullToRefresh(() => reload());          // P18A: pull down on a phone
+  useLive(["approval", "resync"], reload);   // a new request, or one decided by someone else, shows up at once
+  const [rejecting, setRejecting] = useState(null);  // the row whose reject reason is being asked (swipe left)
+  const [why, setWhy] = useState("");
   const [gone, setGone] = useState(() => new Set());  // decided here and waiting out the Undo time: out of the list at once
   useEffect(() => { if (id) window.scrollTo({ top: 0, behavior: "smooth" }); }, [id]);
   const needle = q.trim().toLowerCase();
@@ -83,15 +91,29 @@ export default function Approvals() {
   const onDecide = (a, approve, comment) => {
     const i = (rows || []).findIndex((x) => x.id === a.id);
     const next = (rows || []).filter((x) => x.id !== a.id)[Math.max(0, i)];  // the item that slides into this one's place
+    const viewing = id === a.id;  // decided from its own page; a swipe on another row leaves the page where it is
     setHidden(a.id, true);
-    nav(next ? `/approvals/${next.id}` : "/approvals", { replace: true });
+    if (viewing) nav(next ? `/approvals/${next.id}` : "/approvals", { replace: true });
     deferWithUndo({
       message: `${approve ? "Approved" : "Rejected"}: ${a.title}`,
+      cue: approve ? "approve" : "reject",
       run: () => api.post(`/approvals/${a.id}/decide`, { approve, comment }),
-      onUndo: () => { setHidden(a.id, false); nav(`/approvals/${a.id}`, { replace: true }); },
+      onUndo: () => { setHidden(a.id, false); if (viewing) nav(`/approvals/${a.id}`, { replace: true }); },
       onDone: () => reload(),
       onFail: () => setHidden(a.id, false),
     });
+  };
+  // P18A: on a phone, swipe a waiting row right to approve, left to reject (which asks the reason in a small sheet)
+  const swipeActions = tab === "inbox" ? (a, i) => (a.status === "pending" ? {
+    hint: i === 0,
+    right: { label: "Approve", Icon: Check, color: "#16a34a", onCommit: () => onDecide(a, true, null) },
+    left: { label: "Reject", Icon: X, color: "#dc2626", collapse: false, onCommit: () => { setWhy(""); setRejecting(a); } },
+  } : null) : undefined;
+  const submitReject = () => {
+    if (why.trim().length < 3) return;
+    const a = rejecting;
+    setRejecting(null);
+    onDecide(a, false, why.trim());
   };
   return (
     <>
@@ -104,7 +126,7 @@ export default function Approvals() {
       <div className="mb-4"><Input aria-label="Search approvals" className="w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, type or requester" /></div>
       <DataTable loading={loading} error={error} rows={rows} exportDataset="approvals"
         empty={tab === "inbox" ? "Nothing is waiting on you." : "You haven't requested anything."}
-        onRowClick={(a) => nav(`/approvals/${a.id}`)}
+        onRowClick={(a) => nav(`/approvals/${a.id}`)} swipeActions={swipeActions}
         columns={[
           { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
           { key: "doc_type", label: "Type", render: (a) => a.doc_type.replace(/_/g, " ") },
@@ -113,6 +135,11 @@ export default function Approvals() {
           { key: "step", label: "Waiting on", render: (a) => (a.status === "pending" ? roleLabel(a.steps[a.current].role) : "") },
           { key: "created_at", label: "Requested", render: (a) => fmtDateTime(a.created_at) },
         ]} />
+      <FormDialog open={!!rejecting} onOpenChange={(o) => { if (!o) setRejecting(null); }} title="Reject this request" submitLabel="Reject"
+        submitDisabled={why.trim().length < 3} onSubmit={submitReject}
+        description={rejecting ? `${rejecting.title}. The requester sees your reason, so say what to change.` : undefined}>
+        <Input label="Reason" required autoFocus value={why} onChange={(e) => setWhy(e.target.value)} />
+      </FormDialog>
     </>
   );
 }

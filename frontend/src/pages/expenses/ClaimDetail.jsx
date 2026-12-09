@@ -15,24 +15,35 @@ import { fmtDay } from "../dayText";
  * server, so it waits behind a short Undo toast (lib/undo): `onPending(true)` hides the item at once, `onPending(false)`
  * brings it back on Undo or failure, `onDone` reloads once the decision is sent.
  */
-export function DecideButtons({ approval, onDone, onPending, label = "claim" }) {
+/** The decision itself, shared by the buttons and the phone's swipe (P18A): `can` says whether this person holds the step. */
+export function useDecision(approval, { onDone, onPending, label = "claim" } = {}) {
   const { roles } = useRoles();
-  const [open, setOpen] = useState(false);
-  const [why, setWhy] = useState("");
   const [sent, setSent] = useState(false);
-  if (!approval || approval.status !== "pending" || sent) return null;
-  const step = approval.steps[approval.current];
-  if (!roles.includes(step.role) && !roles.includes("super_admin")) return null;
-  const decide = (approve) => {
-    const comment = approve ? null : why;
-    setOpen(false); setWhy(""); setSent(true); onPending?.(true);
+  const step = approval?.status === "pending" ? approval.steps[approval.current] : null;
+  const can = !!step && !sent && (roles.includes(step.role) || roles.includes("super_admin"));
+  const decide = (approve, comment = null) => {
+    setSent(true); onPending?.(true);
     deferWithUndo({
       message: `${approve ? "Approved" : "Rejected"} this ${label}`,
+      cue: approve ? "approve" : "reject",
       run: () => api.post(`/approvals/${approval.id}/decide`, { approve, comment }),
       onUndo: () => { setSent(false); onPending?.(false); },
       onFail: () => { setSent(false); onPending?.(false); },
       onDone: () => onDone?.(),
     });
+  };
+  return { can, decide };
+}
+
+export function DecideButtons({ approval, onDone, onPending, label = "claim" }) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState("");
+  const { can, decide: send } = useDecision(approval, { onDone, onPending, label });
+  if (!can) return null;
+  const decide = (approve) => {
+    const comment = approve ? null : why;
+    setOpen(false); setWhy("");
+    send(approve, comment);
   };
   return (
     <>
