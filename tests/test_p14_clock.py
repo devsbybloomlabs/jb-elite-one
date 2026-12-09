@@ -59,13 +59,14 @@ def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=h("rep.ph")).status_code == 403
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=me).status_code == 200  # their own
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/out", headers=h("finance")).status_code == 404
-        # outside, but near: still names the office and says how far
+        # outside the fence: never a distance to the office; with geocoding off the label is the coordinates
         _, me2 = new_person(roles=("sales_rep",))
         att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=me2, files=files, data={
             "action": "in", "privacy_ack": ack(me2), "lat": "14.5590", "lng": "121.0244", "accuracy_m": "9",
             "reason": "Customer visit"}))
         g2 = att2["clock_in_geo"]
-        assert g2["near"] == f["name"] and g2["near_inside"] is False and 200 < g2["near_m"] < 400
+        assert g2["place_kind"] == "coords" and g2["place"] == "14.5590, 121.0244"
+        assert "near" not in g2 and "near_m" not in g2 and "fence" not in g2
     finally:
         requests.delete(f"{BASE}/geofences/{f['id']}", headers=h("finance"))
 

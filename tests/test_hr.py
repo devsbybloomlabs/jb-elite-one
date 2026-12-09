@@ -137,12 +137,13 @@ def test_hr01_org_chart_and_manager_loop_rejected():
     assert r.status_code == 400
 
 
-def test_hr01_rbac_staff_and_view_only():
+def test_hr01_rbac_staff_and_no_access():
     assert requests.get(f"{BASE}/hr/employees", headers=h("qa")).status_code == 403
     assert requests.post(f"{BASE}/hr/payroll/runs", headers=h("qa"), json={"company_id": "JBE-PH", "period": PERIOD}).status_code == 403
     assert requests.get(f"{BASE}/hr/employees", headers=h("ceo")).status_code == 200
-    assert requests.post(f"{BASE}/hr/employees", headers=h("ceo"), json={"name": "X Y", "company_id": "JBE-PH",
-                                                                       "department": "Sales"}).status_code == 403
+    # the CEO has full rights on business modules (PLT-02); a view-only or unrelated role cannot create employees
+    assert requests.post(f"{BASE}/hr/employees", headers=h("qa"), json={"name": "X Y", "company_id": "JBE-PH",
+                                                                      "department": "Sales"}).status_code == 403
     # hr@ is scoped to JBE-PH
     th = ok(requests.get(f"{BASE}/hr/employees?company_id=JBE-TH", headers=h("finance")))["items"]
     if th:
