@@ -31,7 +31,7 @@ export function Button({ variant = "primary", className = "", busy, children, in
       variant={v.variant}
       disabled={busy || props.disabled}
       aria-busy={busy || undefined}
-      className={cn("h-auto rounded-xl px-4 py-2 font-semibold shadow-none transition active:scale-[0.97]", v.className, className)}
+      className={cn("h-auto rounded-xl px-4 py-2 font-semibold shadow-none transition active:scale-[0.97]", info && "pr-9", v.className, className)}
     >
       {busy && <Loader2 className="animate-spin" />}
       {children}
@@ -39,7 +39,14 @@ export function Button({ variant = "primary", className = "", busy, children, in
   );
   if (!info) return btn;
   const tip = typeof info === "string" ? { label: info } : info;
-  return <span className="inline-flex items-center gap-0.5">{btn}<InfoTip size={13} {...tip} /></span>;
+  // The "i" sits inside the button's right padding, so it reads as part of the button instead of a stray icon beside it.
+  const tone = variant === "primary" ? "!text-black/50 hover:!text-black" : variant === "danger" ? "!text-red-300/60 hover:!text-red-200" : "";
+  return (
+    <span className="relative inline-flex items-center">
+      {btn}
+      <InfoTip size={13} {...tip} className={cn("absolute right-2 top-1/2 -translate-y-1/2", tone)} />
+    </span>
+  );
 }
 
 function Field({ id, label, hint, className, children }) {
