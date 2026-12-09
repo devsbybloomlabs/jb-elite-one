@@ -142,9 +142,9 @@ test.describe("Finance: collections and bank", () => {
     const row = page.getByRole("row").filter({ hasText: ref });
     await expect(row.getByText(`Invoice ${inv.number}`)).toBeVisible();
     await row.getByRole("button", { name: new RegExp(`Match to Invoice ${inv.number}`) }).click();
-    await expect(page.getByText("Matched", { exact: true }).last()).toBeVisible();
+    await expect(page.getByText(/^Matched to /).last()).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: ref })).toHaveCount(0);
-    await page.getByRole("row").filter({ hasText: "SERVICE CHARGE" }).getByRole("button", { name: "Post to account" }).first().click();
+    await page.getByRole("row").filter({ hasText: "SERVICE CHARGE" }).getByRole("button", { name: "Create payment" }).first().click();
     // FIN-04 the account comes from the company's chart of accounts, searchable (not a fixed short list)
     const dlg = page.getByRole("dialog");
     await expect(dlg.getByRole("button", { name: "Account" })).toContainText("6600 Bank charges");
@@ -152,12 +152,12 @@ test.describe("Finance: collections and bank", () => {
     await page.getByPlaceholder("Search account code or name").fill("office");
     await page.getByRole("option", { name: /6700 Office, communication and supplies/ }).click();
     await expect(dlg.getByRole("button", { name: "Account" })).toContainText("6700 Office");
-    await page.getByRole("button", { name: "Post", exact: true }).click();
-    await expect(page.getByText("Posted to the ledger")).toBeVisible();
-    await page.getByRole("row").filter({ hasText: "UNKNOWN CREDIT" }).getByRole("button", { name: "Set aside" }).first().click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByText("Posted to the books")).toBeVisible();
+    await page.getByRole("row").filter({ hasText: "UNKNOWN CREDIT" }).getByRole("button", { name: "Ignore" }).first().click();
     await page.getByLabel("Reason").fill("Asked the bank to trace it");
-    await page.getByRole("button", { name: "Set aside", exact: true }).last().click();
-    await expect(page.getByText("Line set aside")).toBeVisible();
+    await page.getByRole("button", { name: "Ignore", exact: true }).last().click();
+    await expect(page.getByText("Line ignored")).toBeVisible();
     const acct = await apiAs(request, "usr_acct");
     expect((await acct.get(`/finance/invoices/${inv.id}`)).body.status).toBe("paid");
   });

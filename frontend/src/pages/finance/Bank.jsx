@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Upload, RefreshCw } from "lucide-react";
-import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -73,12 +74,18 @@ export default function Bank() {
       (res) => `${res.data.lines} lines imported${res.data.duplicates ? `, ${res.data.duplicates} already loaded` : ""}${res.data.auto_matched ? `, ${res.data.auto_matched} matched automatically` : ""}`);
     if (r) refresh();
   };
-  const match = async (line, s) => { if (await run(line.id, () => api.post(`/finance/bank/lines/${line.id}/match`, { type: s.type, id: s.id }), "Matched")) refresh(); };
+  const match = async (line, s) => {
+    if (!(await run(line.id, () => api.post(`/finance/bank/lines/${line.id}/match`, { type: s.type, id: s.id })))) return;
+    refresh();
+    toast.success(`Matched to ${s.label}`, { action: { label: "Undo", onClick: async () => {
+      try { await api.post(`/finance/bank/lines/${line.id}/unmatch`); refresh(); } catch (e) { toast.error(errorText(e)); }
+    } } });
+  };
   const submit = async () => {
     const { line, kind } = dialog;
     const call = kind === "post" ? () => api.post(`/finance/bank/lines/${line.id}/post`, { account: f.account, memo: f.memo })
       : () => api.post(`/finance/bank/lines/${line.id}/ignore`, { reason: f.reason });
-    if (await run("d", call, kind === "post" ? "Posted to the ledger" : "Line set aside")) { setDialog(null); setF({}); refresh(); }
+    if (await run("d", call, kind === "post" ? "Posted to the books" : "Line ignored")) { setDialog(null); setF({}); refresh(); }
   };
 
   return (
@@ -98,7 +105,7 @@ export default function Bank() {
             <Select label="Account" className="w-full sm:w-[32rem] sm:max-w-full" value={account.id} onChange={(e) => setAid(e.target.value)}
               options={accts.items.map((a) => ({ value: a.id, label: `${a.name} ${a.currency} ··${a.account_last4}${new Set(accts.items.map((x) => x.company_id)).size > 1 ? ` (${a.company_id})` : ""}${a.unmatched ? ` · ${a.unmatched} to match` : ""}` }))} />
             <Select label="Show" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}
-              options={[{ value: "unmatched", label: "To match" }, { value: "matched", label: "Matched" }, { value: "ignored", label: "Set aside" }, { value: "", label: "All" }]} />
+              options={[{ value: "unmatched", label: "To match" }, { value: "matched", label: "Matched" }, { value: "ignored", label: "Ignored" }, { value: "", label: "All" }]} />
           </div>
           <p className="mb-4 text-xs text-white/50">Statement columns: date, description, reference, amount (money in positive) or debit and credit, and balance. CSV, Excel or OFX.</p>
           <Summary accountId={account.id} version={version} />
@@ -114,14 +121,14 @@ export default function Bank() {
                 <div className="space-y-1.5">
                   {l.suggestions?.length ? l.suggestions.slice(0, 3).map((s) => (
                     <div key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
-                      {edit && <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Match to ${s.label}`} busy={busy === l.id} onClick={() => match(l, s)}>Match</Button>}
+                      {edit && <Button variant="ghost" className="px-2.5 py-1 text-xs" aria-label={`Match to ${s.label}`} busy={busy === l.id} onClick={() => match(l, s)}>Accept match</Button>}
                       <span className="text-white/80">{s.label}</span>
                       <span className="text-xs text-white/45">{money(s.amount_minor, l.currency)} · {Math.round(s.score * 100)}% sure</span>
                     </div>
                   )) : <p className="text-sm text-white/50">No match in the books.</p>}
                   {edit && <div className="flex flex-wrap gap-2 pt-1">
-                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ account: l.amount_minor < 0 ? "6600" : "4100", accountName: l.amount_minor < 0 ? "Bank charges" : "Service revenue", memo: l.description }); setDialog({ line: l, kind: "post" }); }}>Post to account</Button>
-                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ reason: "" }); setDialog({ line: l, kind: "ignore" }); }}>Set aside</Button>
+                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ account: l.amount_minor < 0 ? "6600" : "4100", accountName: l.amount_minor < 0 ? "Bank charges" : "Service revenue", memo: l.description }); setDialog({ line: l, kind: "post" }); }}>{l.amount_minor < 0 ? "Create payment" : "Create receipt"}</Button>
+                    <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => { setF({ reason: "" }); setDialog({ line: l, kind: "ignore" }); }}>Ignore</Button>
                   </div>}
                 </div>
               ) },
@@ -130,8 +137,8 @@ export default function Bank() {
         </>
       )}
       <FormDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} busy={busy === "d"} onSubmit={submit}
-        title={dialog?.kind === "post" ? "Post bank line to an account" : "Set this line aside"}
-        submitLabel={dialog?.kind === "post" ? "Post" : "Set aside"}
+        title={dialog?.kind === "post" ? (dialog?.line.amount_minor < 0 ? "Create a payment from this bank line" : "Create a receipt from this bank line") : "Ignore this line"}
+        submitLabel={dialog?.kind === "post" ? "Create" : "Ignore"}
         description={dialog && `${dialog.line.description} · ${money(dialog.line.amount_minor, dialog.line.currency)}`}>
         {dialog?.kind === "post" ? (
           <>
