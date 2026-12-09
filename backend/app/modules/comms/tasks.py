@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from app.core import audit
+from app.core import audit, offline
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import can, require, scope_filter
@@ -79,6 +79,65 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
 
 class StatusIn(BaseModel):
     status: str = Field(..., pattern="^(open|in_progress|on_hold|done|abandoned)$")
+    captured_at: datetime | None = None  # P20: when it was done, if it waited offline
+
+
+class DoneIn(BaseModel):
+    captured_at: datetime | None = None
+
+
+def _aware_dt(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=now().tzinfo)
+
+
+async def _late_done(task: dict, user: dict, occ, why: str) -> dict:
+    """An offline "done" for a task that is already finished (or abandoned). Keep the first done, note this one on the
+    task and for the owner, and answer 200 with `conflict`."""
+    note = {"action": "done", "by": actor(user), "at": occ.at, "offline": occ.stamp("conflict"), "kept_at": now()}
+    await db.tasks.update_one({"_id": task["_id"]}, {"$push": {"offline_notes": note}})
+    await audit.log(user, "task.done_conflict", "task", task["_id"], company_id=task.get("company_id"), reason=why)
+    await offline.review(occ, user, module="comms", entity="task", entity_id=task["_id"],
+                         summary=f"{user.get('name')} ticked off \"{task['title']}\" offline, but {why}",
+                         link="/comms/tasks", company_id=task.get("company_id"), conflict=why,
+                         route_to_role=None)
+    return {**out(await db.tasks.find_one({"_id": task["_id"]})), "conflict": why.capitalize() + ". The first one was kept.",
+            "offline": note["offline"]}
+
+
+async def complete(task: dict, user: dict, occ) -> dict:
+    """Mark a task done at `occ.at`. Shared by `/status` (done) and `/{tid}/done`. An offline write for a task that is
+    already done keeps whichever was first and notes the other (200 with `conflict`); online keeps the plain 409."""
+    tid, t = task["_id"], occ.at
+    if task["status"] in ("done", "abandoned"):
+        if not occ.offline:
+            raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
+        prev = task.get("done_at")
+        if task["status"] == "done" and prev and occ.at < _aware_dt(prev):  # the offline one happened first
+            await db.tasks.update_one({"_id": tid, "status": "done"}, {"$set": {"done_at": t, "done_by": actor(user),
+                                      "offline": occ.stamp(), "received_at": occ.received_at},
+                                      "$push": {"offline_notes": {"action": "done", "by": task.get("done_by"), "at": prev,
+                                                                  "note": "a later done, replaced by an earlier offline one"}}})
+            return {**out(await db.tasks.find_one({"_id": tid})), "conflict": "Someone else had already finished this task, "
+                    "but your tick happened first, so your time was kept."}
+        return await _late_done(task, user, occ, f"it was already {LABELS[task['status']].lower()}")
+    sets = {"status": "done", "done_at": t, "done_by": actor(user), "updated_at": occ.received_at,
+            "started_at": task.get("started_at") or t, **occ.sets(), **({"received_at": occ.received_at} if occ.stamp() else {})}
+    res = await db.tasks.update_one({"_id": tid, "status": {"$in": ACTIVE}}, {"$set": sets})
+    if not res.modified_count:
+        fresh = await db.tasks.find_one({"_id": tid}) or task
+        if occ.offline:
+            return await _late_done(fresh, user, occ, "it had just been finished by someone else")
+        raise HTTPException(409, "Task is already done")
+    await audit.log(user, "task.done", "task", tid, company_id=task.get("company_id"))
+    cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
+    await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
+                        title=f"Completed: {task['title']}", customer=cust, at=t,
+                        refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
+                        key=f"task_done:{tid}")
+    await offline.review(occ, user, module="comms", entity="task", entity_id=tid,
+                         summary=f"{user.get('name')} ticked off \"{task['title']}\" offline", link="/comms/tasks",
+                         company_id=task.get("company_id"))
+    return out(await db.tasks.find_one({"_id": tid}))
 
 
 @router.post("/{tid}/status")
@@ -87,12 +146,15 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
     if user["_id"] not in ((task.get("assigned_to") or {}).get("id"), (task.get("created_by") or {}).get("id")) \
             and not await can(user, "comms", "approve"):
         raise HTTPException(403, "Only the person the task is assigned to, its creator or a manager can change it")
+    occ = await offline.when(body.captured_at, f"task_{body.status}")
+    if body.status == "done":
+        return await complete(task, user, occ)
     if task["status"] in ("done", "abandoned"):
         raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
     if body.status == task["status"]:
         return out(task)
-    t = now()
-    sets: dict = {"status": body.status, "updated_at": t}
+    t = occ.at
+    sets: dict = {"status": body.status, "updated_at": occ.received_at, **occ.sets()}
     inc = {}
     if task["status"] == "on_hold" and task.get("hold_since"):
         held = t - (task["hold_since"] if task["hold_since"].tzinfo else task["hold_since"].replace(tzinfo=t.tzinfo))
@@ -102,22 +164,15 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
         sets["hold_since"] = t
     if body.status == "in_progress" and not task.get("started_at"):
         sets["started_at"] = t
-    if body.status == "done":
-        sets.update(done_at=t, done_by=actor(user))
-        if not task.get("started_at"):
-            sets["started_at"] = t
     if body.status == "abandoned":
         sets.update(abandoned_at=t, abandoned_by=actor(user))
     res = await db.tasks.update_one({"_id": tid, "status": task["status"]}, {"$set": sets, **({"$inc": inc} if inc else {})})
     if not res.modified_count:
         raise HTTPException(409, "The task changed meanwhile; reload it")
     await audit.log(user, f"task.{body.status}", "task", tid, company_id=task.get("company_id"))
-    if body.status == "done":
-        cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
-        await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
-                            title=f"Completed: {task['title']}", customer=cust,
-                            refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
-                            key=f"task_done:{tid}")
+    await offline.review(occ, user, module="comms", entity="task", entity_id=tid,
+                         summary=f"{user.get('name')} changed \"{task['title']}\" to {LABELS[body.status].lower()} offline",
+                         link="/comms/tasks", company_id=task.get("company_id"))
     return out(await db.tasks.find_one({"_id": tid}))
 
 

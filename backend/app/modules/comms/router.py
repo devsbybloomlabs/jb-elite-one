@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.ai import llm
-from app.core import audit
+from app.core import audit, offline
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -13,6 +13,7 @@ from app.integrations.m365 import mail, mode as m365_mode
 from app.integrations.messaging.channels import CHANNELS
 from app.modules.comms import inbox, replies, rfq, suppliers
 from app.modules.comms.routing import CATEGORIES, route
+from app.modules.comms import tasks as task_ops
 from app.modules.comms.tasks import ACTIVE as ACTIVE_TASKS
 from app.modules.activity import service as activity
 from app.modules.common import actor, get_scoped, out, page, search
@@ -281,21 +282,9 @@ async def list_tasks(user: dict = Depends(require("comms")), status: str | None 
 
 
 @router.post("/tasks/{tid}/done")
-async def task_done(tid: str, user: dict = Depends(require("comms", "edit"))):
+async def task_done(tid: str, body: task_ops.DoneIn | None = None, user: dict = Depends(require("comms", "edit"))):
     task = await get_scoped("tasks", tid, user, "Task")
-    if task["status"] not in ACTIVE_TASKS:
-        raise HTTPException(409, "Task is already done")
-    res = await db.tasks.update_one({"_id": tid, "status": {"$in": ACTIVE_TASKS}}, {"$set": {
-        "status": "done", "done_at": now(), "done_by": actor(user), "started_at": task.get("started_at") or now()}})
-    if not res.modified_count:
-        raise HTTPException(409, "Task is already done")
-    await audit.log(user, "task.done", "task", tid, company_id=task.get("company_id"))
-    cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
-    await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
-                        title=f"Completed: {task['title']}", customer=cust,
-                        refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
-                        key=f"task_done:{tid}")
-    return out(await db.tasks.find_one({"_id": tid}))
+    return await task_ops.complete(task, user, await offline.when(body.captured_at if body else None, "task_done"))
 
 
 class InboundIn(BaseModel):
