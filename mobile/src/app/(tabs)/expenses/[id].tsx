@@ -2,6 +2,7 @@
 // the offline outbox, so a draft can be submitted without signal and it is sent once the phone is back online.
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { OfflineNote } from "@/features/home/components";
 import { Banner, Button, Card, Empty, H1, H2, P, Pill, Row, Screen } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { outbox, OutboxItem } from "@/lib/outbox";
@@ -15,6 +16,7 @@ import { usePending } from "@/features/field/pending";
 const headerTheme = { headerStyle: { backgroundColor: colors.bg }, headerTintColor: colors.text, headerTitleStyle: { fontWeight: "700" as const } };
 
 type Claim = {
+  offline?: { captured_at?: string; received_at?: string } | null;
   id: string; number?: string; merchant?: string | null; date?: string; status: string; description?: string | null;
   category?: string | null; settle_via?: string; original?: { amount_minor: number; currency: string };
   receipt?: { ocr?: { duplicate_of?: string } } | null; ai?: { status?: string } | null; budget?: { over?: boolean } | null;
@@ -63,7 +65,7 @@ export default function ClaimDetail() {
             <P style={{ fontWeight: "700" }}>{`${p.label} was not accepted`}</P>
             <P>{p.error || "The server refused this change."}</P>
             <Row style={{ flexWrap: "wrap" }}>
-              <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />
+              {p.conflict ? null : <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />}
               <Button title="Remove" variant="danger" onPress={() => void outbox.remove(p.id)} />
             </Row>
           </Card>
@@ -75,6 +77,7 @@ export default function ClaimDetail() {
           <P>{`Amount: ${amount}`}</P>
           <P>{`Date: ${formatDay(c.date)}`}</P>
           <P>{`Receipt: ${c.receipt ? "attached" : "none"}`}</P>
+          <OfflineNote offline={c.offline} />
           {c.description ? <P>{`Note: ${c.description}`}</P> : null}
           {c.status === "submitted" ? <P muted>Waiting for approval. You will see the result in Approvals and here.</P> : null}
           {c.ai?.status === "unsure" ? <P muted>Finance will check the receipt.</P> : null}

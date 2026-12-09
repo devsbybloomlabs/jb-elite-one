@@ -41,7 +41,7 @@ export default function Expenses() {
           <P style={{ fontWeight: "700" }}>{`${p.label} was not accepted`}</P>
           <P>{p.error || "The server refused this claim."}</P>
           <Row style={{ flexWrap: "wrap" }}>
-            <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />
+            {p.conflict ? null : <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />}
             <Button title="Remove" variant="danger" onPress={() => void outbox.remove(p.id)} />
           </Row>
         </Card>

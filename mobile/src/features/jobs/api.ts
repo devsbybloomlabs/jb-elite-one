@@ -11,12 +11,13 @@ export type WorkOrder = {
   id: string; number: string; type: "repair" | "pm" | "install"; status: string; customer_code: string; customer_name: string;
   subject?: string; notes?: string | null; serial_no?: string | null; model?: string | null;
   scheduled_start: string; scheduled_end?: string | null; ticket_id?: string | null; ticket_number?: string | null;
-  report_id?: string | null; checkin?: { at: string; in_radius: boolean | null; distance_m: number | null } | null;
+  report_id?: string | null; checkin?: { offline?: { received_at?: string } | null; at: string; in_radius: boolean | null; distance_m: number | null } | null;
   engineer: { id: string; name: string };
 };
 
 export type Report = { id: string; number: string; findings: string; actions: string; fixed: boolean; severity: string;
-  parts_used: { sku: string; qty: number; description?: string }[]; photos?: unknown[]; created_at: string };
+  parts_used: { sku: string; qty: number; description?: string }[]; photos?: unknown[]; created_at: string;
+  offline?: { captured_at?: string; received_at?: string } | null };
 
 export type WorkOrderDetail = WorkOrder & {
   customer: { code: string; name: string; address?: string | null; lat?: number | null; lng?: number | null } | null;
