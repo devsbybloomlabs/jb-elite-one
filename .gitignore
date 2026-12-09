@@ -11,3 +11,4 @@ __pycache__/
 .claude/*
 !.claude/agents/
 .taste-skill/
+.claude/settings.local.json
