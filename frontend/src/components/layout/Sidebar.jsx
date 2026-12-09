@@ -5,7 +5,7 @@ import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/compon
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { brandName, plainOf } from "@/lib/brand";
-import { ProfileRow } from "@/components/layout/AccountMenu";
+import { ProfileRow } from "@/components/layout/MeSheet";
 
 const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
@@ -201,7 +201,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
   );
 }
 
-export default function Sidebar({ modules, state, mobile, onNavigate, onReportBug }) {
+export default function Sidebar({ modules, state, mobile, onNavigate }) {
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;
@@ -248,7 +248,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onReportBu
         </div>
 
         <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 pt-1 ${rail ? "items-center" : ""}`}>
-          <ProfileRow mobile={mobile} rail={rail} onNavigate={onNavigate} onReportBug={onReportBug} />
+          <ProfileRow rail={rail} onNavigate={onNavigate} />
         </div>
       </div>
       {rail && fly && sections.find((s) => s.key === fly.key) && (

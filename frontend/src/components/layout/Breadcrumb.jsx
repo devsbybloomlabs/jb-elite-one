@@ -4,9 +4,10 @@ import { NAV_SECTIONS, isModuleActive, modulePath } from "@/components/layout/na
 import { useAuth } from "@/lib/auth";
 import { brandName, plainOf } from "@/lib/brand";
 
-const SPECIAL = { me: brandName("me"), help: brandName("help"), account: "Account and security", notifications: "Notifications", home: brandName("home"), tags: "Tag" };
-const SPECIAL_KEY = { me: "me", help: "help", home: "home" };
+const SPECIAL = { me: brandName("me"), help: brandName("help"), account: brandName("me"), notifications: "Notifications", home: brandName("home"), tags: "Tag" };
+const SPECIAL_KEY = { me: "me", account: "me", help: "help", home: "home" };
 const SUB = {
+  work: "My work", settings: "Settings",
   pm: "Preventive maintenance", sla: "SLA", ai: "AI", kpis: "KPIs", rfq: "RFQs", rfqs: "RFQs", fx: "Exchange rates", po: "Purchase orders",
   "cross-sell": "Cross-sell", "lead-times": "Lead times", "work-orders": "Work orders", "bank-accounts": "Bank accounts",
   "bank-reconciliations": "Bank reconciliations", "fixed-assets": "Fixed assets", "journal-entries": "Journal entries",
@@ -36,6 +37,8 @@ export default function Breadcrumb() {
     }
   } else if (segs[0]) {
     crumbs.push({ label: SPECIAL[segs[0]] || titleize(segs[0]), plain: plainOf(SPECIAL_KEY[segs[0]]) });
+    // Account > My work or Settings > the part of My work you are in
+    if (segs[0] === "account") segs.slice(1, 3).forEach((s) => crumbs.push({ label: titleize(s) }));
   }
   if (!crumbs.length) return null;
 
