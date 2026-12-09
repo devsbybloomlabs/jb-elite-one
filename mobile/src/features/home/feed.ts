@@ -8,6 +8,7 @@ export type Post = {
   geo?: Geo; tags: Tag[]; comment_count: number; via?: string;
   report?: { label?: string; fields: { key: string; label: string; value: string | string[] }[] } | null;
   attachments?: { id: string; name?: string; content_type?: string }[];
+  offline?: { captured_at?: string; received_at?: string; age_s?: number; flags?: string[] } | null; // P20: sent offline, delivered later
 };
 
 export const LOW_ACCURACY_M = 150;

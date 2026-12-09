@@ -6,6 +6,8 @@ import { useAuth } from "@/lib/auth";
 import { greetingName } from "@/lib/names";
 import { useApi } from "@/lib/useApi";
 import { workOrdersLine } from "@/features/jobs/format";
+import { usePending } from "@/features/field/pending";
+import { pendingPosts } from "@/features/home/offline";
 import { ClockBand, Composer, Itinerary, StoryCard, TileBand, type Clock, type Stop, type Tiles } from "@/features/home/components";
 import { orderItinerary, type Post } from "@/features/home/feed";
 
@@ -18,6 +20,8 @@ export default function Today() {
   const jobs = useApi<{ work_orders: any[]; tickets: any[]; work_orders_total?: number }>(can("service") ? "/service/me/jobs" : null);
   const unread = useApi<{ count: number }>("/notifications/unread-count");
   const refresh = () => { void home.reload(); void feed.reload(); void jobs.reload(); void unread.reload(); };
+  const queued = usePending(() => true, refresh); // work sent in the background: reload so the server copy replaces the queued one
+  const mine = pendingPosts(queued, { id: user?.id ?? "me", name: user?.name });
   const stale = home.stale || feed.stale;
   return (
     <Screen refreshing={home.loading || feed.loading} onRefresh={refresh}>
@@ -39,6 +43,7 @@ export default function Today() {
         </Card>
       ) : null}
       <Composer name={user?.name} onPosted={() => void feed.reload()} />
+      {mine.map(({ post, item }) => <StoryCard key={post.id} post={post} queued={item} />)}
       {(feed.data?.items || []).map((p) => <StoryCard key={p.id} post={p} />)}
       {feed.data && !feed.data.items.length ? <P muted>Nothing posted yet. Visits, clock-ins and deal updates show up here.</P> : null}
       {feed.error && !feed.data ? <P muted>{feed.error}</P> : null}
