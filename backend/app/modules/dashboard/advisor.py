@@ -97,7 +97,7 @@ async def _target_facts(user: dict, fx: Facts, f: c.Filters):
     rows = sorted(({"id": uid, "name": r["name"], "target": r["target_minor"],
                     "actual": (by_rep.get(uid) or {}).get("php_minor", 0)} for uid, r in reps.items()),
                   key=lambda x: x["actual"] - x["target"])
-    for r in rows[:3]:
+    for r in [x for x in rows if not x["name"].startswith("Test ")][:3]:  # SVC-07: leave test accounts out of answers
         if r["actual"] < r["target"]:
             fx.rec("REP", c.source("rep", r["id"], r["name"]),
                    f"{r['name']}: actual {c.peso(r['actual'])}; target {c.peso(r['target'])}; "

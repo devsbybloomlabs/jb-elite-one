@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtWhole, localToday } from "@/lib/format";
@@ -56,7 +57,7 @@ function Range({ worst, likely, best, target }) {
 }
 
 export default function Forecast() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState(today());
   const [dimension, setDimension] = useState("customer");
@@ -99,7 +100,8 @@ export default function Forecast() {
       <DataTable rows={data?.rows?.map((r) => ({ ...r, id: r.key }))} loading={loading}
         empty="Nothing forecast for this period yet."
         columns={[
-          { key: "label", label: DIMENSIONS.find((d) => d.value === dimension)?.label || "Key" },
+          { key: "label", label: DIMENSIONS.find((d) => d.value === dimension)?.label || "Key",
+            render: (r) => (dimension === "customer" && can("sales") && r.key ? <Link to={`/sales/customers/${encodeURIComponent(r.key)}`} className="text-white hover:underline">{r.label}</Link> : r.label) },
           { key: "actual", label: "Actual", className: "text-right", render: (r) => <span className="tabular-nums">{php(r.actual_minor)}</span> },
           { key: "worst", label: "Worst", className: "text-right", render: (r) => <span className="tabular-nums">{php(r.worst_minor)}</span> },
           { key: "likely", label: "Most likely", className: "text-right", render: (r) => <span className="tabular-nums font-semibold text-jb-soft">{php(r.most_likely_minor)}</span> },

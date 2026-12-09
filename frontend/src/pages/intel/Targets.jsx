@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
-import { fmtMoney } from "@/lib/format";
+import { fmtCompact, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
@@ -43,7 +43,7 @@ export default function Targets() {
                 </div>
                 <div className="text-right text-sm">
                   <p className="text-white">Score <span className="tabular-nums font-semibold">{r.score}</span></p>
-                  <p className="text-xs text-white/50">Est. {fmtMoney(r.est_value_php_minor, "PHP")}</p>
+                  <p className="text-xs text-white/50" title={fmtMoney(r.est_value_php_minor, "PHP")}>Est. {fmtCompact(r.est_value_php_minor, "PHP")}</p>
                 </div>
               </div>
               <p className="mt-2 text-xs text-white/50">Why: {r.reasons.join("; ")}</p>

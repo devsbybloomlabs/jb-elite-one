@@ -5,6 +5,15 @@ Both read only the prompt the code built (facts block / email text) and copy fig
 import re
 
 
+def _due_words(days) -> str:
+    """"12 days left" or "1549 days overdue", never a negative count of days left (SVC-16)."""
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        return "no date"
+    return f"{-days} days overdue" if days < 0 else f"{days} days left"
+
+
 def _field(prompt: str, name: str) -> str:
     m = re.search(rf"^{re.escape(name)}:[ \t]*(.*)$", prompt, re.M)
     return m.group(1).strip() if m else ""
@@ -53,7 +62,7 @@ def diagnosis(prompt: str) -> dict:
             causes.append({"cause": f"Wear on {worn[0]['_head']} ({(worn[0].get('_extra') or [''])[0]})",
                            "confidence": 0.7,
                            "evidence": f"{worn[0]['_head']} due {worn[0].get('due')} "
-                                       f"({worn[0].get('days_left')} days left) while PPJ fell {drop:g}%"})
+                                       f"({_due_words(worn[0].get('days_left'))}) while PPJ fell {drop:g}%"})
         if not steps:
             onsite = True  # deterioration with no remote fix in the catalogue needs hands on the machine
     if latest is not None and latest < ppj_min:

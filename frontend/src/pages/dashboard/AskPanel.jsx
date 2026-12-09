@@ -4,7 +4,7 @@ import { ArrowRight, Sparkles } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-const SUGGESTIONS = ["Why are sales below target?", "Which orders are late?", "How are collections and cash?", "What should I focus on?", "Open quotations"];
+const SUGGESTIONS = ["Why are sales below target?", "Which orders are late?", "How are collections and cash?", "What should I focus on?", "Which quotations are still open?"];
 const MODULE = { sales_order: "logistics", quotation: "sales", opportunity: "sales", customer: "sales", rep: "kpi", purchase_order: "purchasing",
   invoice: "finance", supplier_invoice: "finance", ticket: "service", service_report: "service", visit: "field", machine: "service", inventory_item: "inventory" };
 
@@ -42,7 +42,8 @@ export default function AskPanel() {
           <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="min-h-9 shrink-0 whitespace-nowrap rounded-full bg-white/5 px-3.5 py-1 text-xs text-white/60 hover:bg-white/10 hover:text-white sm:min-h-0 sm:shrink">{s}</button>
         ))}
       </div>
-      {res && (
+      {busy && <p role="status" className="mt-3 text-sm text-white/55">Looking through the records...</p>}
+      {res && !busy && (
         <div className="mt-3 space-y-3 rounded-xl bg-inset p-3">
           <p role="status" className="text-sm leading-relaxed text-white/85">{res.answer}</p>
           {res.recommendations?.length > 0 && (

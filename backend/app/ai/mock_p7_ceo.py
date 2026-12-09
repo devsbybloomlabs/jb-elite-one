@@ -90,6 +90,9 @@ def advice(prompt: str) -> dict:
     parts, cited = [], []
     if "target" in topics:
         p, c = _target_answer(heads, recs)
+        q = re.search(r"^Question: (.+)$", prompt, re.M)
+        if heads.get("GAP bookings", "").startswith("above") and q and re.search(r"\b(below|short|behind|under|miss)", q.group(1), re.I):
+            p.insert(0, "Sales are not below target overall.")  # SVC-07: say so when the question's premise is false
         parts += p
         cited += c
     for t in topics:

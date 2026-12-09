@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ExternalLink, RefreshCw, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtCompact, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, PageHeader, Select } from "@/components/ui";
@@ -42,13 +42,13 @@ export default function Markets() {
       <Alert>{m.error || t.error}</Alert>
       <DataTable rows={m.data?.items} loading={m.loading} rowKey="country" empty="No market data yet."
         columns={[
-          { key: "name", label: "Country", render: (r) => (<><span className="text-white">{r.name}</span>{r.untapped && <span className="ml-2"><Badge tone="amber">Untapped</Badge></span>}</>) },
+          { key: "name", label: "Country", render: (r) => (<span className="flex flex-wrap items-center gap-2"><span className="text-white">{r.name}</span>{r.untapped && <Badge tone="amber">Untapped</Badge>}</span>) },
           { key: "customers", label: "Customers", render: (r) => <span className="tabular-nums">{r.customers}</span> },
           { key: "prospects", label: "Prospects", render: (r) => <span className="tabular-nums">{r.prospects}</span> },
           { key: "competitor_units", label: "Competitor units", render: (r) => <span className="tabular-nums">{r.competitor_units}</span> },
           { key: "our_share_pct", label: "Our share", render: (r) => (r.our_share_pct == null ? "-" : `${r.our_share_pct}%`) },
           { key: "signals", label: "News (12 mo)", render: (r) => <span className="tabular-nums">{r.signals}</span> },
-          { key: "est_potential_php_minor", label: "Est. potential", render: (r) => <span className="whitespace-nowrap tabular-nums">{fmtMoney(r.est_potential_php_minor, "PHP")}</span> },
+          { key: "est_potential_php_minor", label: "Est. potential", render: (r) => <span className="whitespace-nowrap tabular-nums" title={fmtMoney(r.est_potential_php_minor, "PHP")}>{fmtCompact(r.est_potential_php_minor, "PHP")}</span> },
         ]} />
       {m.data && <p className="mt-2 text-xs text-white/45">Placeholder estimate until JB Elite sets its own: {m.data.formula}. Our share = our installed handlers against competitor units on record.</p>}
       <Card title="Market trends" className="mt-5"

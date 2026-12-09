@@ -117,7 +117,7 @@ async def department_dashboard(user: dict, period: str | None, company_id: str |
     return {"period": p, "company_id": company_id, "department": department,
             "sales": {**m.finish_sales(total), "target_php_minor": tgt, "attainment_pct": pct(total["po_php_minor"], tgt)},
             "service": _sum_engineers(perf), "people": _sum_attendance(perf), "departments": depts,
-            "top_reps": [r for r in reps if r["target_php_minor"] or r["pos"]][:5], "currency": "PHP"}
+            "top_reps": [r for r in reps if (r["target_php_minor"] or r["pos"]) and not str(r.get("label") or "").startswith("Test ")][:5], "currency": "PHP"}
 
 
 @api.get("/people")

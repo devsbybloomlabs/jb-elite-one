@@ -23,7 +23,7 @@ export default function Intel() {
         { to: "/intel/competitors", label: "Competitors" },
         { to: "/intel/comparison", label: "Comparison" },
         { to: "/intel/markets", label: "Markets" },
-        { to: "/intel/targets", label: "Targets" },
+        { to: "/intel/targets", label: "Target accounts" },
         { to: "/intel/briefs", label: "Briefs" },
       ]} />
       <Routes>

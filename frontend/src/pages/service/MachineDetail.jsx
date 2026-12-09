@@ -205,7 +205,7 @@ function DiagnosisCard({ serial, last, onDone }) {
           )}
           {d.remote_fix_steps.length > 0 && (
             <div>
-              <h3 className="mb-1 font-semibold">Remote fix steps</h3>
+              <h3 className="mb-1 font-semibold">{d.onsite_needed ? "Remote steps to try before the visit" : "Remote fix steps"}</h3>
               <ol className="list-decimal space-y-1 pl-5 text-white/80">{d.remote_fix_steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
             </div>
           )}
@@ -301,7 +301,7 @@ export default function MachineDetail() {
           ["Next PM", data.pm?.next_due ? fmtDay(data.pm.next_due) : "Not scheduled"],
           ["Latest PPJ", num(data.latest?.ppj, 0)],
           ["Last reading", data.latest?.at ? fmtDateTime(data.latest.at) : "-"],
-          ["Last alarms", data.latest?.alarms?.length ? data.latest.alarms.join(", ") : "-"],
+          ["Alarms in last reading", data.latest?.alarms?.length ? data.latest.alarms.join(", ") : "None"],
         ]} />
       </Card>
       <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
