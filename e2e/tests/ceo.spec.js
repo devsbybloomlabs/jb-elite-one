@@ -54,12 +54,12 @@ test.describe("P7 CEO view", () => {
     await pick(page, "Period", "Year");
     await expect(head.getByRole("heading", { name: new RegExp(`^${new Date().getFullYear()} `) })).toBeVisible();
     await pick(page, "Country", "PH");
-    await expect(head.getByRole("heading", { name: /JBE-PH/ })).toBeVisible();
+    await expect(head.getByRole("heading", { name: /JB Elite Philippines/ })).toBeVisible();  // company names, not codes (PLAT-23)
     const perf = page.getByRole("region", { name: "Performance" });
     await perf.getByRole("tab", { name: "By company" }).click();
     await expect(perf.getByRole("cell", { name: "JB Elite Philippines" })).toBeVisible();
     await expect(perf.getByRole("cell", { name: "JB Elite Thailand" })).toHaveCount(0);
-    await pick(page, "Product line", "kit");
+    await pick(page, "Product line", "Kit");
     await expect(head.getByText(/Targets are set per rep/)).toBeVisible();
     await expect(head.getByTestId("headline-bookings").getByText("not set")).toBeVisible();
   });

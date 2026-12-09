@@ -43,7 +43,7 @@ test.describe("Sales forecast", () => {
     await expect(totals.getByText("Worst case")).toBeVisible();
     await expect(page.getByRole("cell", { name: "Handler", exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: "Kit", exact: true })).toBeVisible();
-    await expect(page.getByText(`${year}-04-01 to ${year}-06-30`)).toBeVisible();
+    await expect(page.getByText(`Apr 1, ${year} to Jun 30, ${year}`)).toBeVisible();  // dates in words (PLAT-23)
     const dl = page.waitForEvent("download");
     await page.getByRole("button", { name: "CSV" }).click();
     expect((await dl).suggestedFilename()).toBe(`forecast-quarter-${year}-04-01-product_line.csv`);
@@ -85,7 +85,7 @@ test.describe("Sales forecast", () => {
     for (const box of await card.getByRole("checkbox").all()) await box.uncheck();
     await action.getByRole("checkbox").check();
     await card.getByRole("button", { name: "Create tasks" }).click();
-    await expect(page.getByText(/1 task\(s\) created for Paolo Garcia|already created for this period|Sent for review/)).toBeVisible();
+    await expect(page.getByText(/1 task created for Paolo Garcia|already created for this period|Sent for review/)).toBeVisible();
   });
 
   test("FCT-06 cross-sell candidate becomes one opportunity", async ({ page, request }) => {
