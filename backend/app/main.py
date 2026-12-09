@@ -44,6 +44,7 @@ from app.modules.meta.router import router as meta_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.today.router import router as today_router
+from app.modules.today.studio import router as studio_router
 from app.modules.export.router import router as export_router
 from app.modules.files.router import router as files_router
 from app.modules.fx.router import router as fx_router
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     api.include_router(admin_integrations_router)
     api.include_router(dashboard_router)
     api.include_router(today_router)
+    api.include_router(studio_router)
     api.include_router(fx_router)
     api.include_router(notifications_router)
     api.include_router(approvals_router)

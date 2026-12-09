@@ -37,6 +37,7 @@ const Help = lazy(() => import("@/pages/help/Help"));
 const HomeFeed = lazy(() => import("@/pages/home/Home"));
 const TagPage = lazy(() => import("@/pages/home/TagPage"));
 const Today = lazy(() => import("@/pages/today/Today"));
+const Studio = lazy(() => import("@/pages/today/Studio"));
 
 function Splash() {
   return <div className="board-glow grid min-h-screen place-items-center text-sm text-white/40">Loading…</div>;
@@ -100,6 +101,7 @@ export default function App() {
               <Route index element={<Home />} />
               <Route path="home" element={<HomeFeed />} />
               <Route path="today" element={<Today />} />
+              <Route path="today/studio" element={<Studio />} />
               <Route path="tags/:slug" element={<TagPage />} />
               <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
               <Route path="sales/*" element={<Guard module="sales"><Sales /></Guard>} />

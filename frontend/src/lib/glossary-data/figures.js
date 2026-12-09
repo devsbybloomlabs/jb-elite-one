@@ -15,6 +15,7 @@ const DATA = {
   "deals waiting on you": ["Quotations and quoted deals where the next move is yours.", "Drafts not sent, approved quotations not sent, sent quotations with a follow-up due (rule quote_follow_up_days) and quoted deals gone quiet.", "Do the step the line names, oldest first."],
   "quotations waiting on you": ["The oldest quotations whose next step is yours.", "Same rules as Deals waiting on you, top three.", "Open it and do the step it names."],
   "tasks due": ["Your unfinished tasks due today or already late.", "Tasks assigned to you with a due time before tonight.", "Finish them, or move the due date if it changed."],
+  "your summary": ["This period against the one before: what moved, what to watch and the records it counted.", "Counts from the same records as the module pages (deals, quotations, visits, tickets, your tasks and sign-offs), only for modules you can open. JB AI may reword the headline but never the numbers.", "Open a line to see the list behind it."],
   "what needs you": ["At most three things that need you now, most urgent first.", "Comes from your approvals, late visits, quotations and tasks; each opens the one record.", "Work down the list; the rest wait on their pages."],
   // ---- Home ----
   "unfinished tasks": ["Tasks assigned to you that are not completed or abandoned.", "Counts not started, in progress and on hold.", "Open The Desk > Tasks and finish or reschedule the oldest first. Mark a task on hold if you are waiting on someone."],

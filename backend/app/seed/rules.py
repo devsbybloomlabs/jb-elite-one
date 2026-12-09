@@ -150,8 +150,9 @@ async def seed_rules(db):
     from app.modules.admin.rules import seed_rules as admin_rules
     from app.modules.geo.place import seed_rules as place_rules
     from app.core.offline import seed_rules as offline_rules
+    from app.modules.today.studio import seed_rules as lead_digest_rules
     for fn in (place_rules, admin_rules, hr_rules, expense_rules, kpi_rules, service_rules, intel_rules, portal_rules, marketing_rules,
-               website_rules, mobile_rules, activity_rules, statutory_rules, books_rules, privacy_rules, face_rules, offline_rules):
+               website_rules, mobile_rules, activity_rules, statutory_rules, books_rules, privacy_rules, face_rules, offline_rules, lead_digest_rules):
         await fn(db)
     # authority matrix stored before P4/P5 lacks the newer doc types; add them without touching edited ones
     auth = await db.rules.find_one({"_id": "authority_matrix"}, {"value": 1})

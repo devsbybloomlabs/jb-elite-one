@@ -45,8 +45,16 @@ async def assemble(user: dict, screen: dict) -> dict:
 
 @router.get("")
 async def today(user: dict = Depends(current_user)):
+    from app.modules.today.studio import first_view, is_lead
     role, screen = registry.screen_for(user)
-    return {"role": role, **await assemble(user, screen)}
+    view = await first_view(user) if await is_lead(user) else None
+    if view:  # P21 I: a lead chose one of their studio views as the first screen; needs and shortcuts stay the role's
+        screen = {**screen, **{k: v for k, v in view.items() if k in ("title", "figures", "lists") and v},
+                  "needs": view["needs"] or screen.get("needs", [])}
+    out = {"role": role, **await assemble(user, screen)}
+    if view:
+        out["view_id"] = view["view_id"]
+    return out
 
 
 @router.get("/sections")

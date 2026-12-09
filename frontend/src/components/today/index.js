@@ -4,3 +4,4 @@ export { default as NeedsYou } from "./NeedsYou";
 export { default as Shortcuts } from "./Shortcuts";
 export { CountUp } from "./useCountUp";
 export { TodayList, TodayLists } from "./TodayList";
+export { default as SummaryCard } from "./SummaryCard";
