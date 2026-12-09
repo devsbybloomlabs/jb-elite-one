@@ -41,17 +41,18 @@ test.describe("EXP-08 authority matrix and PLT-07 audit", () => {
     await page.getByLabel("Search approvals").fill(title);  // the dev DB piles up hundreds of approvals
     await page.getByRole("cell", { name: title }).click();
     await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("Finance Manager").first()).toBeVisible();
+    // a decision waits a few seconds behind an Undo toast before it is sent
+    await expect(page.getByText(`Approved: ${title}`)).toBeVisible();
+    await expect.poll(async () => (await qa.get(`/approvals/${created.body.id}`)).body.steps[0].status, { timeout: 20_000 }).toBe("approved");
 
     const fin = await (await browser.newContext()).newPage(); // separate session for the second approver
     await loginAs(fin, request, "usr_fin", `/approvals/${created.body.id}`);
     await fin.getByRole("button", { name: "Reject" }).click();
-    await expect(fin.getByRole("alert")).toContainText("Give a reason");
+    await expect(fin.getByText(/Say why you are rejecting/)).toBeVisible();
     await fin.getByLabel("Comment (required to reject)").fill("Looks fine");
     await fin.getByRole("button", { name: "Approve" }).click();
-    await expect(fin.getByText("approved").first()).toBeVisible();
+    await expect.poll(async () => (await qa.get(`/approvals/${created.body.id}`)).body.status, { timeout: 20_000 }).toBe("approved");
     await fin.context().close();
-    expect((await qa.get(`/approvals/${created.body.id}`)).body.status).toBe("approved");
   });
 
   test("requester can't approve their own request", async ({ request }) => {

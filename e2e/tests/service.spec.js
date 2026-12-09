@@ -26,8 +26,8 @@ test.describe("P6 service", () => {
     await expect(page.getByRole("heading", { name: "Service tickets" })).toBeVisible();
     await page.getByRole("button", { name: "New ticket" }).click();
     const dlg = page.getByRole("dialog");
-    await dlg.getByLabel("Find customer").fill("Laguna");
-    await dlg.getByLabel("Customer", { exact: true }).click();
+    await dlg.getByRole("button", { name: "Customer", exact: true }).click();
+    await page.getByPlaceholder("Search customer name or code").last().fill("Laguna");
     await page.getByRole("option", { name: new RegExp(CUSTOMER.name) }).click();
     await dlg.getByLabel("Machine", { exact: true }).click();
     await page.getByRole("option", { name: new RegExp(CUSTOMER.serial) }).click();

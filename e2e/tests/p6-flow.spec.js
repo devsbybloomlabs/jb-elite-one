@@ -18,8 +18,8 @@ test("P6 flow SVC-01 SVC-02 SVC-03 SVC-05 SVC-06 SVC-07 SVC-09: ticket to dispat
   await loginAs(page, request, "usr_svcmgr", "/service");
   await page.getByRole("button", { name: "New ticket" }).click();
   const dlg = page.getByRole("dialog");
-  await dlg.getByLabel("Find customer").fill("Laguna");
-  await dlg.getByLabel("Customer", { exact: true }).click();
+  await dlg.getByRole("button", { name: "Customer", exact: true }).click();
+  await page.getByPlaceholder("Search customer name or code").last().fill("Laguna");
   await page.getByRole("option", { name: new RegExp(CUSTOMER.name) }).click();
   await dlg.getByLabel("Machine", { exact: true }).click();
   await page.getByRole("option", { name: new RegExp(CUSTOMER.serial) }).click();

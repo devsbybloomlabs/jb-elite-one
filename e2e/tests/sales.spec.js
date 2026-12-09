@@ -66,7 +66,8 @@ test.describe("Sales & CRM", () => {
     await mgr.getByLabel("Search approvals").fill(qno);  // the dev DB piles up hundreds of approvals
     await mgr.getByRole("cell", { name: /3% below list/ }).first().click();
     await mgr.getByRole("button", { name: "Approve" }).click();
-    await expect(mgr.getByText("approved").first()).toBeVisible();
+    await expect(mgr.getByText(/^Approved: /)).toBeVisible();
+    await mgr.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
     await ctx.close();
 
     await page.goto(quoteUrl);
