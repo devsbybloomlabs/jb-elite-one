@@ -4,8 +4,8 @@
 1601-EQ and 2307 from the expanded withholding register (`bir_ewt`: the books keep no EWT of their own yet), 2550Q from
 the sales invoices, credit notes and the Input VAT account, 1702Q from the profit and loss. Each filled form returns its
 items with number, value, whether the value is computed or overridden, the sources it came from and a list of gaps
-(missing TIN, RDO and so on). The item numbers and layouts are PLACEHOLDERS until JB Elite's accountant confirms them
-against the current BIR forms.
+(missing TIN, RDO and so on). Item numbers, labels and the paper layout (bir_sheets.py) follow the official BIR forms; the
+company details and rates that feed them are still PLACEHOLDERS until JB Elite's accountant confirms them.
 
 A form instance is (company, form, period, subject). Saving it as a draft stores manual overrides only; the figures are
 recomputed on every open, and totals follow an overridden item. Marking it filed freezes a snapshot, so later payroll
@@ -27,6 +27,7 @@ from app.core.rbac import require
 from app.modules.common import actor, ensure_company
 from app.modules.finance import ledger
 from app.modules.finance.bir_render import render_csv, render_pdf, render_xlsx
+from app.modules.finance.bir_sheets import build_sheet
 from app.modules.finance.common import ACC, company
 from app.modules.hr import statutory_reports as payroll_reports
 
@@ -270,6 +271,13 @@ async def _assert_open(company_id: str, on: str):
 
 
 # ---------- form building blocks ----------
+# Item numbers, labels and parts follow the official BIR forms (bir.gov.ph): 1601-C, 1604-C, 0619-E, 1601-EQ and 1702Q
+# (January 2018), 2307 (January 2018 ENCS), 2316 (September 2021 ENCS) and 2550Q (January 2023 ENCS). bir_sheets.py draws
+# them on paper. Items the official form has but the books cannot supply stay 0 or empty and can be typed in.
+
+P1 = "Part I - Background Information"
+YES, NO = "Yes", "No"
+
 
 def fld(part: str, no, key: str, label: str, kind: str, calc, note: str | None = None) -> dict:
     return {"part": part, "no": str(no), "key": key, "label": label, "kind": kind, "calc": calc, "note": note}
@@ -279,34 +287,46 @@ def _v(v: dict, k: str) -> int:
     return int(v.get(k) or 0)
 
 
-def _header(c: dict, start_no: int, period_fields: list[dict]) -> list[dict]:
-    cfg, part, n = c["cfg"], "Part I  Background information", start_no
-    out = list(period_fields)
-    tin = " ".join(x for x in (cfg["tin"], cfg["branch_code"]) if x) if cfg["tin"] else ""
-    for key, label, val in (("tin", "TIN", tin), ("rdo", "RDO code", cfg["rdo_code"]), ("agent_name", "Withholding agent's name", cfg["registered_name"]),
-                            ("address", "Registered address", cfg["address"]), ("zip", "ZIP code", cfg["zip_code"]),
-                            ("phone", "Contact number", cfg["phone"]), ("email", "Email address", cfg["email"]),
-                            ("category", "Category of withholding agent", cfg["agent_category"].capitalize())):
-        out.append(fld(part, n, key, label, "text", val, "From Company details"))
-        n += 1
-    return out
+def _yn(b) -> str:
+    return YES if b else NO
+
+
+def _tin_text(cfg: dict) -> str:
+    """9 digits, then the 5-digit branch code, as BIR writes a TIN: 123-456-789-00000."""
+    d = re.sub(r"\D", "", cfg["tin"] or "")
+    if not d:
+        return ""
+    d = d[:9].ljust(9, "0")
+    b = re.sub(r"\D", "", cfg["branch_code"] or "") or "0"
+    return f"{d[:3]}-{d[3:6]}-{d[6:9]}-{b[-5:].zfill(5)}"
+
+
+def _background(c: dict, nums: dict, labels: dict | None = None, part: str = P1) -> list[dict]:
+    """Part I items shared by the withholding returns. `nums` maps key to the form's own item number."""
+    cfg, lab = c["cfg"], {"tin": "Taxpayer Identification Number (TIN)", "rdo": "RDO Code", "agent_name": "Withholding Agent's Name", "address": "Registered Address",
+                          "zip": "ZIP Code", "phone": "Contact Number", "email": "Email Address", "category": "Category of Withholding Agent", **(labels or {})}
+    val = {"tin": _tin_text(cfg), "rdo": cfg["rdo_code"], "agent_name": cfg["registered_name"], "address": cfg["address"], "zip": cfg["zip_code"],
+           "phone": cfg["phone"], "email": cfg["email"], "category": cfg["agent_category"].capitalize()}
+    return [fld(part, nums[k], k, lab[k], "text", val[k], "From Company details") for k in nums]
 
 
 def _period_fields(c: dict) -> list[dict]:
-    p, part = c["p"], "Part I  Background information"
+    p = c["p"]
     if c["freq"] == MONTHLY:
-        return [fld(part, 1, "period", "For the month (MM/YYYY)", "text", f"{p['months'][0][5:7]}/{p['year']}")]
+        return [fld(P1, 1, "period", "For the Month (MM/YYYY)", "text", f"{p['months'][0][5:7]}/{p['year']}")]
     if c["freq"] == QUARTERLY:
-        return [fld(part, 1, "year", "For the year", "text", str(p["year"])), fld(part, 2, "quarter", "Quarter", "text", c["period"][-1]),
-                fld(part, 3, "from", "From", "date", p["start"]), fld(part, 4, "to", "To", "date", p["end"])]
-    return [fld(part, 1, "year", "For the year", "text", str(p["year"]))]
+        return [fld(P1, 1, "year", "For the Year", "text", str(p["year"])), fld(P1, 2, "quarter", "Quarter", "text", ("1st", "2nd", "3rd", "4th")[int(c["period"][-1]) - 1])]
+    return [fld(P1, 1, "year", "For the Year", "text", str(p["year"]))]
 
 
-def _penalties(part: str, n: int, due_key: str, prefix: str = "") -> list[dict]:
-    return [fld(part, n, f"{prefix}surcharge", "Add: surcharge", "money", 0, "Only if filed late (PLACEHOLDER 0)"),
-            fld(part, n + 1, f"{prefix}interest", "Add: interest", "money", 0), fld(part, n + 2, f"{prefix}compromise", "Add: compromise", "money", 0),
-            fld(part, n + 3, f"{prefix}penalties", "Total penalties", "money", lambda v: _v(v, f"{prefix}surcharge") + _v(v, f"{prefix}interest") + _v(v, f"{prefix}compromise")),
-            fld(part, n + 4, f"{prefix}total_due", "Total amount still due", "money", lambda v: _v(v, due_key) + _v(v, f"{prefix}penalties"))]
+def _penalties(part: str, n, due_key: str, prefix: str = "", suffix: str = "", sum_from: str | None = None, total_label: str = "") -> list[dict]:
+    """Surcharge, interest, compromise, their total and the grand total, numbered n.. (or 17A.. when suffix is set)."""
+    nn = (lambda i: f"{n}{'ABCD'[i]}") if suffix else (lambda i: str(int(n) + i))
+    t_no = nn(3) if suffix else str(int(n) + 3)
+    return [fld(part, nn(0), f"{prefix}surcharge", "Surcharge", "money", 0, "Only if filed late (PLACEHOLDER 0)"),
+            fld(part, nn(1), f"{prefix}interest", "Interest", "money", 0), fld(part, nn(2), f"{prefix}compromise", "Compromise", "money", 0),
+            fld(part, t_no, f"{prefix}penalties", f"Total Penalties (Sum of Items {sum_from})", "money", lambda v: _v(v, f"{prefix}surcharge") + _v(v, f"{prefix}interest") + _v(v, f"{prefix}compromise")),
+            fld(part, int(n) + 4 if not suffix else str(int(n) + 1), f"{prefix}total_due", total_label, "money", lambda v: _v(v, due_key) + _v(v, f"{prefix}penalties"))]
 
 
 def _gap(gaps: list, key: str, msg: str, where: str = "settings"):
@@ -322,27 +342,34 @@ async def _months_of_ewt(company_id: str, start: str, end_x: str) -> list[dict]:
 async def build_1601c(c: dict) -> dict:
     s = await payroll_reports.monthly_1601c(c["user"], c["company_id"], c["period"])
     comp, contrib, other_nt = s["total_compensation_minor"], s["statutory_contributions_minor"], s["non_taxable_minor"]
-    part2 = "Part II  Computation of tax"
-    f = _header(c, 2, _period_fields(c)) + [
-        fld(part2, 10, "atc", "Alphanumeric tax code (ATC)", "text", "WW010", "Compensation, other than minimum wage earners"),
-        fld(part2, 15, "total_comp", "Total amount of compensation", "money", comp, "Payslip earnings; reimbursements are not compensation, commissions are"),
-        fld(part2, 16, "smw", "Statutory minimum wage earners", "money", 0, "Not tracked; enter by hand if any"),
-        fld(part2, 17, "mwe_other", "Holiday, overtime, night differential and hazard pay of minimum wage earners", "money", 0),
-        fld(part2, 18, "thirteenth", "13th month pay and other benefits (tax-exempt part)", "money", 0, "Enter in the month it is paid"),
-        fld(part2, 19, "de_minimis", "De minimis benefits", "money", 0),
-        fld(part2, 20, "contrib", "SSS, GSIS, PhilHealth, HDMF and union dues (employee share)", "money", contrib, "Employee contributions on the payslips"),
-        fld(part2, 21, "other_nontaxable", "Other non-taxable compensation", "money", other_nt, "Earnings flagged non-taxable on the payslips"),
-        fld(part2, 22, "total_nontaxable", "Total non-taxable compensation", "money",
-            lambda v: sum(_v(v, k) for k in ("smw", "mwe_other", "thirteenth", "de_minimis", "contrib", "other_nontaxable"))),
-        fld(part2, 23, "taxable", "Total taxable compensation", "money", lambda v: max(0, _v(v, "total_comp") - _v(v, "total_nontaxable"))),
-        fld(part2, 24, "tax_required", "Tax required to be withheld (as withheld on the payslips)", "money", s["tax_withheld_minor"]),
-        fld(part2, 25, "adjustment", "Add: adjustment from the previous month", "money", 0),
-        fld(part2, 26, "tax_remit", "Tax required to be remitted", "money", lambda v: _v(v, "tax_required") + _v(v, "adjustment")),
-        fld(part2, 27, "prev_remit", "Less: tax remitted in the return previously filed (if amended)", "money", 0),
-        fld(part2, 28, "other_pay", "Less: other payments made", "money", 0),
-        fld(part2, 29, "total_pay", "Total tax payments", "money", lambda v: _v(v, "prev_remit") + _v(v, "other_pay")),
-        fld(part2, 30, "still_due", "Tax still due / (overpayment)", "money", lambda v: _v(v, "tax_remit") - _v(v, "total_pay"))]
-    f += _penalties(part2, 31, "still_due")
+    p2 = "Part II - Computation of Tax"
+    f = (_period_fields(c) + [fld(P1, 2, "amended", "Amended Return?", "text", NO), fld(P1, 3, "any_tax", "Any Taxes Withheld?", "text", _yn(s["tax_withheld_minor"] > 0)),
+                              fld(P1, 4, "sheets", "Number of Sheet/s Attached", "text", "0"), fld(P1, 5, "atc", "ATC", "text", "WW010", "Compensation, other than minimum wage earners")]
+         + _background(c, {"tin": 6, "rdo": 7, "agent_name": 8, "address": 9, "zip": "9A", "phone": 10, "category": 11, "email": 12},
+                       {"agent_name": "Withholding Agent's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)"})
+         + [fld(P1, 13, "relief", "Are there payees availing of tax relief under Special Law or International Tax Treaty?", "text", NO),
+            fld(P1, "13A", "relief_spec", "If yes, specify", "text", ""),
+            fld(p2, 14, "total_comp", "Total Amount of Compensation", "money", comp, "Payslip earnings; reimbursements are not compensation, commissions are"),
+            fld(p2, 15, "smw", "Statutory Minimum Wage for Minimum Wage Earners (MWEs)", "money", 0, "Not tracked; enter by hand if any"),
+            fld(p2, 16, "mwe_other", "Holiday Pay, Overtime Pay, Night Shift Differential Pay, Hazard Pay (for MWEs only)", "money", 0),
+            fld(p2, 17, "thirteenth", "13th Month Pay and Other Benefits", "money", 0, "Enter in the month it is paid"),
+            fld(p2, 18, "de_minimis", "De Minimis Benefits", "money", 0),
+            fld(p2, 19, "contrib", "SSS, GSIS, PHIC, HDMF Mandatory Contributions & Union Dues (employee's share only)", "money", contrib, "Employee contributions on the payslips"),
+            fld(p2, 20, "other_nontaxable", "Other Non-Taxable Compensation (specify)", "money", other_nt, "Earnings flagged non-taxable on the payslips"),
+            fld(p2, 21, "total_nontaxable", "Total Non-Taxable Compensation (Sum of Items 15 to 20)", "money",
+                lambda v: sum(_v(v, k) for k in ("smw", "mwe_other", "thirteenth", "de_minimis", "contrib", "other_nontaxable"))),
+            fld(p2, 22, "taxable", "Total Taxable Compensation (Item 14 Less Item 21)", "money", lambda v: max(0, _v(v, "total_comp") - _v(v, "total_nontaxable"))),
+            fld(p2, 23, "not_subject", "Less: Taxable compensation not subject to withholding tax (for employees, other than MWEs, receiving P250,000 & below for the year)", "money", 0,
+                "Payroll withholds on the payslip; enter by hand if some employees were not withheld on"),
+            fld(p2, 24, "net_taxable", "Net Taxable Compensation (Item 22 Less Item 23)", "money", lambda v: max(0, _v(v, "taxable") - _v(v, "not_subject"))),
+            fld(p2, 25, "tax_required", "Total Taxes Withheld", "money", s["tax_withheld_minor"], "As withheld on the payslips"),
+            fld(p2, 26, "adjustment", "Add/(Less): Adjustment of Taxes Withheld from Previous Month/s (From Part IV-Schedule 1, Item 4)", "money", 0),
+            fld(p2, 27, "tax_remit", "Taxes Withheld for Remittance (Sum of Items 25 and 26)", "money", lambda v: _v(v, "tax_required") + _v(v, "adjustment")),
+            fld(p2, 28, "prev_remit", "Less: Tax Remitted in Return Previously Filed, if this is an amended return", "money", 0),
+            fld(p2, 29, "other_pay", "Other Remittances Made (specify)", "money", 0),
+            fld(p2, 30, "total_pay", "Total Tax Remittances Made (Sum of Items 28 and 29)", "money", lambda v: _v(v, "prev_remit") + _v(v, "other_pay")),
+            fld(p2, 31, "still_due", "Tax Still Due/(Over-remittance) (Item 27 Less Item 30)", "money", lambda v: _v(v, "tax_remit") - _v(v, "total_pay"))]
+         + _penalties(p2, 32, "still_due", sum_from="32 to 34", total_label="TOTAL AMOUNT STILL DUE/(Over-remittance) (Sum of Items 31 and 35)"))
     gaps: list = []
     if not s["employees"]:
         gaps.append({"key": "no_payslips", "message": "No approved or paid payslips for this month, so every figure is zero.", "where": "hr"})
@@ -367,16 +394,25 @@ async def build_1604c(c: dict) -> dict:
     for m in c["p"]["months"]:
         s = await payroll_reports.monthly_1601c(c["user"], c["company_id"], m)
         monthly.append({"month": m, "employees": s["employees"], "comp": s["total_compensation_minor"], "tax": s["tax_withheld_minor"]})
-    part2 = "Part II  Summary of remittances"
-    f = _header(c, 2, _period_fields(c)) + [
-        fld(part2, 10, "employees", "Total number of employees with compensation in the year", "int", len(alpha)),
-        fld(part2, 11, "total_comp", "Total compensation paid", "money", sum(a["gross"] for a in alpha)),
-        fld(part2, 12, "total_nontaxable", "Total non-taxable compensation (including employee contributions)", "money", sum(a["non_taxable"] for a in alpha)),
-        fld(part2, 13, "total_taxable", "Total taxable compensation", "money", lambda v: max(0, _v(v, "total_comp") - _v(v, "total_nontaxable"))),
-        fld(part2, 14, "total_tax", "Total taxes withheld (per payslips)", "money", sum(a["tax"] for a in alpha)),
-        fld(part2, 15, "remitted", "Total taxes remitted on the 12 monthly 1601-C returns", "money", sum(m["tax"] for m in monthly)),
-        fld(part2, 16, "diff", "Difference: still to remit / (over-remitted)", "money", lambda v: _v(v, "total_tax") - _v(v, "remitted")),
-        fld(part2, 17, "thirteenth_memo", "Memo: 13th month pay computed from basic pay", "money", sum(a["thirteenth"] for a in alpha))]
+    p2, wk = "Part II - Summary of Remittances per BIR Form No. 1601-C", "Working figures (not on the paper form)"
+    total_tax = sum(a["tax"] for a in alpha)
+    remitted = sum(m["tax"] for m in monthly)
+    f = (_period_fields(c) + [fld(P1, 2, "amended", "Amended Return?", "text", NO), fld(P1, 3, "sheets", "Number of Sheet/s Attached", "text", "0")]
+         + _background(c, {"tin": 4, "rdo": 5, "agent_name": 6, "address": 7, "zip": "7A", "category": 8, "phone": 9, "email": 10},
+                       {"agent_name": "Withholding Agent's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)"})
+         + [fld(P1, "8A", "top_agent", "If private, top withholding agent?", "text", NO),
+            fld(P1, 11, "refunded", "In case of overwithholding/overremittance after the year-end adjustments on compensation, have you released the refund/s to your employee/s?", "text", NO),
+            fld(P1, "11A", "refund_date", "If Yes, specify the date of refund (MM/DD/YYYY)", "text", ""),
+            fld(P1, 12, "overremit", "Total amount of overremittance on Tax withheld under compensation", "money", max(0, remitted - total_tax),
+                "Taxes remitted on the 12 monthly 1601-C returns less taxes withheld per the payslips"),
+            fld(P1, 13, "credit_month", "Month of First Crediting of Overremittance (MM)", "text", ""),
+            fld(wk, "-", "employees", "Total number of employees with compensation in the year", "int", len(alpha)),
+            fld(wk, "-", "total_comp", "Total compensation paid", "money", sum(a["gross"] for a in alpha)),
+            fld(wk, "-", "total_nontaxable", "Total non-taxable compensation (including employee contributions)", "money", sum(a["non_taxable"] for a in alpha)),
+            fld(wk, "-", "total_taxable", "Total taxable compensation", "money", lambda v: max(0, _v(v, "total_comp") - _v(v, "total_nontaxable"))),
+            fld(wk, "-", "total_tax", "Total taxes withheld (per payslips)", "money", total_tax),
+            fld(wk, "-", "remitted", "Total taxes remitted on the 12 monthly 1601-C returns", "money", remitted),
+            fld(wk, "-", "diff", "Difference: still to remit / (over-remitted)", "money", lambda v: _v(v, "total_tax") - _v(v, "remitted"))])
     gaps = []
     for a in alpha:
         if not a["tin"]:
@@ -387,7 +423,7 @@ async def build_1604c(c: dict) -> dict:
              {"key": "gross", "label": "Gross compensation", "kind": "money"}, {"key": "non_taxable", "label": "Non-taxable", "kind": "money"},
              {"key": "taxable", "label": "Taxable", "kind": "money"}, {"key": "tax", "label": "Tax withheld", "kind": "money"}]
     return {"fields": f, "gaps": gaps, "sources": [{"type": "payroll", "id": str(c["p"]["year"]), "label": f"Paid payslips {c['p']['year']}", "link": "/hr/statutory"}],
-            "schedules": [{"key": "alphalist", "title": "Schedule 7.x  Alphalist of employees", "columns": tcols, "rows": alpha,
+            "schedules": [{"key": "alphalist", "title": "Schedule 7.x  Alphalist of employees (attachment)", "columns": tcols, "rows": alpha,
                            "totals": {k: sum(a[k] for a in alpha) for k in ("gross", "non_taxable", "taxable", "tax")}},
                           {"key": "monthly", "title": "Monthly 1601-C remittances",
                            "columns": [{"key": "month", "label": "Month", "kind": "text"}, {"key": "employees", "label": "Employees", "kind": "int"},
@@ -401,26 +437,56 @@ async def build_2316(c: dict) -> dict:
     if not r:
         raise HTTPException(404, "No approved or paid payslips for this employee in that year")
     a = _alpha_rows([r])[0]
-    emp = await db.employees.find_one({"_id": c["subject"]}, {"address": 1, "name": 1}) or {}
+    emp = await db.employees.find_one({"_id": c["subject"]}, {"address": 1, "name": 1, "dob": 1, "birth_date": 1}) or {}
     c["subject_label"] = r["name"]
-    p1, p2, p3 = "Part I  Employee", "Part II  Employer", "Part IV-A  Summary of compensation and tax withheld"
+    p1, p2, p3, pa, pb, wk = ("Part I - Employee Information", "Part II - Employer Information (Present)", "Part III - Employer Information (Previous)",
+                              "Part IVA - Summary", "Part IV-B Details of Compensation Income & Tax Withheld from Present Employer", "Working figures (not on the paper form)")
     cfg = c["cfg"]
-    f = [fld(p1, 1, "year", "For the year", "text", str(c["p"]["year"])), fld(p1, 2, "from", "Period from", "date", c["p"]["start"]),
-         fld(p1, 3, "to", "Period to", "date", c["p"]["end"]),
-         fld(p1, 4, "emp_tin", "Employee TIN", "text", r["tin"], "From the employee record"),
-         fld(p1, 5, "emp_name", "Employee's name", "text", r["name"]), fld(p1, 6, "emp_no", "Employee no.", "text", r["employee_no"] or ""),
-         fld(p1, 7, "emp_address", "Registered address", "text", emp.get("address") or "", "Not kept on the employee record yet"),
-         fld(p2, 10, "tin", "Employer TIN", "text", cfg["tin"]), fld(p2, 11, "agent_name", "Employer's name", "text", cfg["registered_name"]),
-         fld(p2, 12, "address", "Registered address", "text", cfg["address"]), fld(p2, 13, "zip", "ZIP code", "text", cfg["zip_code"]),
-         fld(p3, 19, "gross", "Gross compensation income from the present employer", "money", a["gross"], "Payslip earnings; reimbursements excluded, commissions included"),
-         fld(p3, 20, "contrib", "Less: SSS, GSIS, PhilHealth, HDMF contributions and union dues (employee share)", "money", r["contrib_minor"]),
-         fld(p3, 21, "other_nt", "Less: other non-taxable compensation (13th month, de minimis and so on)", "money", r["non_taxable_minor"]),
-         fld(p3, 22, "total_nt", "Total non-taxable / exempt compensation", "money", lambda v: _v(v, "contrib") + _v(v, "other_nt")),
-         fld(p3, 23, "taxable", "Taxable compensation income", "money", lambda v: max(0, _v(v, "gross") - _v(v, "total_nt"))),
-         fld(p3, 24, "tax_due", "Tax due (as withheld through the year)", "money", r["tax_withheld_minor"], "Payroll withholds on the payslip; no year-end annualisation"),
-         fld(p3, 25, "tax_withheld", "Tax withheld by the present employer", "money", r["tax_withheld_minor"]),
-         fld(p3, 26, "adjust", "Year-end adjustment: still to withhold / (over-withheld)", "money", lambda v: _v(v, "tax_due") - _v(v, "tax_withheld")),
-         fld(p3, 27, "memo13", "Memo: 13th month pay computed from basic pay", "money", r["thirteenth_month_minor"])]
+    z = lambda part, no, key, label, note=None: fld(part, no, key, label, "money", 0, note)  # noqa: E731  an official item the payroll can't supply
+    f = [fld(P1, 1, "year", "For the Year (YYYY)", "text", str(c["p"]["year"])), fld(P1, 2, "from", "For the Period From (MM/DD)", "text", "01/01"), fld(P1, "2A", "to", "To (MM/DD)", "text", "12/31"),
+         fld(p1, 3, "emp_tin", "TIN", "text", _digits_tin(r["tin"]), "From the employee record"),
+         fld(p1, 4, "emp_name", "Employee's Name (Last Name, First Name, Middle Name)", "text", r["name"]),
+         fld(p1, 5, "emp_rdo", "RDO Code", "text", "", "Not kept on the employee record yet"),
+         fld(p1, 6, "emp_address", "Registered Address", "text", emp.get("address") or "", "Not kept on the employee record yet"),
+         fld(p1, "6A", "emp_zip", "ZIP Code", "text", ""), fld(p1, "6B", "emp_home", "Local Home Address", "text", ""), fld(p1, "6C", "emp_home_zip", "ZIP Code", "text", ""),
+         fld(p1, "6D", "emp_foreign", "Foreign Address", "text", ""),
+         fld(p1, 7, "emp_dob", "Date of Birth (MM/DD/YYYY)", "text", ""), fld(p1, 8, "emp_phone", "Contact Number", "text", ""),
+         z(p1, 9, "smw_day", "Statutory Minimum Wage rate per day"), z(p1, 10, "smw_month", "Statutory Minimum Wage rate per month"),
+         fld(p1, 11, "mwe", "Minimum Wage Earner (MWE) whose compensation is exempt from withholding tax and not subject to income tax", "text", ""),
+         fld(p2, 12, "tin", "TIN", "text", _tin_text(cfg)), fld(p2, 13, "agent_name", "Employer's Name", "text", cfg["registered_name"]),
+         fld(p2, 14, "address", "Registered Address", "text", cfg["address"]), fld(p2, "14A", "zip", "ZIP Code", "text", cfg["zip_code"]),
+         fld(p2, 15, "employer_type", "Type of Employer", "text", "Main Employer"),
+         fld(pa, 19, "gross", "Gross Compensation Income from Present Employer (Sum of Items 38 and 52)", "money", lambda v: _v(v, "total_nt") + _v(v, "total_taxable"),
+             "Payslip earnings; reimbursements excluded, commissions included"),
+         fld(pa, 20, "total_nt_s", "Less: Total Non-Taxable/Exempt Compensation Income from Present Employer (From Item 38)", "money", lambda v: _v(v, "total_nt")),
+         fld(pa, 21, "taxable", "Taxable Compensation Income from Present Employer (Item 19 Less Item 20) (From Item 52)", "money", lambda v: _v(v, "gross") - _v(v, "total_nt_s")),
+         fld(pa, 22, "prev_taxable", "Add: Taxable Compensation Income from Previous Employer, if applicable", "money", 0),
+         fld(pa, 23, "gross_taxable", "Gross Taxable Compensation Income (Sum of Items 21 and 22)", "money", lambda v: _v(v, "taxable") + _v(v, "prev_taxable")),
+         fld(pa, 24, "tax_due", "Tax Due", "money", r["tax_withheld_minor"], "Payroll withholds on the payslip; no year-end annualisation"),
+         fld(pa, "25A", "tax_withheld", "Present Employer", "money", r["tax_withheld_minor"]), fld(pa, "25B", "tax_prev", "Previous Employer, if applicable", "money", 0),
+         fld(pa, 26, "tax_adjusted", "Total Amount of Taxes Withheld as adjusted (Sum of Items 25A and 25B)", "money", lambda v: _v(v, "tax_withheld") + _v(v, "tax_prev")),
+         z(pa, 27, "pera", "5% Tax Credit (PERA Act of 2008)"),
+         fld(pa, 28, "total_withheld", "Total Taxes Withheld (Sum of Items 26 and 27)", "money", lambda v: _v(v, "tax_adjusted") + _v(v, "pera")),
+         z(pb, 29, "b_basic", "Basic Salary (including the exempt P250,000 & below) or the Statutory Minimum Wage of the MWE"),
+         z(pb, 30, "b_holiday", "Holiday Pay (MWE)"), z(pb, 31, "b_ot", "Overtime Pay (MWE)"), z(pb, 32, "b_nsd", "Night Shift Differential (MWE)"), z(pb, 33, "b_hazard", "Hazard Pay (MWE)"),
+         fld(pb, 34, "other_nt", "13th Month Pay and Other Benefits (maximum of P90,000)", "money", r["non_taxable_minor"], "Earnings flagged non-taxable on the payslips"),
+         z(pb, 35, "b_deminimis", "De Minimis Benefits"),
+         fld(pb, 36, "contrib", "SSS, GSIS, PHIC & PAG-IBIG Contributions and Union Dues (Employee share only)", "money", r["contrib_minor"]),
+         z(pb, 37, "b_other", "Salaries and Other Forms of Compensation"),
+         fld(pb, 38, "total_nt", "Total Non-Taxable/Exempt Compensation Income (Sum of Items 29 to 37)", "money",
+             lambda v: sum(_v(v, k) for k in ("b_basic", "b_holiday", "b_ot", "b_nsd", "b_hazard", "other_nt", "b_deminimis", "contrib", "b_other"))),
+         fld(pb, 39, "t_basic", "Basic Salary", "money", a["taxable"], "All taxable pay until payslip lines are split into the items below"),
+         z(pb, 40, "t_repr", "Representation"), z(pb, 41, "t_transp", "Transportation"), z(pb, 42, "t_cola", "Cost of Living Allowance (COLA)"), z(pb, 43, "t_housing", "Fixed Housing Allowance"),
+         z(pb, "44A", "t_other_a", "Others (specify)"), z(pb, "44B", "t_other_b", "Others (specify)"),
+         z(pb, 45, "t_commission", "Commission"), z(pb, 46, "t_profit", "Profit Sharing"), z(pb, 47, "t_fees", "Fees Including Director's Fees"),
+         z(pb, 48, "t_13th", "Taxable 13th Month Benefits"), z(pb, 49, "t_hazard", "Hazard Pay"), z(pb, 50, "t_ot", "Overtime Pay"),
+         z(pb, "51A", "t_other2_a", "Others (specify)"), z(pb, "51B", "t_other2_b", "Others (specify)"),
+         fld(pb, 52, "total_taxable", "Total Taxable Compensation Income (Sum of Items 39 to 51B)", "money",
+             lambda v: sum(_v(v, k) for k in ("t_basic", "t_repr", "t_transp", "t_cola", "t_housing", "t_other_a", "t_other_b", "t_commission", "t_profit", "t_fees", "t_13th", "t_hazard", "t_ot", "t_other2_a", "t_other2_b"))),
+         fld(wk, "-", "adjust", "Year-end adjustment: still to withhold / (over-withheld)", "money", lambda v: _v(v, "tax_due") - _v(v, "tax_withheld")),
+         fld(wk, "-", "emp_no", "Employee no.", "text", r["employee_no"] or ""),
+         fld(wk, "-", "memo13", "Memo: 13th month pay computed from basic pay", "money", r["thirteenth_month_minor"])]
+    # the printed certificate: Item 20 repeats Item 38, so its own key tracks it (and `total_nt` stays the one an override edits)
     gaps = []
     if not r["tin"]:
         _gap(gaps, "emp_tin", f"{r['name']} has no TIN on the employee record.", "hr")
@@ -428,6 +494,11 @@ async def build_2316(c: dict) -> dict:
         _gap(gaps, "emp_address", f"{r['name']} has no registered address on the employee record.", "hr")
     return {"fields": f, "schedules": [], "gaps": gaps, "subject_label": r["name"], "sources": [
         {"type": "payroll", "id": c["subject"], "label": f"{r['name']}: {r['payslips']} payslips in {c['p']['year']}", "link": "/hr/statutory"}]}
+
+
+def _digits_tin(t: str) -> str:
+    d = re.sub(r"\D", "", t or "")
+    return f"{d[:3]}-{d[3:6]}-{d[6:9]}-{d[9:14].zfill(5)}" if d else ""
 
 
 def _sched_by_atc(entries: list[dict]) -> list[dict]:
@@ -461,14 +532,19 @@ async def build_0619e(c: dict) -> dict:
         raise HTTPException(422, "0619-E is not filed for the last month of a quarter; that month goes on the 1601-EQ")
     entries = await _months_of_ewt(c["company_id"], c["p"]["start"], c["p"]["end_x"])
     total = sum(e["tax_withheld_minor"] for e in entries)
-    part2 = "Part II  Tax remitted"
-    f = _header(c, 2, _period_fields(c)) + [
-        fld(part2, 10, "any_tax", "Any taxes withheld this month?", "text", "Yes" if total else "No"),
-        fld(part2, 11, "atc", "Alphanumeric tax code(s)", "text", ", ".join(sorted({e["atc"] for e in entries})) or "WC158"),
-        fld(part2, 14, "remittance", "Amount of remittance", "money", total, f"{len(entries)} register entries"),
-        fld(part2, 15, "prev", "Less: amount remitted in the return previously filed (if amended)", "money", 0),
-        fld(part2, 16, "net", "Net amount of remittance", "money", lambda v: _v(v, "remittance") - _v(v, "prev"))]
-    f += _penalties(part2, 17, "net")
+    p2 = "Part II - Tax Remittance"
+    f = (_period_fields(c) + [fld(P1, 2, "due", "Due Date (MM/DD/YYYY)", "text", _us_date(due_date("0619-E", c["period"]))), fld(P1, 3, "amended", "Amended Form?", "text", NO),
+                              fld(P1, 4, "any_tax", "Any Taxes Withheld?", "text", _yn(total)), fld(P1, 5, "atc", "ATC", "text", "WME10"), fld(P1, 6, "tax_type", "Tax Type Code", "text", "WE")]
+         + _background(c, {"tin": 7, "rdo": 8, "agent_name": 9, "address": 10, "zip": "10A", "phone": 11, "category": 12, "email": 13},
+                       {"agent_name": "Withholding Agent's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)"})
+         + [fld(p2, 14, "remittance", "Amount of Remittance", "money", total, f"{len(entries)} register entries"),
+            fld(p2, 15, "prev", "Less: Amount Remitted from Previously Filed Form, if this is an amended form", "money", 0),
+            fld(p2, 16, "net", "Net Amount of Remittance (Item 14 Less Item 15)", "money", lambda v: _v(v, "remittance") - _v(v, "prev"))]
+         + _penalties(p2, "17", "net", suffix="x", sum_from="17A to 17C", total_label="Total Amount of Remittance (Sum of Items 16 and 17D)"))
+    # 0619-E numbers penalties 17A to 17D and the total 18
+    for fl in f:
+        if fl["key"] == "total_due":
+            fl["no"] = "18"
     gaps = _ewt_gaps(entries)
     if not entries:
         gaps.append({"key": "no_ewt", "message": "No expanded withholding entries for this month. Add them in the register if suppliers were paid with tax withheld.", "where": "ewt"})
@@ -493,16 +569,20 @@ async def build_1601eq(c: dict) -> dict:
     per_month = {m: sum(e["tax_withheld_minor"] for e in entries if e["date"][:7] == m) for m in c["p"]["months"]}
     m1, m2, m3 = (per_month[m] for m in c["p"]["months"])
     total = m1 + m2 + m3
-    part2 = "Part II  Computation of tax"
-    f = _header(c, 5, _period_fields(c)) + [
-        fld(part2, 14, "withheld", "Total taxes withheld for the quarter", "money", total, f"{len(entries)} register entries"),
-        fld(part2, 15, "month1", "Less: remitted on the 0619-E for the first month", "money", m1, "Assumes the 0619-E was filed for the amount withheld that month"),
-        fld(part2, 16, "month2", "Less: remitted on the 0619-E for the second month", "money", m2),
-        fld(part2, 17, "prev", "Less: tax remitted in the return previously filed (if amended)", "money", 0),
-        fld(part2, 18, "other", "Less: other payments made", "money", 0),
-        fld(part2, 19, "total_pay", "Total remittances made", "money", lambda v: sum(_v(v, k) for k in ("month1", "month2", "prev", "other"))),
-        fld(part2, 20, "still_due", "Tax still due / (overpayment)", "money", lambda v: _v(v, "withheld") - _v(v, "total_pay"))]
-    f += _penalties(part2, 21, "still_due")
+    p2 = "Part II - Computation of Tax"
+    f = (_period_fields(c) + [fld(P1, 3, "amended", "Amended Return?", "text", NO), fld(P1, 4, "any_tax", "Any Taxes Withheld?", "text", _yn(total)),
+                              fld(P1, 5, "sheets", "No. of Sheet/s Attached", "text", "0")]
+         + _background(c, {"tin": 6, "rdo": 7, "agent_name": 8, "address": 9, "zip": "9A", "phone": 10, "category": 11, "email": 12},
+                       {"agent_name": "Withholding Agent's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)"})
+         + [fld(p2, 19, "withheld", "Total Taxes Withheld for the Quarter (Sum of Items 13 to 18)", "money", total, f"{len(entries)} register entries, by ATC in items 13 to 18"),
+            fld(p2, 20, "month1", "Less: Remittances Made: 1st Month of the Quarter", "money", m1, "Assumes the 0619-E was filed for the amount withheld that month"),
+            fld(p2, 21, "month2", "Less: Remittances Made: 2nd Month of the Quarter", "money", m2),
+            fld(p2, 22, "prev", "Tax Remitted in Return Previously Filed, if this is an amended return", "money", 0),
+            fld(p2, 23, "overrem_prev", "Over-remittance from Previous Quarter of the same taxable year", "money", 0),
+            fld(p2, 24, "total_pay", "Total Remittances Made (Sum of Items 20 to 23)", "money", lambda v: sum(_v(v, k) for k in ("month1", "month2", "prev", "overrem_prev"))),
+            fld(p2, 25, "still_due", "Tax Still Due/(Over-remittance) (Item 19 Less Item 24)", "money", lambda v: _v(v, "withheld") - _v(v, "total_pay"))]
+         + _penalties(p2, 26, "still_due", sum_from="26 to 28", total_label="TOTAL AMOUNT STILL DUE/(Over-remittance) (Sum of Items 25 and 29)")
+         + [fld(p2, "30A", "overrem_action", "If over-remittance, mark one (1) box only", "text", "")])
     gaps = _ewt_gaps(entries)
     if not entries:
         gaps.append({"key": "no_ewt", "message": "No expanded withholding entries in this quarter.", "where": "ewt"})
@@ -512,9 +592,9 @@ async def build_1601eq(c: dict) -> dict:
              {"key": "income", "label": "Income payments", "kind": "money"}, {"key": "rate", "label": "Rate %", "kind": "pct"},
              {"key": "tax", "label": "Tax withheld", "kind": "money"}]
     return {"fields": f, "gaps": gaps, "sources": [{**EWT_SOURCE, "label": f"Expanded withholding register, {c['p']['label']} ({len(entries)} entries)"}],
-            "schedules": [{"key": "qap", "title": "QAP: Quarterly alphalist of payees", "columns": qcols, "rows": qap,
+            "schedules": [{"key": "qap", "title": "QAP: Quarterly alphalist of payees (attachment)", "columns": qcols, "rows": qap,
                            "totals": {"income": sum(r["income"] for r in qap), "tax": sum(r["tax"] for r in qap)}},
-                          {"key": "by_atc", "title": "Tax withheld by ATC", "columns": ATC_COLS, "rows": _sched_by_atc(entries),
+                          {"key": "by_atc", "title": "Tax withheld by ATC (items 13 to 18)", "columns": ATC_COLS, "rows": _sched_by_atc(entries),
                            "totals": {"income": sum(e["income_payment_minor"] for e in entries), "tax": total}}]}
 
 
@@ -531,27 +611,33 @@ async def build_2307(c: dict) -> dict:
         x["income"] += e["income_payment_minor"]
         x["tax"] += e["tax_withheld_minor"]
     rows = sorted(by.values(), key=lambda r: r["atc"])
-    p1, p2, p3 = "Part I  Payee", "Part II  Payor", "Part III  Details of income payments and tax withheld"
-    f = [fld(p1, 1, "from", "For the period from", "date", c["p"]["start"]), fld(p1, 2, "to", "To", "date", c["p"]["end"]),
-         fld(p1, 3, "payee_tin", "Payee TIN", "text", first.get("tin") or "", "From the withholding register"),
-         fld(p1, 4, "payee_name", "Payee's name", "text", first["payee_name"]),
-         fld(p1, 5, "payee_address", "Registered address", "text", first.get("address") or ""),
-         fld(p2, 6, "tin", "Payor TIN", "text", cfg["tin"]), fld(p2, 7, "agent_name", "Payor's name", "text", cfg["registered_name"]),
-         fld(p2, 8, "address", "Registered address", "text", cfg["address"]),
-         fld(p3, 9, "income", "Total income payments", "money", sum(r["income"] for r in rows)),
-         fld(p3, 10, "tax", "Total taxes withheld", "money", sum(r["tax"] for r in rows)),
-         fld(p3, 11, "signatory", "Authorized signatory", "text", cfg["signatory_name"]),
-         fld(p3, 12, "signatory_title", "Title / position", "text", cfg["signatory_title"])]
+    p1, p2, p3, wk = "Part I - Payee Information", "Part II - Payor Information", "Part III - Details of Monthly Income Payments and Taxes Withheld", "Working figures (not on the paper form)"
+    f = [fld(P1, 1, "from", "For the Period From (MM/DD/YYYY)", "text", _us_date(c["p"]["start"])), fld(P1, "1A", "to", "To (MM/DD/YYYY)", "text", _us_date(c["p"]["end"])),
+         fld(p1, 2, "payee_tin", "Taxpayer Identification Number (TIN)", "text", _digits_tin(first.get("tin") or ""), "From the withholding register"),
+         fld(p1, 3, "payee_name", "Payee's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)", "text", first["payee_name"]),
+         fld(p1, 4, "payee_address", "Registered Address", "text", first.get("address") or ""), fld(p1, "4A", "payee_zip", "ZIP Code", "text", ""),
+         fld(p1, 5, "payee_foreign", "Foreign Address, if applicable", "text", ""),
+         fld(p2, 6, "tin", "Taxpayer Identification Number (TIN)", "text", _tin_text(cfg)),
+         fld(p2, 7, "agent_name", "Payor's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)", "text", cfg["registered_name"]),
+         fld(p2, 8, "address", "Registered Address", "text", cfg["address"]), fld(p2, "8A", "zip", "ZIP Code", "text", cfg["zip_code"]),
+         fld(p3, "Total", "income", "Total income payments", "money", sum(r["income"] for r in rows)),
+         fld(p3, "Total", "tax", "Total taxes withheld (Tax Withheld for the Quarter)", "money", sum(r["tax"] for r in rows)),
+         fld(wk, "-", "signatory", "Payor's authorized signatory", "text", cfg["signatory_name"]),
+         fld(wk, "-", "signatory_title", "Title / position", "text", cfg["signatory_title"])]
     gaps = _ewt_gaps(entries)
     if not first.get("address"):
         _gap(gaps, "payee_address", f"{first['payee_name']} has no address in the withholding register.", "ewt")
-    cols = [{"key": "atc", "label": "ATC", "kind": "text"}, {"key": "nature", "label": "Nature of income payment", "kind": "text"},
-            {"key": "m1", "label": c["p"]["months"][0], "kind": "money"}, {"key": "m2", "label": c["p"]["months"][1], "kind": "money"},
-            {"key": "m3", "label": c["p"]["months"][2], "kind": "money"}, {"key": "income", "label": "Total", "kind": "money"},
-            {"key": "tax", "label": "Tax withheld", "kind": "money"}]
+    cols = [{"key": "atc", "label": "ATC", "kind": "text"}, {"key": "nature", "label": "Income Payments Subject to Expanded Withholding Tax", "kind": "text"},
+            {"key": "m1", "label": "1st Month of the Quarter", "kind": "money"}, {"key": "m2", "label": "2nd Month of the Quarter", "kind": "money"},
+            {"key": "m3", "label": "3rd Month of the Quarter", "kind": "money"}, {"key": "income", "label": "Total", "kind": "money"},
+            {"key": "tax", "label": "Tax Withheld for the Quarter", "kind": "money"}]
     return {"fields": f, "gaps": gaps, "subject_label": first["payee_name"], "sources": [{**EWT_SOURCE, "label": f"{first['payee_name']}: {len(entries)} withholding entries"}],
             "schedules": [{"key": "income_payments", "title": "Income payments subject to withholding", "columns": cols, "rows": rows,
                            "totals": {k: sum(r[k] for r in rows) for k in ("m1", "m2", "m3", "income", "tax")}}]}
+
+
+def _us_date(iso: str) -> str:
+    return f"{iso[5:7]}/{iso[8:10]}/{iso[:4]}"
 
 
 def _fx_amt(amount: int, inv: dict) -> int:
@@ -592,30 +678,52 @@ async def build_2550q(c: dict) -> dict:
     books = await ledger.balances(cid, start=p["start"], end=p["end_x"])
     gl_out = sum(ledger.natural(r) for r in books if r["account"] == ACC["vat_out"])
     gl_in = sum(ledger.natural(r) for r in books if r["account"] == ACC["vat_in"])
-    part2, part3, part4 = "Part II  Sales and output tax", "Part III  Input tax", "Part IV  Tax payable"
-    f = _header(c, 5, _period_fields(c)) + [
-        fld(part2, 31, "vatable", "Vatable sales / receipts (private)", "money", max(0, sales["vat"]), "Sales invoices issued in the quarter, less credit notes"),
-        fld(part2, 32, "govt", "Sales to government", "money", 0, "Not tracked separately; enter by hand if any"),
-        fld(part2, 33, "zero", "Zero-rated sales / receipts", "money", sales["zero_rated"], "Invoices to customers in another country"),
-        fld(part2, 34, "exempt", "Exempt sales / receipts", "money", sales["exempt"]),
-        fld(part2, 35, "total_sales", "Total sales / receipts", "money", lambda v: sum(_v(v, k) for k in ("vatable", "govt", "zero", "exempt"))),
-        fld(part2, 36, "out_private", "Output tax on vatable sales (private)", "money", max(0, output)),
-        fld(part2, 37, "out_govt", "Output tax on sales to government", "money", 0),
-        fld(part2, 38, "output", "Total output tax due", "money", lambda v: _v(v, "out_private") + _v(v, "out_govt")),
-        fld(part3, 39, "carry", "Input tax carried over from the previous quarter", "money", 0, "Enter from last quarter's return if there is an excess"),
-        fld(part3, 40, "capital", "Input tax deferred on capital goods", "money", 0),
-        fld(part3, 41, "other_begin", "Transitional and other input tax", "money", 0),
-        fld(part3, 42, "current", "Input tax on the quarter's purchases of goods and services", "money", max(0, gl_in), "Account 1200 Input VAT in the books"),
-        fld(part3, 43, "available", "Total available input tax", "money", lambda v: sum(_v(v, k) for k in ("carry", "capital", "other_begin", "current"))),
-        fld(part3, 44, "deductions", "Less: input tax allocable to exempt sales and other deductions", "money", 0),
-        fld(part3, 45, "allowable", "Total allowable input tax", "money", lambda v: _v(v, "available") - _v(v, "deductions")),
-        fld(part4, 46, "net_vat", "Net VAT payable / (excess input tax)", "money", lambda v: _v(v, "output") - _v(v, "allowable")),
-        fld(part4, 47, "cwv", "Less: creditable VAT withheld", "money", 0),
-        fld(part4, 48, "advance", "Less: advance VAT payments", "money", 0),
-        fld(part4, 49, "prev", "Less: VAT paid in the return previously filed (if amended)", "money", 0),
-        fld(part4, 50, "credits", "Total tax credits / payments", "money", lambda v: _v(v, "cwv") + _v(v, "advance") + _v(v, "prev")),
-        fld(part4, 51, "still_due", "Tax still payable / (overpayment)", "money", lambda v: _v(v, "net_vat") - _v(v, "credits"))]
-    f += _penalties(part4, 52, "still_due")
+    p2, p4 = "Part II - Total Tax Payable", "Part IV - Details of VAT Computation"
+    purchases = int(round(max(0, gl_in) * 100 / 12))
+    q = int(c["period"][-1])
+    f = ([fld(P1, 1, "basis", "For the", "text", "Calendar"), fld(P1, 2, "year_end", "Year Ended (MM/YYYY)", "text", f"12/{p['year']}"),
+          fld(P1, 3, "quarter", "Quarter", "text", ("1st", "2nd", "3rd", "4th")[q - 1]), fld(P1, 4, "from", "Return Period From (MM/DD/YY)", "text", _short_date(p["start"])),
+          fld(P1, "4A", "to", "Return Period To (MM/DD/YY)", "text", _short_date(p["end"])),
+          fld(P1, 5, "amended", "Amended Return?", "text", NO), fld(P1, 6, "short", "Short Period Return?", "text", NO), fld(P1, 7, "sheets", "Number of Sheet/s Attached", "text", "0")]
+         + _background(c, {"tin": 8, "rdo": 9, "agent_name": 10, "address": 11, "zip": "11A", "phone": 12, "email": 13},
+                       {"agent_name": "Taxpayer's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)", "phone": "Contact Number (Landline/Cellphone No.)"})
+         + [fld(P1, 14, "relief", "Are you availing of tax relief under Special Law or International Tax Treaty?", "text", NO), fld(P1, "14A", "relief_spec", "If yes, specify", "text", ""),
+            fld(p2, 15, "net15", "Net VAT Payable/(Excess Input Tax) (From Part IV, Item 56)", "money", lambda v: _v(v, "net_vat")),
+            fld(p2, 16, "cwv", "Creditable VAT Withheld (From Part V - Schedule 3, Column D)", "money", 0),
+            fld(p2, 17, "advance", "Advance VAT Payments (From Part V - Schedule 4)", "money", 0),
+            fld(p2, 18, "prev", "VAT paid in return previously filed, if this is an amended return", "money", 0),
+            fld(p2, 19, "other_credit", "Other Credits/Payment (Specify)", "money", 0),
+            fld(p2, 20, "credits", "Total Tax Credits/Payment (Sum of Items 16 to 19)", "money", lambda v: sum(_v(v, k) for k in ("cwv", "advance", "prev", "other_credit"))),
+            fld(p2, 21, "still_due", "Tax Still Payable/(Excess Credits) (Item 15 Less Item 20)", "money", lambda v: _v(v, "net15") - _v(v, "credits"))]
+         + _penalties(p2, 22, "still_due", sum_from="22 to 24", total_label="TOTAL AMOUNT PAYABLE/(Excess Credits) (Sum of Items 21 and 25)")
+         + [fld(p4, "31A", "vatable", "VATable-Sales to Private Individuals/Corporations: Sales for the Quarter (Exclusive of VAT)", "money", max(0, sales["vat"]), "Sales invoices issued in the quarter, less credit notes"),
+            fld(p4, "31B", "out_private", "VATable-Sales to Private Individuals/Corporations: Output Tax for the Quarter", "money", max(0, output)),
+            fld(p4, "32A", "govt", "VATable-Sales to Government: Sales", "money", 0, "Not tracked separately; enter by hand if any"),
+            fld(p4, "32B", "out_govt", "VATable-Sales to Government: Output Tax", "money", 0),
+            fld(p4, "33A", "zero", "Zero-Rated Sales", "money", sales["zero_rated"], "Invoices to customers in another country"),
+            fld(p4, "34A", "exempt", "Exempt Sales", "money", sales["exempt"]),
+            fld(p4, "35A", "total_sales", "Total Sales (Sum of Items 31A to 34A)", "money", lambda v: sum(_v(v, k) for k in ("vatable", "govt", "zero", "exempt"))),
+            fld(p4, "35B", "output", "Total Output Tax Due (Sum of Items 31B and 32B)", "money", lambda v: _v(v, "out_private") + _v(v, "out_govt")),
+            fld(p4, "36B", "carry", "Input Tax Carried Over from Previous Quarter", "money", 0, "Enter from last quarter's return if there is an excess"),
+            fld(p4, "37B", "capital", "Input Tax Deferred on Capital Goods Exceeding P1 Million from Previous Quarter (From Part V - Schedule 1 Col E)", "money", 0),
+            fld(p4, "38B", "other_begin", "Transitional Input Tax", "money", 0), fld(p4, "39B", "presumptive", "Presumptive Input Tax", "money", 0),
+            fld(p4, "40B", "other_in", "Others (Specify)", "money", 0),
+            fld(p4, "41B", "total_prev", "Total (Sum of Items 36B to 40B)", "money", lambda v: sum(_v(v, k) for k in ("carry", "capital", "other_begin", "presumptive", "other_in"))),
+            fld(p4, "42A", "dom_purch", "Domestic Purchases: Purchases", "money", purchases, "Estimated as the booked input VAT divided by 12%"),
+            fld(p4, "42B", "current", "Domestic Purchases: Input Tax", "money", max(0, gl_in), "Account 1200 Input VAT in the books"),
+            fld(p4, "43A", "nr_purch", "Services Rendered by Non-residents: Purchases", "money", 0), fld(p4, "43B", "nr_input", "Services Rendered by Non-residents: Input Tax", "money", 0),
+            fld(p4, "44A", "imp_purch", "Importations: Purchases", "money", 0), fld(p4, "44B", "imp_input", "Importations: Input Tax", "money", 0),
+            fld(p4, "45A", "oth_purch", "Others (Specify): Purchases", "money", 0), fld(p4, "45B", "oth_input", "Others (Specify): Input Tax", "money", 0),
+            fld(p4, "46A", "no_input_purch", "Domestic Purchases with No Input Tax", "money", 0), fld(p4, "47A", "exempt_imp", "VAT-Exempt Importations", "money", 0),
+            fld(p4, "48A", "total_purch", "Total Current Purchases (Sum of Items 42A to 47A)", "money", lambda v: sum(_v(v, k) for k in ("dom_purch", "nr_purch", "imp_purch", "oth_purch", "no_input_purch", "exempt_imp"))),
+            fld(p4, "48B", "total_cur_input", "Total Current Input Tax (Sum of Items 42B to 45B)", "money", lambda v: sum(_v(v, k) for k in ("current", "nr_input", "imp_input", "oth_input"))),
+            fld(p4, "49B", "available", "Total Available Input Tax (Sum of Items 41B and 48B)", "money", lambda v: _v(v, "total_prev") + _v(v, "total_cur_input")),
+            fld(p4, "50B", "defer_cap", "Input Tax on Purchases/Importation of Capital Goods exceeding P1 Million deferred for the succeeding period (From Schedule 1, Column I)", "money", 0),
+            fld(p4, "51B", "deductions", "Input Tax Attributable to VAT Exempt Sales (From Part V - Schedule 2)", "money", 0),
+            fld(p4, "52B", "refund_tcc", "VAT Refund/TCC claimed", "money", 0), fld(p4, "53B", "other_ded", "Others (Specify)", "money", 0),
+            fld(p4, "54B", "total_deductions", "Total Deductions from Input Tax (Sum of Items 50B to 53B)", "money", lambda v: sum(_v(v, k) for k in ("defer_cap", "deductions", "refund_tcc", "other_ded"))),
+            fld(p4, "55B", "allowable", "Total Allowable Input Tax (Item 49B Less Item 54B)", "money", lambda v: _v(v, "available") - _v(v, "total_deductions")),
+            fld(p4, "56B", "net_vat", "Net VAT Payable/(Excess Input Tax) (Item 35B Less Item 55B) (To Part II, Item 15)", "money", lambda v: _v(v, "output") - _v(v, "allowable"))])
     gaps = []
     if abs(output - gl_out) > 100:
         gaps.append({"key": "vat_mismatch", "message": f"Output VAT on the invoices ({output / 100:,.2f}) differs from the Output VAT account in the books "
@@ -627,51 +735,97 @@ async def build_2550q(c: dict) -> dict:
     return {"fields": f, "gaps": gaps, "sources": [
         {"type": "invoices", "id": c["period"], "label": f"Sales invoices and credit notes {p['label']} ({len(inv_rows)})", "link": "/finance/sales-invoices"},
         {"type": "ledger", "id": "2100", "label": f"Output VAT {gl_out / 100:,.2f} and Input VAT {gl_in / 100:,.2f} in the books", "link": "/finance/accounts/2100"}],
-        "schedules": [{"key": "sales", "title": "Sales listing", "columns": cols, "rows": inv_rows,
+        "schedules": [{"key": "sales", "title": "Sales listing (attachment)", "columns": cols, "rows": inv_rows,
                        "totals": {"net": sum(r["net"] for r in inv_rows), "tax": sum(r["tax"] for r in inv_rows)}}]}
+
+
+def _short_date(iso: str) -> str:
+    return f"{iso[5:7]}/{iso[8:10]}/{iso[2:4]}"
 
 
 async def build_1702q(c: dict) -> dict:
     cid, p = c["company_id"], c["p"]
     q = int(c["period"][-1])
     ytd_start = date(p["year"], 1, 1).isoformat()
-    rows = await ledger.balances(cid, start=ytd_start, end=p["end_x"])
-    pnl = [r for r in rows if r["type"] in ("income", "expense") and not r.get("ic")]
-    income = sum(ledger.natural(r) for r in pnl if r["type"] == "income")
-    cogs = sum(ledger.natural(r) for r in pnl if r["type"] == "expense" and r["account"].startswith("5"))
-    opex = sum(ledger.natural(r) for r in pnl if r["type"] == "expense" and not r["account"].startswith("5"))
+
+    async def pnl(start: str, end_x: str) -> dict:
+        rows = [r for r in await ledger.balances(cid, start=start, end=end_x) if r["type"] in ("income", "expense") and not r.get("ic")]
+        inc = sum(ledger.natural(r) for r in rows if r["type"] == "income")
+        cogs = sum(ledger.natural(r) for r in rows if r["type"] == "expense" and r["account"].startswith("5"))
+        opex = sum(ledger.natural(r) for r in rows if r["type"] == "expense" and not r["account"].startswith("5"))
+        return {"income": inc, "cogs": cogs, "opex": opex, "gross": inc - cogs}
+
+    this = await pnl(p["start"], p["end_x"])
+    ytd = await pnl(ytd_start, p["end_x"])
+    prev_taxable = (ytd["gross"] - ytd["opex"]) - (this["gross"] - this["opex"]) if q > 1 else 0
+    qgross = []
+    for i in range(1, 4):
+        if i < q:
+            qs = date(p["year"], 3 * i - 2, 1).isoformat()
+            qgross.append((await pnl(qs, (date(p["year"], 3 * i, 1) + timedelta(days=32)).replace(day=1).isoformat()))["gross"])
+        elif i == q:
+            qgross.append(this["gross"])
+        else:
+            qgross.append(0)
     rate = float(c["cfg"]["income_tax_rate_pct"])
+    taxable_to_date = max(0, (this["gross"] - this["opex"]) + prev_taxable)
+    atc = "IC 055" if pct_of(max(0, sum(qgross)), MCIT_RATE) > pct_of(taxable_to_date, rate) else "IC 010"
     prior = 0
     async for d in db.bir_forms.find({"company_id": cid, "form": "1702Q", "status": "filed", "period": {"$in": [f"{p['year']}-Q{i}" for i in range(1, q)]}}):
         prior += max(0, int((d.get("snapshot") or {}).get("values", {}).get("still_due") or 0))
-    part2 = "Part II  Computation of income tax (year to date)"
-    f = _header(c, 5, _period_fields(c)) + [
-        fld(part2, 20, "revenue", "Sales / revenues / receipts / fees (year to date)", "money", income, "Income accounts in the books, intercompany left out"),
-        fld(part2, 21, "cogs", "Less: cost of sales", "money", cogs),
-        fld(part2, 22, "gross", "Gross income from operations", "money", lambda v: _v(v, "revenue") - _v(v, "cogs")),
-        fld(part2, 23, "other_income", "Add: other taxable income", "money", 0),
-        fld(part2, 24, "total_gross", "Total gross income", "money", lambda v: _v(v, "gross") + _v(v, "other_income")),
-        fld(part2, 25, "deductions", "Less: deductions (operating expenses)", "money", opex),
-        fld(part2, 26, "taxable", "Taxable income to date", "money", lambda v: max(0, _v(v, "total_gross") - _v(v, "deductions"))),
-        fld(part2, 27, "rate", "Income tax rate (%)", "pct", rate, "PLACEHOLDER: 25% regular rate; 20% for qualifying small corporations"),
-        fld(part2, 28, "rcit", "Income tax due (regular rate)", "money", lambda v: pct_of(_v(v, "taxable"), float(v.get("rate") or 0))),
-        fld(part2, 29, "mcit", f"Minimum corporate income tax ({MCIT_RATE:g}% of gross income)", "money", lambda v: pct_of(max(0, _v(v, "total_gross")), MCIT_RATE),
-            "PLACEHOLDER: applies from the fourth taxable year"),
-        fld(part2, 30, "tax_due", "Income tax due (higher of the two)", "money", lambda v: max(_v(v, "rcit"), _v(v, "mcit"))),
-        fld(part2, 31, "prior_paid", "Less: tax paid in the previous quarter(s)", "money", prior, "From the filed 1702Q returns of this year"),
-        fld(part2, 32, "prior_cwt", "Less: creditable tax withheld in previous quarter(s)", "money", 0),
-        fld(part2, 33, "cwt", "Less: creditable tax withheld this quarter (2307s received)", "money", 0, "Customers' 2307s are not tracked; enter by hand"),
-        fld(part2, 34, "other_credits", "Less: other tax credits and payments", "money", 0),
-        fld(part2, 35, "credits", "Total credits / payments", "money", lambda v: sum(_v(v, k) for k in ("prior_paid", "prior_cwt", "cwt", "other_credits"))),
-        fld(part2, 36, "still_due", "Tax still due / (overpayment)", "money", lambda v: _v(v, "tax_due") - _v(v, "credits"))]
-    f += _penalties(part2, 37, "still_due")
+    p2 = "Part II - Total Tax Payable"
+    s2, s3, s4 = "Part IV - Schedule 2 - Declaration this Quarter - REGULAR/NORMAL RATE", "Part IV - Schedule 3 - Computation of Minimum Corporate Income (MCIT) Tax for the Quarter/s", "Part IV - Schedule 4 - Tax Credits/Payments"
+    f = ([fld(P1, 1, "basis", "For", "text", "Calendar"), fld(P1, 2, "year_end", "Year Ended (MM/20YY)", "text", f"12/{p['year']}"),
+          fld(P1, 3, "quarter", "Quarter", "text", ("1st", "2nd", "3rd", "4th")[q - 1]), fld(P1, 4, "amended", "Amended Return?", "text", NO),
+          fld(P1, 5, "atc", "Alphanumeric Tax Code (ATC)", "text", atc,
+              "IC 010 regular rate, IC 055 minimum corporate income tax")]
+         + _background(c, {"tin": 6, "rdo": 7, "agent_name": 8, "address": 9, "zip": "9A", "phone": 10, "email": 11},
+                       {"agent_name": "Registered Name (Enter only 1 letter per box using CAPITAL LETTERS)", "phone": "Contact Number (Landline/Cellphone No.)"})
+         + [fld(P1, 12, "method", "Method of Deductions", "text", "Itemized Deductions [Section 34 (A-J), NIRC]"),
+            fld(P1, 13, "relief", "Are you availing of tax relief under Special Law/International Tax Treaty?", "text", NO), fld(P1, "13A", "relief_spec", "If yes, specify", "text", ""),
+            fld(p2, 14, "tax_due", "Income Tax Due - Regular/Normal Rate (From Part IV - Schedule 2, Item 13)", "money", lambda v: max(_v(v, "rcit"), _v(v, "mcit"))),
+            fld(p2, 15, "mcit_excess", "Less: Unexpired Excess of Prior Year's MCIT over Regular/Normal Income Tax Rate (deductible only if the quarterly's tax due is the regular/normal rate)", "money", 0),
+            fld(p2, 16, "balance_regular", "Balance/Income Tax Still Due - Regular/Normal Rate (Item 14 Less item 15)", "money", lambda v: _v(v, "tax_due") - _v(v, "mcit_excess")),
+            fld(p2, 17, "special_tax", "Add: Income Tax Due - Special Rate (From Part IV - Schedule 1, Item 13)", "money", 0),
+            fld(p2, 18, "aggregate", "Aggregate Income Tax Due (Sum of Items 16 and 17)", "money", lambda v: _v(v, "balance_regular") + _v(v, "special_tax")),
+            fld(p2, 19, "credits", "Less: Total Tax Credits/Payments (From Part IV - Schedule 4, Item 7)", "money", lambda v: sum(_v(v, k) for k in (
+                "prior_excess", "prior_paid", "prior_mcit", "prior_cwt", "cwt", "prev_return", "other_credits", "other_b"))),
+            fld(p2, 20, "still_due", "Net Tax Payable / (Overpayment) (Item 18 Less Item 19)", "money", lambda v: _v(v, "aggregate") - _v(v, "credits"))]
+         + _penalties(p2, 21, "still_due", sum_from="21 to 23", total_label="TOTAL AMOUNT PAYABLE / (Overpayment) (Sum of Items 20 and 24)")
+         + [fld(P1, 26, "attachments", "Number of Attachments", "text", ""),
+            fld(s2, "S2-1", "revenue", "Sales/Receipts/Revenues/Fees", "money", this["income"], "Income accounts in the books for the quarter, intercompany left out"),
+            fld(s2, "S2-2", "cogs", "Less: Cost of Sales/Services", "money", this["cogs"]),
+            fld(s2, "S2-3", "gross", "Gross Income from Operation (Item 1 Less Item 2)", "money", lambda v: _v(v, "revenue") - _v(v, "cogs")),
+            fld(s2, "S2-4", "other_income", "Add: Non-Operating and Other Taxable Income", "money", 0),
+            fld(s2, "S2-5", "total_gross", "Total Gross Income (Sum of Items 3 and 4)", "money", lambda v: _v(v, "gross") + _v(v, "other_income")),
+            fld(s2, "S2-6", "deductions", "Less: Deductions", "money", this["opex"], "Operating expenses for the quarter"),
+            fld(s2, "S2-7", "taxable_q", "Taxable Income this Quarter (Item 5 less Item 6)", "money", lambda v: _v(v, "total_gross") - _v(v, "deductions")),
+            fld(s2, "S2-8", "taxable_prev", "Add: Taxable Income Previous Quarter/s", "money", prev_taxable),
+            fld(s2, "S2-9", "taxable", "Total Taxable Income to Date (Sum of Items 7 and 8)", "money", lambda v: max(0, _v(v, "taxable_q") + _v(v, "taxable_prev"))),
+            fld(s2, "S2-10", "rate", "Applicable Income Tax Rate (except MCIT rate)", "pct", rate, "PLACEHOLDER: 25% regular rate; 20% for qualifying small corporations"),
+            fld(s2, "S2-11", "rcit", "Income Tax Due Other than MCIT (Item 9 multiply by Item 10)", "money", lambda v: pct_of(_v(v, "taxable"), float(v.get("rate") or 0))),
+            fld(s2, "S2-12", "mcit", "Minimum Corporate Income Tax (MCIT) (From Schedule 3 Item 6)", "money", lambda v: pct_of(max(0, _v(v, "gi_total")), float(v.get("mcit_rate") or 0)),
+                "PLACEHOLDER: applies from the fourth taxable year"),
+            fld(s2, "S2-13", "sched_due", "Income Tax Due (Normal Income Tax in Item 11 or MCIT in Item 12 whichever is higher) (To Part II Item 14)", "money", lambda v: max(_v(v, "rcit"), _v(v, "mcit"))),
+            fld(s3, "S3-1", "gi_q1", "Gross Income Regular/Normal Rate - 1st Quarter", "money", qgross[0]),
+            fld(s3, "S3-2", "gi_q2", "Gross Income Regular/Normal Rate - 2nd Quarter", "money", qgross[1]),
+            fld(s3, "S3-3", "gi_q3", "Gross Income Regular/Normal Rate - 3rd Quarter", "money", qgross[2]),
+            fld(s3, "S3-4", "gi_total", "Total Gross Income (Sum of Items 1 to 3)", "money", lambda v: _v(v, "gi_q1") + _v(v, "gi_q2") + _v(v, "gi_q3")),
+            fld(s3, "S3-5", "mcit_rate", "MCIT Rate", "pct", MCIT_RATE),
+            fld(s4, "S4-1", "prior_excess", "Prior Year's Excess Credits", "money", 0),
+            fld(s4, "S4-2", "prior_paid", "Tax payment/s for the previous quarter/s of the same taxable year other than MCIT", "money", prior, "From the filed 1702Q returns of this year"),
+            fld(s4, "S4-3", "prior_mcit", "MCIT payment/s for the previous quarter/s of the same taxable year", "money", 0),
+            fld(s4, "S4-4", "prior_cwt", "Creditable Tax Withheld for the previous quarter/s", "money", 0),
+            fld(s4, "S4-5", "cwt", "Creditable Tax Withheld per BIR Form No. 2307 for this quarter", "money", 0, "Customers' 2307s are not tracked; enter by hand"),
+            fld(s4, "S4-6", "prev_return", "Tax paid in return previously filed if this is an amended return", "money", 0),
+            fld(s4, "S4-6a", "other_credits", "Other Tax Credits/Payments (specify below) a", "money", 0), fld(s4, "S4-6b", "other_b", "Other Tax Credits/Payments (specify below) b", "money", 0)])
     gaps = []
     if q > 1 and not prior:
-        gaps.append({"key": "prior_quarters", "message": "No filed 1702Q found for the earlier quarters of this year, so tax paid so far is 0. Enter it in item 31 if it was paid.", "where": "forms"})
+        gaps.append({"key": "prior_quarters", "message": "No filed 1702Q found for the earlier quarters of this year, so tax paid so far is 0. Enter it in Schedule 4 item 2 if it was paid.", "where": "forms"})
     if rate == INCOME_TAX_RATE and c["cfg"]["placeholder"]:
         gaps.append({"key": "rate", "message": "The 25% income tax rate is a placeholder until the accountant confirms the company's rate.", "where": "settings"})
     return {"fields": f, "gaps": gaps, "schedules": [], "sources": [
-        {"type": "pnl", "id": c["period"], "label": f"Profit and loss, {ytd_start} to {p['end']}", "link": "/finance/statements"}]}
+        {"type": "pnl", "id": c["period"], "label": f"Profit and loss, {p['start']} to {p['end']} (and earlier quarters of the year)", "link": "/finance/statements"}]}
 
 
 BUILDERS = {"1601-C": build_1601c, "1604-C": build_1604c, "2316": build_2316, "0619-E": build_0619e, "1601-EQ": build_1601eq,
@@ -681,14 +835,28 @@ BUILDERS = {"1601-C": build_1601c, "1604-C": build_1604c, "2316": build_2316, "0
 # ---------- resolving, drafts and views ----------
 
 def resolve(specs: list[dict], overrides: dict) -> tuple[list[dict], dict]:
-    """Fill each item in order: an override wins over the computed value, and later totals use whichever value won."""
+    """Fill each item: an override wins over the computed value, and a total follows whichever value won. Items are looked up
+    on demand, so a total may name an item that sits later on the form (Part II lines that come from a Part IV schedule)."""
+    by = {s["key"]: s for s in specs}
     vals: dict = {}
+    comp: dict = {}
+
+    class Vals:
+        def get(self, k, default=None):
+            if k not in vals:
+                s = by.get(k)
+                if s is None:
+                    return default
+                comp[k] = s["calc"](self) if callable(s["calc"]) else s["calc"]
+                ov = overrides.get(k, MISSING)
+                vals[k] = comp[k] if ov is MISSING else ov
+            return vals[k]
+
+    v = Vals()
     out = []
     for s in specs:
-        computed = s["calc"](vals) if callable(s["calc"]) else s["calc"]
+        value, computed = v.get(s["key"]), comp[s["key"]]
         ov = overrides.get(s["key"], MISSING)
-        value = computed if ov is MISSING else ov
-        vals[s["key"]] = value
         out.append({"part": s["part"], "no": s["no"], "key": s["key"], "label": s["label"], "kind": s["kind"], "value": value, "computed": computed,
                     "overridden": ov is not MISSING and ov != computed, "note": s["note"]})
     return out, vals
@@ -732,11 +900,12 @@ async def build_view(user: dict, form: str, company_id: str, period: str, subjec
     draft = await db.bir_forms.find_one(_key(company_id, form, period, subject))
     base = {"form": form, "title": meta["title"], "company_id": company_id, "period": period, "period_label": p["label"], "subject": subject or None,
             "due_date": due_date(form, period), "info": {k: meta[k] for k in ("what", "who", "deadline")}, "currency": cfg["currency"],
-            "placeholder_layout": True, "details_placeholder": cfg["placeholder"]}
+            "details_placeholder": cfg["placeholder"]}
     if draft and draft["status"] == "filed" and draft.get("snapshot"):
         snap = draft["snapshot"]
-        return {**base, **{k: snap[k] for k in ("parts", "schedules", "sources", "gaps", "subject_label")}, "draft_id": draft["_id"], "status": "filed",
+        view = {**base, **{k: snap[k] for k in ("parts", "schedules", "sources", "gaps", "subject_label")}, "draft_id": draft["_id"], "status": "filed",
                 "filing": draft.get("filing"), "frozen": True, "overrides": draft.get("overrides") or {}}
+        return {**view, "sheet": build_sheet(form, view)}
     built = await BUILDERS[form](c)
     specs = built["fields"]
     overrides = (draft or {}).get("overrides") or {}
@@ -752,9 +921,10 @@ async def build_view(user: dict, form: str, company_id: str, period: str, subjec
         _gap(gaps, "company_details", "Company details are missing: " + ", ".join(cfg["missing"]) + ".")
     if cfg["placeholder"]:
         _gap(gaps, "details_unconfirmed", "Company details are PLACEHOLDERS until an accountant confirms them.")
-    return {**base, "parts": parts, "schedules": built["schedules"], "sources": built["sources"], "gaps": gaps,
+    view = {**base, "parts": parts, "schedules": built["schedules"], "sources": built["sources"], "gaps": gaps,
             "subject_label": built.get("subject_label") or c["subject_label"], "draft_id": (draft or {}).get("_id"), "status": _status(draft),
             "filing": (draft or {}).get("filing"), "frozen": False, "overrides": overrides}
+    return {**view, "sheet": build_sheet(form, view)}
 
 
 @router.get("/forms/{form}")
