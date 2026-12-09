@@ -396,7 +396,9 @@ async def home(user: dict = Depends(current_user)):
                                    "status": {"$ne": "cancelled"}}).sort("planned_at", 1).limit(100):
         itinerary.append({"type": "visit", "id": v["_id"], "title": v.get("customer_name"), "at": v.get("planned_at"),
                           "done": v["status"] in ("checked_in", "completed"), "link": f"/field/visits/{v['_id']}"})
-    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end}}).sort("due_at", 1).limit(100):
+    # SALES-35: an abandoned task is not part of the day (done ones stay, ticked)
+    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end},
+                                  "status": {"$ne": "abandoned"}}).sort("due_at", 1).limit(100):
         itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
                           "done": t["status"] == "done", "link": "/comms/tasks"})
 

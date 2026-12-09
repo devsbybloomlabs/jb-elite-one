@@ -168,3 +168,11 @@ def test_sales30_brief_times_use_a_12_hour_clock():
     text = str(b)
     assert not re.search(r"\bat \d\d:\d\d\b", text), text
     assert re.search(r"at \d{1,2}:\d\d [AP]M", text), text
+
+
+def test_sales35_abandoned_tasks_leave_the_days_itinerary():
+    due = (datetime.now(timezone.utc) + timedelta(minutes=20)).isoformat()
+    t = _task(due_at=due)
+    ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/status", headers=h("rep.ph"), json={"status": "abandoned"}))
+    home = ok(requests.get(f"{BASE}/activity/home", headers=h("rep.ph")))
+    assert t["id"] not in {i["id"] for i in home["itinerary"]}
