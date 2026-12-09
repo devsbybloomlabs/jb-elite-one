@@ -4,10 +4,10 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCheck, FileText, Lock, PartyPopper, ThumbsUp, Users } from "lucide-react";
+import { CheckCheck, FileText, Globe, Lock, MessageCircle, PartyPopper, ThumbsUp, Users } from "lucide-react";
 import { api, activityFileUrl, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
-import PlaceButton from "@/components/PlaceButton";
+import PlaceButton, { PlacePreview } from "@/components/PlaceButton";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
 import { useAvatarUrl } from "@/lib/avatars";
 
@@ -51,14 +51,23 @@ const VERB = {
   task_assigned: "assigned a task",
 };
 
-export function Where({ post }) {
+export function Where({ post, className = "mt-1" }) {
   const geo = post.geo;
   if (!geo) return null;
   const photo = (post.attachments || []).find((f) => (f.content_type || "").startsWith("image/"));
   return (
     <PlaceButton geo={geo} who={post.actor?.name} when={fmtDateTime(post.at)} photoUrl={photo ? activityFileUrl(post.id, photo.id) : null}
-      title={post.kind === "clock" ? "Where this clock-in happened" : "Where this was posted"} className="mt-1" />
+      title={post.kind === "clock" ? "Where this clock-in happened" : "Where this was posted"} className={className} />
   );
+}
+
+/** The small map under a post that carries a location (P17B). */
+export function WhereMap({ post, className = "mt-3" }) {
+  const geo = post.geo;
+  if (!geo || geo.lat == null) return null;
+  const photo = (post.attachments || []).find((f) => (f.content_type || "").startsWith("image/"));
+  return <PlacePreview geo={geo} who={post.actor?.name} when={fmtDateTime(post.at)} photoUrl={photo ? activityFileUrl(post.id, photo.id) : null}
+    title={post.kind === "clock" ? "Where this clock-in happened" : "Where this was posted"} className={className} />;
 }
 
 export function Report({ report }) {
@@ -162,7 +171,7 @@ const REACTIONS = [{ type: "like", label: "Like", Icon: ThumbsUp }, { type: "cel
   { type: "noted", label: "Noted", Icon: CheckCheck }];
 
 /** Like, celebrate or mark as noted (P13a). One tap toggles; the count updates from the server. */
-export function Reactions({ post }) {
+export function Reactions({ post, large = false }) {
   const [counts, setCounts] = useState(post.reactions || {});
   const [mine, setMine] = useState(post.my_reactions || []);
   const toggle = async (type) => {
@@ -176,18 +185,34 @@ export function Reactions({ post }) {
     } catch { setMine((m) => (on ? m.filter((t) => t !== type) : [...m, type])); }
   };
   return (
-    <span className="flex items-center gap-1">
+    <span className={`flex items-center ${large ? "gap-0.5" : "gap-1"}`}>
       {REACTIONS.map(({ type, label, Icon }) => {
         const on = mine.includes(type);
         return (
           <button key={type} type="button" onClick={() => toggle(type)} aria-pressed={on} aria-label={`${label}${counts[type] ? `, ${counts[type]}` : ""}`}
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-1 transition active:scale-[0.95] ${on ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/[0.06] hover:text-white"}`}>
-            <Icon size={14} aria-hidden />{counts[type] ? <span className="tabular-nums">{counts[type]}</span> : null}
+                  className={`inline-flex items-center gap-1.5 rounded-full transition active:scale-[0.95] ${large ? "min-h-11 min-w-11 justify-center px-3" : "px-2 py-1"} ${on ? "bg-jb/15 text-jb-soft" : "text-white/55 hover:bg-white/[0.06] hover:text-white"}`}>
+            <Icon size={large ? 20 : 14} aria-hidden />{counts[type] ? <span className="tabular-nums">{counts[type]}</span> : null}
           </button>
         );
       })}
     </span>
   );
+}
+
+const SEE = {
+  everyone: [Globe, "Everyone in the company can see this"],
+  team: [Users, "Visible to the team"],
+  private: [Lock, "Only you and the people tagged"],
+};
+const VIA_NAME = { ios: "iOS", android: "Android", web: "Web" };
+
+/** "Today, 6:50 PM", "Dec 9, 6:50 PM", or with the year when it is not this year. */
+export function whenShort(iso) {
+  const d = new Date(iso), now = new Date();
+  const t = new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(d);
+  if (d.toDateString() === now.toDateString()) return `Today, ${t}`;
+  const day = new Intl.DateTimeFormat("en-PH", d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }).format(d);
+  return `${day}, ${t}`;
 }
 
 export default function StoryCard({ post }) {
@@ -196,56 +221,62 @@ export default function StoryCard({ post }) {
   const linked = (post.tags || []).filter((t) => t.type !== "activity");
   const activity = (post.tags || []).filter((t) => t.type === "activity");
   const verb = VERB[post.kind] ?? "";
+  const [SeeIcon, seeLabel] = SEE[post.visibility] || SEE.everyone;
+  const position = post.actor?.role || post.actor?.department;
   return (
     <article data-post={post.id} className="feed-in rounded-[20px] bg-ink-800 p-5">
       <header className="flex items-start gap-3">
         <Avatar name={post.actor?.name} userId={post.actor?.id} />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] leading-snug text-white">
-            <span className="font-semibold">{post.actor?.name}</span>
-            {verb && <span className="text-white/60"> {verb}</span>}
+          <p className="text-[16px] leading-snug text-white">
+            <span className="font-semibold text-jb-soft">{post.actor?.name}</span>
+            {verb && <span> {verb}</span>}
           </p>
-          <p className="text-[13px] text-white/55">
-            {[post.actor?.role, post.actor?.department].filter(Boolean).join(", ")}
-            {post.via && post.via !== "web" ? ` · via ${post.via === "ios" ? "iOS" : "Android"}` : ""}
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-white/55">
+            {position && <span>{position}</span>}
+            {position && <span aria-hidden>·</span>}
+            <time dateTime={post.at} title={fmtDateTime(post.at)}>{whenShort(post.at)}</time>
+            <span aria-hidden>·</span>
+            <span title={seeLabel} className="inline-flex items-center"><SeeIcon size={13} aria-label={seeLabel} /></span>
           </p>
-          <Where post={post} />
         </div>
-        <p className="flex shrink-0 items-center gap-1.5 text-[13px] text-white/55" title={fmtDateTime(post.at)}>
-          {post.visibility !== "everyone" && (
-            <span title={post.visibility === "team" ? "Visible to the team" : "Only you and the people tagged"}>
-              {post.visibility === "team" ? <Users size={13} aria-label="Team only" /> : <Lock size={13} aria-label="Private" />}
-            </span>
-          )}
-          <time dateTime={post.at}>{timeAgo(post.at)}</time>
-        </p>
       </header>
 
-      {post.title && <h3 className="mt-3 text-[17px] font-semibold leading-snug text-white">{post.title}</h3>}
-      {post.report?.label && post.kind === "story" && <p className="mt-3 text-[13px] text-white/55">{post.report.label}</p>}
-      {post.body && <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-white"><TagText text={post.body} /></p>}
-      <Report report={post.report} />
-      <Attachments post={post} />
+      <div className="mt-3 grid gap-3 sm:pl-[52px]">
+        {post.title && <h3 className="text-[17px] font-semibold leading-snug text-white">{post.title}</h3>}
+        {post.report?.label && post.kind === "story" && <p className="-mb-1 text-[13px] text-white/55">{post.report.label}</p>}
+        {post.body && <p className="whitespace-pre-line text-[15px] leading-relaxed text-white"><TagText text={post.body} /></p>}
+        {(linked.length > 0 || activity.length > 0) && (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-[14px]">
+            {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link>)}
+            {activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`)).map((t) => (
+              <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">#{t.label}</Link>
+            ))}
+          </p>
+        )}
+        <Report report={post.report} />
+        <Attachments post={post} />
+        <WhereMap post={post} className="" />
+        {(post.geo || (post.via && post.via !== "web")) && (
+          <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-white/50">
+            <Where post={post} className="" />
+            {post.geo && post.via && post.via !== "web" && <span aria-hidden>·</span>}
+            {post.via && post.via !== "web" && <span>Posted from {VIA_NAME[post.via] || post.via}</span>}
+          </p>
+        )}
+      </div>
 
-      {(linked.length > 0 || activity.length > 0) && (
-        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
-          {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link>)}
-          {activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`)).map((t) => (
-            <Link key={t.slug} to={tagHref(t.slug)} className="text-white/55 hover:text-white">#{t.label}</Link>
-          ))}
-        </p>
-      )}
-
-      <footer className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
-        <Reactions post={post} />
+      <footer className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] sm:pl-[40px]">
+        <Reactions post={post} large />
         {(post.refs || []).filter((r) => r.link).slice(0, 2).map((r) => (
           <Link key={`${r.type}-${r.id}`} to={r.link} className="text-white/60 hover:text-white">Open {r.type} {r.label}</Link>
         ))}
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto text-white/60 hover:text-white">
-          {count ? `${count} comment${count === 1 ? "" : "s"}` : "Comment"}
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+                className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold text-white/65 transition hover:bg-white/[0.06] hover:text-white active:scale-[0.97]">
+          <MessageCircle size={18} aria-hidden /> {count ? `${count} comment${count === 1 ? "" : "s"}` : "Comment"}
         </button>
       </footer>
-      {open && <Comments post={post} onCount={(n) => setCount((c) => c + n)} />}
+      {open && <div className="sm:pl-[52px]"><Comments post={post} onCount={(n) => setCount((c) => c + n)} /></div>}
     </article>
   );
 }

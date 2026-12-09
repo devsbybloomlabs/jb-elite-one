@@ -6,13 +6,13 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Copy, Globe, Lock, MapPin, Monitor, Smartphone, Users } from "lucide-react";
+import { ChevronDown, Copy, Globe, Lock, MapPin, MessageCircle, Monitor, Smartphone, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import { activityFileUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
-import { Attachments, Avatar, Comments, Reactions, Report, TagText, tagHref } from "@/components/feed/StoryCard";
+import { Attachments, Avatar, Comments, Reactions, Report, TagText, WhereMap, tagHref, whenShort } from "@/components/feed/StoryCard";
 import ItineraryRows, { useItinerary } from "@/components/feed/ItineraryRows";
 import PlaceButton, { LocationDialog } from "@/components/PlaceButton";
 
@@ -26,14 +26,6 @@ const SEE = {
   everyone: [Globe, "Everyone in the company can see this"],
   team: [Users, "Visible to the team"],
   private: [Lock, "Only you and the people tagged"],
-};
-
-const when = (iso) => {
-  const d = new Date(iso);
-  const t = new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(d);
-  const day = new Intl.DateTimeFormat("en-PH", { month: "long", day: "numeric", year: "numeric" }).format(d);
-  const wd = new Intl.DateTimeFormat("en-PH", { weekday: "long" }).format(d);
-  return `${t} · ${day} · ${wd}`;
 };
 
 /** "Clocked in" becomes "Clocked-In" (the Squadzip heading). */
@@ -74,58 +66,67 @@ export default function PhonePost({ post }) {
   const verb = post.kind === "clock" ? (post.title || "").toLowerCase() : (VERB[post.kind] ?? "");
   const [SeeIcon, seeLabel] = SEE[post.visibility] || SEE.everyone;
   const [viaName, ViaIcon] = VIA[post.via] || VIA.web;
-  const position = [post.actor?.role, post.actor?.department].filter(Boolean).join(" - ");
+  const position = post.actor?.role || post.actor?.department;
   const mineToday = post.kind === "clock" && post.actor?.id === user?.id && /^clocked in/i.test(post.title || "") && sameDay(post.at);
   const photo = (post.attachments || []).find((f) => (f.content_type || "").startsWith("image/"));
   const title = bigTitle(post);
   const shownTags = activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`));
+  const hasTags = linked.length > 0 || shownTags.length > 0;
   return (
-    <article data-post={post.id} className="feed-in -mx-4 bg-ink-800 px-4 pb-3 pt-4 sm:-mx-6 sm:px-6">
+    <article data-post={post.id} className="feed-in -mx-4 bg-ink-800 px-4 pb-2 pt-4 sm:-mx-6 sm:px-6">
+      {/* 1. who and what: one strong line, then one quiet line */}
       <header className="flex items-start gap-3">
-        <Avatar name={post.actor?.name} userId={post.actor?.id} size={46} />
+        <Avatar name={post.actor?.name} userId={post.actor?.id} size={44} />
         <div className="min-w-0 flex-1">
-          <p className="flex items-start gap-1.5 text-[15px] leading-snug text-white">
-            <span className="min-w-0 flex-1">
-              <span className="font-semibold text-jb-soft">{post.actor?.name}</span>
-              {position && <span className="text-white/70"> ({position})</span>}
-              {verb && <span className="font-bold"> {verb}</span>}
-              <span title={seeLabel} className="ml-1.5 inline-block align-[-2px] text-jb-soft"><SeeIcon size={15} aria-label={seeLabel} /></span>
-            </span>
-            <Menu post={post} onMap={() => setMap(true)} />
+          <p className="text-[16px] leading-snug text-white">
+            <span className="font-semibold text-jb-soft">{post.actor?.name}</span>
+            {verb && <span> {verb}</span>}
           </p>
-          <p className="mt-0.5 text-[13px] text-white/70"><time dateTime={post.at} title={fmtDateTime(post.at)}>{when(post.at)}</time></p>
-          {post.geo && (
-            <PlaceButton variant="link" geo={post.geo} who={post.actor?.name} when={fmtDateTime(post.at)} className="mt-0.5 block"
-              photoUrl={photo ? activityFileUrl(post.id, photo.id) : null} title={post.kind === "clock" ? "Where this clock-in happened" : "Where this was posted"} />
-          )}
-          <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-white/70">Posted via <ViaIcon size={14} aria-hidden className="text-white/55" /> {viaName}</p>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-white/60">
+            {position && <><span className="min-w-0 truncate">{position}</span><span aria-hidden>·</span></>}
+            <time dateTime={post.at} title={fmtDateTime(post.at)} className="shrink-0">{whenShort(post.at)}</time>
+            <span aria-hidden>·</span>
+            <span title={seeLabel} className="inline-flex shrink-0"><SeeIcon size={13} aria-label={seeLabel} /></span>
+          </p>
         </div>
+        <Menu post={post} onMap={() => setMap(true)} />
       </header>
       {map && post.geo && <LocationDialog open onOpenChange={setMap} geo={post.geo} who={post.actor?.name} when={fmtDateTime(post.at)}
         photoUrl={photo ? activityFileUrl(post.id, photo.id) : null} title="Where this was posted" />}
 
-      {title && <h3 className={`mt-4 font-bold leading-tight tracking-tight text-white ${title.length > 26 ? "text-[21px]" : "text-[27px]"}`}>{title}</h3>}
-      {post.report?.label && post.kind === "story" && <p className="mt-2 text-[13px] text-white/60">{post.report.label}</p>}
-      {(linked.length > 0 || shownTags.length > 0) && (
-        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[15px] font-medium">
-          {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">{t.label}</Link>)}
-          {shownTags.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">#{t.label}</Link>)}
-        </p>
-      )}
-      {mineToday && itin && itin.items.length > 0 && (
-        <div className="mt-4">
+      {/* 2. the content: title, tags, text, the day's list, report, photo, map */}
+      <div className="mt-3 grid gap-3">
+        {title && <h3 className={`font-bold leading-tight tracking-tight text-white ${title.length > 26 ? "text-[20px]" : "text-[24px]"}`}>{title}</h3>}
+        {post.report?.label && post.kind === "story" && <p className="-mb-1 text-[13px] text-white/60">{post.report.label}</p>}
+        {post.body && <p className="whitespace-pre-line text-[16px] leading-relaxed text-white"><TagText text={post.body} /></p>}
+        {hasTags && (
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[15px] font-medium">
+            {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">{t.label}</Link>)}
+            {shownTags.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">#{t.label}</Link>)}
+          </p>
+        )}
+        {mineToday && itin && itin.items.length > 0 && (
           <ItineraryRows items={itin.items} doneCount={itin.done} onDone={itin.reload} canDone={itin.canDone} />
-        </div>
-      )}
-      {post.body && <p className="mt-3 whitespace-pre-line text-[16px] leading-relaxed text-white"><TagText text={post.body} /></p>}
-      <Report report={post.report} />
-      <Attachments post={post} />
+        )}
+        <Report report={post.report} />
+        <Attachments post={post} />
+        <WhereMap post={post} className="" />
+      </div>
 
-      <footer className="mt-3 flex items-center gap-x-3 text-[13px]">
-        <Reactions post={post} />
+      {/* 3. meta, de-emphasised: where, and from which device */}
+      <p className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-white/50">
+        {post.geo && <PlaceButton variant="link" geo={post.geo} who={post.actor?.name} when={fmtDateTime(post.at)} className="!text-[12.5px] !text-white/55"
+          photoUrl={photo ? activityFileUrl(post.id, photo.id) : null} title={post.kind === "clock" ? "Where this clock-in happened" : "Where this was posted"} />}
+        {post.geo && <span aria-hidden>·</span>}
+        <span className="inline-flex items-center gap-1"><ViaIcon size={12} aria-hidden /> {viaName}</span>
+      </p>
+
+      {/* 4. actions: reactions on the left, comments on the right, 44 px targets */}
+      <footer className="-mx-2 mt-1 flex items-center">
+        <Reactions post={post} large />
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-                className="ml-auto rounded-full px-2.5 py-1.5 font-semibold text-jb-soft active:bg-white/10">
-          {count ? `${count} comment${count === 1 ? "" : "s"}` : "Comment"}
+                className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-white/70 transition active:scale-[0.97] active:bg-white/10">
+          <MessageCircle size={19} aria-hidden /> {count ? `${count} comment${count === 1 ? "" : "s"}` : "Comment"}
         </button>
       </footer>
       {open && <Comments post={post} onCount={(n) => setCount((c) => c + n)} />}

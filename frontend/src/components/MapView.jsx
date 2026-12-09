@@ -30,17 +30,19 @@ function FitBounds({ bounds }) {
 /**
  * markers: [{ key, lat, lng, color, radius, ring, popup }]; heat: [[lat, lng, weight]]; circles: [{ lat, lng, radius, color,
  * fill, dashed }] (radius in metres); polygons: [{ positions: [[lat, lng]], color }]; bounds: [[lat, lng]] overrides the
- * auto fit (the in-app location dialog fits the fence and the accuracy circle, not just the pin).
+ * auto fit (the in-app location dialog fits the fence and the accuracy circle, not just the pin). `still` makes it a
+ * non-interactive picture (feed previews): no dragging, zoom or keyboard focus.
  */
-export default function MapView({ markers = [], heat, circles = [], polygons = [], bounds: fit, height = 480, label = "Map" }) {
+export default function MapView({ markers = [], heat, circles = [], polygons = [], bounds: fit, height = 480, label = "Map", still = false }) {
   const { theme } = useTheme();
   const { tilesUrl } = useRuntime();
   const dark = theme !== "light";
   const pts = markers.filter((m) => m.lat != null && m.lng != null);
   const bounds = fit || pts.map((m) => [m.lat, m.lng]);
   return (
-    <div role="region" aria-label={label} className="relative isolate z-0 overflow-hidden rounded-2xl border border-white/10" style={{ height }}>
-      <MapContainer center={[12.5, 112]} zoom={4} scrollWheelZoom preferCanvas style={{ height: "100%", width: "100%", background: dark ? "#0A0A0B" : "#E8ECF0" }}>
+    <div role="region" aria-label={label} className={`relative isolate z-0 overflow-hidden rounded-2xl ${still ? "" : "border border-white/10"}`} style={{ height }}>
+      <MapContainer center={[12.5, 112]} zoom={4} scrollWheelZoom={!still} dragging={!still} touchZoom={!still} doubleClickZoom={!still}
+        boxZoom={!still} keyboard={!still} zoomControl={!still} preferCanvas style={{ height: "100%", width: "100%", background: dark ? "#0A0A0B" : "#E8ECF0" }}>
         <TileLayer url={tilesUrl || OSM_TILES} attribution={TILES_ATTRIBUTION} className={!tilesUrl && dark ? "jb-dark-tiles" : undefined} />
         {heat && <HeatLayer points={heat} />}
         {circles.map((c, i) => (
