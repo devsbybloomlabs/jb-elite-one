@@ -50,7 +50,7 @@ test.describe("AI comms inbox", () => {
     await page.getByRole("option", { name: "Invoice" }).click();
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByText("Re-sorted and routed")).toBeVisible();
-    await expect(page.getByText("finance", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^finance$/i)).toBeVisible();
   });
 
   test("COM-04 a complaint reply needs a manager before it is sent", async ({ page, request, browser }) => {
@@ -103,7 +103,7 @@ test.describe("AI comms inbox", () => {
     const msg = await inbound(request, { from_email: "sales@metroindustrial.example", from_name: "Metro Industrial",
       subject: `Revised date ${po.number}`, body: `Hello, ${po.number} will ship on 2027-02-12 instead.` }, "usr_purofc");
     await loginAs(page, request, "usr_purofc", `/comms/${msg.id}`);
-    await expect(page.getByText("supplier update", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^supplier update$/i).first()).toBeVisible();
     await page.getByRole("link", { name: po.number }).click();
     await expect(page.getByText("2027-02-12").first()).toBeVisible();
   });

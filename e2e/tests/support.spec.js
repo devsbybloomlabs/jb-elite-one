@@ -80,8 +80,8 @@ test.describe("Teams support agent", () => {
     await say(request, { sender_id: sender, chat_id: chat, text: "yes" });
     await page.reload();
     await expect(page.getByText(/Ticket TK-.* is open/)).toBeVisible();
-    await expect(page.getByText("verified", { exact: true })).toBeVisible();
-    await expect(page.getByText("resolved", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^verified$/i)).toBeVisible();
+    await expect(page.getByText(/^resolved$/i).first()).toBeVisible();
     await page.getByRole("link", { name: "Tickets" }).click();
     await expect(page.getByRole("cell", { name: /TK-/ }).first()).toBeVisible();
   });
@@ -124,6 +124,6 @@ test.describe("Teams support agent", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
     const card = page.locator("section", { hasText: title });
     await card.getByRole("button", { name: "Approve" }).click();
-    await expect(card.getByText("approved", { exact: true })).toBeVisible();
+    await expect(card.getByText(/^approved$/i)).toBeVisible();
   });
 });

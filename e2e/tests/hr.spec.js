@@ -140,7 +140,7 @@ test.describe("HR and payroll", () => {
     await page.getByRole("button", { name: "Pull from current tool" }).click();
     await expect(page.getByText(/rows pulled/)).toBeVisible();
     await expect(page.getByText("Employees flagged")).toBeVisible();
-    await expect(page.getByText("match", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^match$/i).first()).toBeVisible();
   });
 
   test("HR-08 staff see My HR but not the HR module, and payslips are their own", async ({ page, request }) => {

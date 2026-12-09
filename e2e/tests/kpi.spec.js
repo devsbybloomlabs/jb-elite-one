@@ -89,7 +89,7 @@ test.describe("KPI & Commissions", () => {
     await expect(page.getByText("E2E trade show incentive")).toBeVisible();
     await page.getByRole("button", { name: "Submit for approval" }).click();
     await expect(page.getByText("Sent for approval")).toBeVisible();
-    await expect(page.getByText("submitted", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^submitted$/i).first()).toBeVisible();
     // finance (and the CEO above the limit) approve; the run posts and queues payroll
     for (let i = 0; i < 3; i++) {
       const d = await (await apiAs(request, "usr_fin")).get(`/kpi/commissions/runs/${run.id}`);

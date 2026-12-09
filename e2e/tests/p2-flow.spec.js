@@ -19,7 +19,7 @@ test("P2 exit: COM-02 COM-03 COM-04 TMS-02 TMS-05 TMS-07 TMS-09 email to draft q
   await dlg.getByLabel("Message").fill("Please quote 4 pcs CON-KLV-0650 and 2 x SKT-BGA-14 for Line 2.");
   await dlg.getByRole("button", { name: "Send to inbox" }).click();
   await expect(page.getByRole("heading", { name: subject })).toBeVisible();
-  await expect(page.getByText("draft quotation", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^draft quotation$/i)).toBeVisible();
   const number = (await page.getByRole("link", { name: /^QT-/ }).textContent()).trim();
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Reply sent", { exact: true })).toBeVisible();
@@ -40,7 +40,7 @@ test("P2 exit: COM-02 COM-03 COM-04 TMS-02 TMS-05 TMS-07 TMS-09 email to draft q
 
   await loginAs(page, request, "usr_svcmgr", `/support/${first.conversation_id}`);
   await expect(page.getByRole("heading", { name: cust.name })).toBeVisible();
-  await expect(page.getByText("order status", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(/^order status$/i).last()).toBeVisible();
 
   // 3. A person takes over and replies in Teams
   await page.getByRole("button", { name: "Take over" }).click();

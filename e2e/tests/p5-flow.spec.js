@@ -110,7 +110,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
 
   // EXP-06: approved, posted (Dr expense account / Cr reimbursements payable) and queued for payroll
   await loginAs(page, request, "usr_qa", `/expenses/claims/${claimId}`);
-  await expect(page.getByText("approved", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^approved$/i).first()).toBeVisible();
   await expect(page.getByText("Queued for the next payroll. Accounting has been notified.")).toBeVisible();
   const claim = (await fin.get(`/expenses/claims/${claimId}`)).body;
   expect(claim.journal, "claim journal").toBeTruthy();
@@ -136,7 +136,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   await page.keyboard.press("Escape");
   await expect(slip).toBeHidden();
   await page.getByRole("button", { name: "Submit for approval" }).click();
-  await expect(page.getByText("pending approval", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^pending approval$/i).first()).toBeVisible();
   expect((await fin.get(`/expenses/claims/${claimId}`)).body.status).toBe("in_payroll");
 
   // finance (and the CEO above the limit) approve in Approvals
@@ -153,13 +153,13 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
 
   // approved: the payroll journal is posted and balances; then HR marks it paid and the payment posts
   await loginAs(page, request, "usr_hr", `/hr/payroll/${run.id}`);
-  await expect(page.getByText("approved", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^approved$/i).first()).toBeVisible();
   await expect(page.getByText(/^Totals balance/)).toBeVisible();
   const books = page.locator("section", { has: page.getByRole("heading", { name: "General ledger" }) });
   await expect(books.getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: "Mark paid" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Mark paid" }).click();
-  await expect(page.getByText("paid", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^paid$/i).first()).toBeVisible();
   await expect(books.getByRole("listitem")).toHaveCount(2);
   const posted = (await fin.get(`/hr/payroll/runs/${run.id}`)).body;
   const entries = [];
@@ -179,7 +179,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
 
   // the claim is reimbursed, and the employee sees it on their payslip (HR-08)
   await loginAs(page, request, "usr_qa", `/expenses/claims/${claimId}`);
-  await expect(page.getByText("reimbursed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^reimbursed$/i).first()).toBeVisible();
   await page.goto("/me/payslips");
   const cycle = run.cycle === 1 ? "1st to 15th" : run.cycle === 2 ? "16th to end" : "Monthly";
   await page.getByRole("row").filter({ hasText: run.period }).filter({ hasText: cycle }).first().click();

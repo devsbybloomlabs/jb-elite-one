@@ -20,7 +20,7 @@ test.describe("PLT-06 notifications", () => {
     await expect(bell).toBeVisible();
     await bell.click();
     const item = staff.getByRole("button", { name: new RegExp(title) });
-    await expect(item).toContainText("urgent");
+    await expect(item).toContainText(/urgent/i);
     await item.click();
     await expect.poll(async () => (await qa.get("/notifications/unread-count")).body.total).toBe(0);
     await staff.context().close();
