@@ -7,6 +7,7 @@ from app.modules.field.common import (DEFAULT_COMMISSION, DEFAULT_MATCH_WINDOW_D
                                       DEFAULT_TARGETS)
 from app.modules.finance.common import (DEFAULT_BANK_MATCH, DEFAULT_FINANCE_ALERTS, DEFAULT_MILESTONES,
                                         DEFAULT_REMINDERS)
+from app.modules.sales.terms import DEFAULT_QUOTATION_TERMS
 from app.rules import seed
 from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX, DOC_TYPES
 
@@ -45,6 +46,12 @@ async def seed_rules(db):
                description="Quoted lead time by item category when stock is short (SAL-04).", placeholder=True)
     await seed(db, "quotation_validity_days", 30, category="sales", label="Quotation validity (days)",
                description="How long a quotation stays valid after it is sent.", placeholder=True)
+    await seed(db, "quotation_terms", DEFAULT_QUOTATION_TERMS, category="sales", label="Quotation terms",
+               description=("What the printed quotation says (SALES-4): terms and conditions, payment terms ({days} = the "
+                            "customer's payment days), VAT rate (empty = the company's VAT rate) and whether prices include "
+                            "VAT, plus the address, TIN and contact lines printed under each company's name. A draft "
+                            "quotation can override them; validity comes from 'Quotation validity (days)'."),
+               placeholder=True)
     await seed(db, "quote_discount_free_pct", 0, category="sales", label="Discount allowed without approval (%)",
                description="Discounts above this, or prices below list, go to an approver before sending (SAL-05).",
                placeholder=True)

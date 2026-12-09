@@ -62,3 +62,12 @@ async def cash_balance(company_id: str, end: str | None = None) -> int:
     """Cash and bank balance (accounts flagged cf=cash) from entries dated before `end`, in the company currency."""
     rows = await ledger.balances(company_id, end=end)
     return sum(ledger.natural(r) for r in rows if r.get("cf") == "cash")
+
+
+async def sales_tax_rate(company_id: str, customer_country: str | None = None) -> float:
+    """VAT/GST % a sale by this company carries: the company's rate, or zero-rated export when the customer is in
+    another country (PLACEHOLDER tax treatment). Invoices and the printed quotation use the same rule."""
+    co = await db.companies.find_one({"_id": company_id}, {"country": 1}) or {}
+    if (customer_country or co.get("country")) != co.get("country"):
+        return 0.0
+    return await ledger.tax_rate(company_id)
