@@ -104,6 +104,7 @@ export function ClockProvider({ children }) {
       else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined); }
       await changed();
       flashDone(action);
+      return true;  // P21 H1: the clock card's SlideCommit shows its Done pill only for a clock-in that went through
     } catch (e) {
       const code = e?.response?.status;
       if (code === 428 || code === 422) setDialog({ action, note: code === 428 ? "Read and accept the privacy notice to continue." : errorText(e) });
