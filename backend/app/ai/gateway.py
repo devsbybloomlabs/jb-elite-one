@@ -132,7 +132,8 @@ async def run_resolved(review: dict, approved: bool, final: Any, user: dict) -> 
 
 async def decide(action: str, *, confidence: float | None, proposed: Any, context: dict | None = None,
                  within_rulebook: bool = True, summary: str = "", company_id: str | None = None,
-                 require_review: str | None = None, route_to_role: str | None = None) -> dict:
+                 require_review: str | None = None, route_to_role: str | None = None,
+                 reasons: list[str] | None = None, sources: list[dict] | None = None) -> dict:
     """Return {"outcome": "auto"|"review", ...}. On "review" a queue item is created for a named person.
     require_review forces a person (with that reason), e.g. a sensitive reply or a suspected injection."""
     matrix = await get("automation_matrix", DEFAULT_MATRIX)
@@ -142,14 +143,17 @@ async def decide(action: str, *, confidence: float | None, proposed: Any, contex
         cfg = {**cfg, "route_to_role": route_to_role}
     threshold = cfg.get("threshold") or await get("ai_confidence_threshold", DEFAULT_THRESHOLD)
 
+    kind = None
     if require_review:
-        outcome, reason = "review", require_review
+        outcome, reason, kind = "review", require_review, "flagged"
     elif action in ALWAYS_HUMAN or cfg["mode"] == "human_required":
         outcome, reason = "review", "Always needs a person" if action in ALWAYS_HUMAN else "Set to human review"
+        kind = "always_human" if action in ALWAYS_HUMAN else "setting"
     elif not within_rulebook:
-        outcome, reason = "review", "Outside the rulebook"
+        outcome, reason, kind = "review", "Outside the rulebook", "rulebook"
     elif confidence is None or confidence < threshold:
         outcome, reason = "review", f"Confidence {confidence if confidence is not None else 'unknown'} below {threshold}"
+        kind = "confidence"
     else:
         outcome, reason = "auto", f"Routine action, confidence {confidence} >= {threshold}"
 
@@ -161,6 +165,7 @@ async def decide(action: str, *, confidence: float | None, proposed: Any, contex
         item = {
             "_id": new_id("air"), "action": action, "label": cfg.get("label", action), "summary": summary,
             "proposed": proposed, "context": context or {}, "confidence": confidence, "reason": reason,
+            "reason_kind": kind, "threshold": threshold, "reasons": reasons or [], "sources": sources or [],
             "route_to_role": role, "assigned_to": person, "status": "open", "company_id": company_id,
             "created_at": now(),
         }
