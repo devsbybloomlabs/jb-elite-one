@@ -11,6 +11,7 @@ import { fmtCompact, fmtMoney, timeAgo } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { Input } from "@/components/ui";
 import { FormDialog } from "@/components/biz";
+import DealSheet from "./DealSheet";
 import "./pipeline.css";
 
 const LABEL = { lead: "Lead", rfq: "RFQ received", quoted: "Quoted", won: "PO received", lost: "Lost" };
@@ -199,6 +200,8 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
   const [lostAsk, setLostAsk] = useState(null);
   const [reason, setReason] = useState("");
   const [say, setSay] = useState("");
+  const [openId, setOpenId] = useState(null);
+  const lastDrag = useRef(0);
 
   const boardRef = useRef(null);
   const overlayRef = useRef(null);
@@ -264,7 +267,7 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
   const ctx = useMemo(() => ({
     labels, canEdit, canCreate, canIntel, moveTo,
     add: onAdd,
-    open: (o) => nav(o.quotation_ids?.length ? `/sales/quotations/${o.quotation_ids.at(-1)}` : `/sales/customers/${o.customer_code}`),
+    open: (o) => { if (Date.now() - lastDrag.current > 350) setOpenId(o.id); },
     quote: (o) => nav(`/sales/quotations/new?customer=${o.customer_code}&opportunity=${o.id}`),
     analysis: (o) => nav(`/intel/deals?opp=${o.id}`),
   }), [labels, canEdit, canCreate, canIntel, moveTo, onAdd, nav]);
@@ -326,6 +329,7 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
   };
 
   const stop = () => {
+    lastDrag.current = Date.now();
     cancelAnimationFrame(raf.current);
     activeRef.current = null;
   };
@@ -420,6 +424,7 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
           </DragOverlay>
         </DndContext>
       </div>
+      <DealSheet deal={openId ? deals[openId] : null} stageLabel={openId ? labels[deals[openId]?.stage] : ""} canCreate={canCreate} canIntel={canIntel} onClose={() => setOpenId(null)} />
       <div role="status" aria-live="polite" className="sr-only">{say}</div>
       <FormDialog open={!!lostAsk} onOpenChange={(o) => !o && setLostAsk(null)} title={lostAsk ? `Mark "${lostAsk.title}" lost` : ""} submitLabel="Mark lost"
         onSubmit={() => { const d = lostAsk; setLostAsk(null); move(d, "lost", 0, { lost_reason: reason }); }}>
