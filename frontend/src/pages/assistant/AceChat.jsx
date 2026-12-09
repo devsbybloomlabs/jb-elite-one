@@ -123,7 +123,7 @@ export default function AceChat({ compact = false, sessionId, onSession, onNavig
   const fresh = () => { setSid(null); setTurns([]); setErr(""); onSession?.(null); };
 
   return (
-    <div className={`flex min-h-0 flex-col ${compact ? "h-full" : "h-[calc(100vh-11rem)] min-h-[420px]"}`}>
+    <div className={`flex min-h-0 flex-col ${compact ? "h-full" : "h-[calc(100dvh-18rem)] min-h-[420px]"}`}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite" data-testid="ace-thread">
         {turns.length === 0 && !busy && (
           <div className="grid h-full place-items-center">
