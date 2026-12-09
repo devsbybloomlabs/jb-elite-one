@@ -5,6 +5,7 @@
  * fetched when search opens. Everything is filtered by the signed-in user's access before it is shown.
  */
 import { brandFor } from "@/lib/brand";
+import { withoutFeatureIds } from "@/lib/format";
 
 // [path, title, keywords]. `when` limits an entry to a role check.
 const M = {
@@ -242,7 +243,7 @@ export function staticEntries({ modules, can, roles }) {
 
 /** Entries made from fetched data. */
 export const ruleEntries = (items) => (items || []).map((r) => makeEntry({
-  to: `/admin/rules/${r.id}`, title: r.label || r.id, module: "admin", group: "Rules", keys: `rule ${r.id.replace(/_/g, " ")} ${r.category || ""} ${r.description || ""}`, dynamic: true,
+  to: `/admin/rules/${r.id}`, title: withoutFeatureIds(r.label) || r.id, module: "admin", group: "Rules", keys: `rule ${r.id.replace(/_/g, " ")} ${r.category || ""} ${withoutFeatureIds(r.description)}`, dynamic: true,
 }));
 
 export const guideEntries = (items) => (items || []).map((g) => makeEntry({

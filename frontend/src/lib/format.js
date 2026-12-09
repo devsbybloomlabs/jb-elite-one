@@ -63,3 +63,12 @@ export const fmtMonth = (v) => {
 
 /** "1 deal", "3 deals"; `many` for irregular plurals. Never "deal(s)". */
 export const plural = (n, word, many) => `${(n ?? 0).toLocaleString()} ${n === 1 ? word : many || `${word}s`}`;
+
+/** A rule or job's label or description without the build's feature IDs: "Monthly target per rep (SAL-12)." ->
+ * "Monthly target per rep.", "Sales targets (PHP minor units)" -> "Sales targets". The IDs stay in the stored keys. */
+export const withoutFeatureIds = (s) => String(s || "")
+  .replace(/\s*\((?:\s*(?:[A-Z]{2,5}-\d{2}[A-Za-z0-9]*(?:\/\d{2})*)\s*(?:,|and)?\s*)+\)/g, "")
+  .replace(/\b[A-Z]{2,5}-\d{2}(?:\/\d{2})*(?:,\s*[A-Z]{2,5}-\d{2}(?:\/\d{2})*)*:\s*/g, "")
+  .replace(/\s*\(PHP minor units\)/g, "")
+  .replace(/\s+\./g, ".")
+  .trim();

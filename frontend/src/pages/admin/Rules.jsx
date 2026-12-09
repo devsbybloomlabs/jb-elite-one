@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtWhole, withoutFeatureIds } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
@@ -106,6 +106,66 @@ function FlagsEditor({ value, onChange, modules }) {
   );
 }
 
+const SALES_ROLES = ["sales_rep", "sales_manager", "field_rep"];
+const toPeso = (minor) => (minor == null ? "" : String(Math.round(minor) / 100));
+const toMinor = (peso) => Math.round(Number(String(peso).replace(/,/g, "")) * 100);
+
+/** Sales targets in pesos (PLAT-29). The rule stores whole centavos (`monthly_php_minor`, `by_user`); people type pesos
+ * here and see the amount written out, so nobody is 100x off. Values stay placeholders until JB Elite confirms them. */
+function SalesTargetsEditor({ value, onChange, onValid }) {
+  const users = useApi("/admin/users", { active: true });
+  const people = useMemo(() => (users.data?.items || []).filter((u) => u.role_ids?.some((r) => SALES_ROLES.includes(r))), [users.data]);
+  const name = (id) => (users.data?.items || []).find((u) => u.id === id)?.name || id;
+  const [base, setBase] = useState(toPeso(value.monthly_php_minor));
+  const [rows, setRows] = useState(() => Object.entries(value.by_user || {}).map(([id, m]) => ({ id, peso: toPeso(m) })));
+  const [pick, setPick] = useState("");
+  const push = (b, rs) => {
+    const okNum = (x) => x !== "" && Number.isFinite(Number(String(x).replace(/,/g, ""))) && Number(String(x).replace(/,/g, "")) >= 0;
+    const good = okNum(b) && rs.every((r) => okNum(r.peso));
+    onValid?.(good);
+    if (good) onChange({ ...value, monthly_php_minor: toMinor(b), by_user: Object.fromEntries(rs.map((r) => [r.id, toMinor(r.peso)])) });
+  };
+  const setRow = (i, peso) => { const rs = rows.map((r, j) => (j === i ? { ...r, peso } : r)); setRows(rs); push(base, rs); };
+  const drop = (i) => { const rs = rows.filter((_, j) => j !== i); setRows(rs); push(base, rs); };
+  const add = () => {
+    if (!pick || rows.some((r) => r.id === pick)) return;
+    const rs = [...rows, { id: pick, peso: base }];
+    setRows(rs); setPick(""); push(base, rs);
+  };
+  const words = (peso) => (peso !== "" && Number.isFinite(Number(String(peso).replace(/,/g, ""))) ? fmtWhole(toMinor(peso), "PHP") : "");
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <Input className="w-56" type="number" min="0" step="1000" inputMode="decimal" label="Monthly target per rep (PHP)" value={base}
+               onChange={(e) => { setBase(e.target.value); push(e.target.value, rows); }} />
+        <p className="pb-2.5 text-sm text-white/60">{words(base)} a month for every rep without their own target</p>
+      </div>
+      <div>
+        <p className="mb-2 text-sm font-medium">Different target for named people</p>
+        {rows.length === 0 && <p className="text-sm text-white/45">Nobody has their own target yet.</p>}
+        <ul className="space-y-2">
+          {rows.map((r, i) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-2">
+              <span className="min-w-[160px] flex-1 text-sm">{name(r.id)}</span>
+              <Input className="w-44" type="number" min="0" step="1000" inputMode="decimal" aria-label={`Monthly target for ${name(r.id)} (PHP)`}
+                     value={r.peso} onChange={(e) => setRow(i, e.target.value)} />
+              <span className="w-36 text-sm text-white/55">{words(r.peso)}</span>
+              <Button variant="ghost" onClick={() => drop(i)}>Remove</Button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <Select className="min-w-[240px]" label="Add a person" value={pick} onChange={(e) => setPick(e.target.value)}
+                  options={[{ value: "", label: users.data ? "Choose a sales person" : "Loading people..." },
+                    ...people.filter((u) => !rows.some((r) => r.id === u.id)).map((u) => ({ value: u.id, label: `${u.name} · ${u.email}` }))]} />
+          <Button variant="ghost" disabled={!pick} onClick={add}>Add</Button>
+        </div>
+      </div>
+      <p className="text-xs text-white/45">Amounts are in pesos. They are stored to the centavo, so PHP 2,500,000 is saved exactly as typed.</p>
+    </div>
+  );
+}
+
 function JsonEditor({ value, onChange, onValid }) {
   const [text, setText] = useState(JSON.stringify(value, null, 2));
   const [bad, setBad] = useState(false);
@@ -132,23 +192,27 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
     try {
       await api.put(`/admin/rules/${ruleKey}`, { value, reason: reason.trim(), placeholder: confirmed ? false : undefined });
       setMsg({});
-      toast.success(`${rule.label} saved`, { description: "Logged in the audit trail." });
+      toast.success(`${withoutFeatureIds(rule.label)} saved`, { description: "Logged in the audit trail." });
       setReason("");
       reload();
       onSaved();
     } catch (e) { setMsg({ err: errorText(e) }); }
   };
-  const E = { authority_matrix: AuthorityEditor, automation_matrix: AutomationEditor, feature_flags: FlagsEditor }[ruleKey];
+  const E = { authority_matrix: AuthorityEditor, automation_matrix: AutomationEditor, feature_flags: FlagsEditor, sales_targets: SalesTargetsEditor }[ruleKey];
+  const label = withoutFeatureIds(rule.label);
+  const description = ruleKey === "sales_targets"
+    ? "Monthly sales target for each rep, in pesos, with a different target for named people. Field targets, the forecast and commissions measure against it."
+    : withoutFeatureIds(rule.description);
   return (
     <div className="card space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">{rule.label}</h2>
+        <h2 className="text-lg font-semibold">{label}</h2>
         {rule.placeholder && <Badge tone="amber">PLACEHOLDER</Badge>}
         <span className="ml-auto text-xs text-white/40">v{rule.version} · {fmtDateTime(rule.updated_at)}</span>
       </div>
-      <p className="text-sm text-white/55">{rule.description}</p>
+      <p className="text-sm text-white/55">{description}</p>
       {rule.placeholder && <Alert kind="info">These are starting values. Replace them with JB Elite's rulebook, then save as confirmed.</Alert>}
-      {E ? <E value={value} onChange={setValue} roles={roles} modules={modules} /> : <JsonEditor value={value} onChange={setValue} onValid={setValid} />}
+      {E ? <E value={value} onChange={setValue} onValid={setValid} roles={roles} modules={modules} /> : <JsonEditor value={value} onChange={setValue} onValid={setValid} />}
       <Input label="Reason for change (goes in the audit trail)" value={reason} required aria-required="true"
              hint="Everything you change is logged with this note." onChange={(e) => setReason(e.target.value)} />
       <Alert>{msg.err}</Alert>
@@ -185,7 +249,7 @@ export default function Rules() {
         {items.map((r) => (
           <button key={r.id} onClick={() => nav(`/admin/rules/${r.id}`)}
                   className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${key === r.id ? "bg-jb/15 text-jb-soft" : "text-white/70 hover:bg-white/5"}`}>
-            <span className="flex-1">{r.label}</span>
+            <span className="flex-1">{withoutFeatureIds(r.label)}</span>
             {r.placeholder && <span className="h-2 w-2 rounded-full bg-amber-400" title="Placeholder" />}
           </button>
         ))}
