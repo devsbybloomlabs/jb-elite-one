@@ -46,12 +46,12 @@ Design approach:
 Recommended order: E first (both offline branches merge cleanly today, 0 conflicts each, and they touch the same files
 as A to C), then 21.0, A, B, C, D, F, then G, H, I.
 
-- [ ] **E Offline-first merge and test** (`p20-offline-backend`, `p20-offline-web`): rebase both on `main` (15 commits
+- [x] **E Offline-first merge and test** (`p20-offline-backend`, `p20-offline-web`): rebase both on `main` (15 commits
       behind, `git merge-tree` shows 0 conflicts), run API and E2E suites, then test offline end to end: clock-out,
       posts, comments, tasks, visits, job reports and expense claims made offline keep their original time and show
       "Sent offline, delivered". Write up what passed and failed in `docs/qa/p20-offline-test-2026-12-xx.md` before
       opening the PRs. Add the missing P20 row to `docs/plan/README.md` and a Status section to `phase-20`.
-- [ ] **21.0 Foundations** (`p21-foundations`, small, lands before A):
+- [x] **21.0 Foundations** (`p21-foundations`, small, lands before A; built 2026-12-10):
       - One definition each:
         - open tasks: `comms/tasks.ACTIVE`; Home's tile at `activity/router.py:381` uses it.
         - waiting on me: `core/approvals.waiting_on`; remove the copies at `activity/router.py:331` and
@@ -74,7 +74,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       - Leave and overtime chain to department head then HR, with the guarded migration (see Decisions). Tests in
         `test_hr.py`: staff leave has 2 steps, a department head's has HR only, an HR officer's goes to the CEO, and
         an edited stored matrix is not overwritten.
-- [ ] **A Sales rep first screen** (`p21-sales-rep-home`):
+- [x] **A Sales rep first screen** (`p21-sales-rep-home`, built 2026-12-10: `today/sections/sales.py`):
       - Today's visits in time order, with the Overdue flag.
       - Open deals and quotes waiting on the next step. Next step is derived: draft not sent, approved not sent, sent
         with a follow-up due, quoted deal gone quiet.
@@ -83,7 +83,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       - Shortcuts: clock in (`useClock().begin`), check in to the next visit, new quote, search customer (opens Search
         filtered to customers).
       - Lands at `/today` for `sales_rep`/`field_rep`; Fieldwork stays the phone tab. Fixes SALES-3, SALES-7, SALES-19.
-- [ ] **B Department manager "my department today"** (`p21-dept-today`) for salesmgr, service, purchasing, logistics and
+- [x] **B Department manager "my department today"** (`p21-dept-today`, built 2026-12-10: `today/sections/department.py`, `today/team.py`) for salesmgr, service, purchasing, logistics and
       finance managers:
       - Team KPIs vs target: `kpi/router.department_dashboard`, scoped by `visible_departments`.
       - Workload per person. New `GET /api/today/team/workload` counts active tasks (`ACTIVE`), open jobs (the
@@ -155,7 +155,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
         prompts (PLAT-3, SALES-3, FIN-18) and the 404 page (PLAT-6).
       - Taste rules stay: one accent, tone steps in dark mode, P14 outlines in light mode only, no resting shadows in
         dark mode. The one exception is glass chrome, which gets a 1 px specular edge in both themes.
-- [ ] **I Lead studio: generated dashboard and intelligent summary** (`p21-lead-studio`) for department leads (LEAD
+- [x] **I Lead studio: generated dashboard and intelligent summary** (`p21-lead-studio`, built 2026-12-10: `today/studio.py`, `today/facts.py`) for department leads (LEAD
       roles, HR and the CEO):
       - **Generated dashboard:** the lead types what they need to see today, or picks suggested chips. The planner
         maps the request onto registry sections the person may view.
@@ -429,7 +429,8 @@ Small UI items found while testing offline, outside P20's scope. Fold them into 
 - The flagged banner on a work order has an amber outline, against the no-outline rule in dark mode (service first screen).
 
 ## Status (documented 2026-12-10)
-Plan only. Nothing built. Waiting on go-ahead.
+Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`
+(not pushed): E, 21.0, A, B, F, I. Running: C, D, H1. Next: G, then H2.
 
 2026-12-10: second-round ask folded in (leave and overtime approver chain, H split into H1 and H2, glass, React
 Bits components, welcome, compact menu, admin background, Motion and effects setting). When H1 lands, CLAUDE.md gains
