@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download, Plus, Printer } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -117,7 +117,7 @@ function RunDetail({ id }) {
       </div>
       {slip && <PayslipDialog path={`/hr/payslips/${slip}`} onClose={() => setSlip(null)} />}
       {cancelReason !== null && (
-        <FormDialog open onOpenChange={() => setCancelReason(null)} title={`Cancel ${r.number}?`} busy={busy === "x"} submitLabel="Cancel run"
+        <FormDialog open onOpenChange={() => setCancelReason(null)} title={`Cancel ${r.number}?`} busy={busy === "x"} submitLabel="Cancel run" cancelLabel="Keep run"
           description="The payslips are voided and the run's payroll inputs go back to the queue. This can't be undone."
           onSubmit={async () => { if (await run("x", () => api.post(`/hr/payroll/runs/${id}/cancel`, { reason: cancelReason.trim() }), "Cancelled; its inputs are back in the queue")) { setCancelReason(null); reload(); } }}>
           <Input label="Reason" required minLength={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="e.g. Wrong cut-off dates" />
@@ -172,6 +172,7 @@ export default function Payroll() {
   const pending = useApi(id ? null : "/hr/payroll/inputs", { company_id: company || undefined, status: "pending" });
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
+  const [showQueued, setShowQueued] = useState(false);
   const cfg = useApi(f?.company_id ? `/hr/payroll/config/${f.company_id}` : null);
   if (id) return <RunDetail id={id} />;
   const semi = cfg.data?.frequency === "semi_monthly";
@@ -181,7 +182,12 @@ export default function Payroll() {
       if (!f.employee_ids.length) { toast.error("Choose at least one employee for an off-cycle run"); return; }
       body.employee_ids = f.employee_ids;
     }
-    const r = await run("n", () => api.post("/hr/payroll/runs", body), "Run created");
+    // compute at once: a freshly created run with PHP 0 and no payslips looks broken (Recompute stays on the run)
+    const r = await run("n", async () => {
+      const made = await api.post("/hr/payroll/runs", body);
+      try { await api.post(`/hr/payroll/runs/${made.data.id}/compute`, {}); } catch (e) { toast.error(`Run created but not computed yet: ${errorText(e)}`); }
+      return made;
+    }, "Run created and computed");
     if (r) nav(`/hr/payroll/${r.data.id}`);
   };
   const queued = pending.data?.items || [];
@@ -191,8 +197,23 @@ export default function Payroll() {
         actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}><Plus size={15} /> New payroll run</Button>} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
       {queued.length > 0 && (
-        <p className="mb-3 text-sm text-white/70">{queued.length} payroll input{queued.length > 1 ? "s" : ""} waiting for the next run
-          ({[...new Set(queued.map((i) => i.kind.replace("_", " ")))].join(", ")}).</p>
+        <div className="mb-4">
+          <p className="text-sm text-white/70">{queued.length} payroll {queued.length === 1 ? "input" : "inputs"} waiting for the next run
+            ({[...new Set(queued.map((i) => i.kind.replace("_", " ")))].join(", ")}).{" "}
+            <button type="button" className="text-jb-soft hover:underline" aria-expanded={showQueued} onClick={() => setShowQueued((v) => !v)}>{showQueued ? "Hide the list" : "See which"}</button></p>
+          {showQueued && (
+            <div className="mt-2">
+              <DataTable rows={queued} empty="Nothing queued."
+                columns={[
+                  { key: "who", label: "Employee", render: (i) => i.employee?.name || "-" },
+                  { key: "kind", label: "Kind", render: (i) => i.kind.replace("_", " ") },
+                  { key: "label", label: "What", render: (i) => i.label },
+                  { key: "amount", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (i) => money(i.amount_minor, i.currency) },
+                  { key: "why", label: "Why it is held", render: (i) => <span className={i.held_reason?.startsWith("No employee") ? "text-amber-300" : "text-white/70"}>{i.held_reason}</span> },
+                ]} />
+            </div>
+          )}
+        </div>
       )}
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.items} loading={loading} exportDataset="payroll_runs" onRowClick={(r) => nav(`/hr/payroll/${r.id}`)} empty="No payroll runs yet."

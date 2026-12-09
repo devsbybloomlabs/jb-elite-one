@@ -529,4 +529,14 @@ async def list_inputs(user: dict = Depends(require("hr")), company_id: str | Non
         f["company_id"] = company_id
     if status and status != "all":
         f["status"] = status
-    return {"items": [out(i) async for i in db.payroll_inputs.find(f).sort("created_at", -1).limit(1000)]}
+    items = [out(i) async for i in db.payroll_inputs.find(f).sort("created_at", -1).limit(1000)]
+    if status == "pending" and items:  # why each one is still queued (what HR can act on)
+        eids = {i.get("employee_id") for i in items if i.get("employee_id")}
+        uids = {(i.get("employee") or {}).get("id") for i in items if (i.get("employee") or {}).get("id")}
+        known = set(await db.employees.distinct("_id", {"_id": {"$in": list(eids)}})) | \
+                set(await db.employees.distinct("user_id", {"user_id": {"$in": list(uids)}}))
+        for i in items:
+            ok = i.get("employee_id") in known or (i.get("employee") or {}).get("id") in known
+            i["held_reason"] = (f"Waits for the next payroll run (period {i.get('period')})" if ok
+                                else "No employee record for this person, so no run can pick it up")
+    return {"items": items}
