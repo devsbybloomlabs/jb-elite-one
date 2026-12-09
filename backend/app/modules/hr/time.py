@@ -400,11 +400,6 @@ async def types_for(user: dict = Depends(require("hr")), country: str = "PH"):
     return {"items": [{"type": k, **v} for k, v in (await leave_types(country)).items()]}
 
 
-@router.post("/leave/{rid}/cancel")
-async def hr_cancel_leave(rid: str, user: dict = Depends(require("hr", "edit"))):
-    return await cancel_request("leave_requests", rid, None, user)
-
-
 # ---------- overtime ----------
 
 class OvertimeIn(BaseModel):
@@ -448,11 +443,6 @@ async def list_overtime(user: dict = Depends(require("hr")), company_id: str | N
                         employee_id: str | None = None):
     f = _req_filter(user, company_id, status, employee_id)
     return {"items": await _with_waiting([out(r) async for r in db.overtime_requests.find(f).sort("date", -1).limit(1000)])}
-
-
-@router.post("/overtime/{rid}/cancel")
-async def hr_cancel_ot(rid: str, user: dict = Depends(require("hr", "edit"))):
-    return await cancel_request("overtime_requests", rid, None, user)
 
 
 async def _close_job() -> dict:

@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
-import { useAuth } from "@/lib/auth";
-import { Button, PageHeader, Select } from "@/components/ui";
+import { PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Status, useAction, useConfirm } from "@/components/biz";
+import { Status } from "@/components/biz";
 import { CompanySelect, WaitingOn } from "./common";
 import { fmtDay, fmtRange } from "../dayText";
 
@@ -13,30 +11,19 @@ const STATUS = [{ value: "pending", label: "Waiting for approval" }, { value: "a
   { value: "rejected", label: "Rejected" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "All" }];
 
 export default function Leave() {
-  const { can } = useAuth();
   const [company, setCompany] = useState("");
   const [status, setStatus] = useState("pending");
   const params = { company_id: company || undefined, status };
   const lv = useApi("/hr/leave", params);
   const ot = useApi("/hr/overtime", params);
-  const [run, busy] = useAction();
-  const [confirmUi, ask] = useConfirm();
-  const cancel = async (kind, r) => {
-    if (await run(r.id, () => api.post(`/hr/${kind}/${r.id}/cancel`), "Cancelled")) { lv.reload(); ot.reload(); }
-  };
-  const actions = (kind) => ({
-    key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
-      <span className="inline-flex gap-2">
-        {r.approval_id && <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${r.approval_id}`}>Approval trail</Link>}
-        {r.status === "pending" && can("hr", "edit") && <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id}
-          onClick={() => ask({ title: `Cancel ${r.employee_name || "this"} ${kind === "leave" ? "leave" : "overtime"} request?`, text: "The employee is told, and the approval is closed.", action: "Cancel the request" }, () => cancel(kind, r))}>Cancel</Button>}
-      </span>
+  const trail = {
+    key: "act", label: "", className: "whitespace-nowrap text-right", render: (r) => (
+      r.approval_id ? <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${r.approval_id}`}>Approval trail</Link> : null
     ),
-  });
+  };
   return (
     <>
-      {confirmUi}
-      <PageHeader title="Leave and overtime" sub="Filed by employees from self-service. The employee's department head approves each request (HR cannot decide it; the Waiting on column shows whose desk it is on); approved leave marks attendance and approved overtime goes to payroll." />
+      <PageHeader title="Leave and overtime" sub="Filed by employees from self-service. The employee's department head approves or rejects each request; HR sees every request but does not decide or cancel them (the Waiting on column shows whose desk it is on). Only the employee can withdraw a pending request. Approved leave marks attendance and approved overtime goes to payroll." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
         <Select label="Show" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
@@ -50,7 +37,7 @@ export default function Leave() {
             { key: "days", label: "Days", className: "whitespace-nowrap text-right tabular-nums" },
             { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
             { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
-            actions("leave"),
+            trail,
           ]} />
       </section>
       <section><h2 className="card-title mb-3">Overtime requests</h2>
@@ -63,7 +50,7 @@ export default function Leave() {
             { key: "reason", label: "Reason", render: (r) => <span className="line-clamp-2">{r.reason || "-"}</span> },
             { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
             { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
-            actions("overtime"),
+            trail,
           ]} />
       </section>
     </>
