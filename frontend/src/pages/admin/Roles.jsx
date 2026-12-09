@@ -104,7 +104,7 @@ export default function Roles() {
               </tbody>
             </table>
           </div>
-          <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 space-y-2 rounded-b-card bg-ink-800 px-4 py-3">
+          <div data-sticky-bottom className="sticky bottom-0 -mx-4 -mb-4 mt-4 space-y-2 rounded-b-card bg-ink-800 px-4 py-3">
             <Alert>{msg.err}</Alert>
             <Alert kind="info">{msg.ok}</Alert>
             {!role.system && (

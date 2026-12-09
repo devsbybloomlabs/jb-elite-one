@@ -9,7 +9,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "theme_color": "#131416",
-  "background_color": "#000000",
+  "background_color": "#0a0a0b",
   "icons": [
     { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
     { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
@@ -17,6 +17,7 @@
   ],
   "shortcuts": [
     { "name": "Home Base", "url": "/home", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Clock in", "short_name": "Clock in", "url": "/home?clock=in", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Notifications", "url": "/notifications", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }
