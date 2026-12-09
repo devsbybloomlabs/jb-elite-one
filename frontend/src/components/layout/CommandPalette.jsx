@@ -1,128 +1,233 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Bell, CalendarPlus, FilePlus2, IdCard, LifeBuoy, ListPlus, Receipt, UserCog, Users } from "lucide-react";
-import { MODULE_META, modulePath } from "@/components/layout/nav";
+/**
+ * Search (Cmd/Ctrl+K, the top-bar Search button and the phone's Search tab). One box that finds every page a person can
+ * open (sub-pages, tabs, rules, help guides, tax forms, ledger accounts), things to do, and customers. Typo tolerant;
+ * with nothing typed it shows recent pages first. The last row hands the question to JB AI.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  ArrowRight, Bell, BookOpen, CalendarPlus, Clock, Compass, CornerDownLeft, FilePlus2, FileText, Hash, House, IdCard, LifeBuoy,
+  ListPlus, Moon, Receipt, Search, SlidersHorizontal, Sparkles, Sun, UserCog, Users, X,
+} from "lucide-react";
+import Spotlight from "@/components/layout/Spotlight";
+import { openAce } from "@/components/layout/AceLauncher";
+import { MODULE_META } from "@/components/layout/nav";
+import {
+  accountEntries, guideEntries, makeEntry, rank, ruleEntries, staticEntries, taxEntries,
+} from "@/components/layout/routeIndex";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { brandWithPlain } from "@/lib/brand";
-import {
-  CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
-} from "@/components/ui/shadcn/command";
+import { useMyCompanies } from "@/lib/companies";
+import { useTheme } from "@/lib/theme";
+import { useTour } from "@/lib/tour";
 
-const PAGES = [
-  { label: "My Space (My HR)", to: "/me", icon: IdCard },
-  { label: "Help Desk (Help center)", to: "/help", icon: LifeBuoy },
-  { label: "Notifications", to: "/notifications", icon: Bell },
-  { label: "Account and security", to: "/account", icon: UserCog },
-];
+export const openSearch = (q) => window.dispatchEvent(new CustomEvent("jb:open-search", { detail: { q: typeof q === "string" ? q : "" } }));
 
-// Things people do every day, and the pages inside a module, so one search reaches them without opening the module first.
-// `need` is [module, action?]: shown only when the person may use it.
+const RECENT_KEY = "jb_recent_pages";
+const readRecent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+
+// Things people do every day. `need` is [module, action?]: shown only when the person may use it.
 const ACTIONS = [
-  { label: "New quotation", to: "/sales/quotations/new", icon: FilePlus2, need: ["sales", "create"] },
-  { label: "New task", to: "/comms/tasks?new=1", icon: ListPlus, need: ["comms", "create"] },
-  { label: "Plan a visit", to: "/field?new=1", icon: CalendarPlus, need: ["field", "create"] },
-  { label: "New expense claim", to: "/expenses/new", icon: Receipt, need: ["expenses"] },
-];
-const SUBPAGES = [
-  { label: "Pipeline (Deal Room)", to: "/sales", need: ["sales"] },
-  { label: "Quotations (Deal Room)", to: "/sales/quotations", need: ["sales"] },
-  { label: "Customers (Deal Room)", to: "/sales/customers", need: ["sales"] },
-  { label: "Equipment due (Deal Room)", to: "/sales/equipment", need: ["sales"] },
-  { label: "Visits (Fieldwork)", to: "/field", need: ["field"] },
-  { label: "Heat map (Fieldwork)", to: "/field/map", need: ["field"] },
-  { label: "Inbox (The Desk)", to: "/comms", need: ["comms"] },
-  { label: "Tasks (The Desk)", to: "/comms/tasks", need: ["comms"] },
-  { label: "Service tickets (Service Bay)", to: "/service/tickets", need: ["service"] },
-  { label: "My jobs (Service Bay)", to: "/service/my", need: ["service"] },
-  { label: "Work orders (Service Bay)", to: "/service/work-orders", need: ["service"] },
-  { label: "AI review queue", to: "/ai/reviews", need: ["ai"] },
-  { label: "Users (Control Room)", to: "/admin/users", need: ["admin"] },
-  { label: "Roles (Control Room)", to: "/admin/roles", need: ["admin"] },
-  { label: "Rules (Control Room)", to: "/admin/rules", need: ["admin"] },
-  { label: "Integrations (Control Room)", to: "/admin/integrations", need: ["admin"] },
+  { title: "New quotation", to: "/sales/quotations/new", icon: FilePlus2, need: ["sales", "create"], keys: "create quote price offer" },
+  { title: "New task", to: "/comms/tasks?new=1", icon: ListPlus, need: ["comms", "create"], keys: "create task todo follow up reminder" },
+  { title: "Plan a visit", to: "/field?new=1", icon: CalendarPlus, need: ["field", "create"], keys: "visit customer schedule call itinerary" },
+  { title: "New expense claim", to: "/expenses/new", icon: Receipt, need: ["expenses"], keys: "submit claim receipt reimburse" },
+  { title: "New sales invoice", to: "/finance/sales-invoices/new", icon: FileText, need: ["finance", "create"], keys: "create invoice bill customer" },
 ];
 
-// Cmd/Ctrl+K: jump to any module, page or customer. Opens instantly (keyboard-initiated, so no motion).
-export default function CommandPalette({ open, onOpenChange, lastPaths = {} }) {
-  const { modules, can } = useAuth();
+const GROUP_ICON = { "Rules": SlidersHorizontal, "Help guides": BookOpen, "Tax forms": FileText, "Ledger accounts": Hash };
+const OWN_ICON = { home: House, me: IdCard, help: LifeBuoy, notifications: Bell, account: UserCog };
+const iconFor = (e) => e.icon && typeof e.icon !== "string" ? e.icon : GROUP_ICON[e.group] || MODULE_META[e.module]?.icon || OWN_ICON[e.module] || ArrowRight;
+
+// fetched-once-per-visit data for the dynamic entries
+let dyn = { at: 0, key: "", data: {} };
+const TTL = 5 * 60 * 1000;
+
+function useDynamic(open, can, companyId) {
+  const [data, setData] = useState(dyn.data);
+  useEffect(() => {
+    if (!open) return undefined;
+    const key = `${companyId}|${can("admin")}|${can("finance")}`;
+    if (dyn.key === key && Date.now() - dyn.at < TTL) { setData(dyn.data); return undefined; }
+    let live = true;
+    const year = new Date().getFullYear();
+    const get = (path, params) => api.get(path, { params }).then((r) => r.data).catch(() => null);
+    Promise.all([
+      get("/help/guides"),
+      can("admin") ? get("/admin/rules") : null,
+      can("finance") && companyId ? get("/accounting/bir/catalog", { company_id: companyId, year }) : null,
+      can("finance") && companyId ? get("/finance/accounts", { company_id: companyId }) : null,
+    ]).then(([guides, rules, tax, accounts]) => {
+      const next = {
+        guides: guideEntries(guides?.items), rules: ruleEntries(rules?.items), tax: taxEntries(tax), accounts: accountEntries(accounts?.items),
+      };
+      dyn = { at: Date.now(), key, data: next };
+      if (live) setData(next);
+    });
+    return () => { live = false; };
+  }, [open, can, companyId]);
+  return data;
+}
+
+function Row({ item, active, id, onPick, onHover, mobile }) {
+  const Icon = item.Icon;
+  return (
+    <li role="option" id={id} aria-selected={active}>
+      <button type="button" tabIndex={-1} onClick={() => onPick(item)} onMouseMove={onHover}
+        className={`flex w-full items-center gap-3 rounded-2xl px-3 text-left transition-colors ${mobile ? "min-h-[56px] py-2" : "min-h-[46px] py-1.5"} ${active ? "bg-jb/15" : "active:bg-white/[0.06]"}`}>
+        <span aria-hidden className={`grid shrink-0 place-items-center rounded-[10px] ${mobile ? "h-9 w-9" : "h-8 w-8"} ${item.ai ? "bg-jb text-black" : "bg-white/[0.07] text-jb-soft"}`}>
+          <Icon size={mobile ? 19 : 17} strokeWidth={2} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate font-semibold ${mobile ? "text-[16px]" : "text-[15px]"} ${active ? "text-white" : "text-white/90"}`}>{item.title}</span>
+          {item.sub && <span className="block truncate text-[13px] text-white/50">{item.sub}</span>}
+        </span>
+        {item.hint && <span className="shrink-0 text-xs text-white/40">{item.hint}</span>}
+        {active && !mobile && <CornerDownLeft size={15} className="shrink-0 text-jb-soft" aria-hidden />}
+      </button>
+    </li>
+  );
+}
+
+export default function CommandPalette({ lastPaths = {} }) {
+  const { modules, user, can } = useAuth();
   const nav = useNavigate();
+  const { pathname, search } = useLocation();
+  const { start: startTour } = useTour();
+  const { theme, setPref } = useTheme();
+  const companies = useMyCompanies();
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState([]);
+  const [active, setActive] = useState(0);
+  const [recent, setRecent] = useState(readRecent);
+  const listRef = useRef(null);
+  const inputRef = useRef(null);
 
-  useEffect(() => { if (!open) { setQuery(""); setCustomers([]); } }, [open]);
+  const companyId = useMemo(() => {
+    let saved = null;
+    try { saved = localStorage.getItem("jb_finance_company"); } catch { /* private mode */ }
+    return saved || companies[0]?.value || null;
+  }, [companies]);
+  const dynamic = useDynamic(open, can, companyId);
 
-  // Customers are searched on the server: the dev DB holds far more than one page of them.
+  // open from Cmd/Ctrl+K, the Search buttons, or JB AI
+  useEffect(() => {
+    const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((o) => !o); } };
+    const onOpen = (e) => { setQuery(e.detail?.q || ""); setOpen(true); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("jb:open-search", onOpen);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("jb:open-search", onOpen); };
+  }, []);
+  useEffect(() => { if (!open) { setQuery(""); setCustomers([]); setActive(0); } }, [open]);
+
+  const roles = user?.role_ids;
+  const entries = useMemo(() => [
+    ...staticEntries({ modules, can, roles }),
+    ...(dynamic.rules || []), ...(dynamic.tax || []), ...(dynamic.guides || []), ...(dynamic.accounts || []),
+  ], [modules, can, roles, dynamic]);
+
+  // remember pages as they are visited, so the empty search can offer them first
+  useEffect(() => {
+    const here = entries.find((e) => e.to === pathname + search) || entries.find((e) => e.to === pathname && !e.to.includes("?") && e.group !== "Modules");
+    if (!here || /^\/(home)?$/.test(pathname)) return;
+    setRecent((r) => {
+      const next = [here.to, ...r.filter((x) => x !== here.to)].slice(0, 8);
+      try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+      return next;
+    });
+  }, [pathname, search, entries]);
+
+  // customers come from the server: the database holds far more than one page of them
   useEffect(() => {
     const q = query.trim();
     if (!open || q.length < 2 || !can("sales")) { setCustomers([]); return undefined; }
     let live = true;
     const t = setTimeout(() => {
-      api.get("/customers", { params: { q, limit: 6 } })
-        .then((r) => live && setCustomers(r.data.items || []))
-        .catch(() => live && setCustomers([]));
-    }, 200);
+      api.get("/customers", { params: { q, limit: 5 } }).then((r) => live && setCustomers(r.data.items || [])).catch(() => live && setCustomers([]));
+    }, 180);
     return () => { live = false; clearTimeout(t); };
   }, [query, open, can]);
 
-  const go = (to) => { onOpenChange(false); nav(to); };
-  const mods = useMemo(() => modules || [], [modules]);
-  const allowed = (x) => can(...x.need);
-  const actions = useMemo(() => ACTIONS.filter(allowed), [can]); // eslint-disable-line react-hooks/exhaustive-deps
-  const subpages = useMemo(() => SUBPAGES.filter(allowed), [can]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = useCallback(() => setOpen(false), []);
+  const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
+
+  const doActions = useMemo(() => [
+    ...ACTIONS.filter((a) => can(...a.need)).map((a) => ({ ...makeEntry({ to: a.to, title: a.title, group: "Do something", keys: a.keys }), Icon: a.icon })),
+    { ...makeEntry({ to: "#tour", title: "Take the tour", group: "Do something", keys: "help walkthrough guide intro learn" }), Icon: Compass, run: startTour },
+    { ...makeEntry({ to: "#theme", title: theme === "light" ? "Switch to dark mode" : "Switch to light mode", group: "Do something", keys: "theme appearance dark light night day display" }), Icon: theme === "light" ? Moon : Sun, run: () => setPref(theme === "light" ? "dark" : "light") },
+  ], [can, startTour, theme, setPref]);
+
+  // what the list shows, as headings and rows
+  const { rows, items } = useMemo(() => {
+    const q = query.trim();
+    const toItem = (e, extra = {}) => ({ key: `${e.id}${extra.k || ""}`, title: e.title, sub: e.sub, to: e.to, Icon: e.Icon || iconFor(e), run: e.run, ...extra });
+    const sections = [];
+    const ai = can("ai") && { key: "ai", title: q ? `Ask JB AI: ${q}` : "Ask JB AI", sub: q ? "Let JB AI look it up for you" : "Look things up or prepare an action", Icon: Sparkles, ai: true, run: () => openAce(q) };
+    if (!q) {
+      const rec = recent.map((to) => entries.find((e) => e.to === to && e.group !== "Modules")).filter(Boolean).slice(0, 5);
+      if (rec.length) sections.push(["Recent", rec.map((e) => ({ ...toItem(e, { k: "r" }), Icon: Clock }))]);
+      sections.push(["Do something", doActions.map((e) => toItem(e))]);
+      sections.push(["Modules", entries.filter((e) => e.group === "Modules").map((e) => toItem(e, { to: lastPaths[e.module] || e.to }))]);
+      if (ai) sections.push(["JB AI", [ai]]);
+    } else {
+      const acts = rank(doActions, q).slice(0, 3);
+      const pages = rank(entries, q, recent).slice(0, 14);
+      if (acts.length) sections.push(["Do something", acts.map((e) => toItem(e))]);
+      if (pages.length) sections.push(["Pages", pages.map((e) => toItem(e, e.group === "Modules" ? { to: lastPaths[e.module] || e.to } : {}))]);
+      if (customers.length) sections.push(["Customers", customers.map((c) => ({ key: `c-${c.code}`, title: c.name, sub: c.code, to: `/sales/customers/${c.code}`, Icon: Users }))]);
+      if (ai) sections.push(["JB AI", [ai]]);
+    }
+    const flat = [];
+    const out = [];
+    sections.forEach(([heading, list]) => {
+      out.push({ heading });
+      list.forEach((it) => { out.push({ item: it, index: flat.length }); flat.push(it); });
+    });
+    return { rows: out, items: flat };
+  }, [query, entries, doActions, customers, recent, lastPaths, can]);
+
+  useEffect(() => { setActive(0); }, [query]);
+  useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [active]);
+
+  const pick = useCallback((it) => {
+    if (!it) return;
+    setOpen(false);
+    if (it.run) { it.run(); return; }
+    nav(it.to);
+  }, [nav]);
+
+  const onKeyDown = (e) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) { e.preventDefault(); setActive((a) => (items.length ? (a + 1) % items.length : 0)); }
+    else if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p")) { e.preventDefault(); setActive((a) => (items.length ? (a - 1 + items.length) % items.length : 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(items[active]); }
+  };
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} contentClassName="max-w-xl border-white/10 bg-[#111] text-white data-[state=closed]:!animate-none data-[state=open]:!animate-none">
-      <CommandInput value={query} onValueChange={setQuery} placeholder="Jump to a module, page or customer" />
-      <CommandList>
-        <CommandEmpty>No match.</CommandEmpty>
-        {actions.length > 0 && (
-          <CommandGroup heading="Do something">
-            {actions.map((a) => (
-              <CommandItem key={a.to} value={`action ${a.label}`} onSelect={() => go(a.to)}>
-                <a.icon className="mr-2" />
-                {a.label}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-        <CommandGroup heading="Modules">
-          {mods.map((m) => {
-            const Icon = MODULE_META[m.key]?.icon;
-            return (
-              <CommandItem key={m.key} value={`module ${brandWithPlain(m.key, m.label)}`} onSelect={() => go(lastPaths[m.key] || modulePath(m.key))}>
-                {Icon && <Icon className="mr-2" />}
-                {brandWithPlain(m.key, m.label)}
-              </CommandItem>
-            );
-          })}
-        </CommandGroup>
-        <CommandGroup heading="Pages">
-          {subpages.map((p) => (
-            <CommandItem key={p.to} value={`page ${p.label}`} onSelect={() => go(p.to)}>
-              <span className="mr-2 inline-block w-4" aria-hidden />
-              {p.label}
-            </CommandItem>
-          ))}
-          {PAGES.map((p) => (
-            <CommandItem key={p.to} value={`page ${p.label}`} onSelect={() => go(p.to)}>
-              <p.icon className="mr-2" />
-              {p.label}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        {customers.length > 0 && (
-          <CommandGroup heading="Customers">
-            {customers.map((c) => (
-              <CommandItem key={c.code} value={`customer ${c.name} ${c.code} ${query}`} onSelect={() => go(`/sales/customers/${c.code}`)}>
-                <Users className="mr-2" />
-                <span className="flex-1 truncate">{c.name}</span>
-                <span className="ml-2 text-xs text-white/40">{c.code}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-      </CommandList>
-    </CommandDialog>
+    <Spotlight open={open} onOpenChange={setOpen} title="Search" description="Find any page, record or action in JB Elite One" testid="search-palette"
+      onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus(); }}>
+      <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-3 sm:px-5 sm:pt-4">
+        <Search size={22} className="shrink-0 text-white/45" aria-hidden />
+        <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} type="text" role="combobox" aria-expanded="true"
+          aria-controls="search-results" aria-activedescendant={items[active] ? `sr-${active}` : undefined} aria-label="Search JB Elite One" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+          placeholder="Search pages, people, actions" data-testid="search-input"
+          className="h-12 min-w-0 flex-1 bg-transparent text-[18px] font-medium text-white placeholder:text-white/40 focus:outline-none sm:text-[20px]" />
+        {query && <button type="button" onClick={() => { setQuery(""); inputRef.current?.focus(); }} aria-label="Clear" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/60 active:scale-90"><X size={15} /></button>}
+        <button type="button" onClick={close} className="shrink-0 rounded-full px-1 py-2 text-[16px] font-semibold text-jb-soft active:opacity-60 sm:hidden">Cancel</button>
+        <kbd className="hidden shrink-0 rounded-md bg-white/[0.08] px-2 py-1 text-[11px] font-semibold text-white/50 sm:block">esc</kbd>
+      </div>
+      <ul ref={listRef} id="search-results" role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 sm:px-3">
+        {rows.map((r, i) => (r.heading
+          ? <li key={`h-${r.heading}`} role="presentation" className={`px-3 pb-1 text-[13px] font-semibold text-white/45 ${i ? "pt-4" : "pt-2"}`}>{r.heading}</li>
+          : <Row key={r.item.key} item={r.item} id={`sr-${r.index}`} active={r.index === active} mobile={mobile} onPick={pick} onHover={() => setActive(r.index)} />))}
+        {query && items.filter((x) => !x.ai).length === 0 && <li role="presentation" className="px-3 py-3 text-[15px] text-white/55">No page matches "{query}". Try fewer words, or ask JB AI below.</li>}
+      </ul>
+      <div className="hidden shrink-0 items-center gap-4 px-5 py-3 text-[12px] text-white/40 sm:flex" aria-hidden>
+        <span><kbd className="rounded bg-white/[0.08] px-1.5 py-0.5 font-semibold">↑↓</kbd> move</span>
+        <span><kbd className="rounded bg-white/[0.08] px-1.5 py-0.5 font-semibold">↵</kbd> open</span>
+        {can("ai") && <span className="ml-auto"><kbd className="rounded bg-white/[0.08] px-1.5 py-0.5 font-semibold">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘J" : "Ctrl J"}</kbd> JB AI</span>}
+      </div>
+    </Spotlight>
   );
 }

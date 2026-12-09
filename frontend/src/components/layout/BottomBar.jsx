@@ -1,14 +1,15 @@
 /**
- * Phone tab bar (P15B): a floating, blurred pill with five role-aware places. Home Base, the one module this role
- * lives in, JB AI, Alerts and Menu (the full module list). It slides away while you scroll down and returns the
+ * Phone tab bar (P15B): a floating, blurred pill with six role-aware places. Home Base, the one module this role
+ * lives in, Search, JB AI, Alerts and Menu (the full module list, with "My day" at the top). It slides away while you scroll down and returns the
  * moment you scroll up, and steps aside while a keyboard is open. Content is kept clear of it through the
  * `--bottom-bar-h` CSS variable (index.css; 0 from the lg breakpoint up, where the bar does not exist).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Bell, Ellipsis, House, Sparkles } from "lucide-react";
+import { Bell, Ellipsis, House, Search, Sparkles } from "lucide-react";
 import { MODULE_META, isModuleActive, modulePath } from "@/components/layout/nav";
 import { openAce } from "@/components/layout/AceLauncher";
+import { openSearch } from "@/components/layout/CommandPalette";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
@@ -18,7 +19,7 @@ const ROLE_FIRST = [["ceo", "dashboard"], ["super_admin", "dashboard"], ["servic
 const FIRST_PICKS = ["sales", "field", "dashboard", "service", "approvals", "comms", "hr", "finance"];
 
 // Names that fit a tab; the full brand name shows everywhere else.
-const SHORT = { dashboard: "Command", approvals: "Sign-off", service: "Service", hr: "People", comms: "The Desk" };
+const SHORT = { dashboard: "Deck", approvals: "Sign-off", service: "Service", hr: "People", comms: "The Desk" };
 
 function usePrimary(modules, user, can) {
   return useMemo(() => {
@@ -95,6 +96,7 @@ export default function BottomBar({ menuOpen, onMenu, lastPaths }) {
         {primary && PrimaryIcon && (
           <Tab to={lastPaths?.[primary] || modulePath(primary)} icon={PrimaryIcon} label={primary === "service" && (user?.role_ids || []).includes("service_engineer") ? "My jobs" : SHORT[primary] || brandName(primary)} active={isModuleActive(primary, pathname)} data-tour={`tab-${primary}`} />
         )}
+        <Tab icon={Search} label="Search" onClick={() => openSearch()} data-tour="search-tab" data-testid="tab-search" />
         {can("ai") && <Tab icon={Sparkles} label="JB AI" onClick={openAce} active={pathname.startsWith("/assistant")} data-tour="ace" />}
         <Tab to="/notifications" icon={Bell} label="Alerts" badge={unread} active={pathname.startsWith("/notifications")} data-tour="notifications" />
         <Tab icon={Ellipsis} label="Menu" onClick={onMenu} active={menuOpen} />

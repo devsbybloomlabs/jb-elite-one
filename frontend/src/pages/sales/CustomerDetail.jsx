@@ -133,7 +133,7 @@ export default function CustomerDetail() {
           ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner ? <span className="inline-flex items-center gap-2"><Avatar user={c.account_owner} size={20} />{c.account_owner.name}</span> : c.account_owner_email], ["Address", c.address]]} />
       </Card>
       <Tabs defaultValue="stories">
-        <TabsList className="mb-3 flex h-auto w-full justify-start overflow-x-auto bg-white/5">
+        <TabsList>
           <TabsTrigger value="stories">Stories</TabsTrigger>
           <TabsTrigger value="contacts">Contacts ({c.contacts.length})</TabsTrigger>
           <TabsTrigger value="equipment">Installed equipment ({c.equipment.length})</TabsTrigger>
