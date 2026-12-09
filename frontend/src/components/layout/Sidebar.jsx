@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Bug, Compass, ChevronDown, House, IdCard, LifeBuoy, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { ChevronDown, House, MessageSquare, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
-import { useTour } from "@/lib/tour";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { brandName, plainOf } from "@/lib/brand";
@@ -95,17 +94,6 @@ function CountPill({ n, className = "" }) {
     <span aria-hidden className={`grid min-w-[18px] place-items-center rounded-full bg-jb px-1.5 text-[10px] font-bold leading-[18px] text-black ${className}`}>
       {n > 99 ? "99+" : n}
     </span>
-  );
-}
-
-function TourButton({ rail, onNavigate }) {
-  const { start } = useTour();
-  return (
-    <button type="button" onClick={() => { onNavigate?.(); start(); }} aria-label={rail ? "Take the tour" : undefined} title={rail ? "Take the tour" : undefined}
-            className={rowClass(false).replace("flex-1", "")}>
-      <Compass size={17} className="shrink-0" />
-      {!rail && "Take the tour"}
-    </button>
   );
 }
 
@@ -212,7 +200,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
   );
 }
 
-export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConnect, showConnect, poweredBy, onLogout, onReportBug }) {
+export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConnect, showConnect, poweredBy }) {
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;
@@ -258,38 +246,13 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
           </nav>
         </div>
 
-        <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 border-t border-white/[0.07] pt-3 ${rail ? "items-center" : ""}`}>
-          <nav aria-label="Personal" className={`flex flex-col gap-0.5 ${rail ? "items-center" : ""}`}>
-            {[{ to: "/me", k: "me", icon: IdCard }, { to: "/help", k: "help", icon: LifeBuoy }].map(({ to, k, icon: Icon }) => (
-              <PersonalLink key={to} to={to} label={brandName(k)} plain={plainOf(k)} icon={Icon} rail={rail} onNavigate={onNavigate} />
-            ))}
-            <TourButton rail={rail} onNavigate={onNavigate} />
-            {onReportBug && (
-              <button type="button" onClick={onReportBug} aria-label={rail ? "Report a bug" : undefined} title={rail ? "Report a bug" : undefined}
-                      className={rowClass(false).replace("flex-1", "")}>
-                <Bug size={17} className="shrink-0" />
-                {!rail && "Report a bug"}
-              </button>
-            )}
-          </nav>
+        <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 pt-1 ${rail ? "items-center" : ""}`}>
           {showConnect && (
             <button type="button" onClick={() => { onNavigate?.(); onOpenConnect("/chats"); }}
-                    aria-label={rail ? "Bloom Connect" : undefined} title={rail ? "Bloom Connect" : undefined}
-                    className="flex items-center gap-3 rounded-xl border border-white/10 px-3 py-2.5 text-left text-sm text-white/70 transition hover:bg-white/5 hover:text-white active:scale-[0.98]">
+                    aria-label="Bloom Connect" title={`Bloom Connect · ${poweredBy}`}
+                    className={`${rowClass(false).replace("flex-1", "")} bg-white/[0.04]`}>
               <MessageSquare size={17} className="shrink-0" />
-              {!rail && (
-                <span>
-                  Bloom Connect
-                  <span className="block text-[11px] text-white/60">{poweredBy}</span>
-                </span>
-              )}
-            </button>
-          )}
-          {!mobile && (
-            <button type="button" onClick={onLogout} aria-label="Sign out" title="Sign out"
-                    className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-white/55 transition hover:bg-white/[0.04] hover:text-white active:scale-[0.98]">
-              <LogOut size={17} className="shrink-0" />
-              {!rail && "Sign out"}
+              {!rail && "Bloom Connect"}
             </button>
           )}
         </div>

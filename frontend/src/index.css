@@ -39,6 +39,13 @@
   --panel: 15 15 16;
   --sunk: 0 0 0;
   --jb-soft: 91 184 236;
+
+  /* the phone's floating tab bar (components/layout/BottomBar.jsx) is 0 tall on larger screens; pages that scroll to the
+     bottom of the window add this to their bottom padding so nothing hides behind the bar */
+  --bottom-bar-h: 0px;
+}
+@media (max-width: 1023.98px) {
+  :root { --bottom-bar-h: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Light theme: dark ink on a pale ground, white cards one tone step up, a deeper JB blue for small link text. */

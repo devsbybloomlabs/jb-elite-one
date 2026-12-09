@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePresenceHeartbeat } from "@/lib/presence";
-import ThemeToggle from "@/components/layout/ThemeToggle";
 import ClockButton from "@/components/attendance/ClockButton";
 import { ClockProvider } from "@/lib/clock";
 import OfflineBar from "@/components/layout/OfflineBar";
 import { TourProvider } from "@/lib/tour";
 import { useTheme } from "@/lib/theme";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { CircleQuestionMark, LogOut, Menu, Search, UserCog } from "lucide-react";
+import { Outlet, useLocation } from "react-router-dom";
+import { Menu, Search } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import Breadcrumb from "@/components/layout/Breadcrumb";
 import AceLauncher from "@/components/layout/AceLauncher";
 import CommandPalette from "@/components/layout/CommandPalette";
 import NotificationBell from "@/components/layout/NotificationBell";
+import { AccountMenu, AccountSheet } from "@/components/layout/AccountMenu";
+import BottomBar from "@/components/layout/BottomBar";
+import InstallCard from "@/components/layout/InstallCard";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
 import { buildSections, isModuleActive } from "@/components/layout/nav";
 import { brandName } from "@/lib/brand";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import { roleLabel } from "@/lib/format";
 import { useRouteEnter } from "@/lib/motion";
 import { bugsmashEnabled, startBugSmash } from "@/lib/bugsmash";
 import ReportBugDialog from "@/components/layout/ReportBugDialog";
@@ -31,7 +32,7 @@ export default function AppShell() {
 function Shell() {
   usePresenceHeartbeat(true);
   const { adopt } = useTheme();
-  const { user, modules, logout, can } = useAuth();
+  const { user, modules, can } = useAuth();
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();
   const sections = useMemo(() => buildSections(modules), [modules]);
@@ -99,7 +100,7 @@ function Shell() {
           widths (see Sidebar), so only the page beside it relayouts while it animates. */}
       <aside data-tour="sidebar" className={`sticky top-0 z-40 hidden h-screen shrink-0 p-3 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block ${navState.collapsed ? "w-[100px]" : "w-[292px]"}`}>
         <div className="surface-raised h-full overflow-hidden rounded-[28px] border border-white/[0.06] bg-panel p-3">
-          <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
+          <Sidebar modules={modules} state={navState} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} />
         </div>
       </aside>
 
@@ -107,11 +108,11 @@ function Shell() {
         <SheetContent side="left" className="flex w-72 flex-col border-white/[0.06] bg-panel p-4 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Modules you can open</SheetDescription>
-          <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} onLogout={logout} onReportBug={reportBug} />
+          <Sidebar mobile modules={modules} state={navState} onNavigate={() => setDrawer(false)} onOpenConnect={openConnect} showConnect={showConnect} poweredBy={poweredBy} />
         </SheetContent>
       </Sheet>
 
-      <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
+      <main className="min-w-0 flex-1 overflow-x-clip p-4 pb-[calc(1rem+var(--bottom-bar-h))] sm:p-6 sm:pb-[calc(1.5rem+var(--bottom-bar-h))]">
         <header className="surface-raised mb-5 flex items-center gap-0.5 rounded-2xl sm:gap-3 light:px-2 light:py-2 sm:light:px-3">
           <button data-tour="menu" aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden">
             <Menu size={20} />
@@ -125,26 +126,15 @@ function Shell() {
           </button>
           <span data-tour="clock" className="contents"><ClockButton /></span>
           <span data-tour="ace" className="contents"><AceLauncher /></span>
-          <span data-tour="theme" className="contents"><ThemeToggle /></span>
-          <NavLink to="/help" data-tour="help" aria-label="Help center" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
-            <CircleQuestionMark size={18} />
-          </NavLink>
-          <span data-tour="notifications" className="contents"><NotificationBell /></span>
-          <NavLink to="/account" data-tour="account" aria-label="Account and security" className="rounded-full p-2 text-white/70 transition hover:bg-white/10">
-            <UserCog size={18} />
-          </NavLink>
-          <div className="hidden text-right sm:block">
-            <p className="text-sm font-semibold leading-none">{user?.name}</p>
-            <p className="mt-1 text-[11px] text-white/40">{user?.role_ids?.map(roleLabel).join(", ")}</p>
-          </div>
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-sm font-extrabold text-black">{user?.name?.[0] ?? "J"}</div>
-          <button aria-label="Sign out" onClick={logout} className="rounded-full p-2 text-white/50 transition hover:bg-white/10 hover:text-white lg:hidden">
-            <LogOut size={17} />
-          </button>
+          <span data-tour="notifications" className="hidden lg:contents"><NotificationBell /></span>
+          <span className="hidden lg:block"><AccountMenu onReportBug={reportBug} /></span>
+          <span className="lg:hidden"><AccountSheet onReportBug={reportBug} /></span>
         </header>
+        <InstallCard />
         <OfflineBar />
         <div ref={contentRef}>{outlet}</div>
       </main>
+      <BottomBar menuOpen={drawer} onMenu={() => setDrawer(true)} lastPaths={navState.lastPaths} />
       <CommandPalette open={palette} onOpenChange={setPalette} lastPaths={navState.lastPaths} />
       {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
       {reportBug && <ReportBugDialog open={reportOpen} onOpenChange={setReportOpen} user={user} />}

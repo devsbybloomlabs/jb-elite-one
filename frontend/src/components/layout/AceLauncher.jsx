@@ -7,7 +7,10 @@ import InfoTip from "@/components/ui/InfoTip";
 import { ACE_TIP } from "@/pages/assistant/AceChat";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 
-/** Top-bar button that opens JB AI in a side panel (Ctrl or Cmd + J). The full page is /assistant. */
+export const openAce = () => window.dispatchEvent(new Event("jb:open-ace"));
+
+/** Top-bar button that opens JB AI in a side panel (Ctrl or Cmd + J, or the phone's bottom bar and account sheet via
+ *  openAce()). The full page is /assistant. The button shows from the lg breakpoint up; the panel is always mounted. */
 export default function AceLauncher() {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
@@ -17,15 +20,17 @@ export default function AceLauncher() {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") { e.preventDefault(); setOpen((o) => !o); }
     };
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("jb:open-ace", onOpen);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("jb:open-ace", onOpen); };
   }, []);
   if (!can("ai")) return null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label="Ask JB AI" aria-keyshortcuts="Control+J Meta+J" data-testid="ace-launcher"
-              className="flex items-center gap-1.5 rounded-full bg-jb/15 px-3 py-1.5 text-xs font-semibold text-jb-soft transition hover:bg-jb/25">
-        <Sparkles size={14} aria-hidden /> <span className="hidden sm:inline">JB AI</span>
+              className="hidden items-center gap-1.5 rounded-full bg-jb/15 lg:flex px-3 py-1.5 text-xs font-semibold text-jb-soft transition hover:bg-jb/25">
+        <Sparkles size={14} aria-hidden /> <span>JB AI</span>
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="flex w-full flex-col border-white/[0.06] bg-panel p-4 text-white sm:max-w-md">

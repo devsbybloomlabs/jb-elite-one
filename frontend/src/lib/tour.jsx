@@ -25,14 +25,14 @@ const CORE = [
   { id: "ace", target: "ace", title: "Meet JB AI", body: "Ask JB AI to look something up or prepare an action in plain words. Press Ctrl J or Cmd J to open it from anywhere.", side: "bottom" },
   { id: "infotip", target: "infotip", route: "/home", title: "Every number explains itself", body: "Hover or tap the little i next to a figure to see what it means and how it is worked out.", side: "bottom" },
   { id: "notifications", target: "notifications", title: "Notifications", body: "Approvals, mentions and reminders land here, so nothing waits on you without you knowing.", side: "bottom" },
-  { id: "theme", target: "theme", title: "Light or dark", body: "Pick what is easiest on your eyes. JB Elite One remembers it on every device.", side: "bottom" },
+  { id: "account", target: "account", title: "Your account card", body: "Tap your photo for My Space, Help Desk, light or dark, Account settings and Sign out. JB Elite One remembers your choices on every device.", side: "bottom" },
 ];
 const TODAY = { id: "today", target: "today", route: "/home", title: "Your day, in order", body: "Visits and tasks due today. Tap a circle to mark a task done.", side: "right" };
 const APPROVALS = { id: "approvals", target: "nav-approvals", title: "Sign-off Desk", body: "Anything waiting for your yes or no shows a count here.", side: "right" };
 const CEO = { id: "ceo-view", target: "ceo-view", route: "/dashboard", title: "Command Deck: Simplified or Full", body: "Start with the short view of the numbers that matter, and switch to Full when you want every chart.", side: "bottom" };
 const TAX = { id: "tax-forms", target: "tax-forms", route: "/finance/tax-forms", title: "Treasury: BIR tax forms", body: "Fill, check and print the BIR forms from your books. Figures come straight from payroll and the ledger.", side: "bottom" };
 const INTEG = { id: "integrations", target: "admin-integrations", route: "/admin/integrations", title: "Control Room: Integrations", body: "Connect email, Teams, banks and maps here. Each one shows its status and a test button.", side: "bottom" };
-const HELP = { id: "help", target: "help", title: "Help Desk is one click away", body: "Guides for every module, plus a box where you can ask how to do something in plain words. You can retake this tour from there too.", side: "bottom" };
+const HELP = { id: "help", target: "account", title: "Help Desk is one tap away", body: "Open your account card, then Help Desk: guides for every module, plus a box where you can ask how to do something in plain words. You can retake this tour from the card too.", side: "bottom" };
 
 export function buildSteps(user, can) {
   const roles = user?.role_ids || [];

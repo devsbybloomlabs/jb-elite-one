@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
+import { refreshUnread, useUnread } from "@/lib/unread";
 import { Badge } from "@/components/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 
@@ -11,21 +12,10 @@ const TIER_TONE = { admin: "blue", urgent: "red", standard: "neutral" };
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const [count, setCount] = useState(0);
+  const count = useUnread();
   const [items, setItems] = useState([]);
   const nav = useNavigate();
-
-  const refresh = useCallback(async () => {
-    try {
-      setCount((await api.get("/notifications/unread-count")).data.total);
-    } catch { /* offline: keep last count */ }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    const t = setInterval(refresh, 30000);
-    return () => clearInterval(t);
-  }, [refresh]);
+  const refresh = refreshUnread;
 
   useEffect(() => {
     if (!open) return;
