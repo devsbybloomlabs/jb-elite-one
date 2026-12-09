@@ -23,13 +23,15 @@ function useCash() {
 }
 
 /** Starts an empty "received in / paid from" on the company's first bank account in its own currency. */
-function useDefaultCash(cash, value, set) {
+function useDefaultCash(cash, value, set, memory) {
   const { company } = useFinance();
   useEffect(() => {
     if (value || !cash.data) return;
-    const first = cash.data.items.find((a) => a.kind === "bank" && a.currency === company?.currency) || cash.data.items[0];
+    const last = memory && cash.data.items.find((a) => a.id === localStorage.getItem(`jb_last_${memory}`));
+    const first = last || cash.data.items.find((a) => a.kind === "bank" && a.currency === company?.currency) || cash.data.items[0];
     if (first) set(first.id);
   }, [cash.data, value]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (memory && value) localStorage.setItem(`jb_last_${memory}`, value); }, [memory, value]);
 }
 const cashOptions = (items, exclude) => (items || []).filter((a) => a.id !== exclude)
   .map((a) => ({ value: a.id, label: a.kind === "bank" ? `${a.name} (${a.currency})` : a.name }));
@@ -163,7 +165,7 @@ function ReceiptForm() {
   const open = useApi(f.customer ? `/accounting/customers/${f.customer.code}/open-invoices` : null, { company_id: companyId });
   const [run, busy] = useAction();
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  useDefaultCash(cash, f.received_in, (v) => set("received_in", v));
+  useDefaultCash(cash, f.received_in, (v) => set("received_in", v), "received_in");
   const total = Object.values(alloc).reduce((s, v) => s + num(v), 0) + lines.reduce((s, l) => s + num(l.amount), 0) + num(f.rest);
 
   const save = async () => {
@@ -216,6 +218,7 @@ function ReceiptForm() {
           <Button type="submit" busy={busy === "save"} disabled={!f.received_in || total <= 0}>Create</Button>
           <Button type="button" variant="ghost" onClick={() => nav("/finance/receipts")}>Cancel</Button>
           <p className="text-sm text-white/60">Total <span className="ml-1 text-[17px] font-semibold tabular-nums text-white">{amt(total)}</span></p>
+          {(!f.received_in || total <= 0) && <p className="text-sm text-white/50">{!f.received_in ? "Choose the account the money went into." : "Pick the invoices it pays, or add an account line."}</p>}
         </div>
       </form>
     </>
@@ -323,7 +326,7 @@ function PaymentForm() {
   const [lines, setLines] = useState([]);
   const [run, busy] = useAction();
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  useDefaultCash(cash, f.paid_from, (v) => set("paid_from", v));
+  useDefaultCash(cash, f.paid_from, (v) => set("paid_from", v), "paid_from");
   const total = Object.values(alloc).reduce((s, v) => s + num(v), 0) + lines.reduce((s, l) => s + num(l.amount), 0);
   const supplierName = (sups.data?.items || []).find((s) => s.code === f.supplier)?.name;
 
@@ -370,6 +373,7 @@ function PaymentForm() {
           <Button type="submit" busy={busy === "save"} disabled={!f.paid_from || total <= 0}>Send for approval</Button>
           <Button type="button" variant="ghost" onClick={() => nav("/finance/payments")}>Cancel</Button>
           <p className="text-sm text-white/60">Total <span className="ml-1 text-[17px] font-semibold tabular-nums text-white">{amt(total)}</span></p>
+          {(!f.paid_from || total <= 0) && <p className="text-sm text-white/50">{!f.paid_from ? "Choose the account it is paid from." : "Tick an invoice or add an account line to set the amount."}</p>}
         </div>
       </form>
     </>
