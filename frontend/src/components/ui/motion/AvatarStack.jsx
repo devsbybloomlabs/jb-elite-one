@@ -5,20 +5,19 @@
  *
  *   <AvatarStack people={[{ id, name, sub }]} max={6} label="Clocked in now" />
  *
- * Used on Home's "Who's in today". Reduced motion: the card appears without the spring or the lean.
+ * Used on Home's "Who's in today". CSS only, so Home loads no motion library. Reduced motion: no spring, no lean.
  */
 import { useState } from "react";
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { Avatar } from "@/components/feed/StoryCard";
 
+// CSS only (index.css .jb-tip): a springy rise and a lean that follows the pointer, so Home never loads a motion library
 function Face({ p, size, z }) {
   const [open, setOpen] = useState(false);
-  const still = useReducedMotion();
-  const x = useMotionValue(0);
-  const spring = { stiffness: 120, damping: 10 };
-  const rotate = useSpring(useTransform(x, [-50, 50], [-12, 12]), spring);
-  const shift = useSpring(useTransform(x, [-50, 50], [-14, 14]), spring);
-  const move = (e) => { if (still) return; const r = e.currentTarget.getBoundingClientRect(); x.set(e.clientX - r.left - r.width / 2); };
+  const move = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const lean = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2)));
+    e.currentTarget.parentElement.style.setProperty("--lean", lean.toFixed(2));
+  };
   return (
     <li className="relative -ml-2.5 first:ml-0" style={{ zIndex: open ? 50 : z }}>
       <button type="button" aria-label={p.sub ? `${p.name}, ${p.sub}` : p.name}
@@ -27,22 +26,15 @@ function Face({ p, size, z }) {
         className="block rounded-full ring-2 ring-ink-800 transition-transform duration-200 hover:-translate-y-0.5 hover:scale-105 focus-visible:outline-none focus-visible:ring-jb motion-reduce:transition-none motion-reduce:hover:transform-none" data-compact="">
         <Avatar name={p.name} userId={p.id} size={size} />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.span role="tooltip" aria-hidden="true"
-            initial={{ opacity: 0, y: still ? 0 : 12, scale: still ? 1 : 0.7 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: still ? { duration: 0 } : { type: "spring", stiffness: 260, damping: 14 } }}
-            exit={{ opacity: 0, y: still ? 0 : 8, scale: still ? 1 : 0.8, transition: { duration: 0.12 } }}
-            style={still ? undefined : { translateX: shift, rotate }}
-            className="pointer-events-none absolute bottom-full left-1/2 mb-2 whitespace-nowrap">
-            <span className="surface-raised relative -left-1/2 flex flex-col items-center rounded-xl bg-panel px-3 py-1.5 shadow-xl shadow-black/30">
-              <span className="text-[13px] font-semibold text-white">{p.name}</span>
-              {p.sub && <span className="text-[11px] text-white/55">{p.sub}</span>}
-              <span aria-hidden className="absolute -bottom-px left-1/2 h-px w-2/3 -translate-x-1/2 bg-gradient-to-r from-transparent via-jb to-transparent" />
-            </span>
-          </motion.span>
-        )}
-      </AnimatePresence>
+      {open && (
+        <span role="tooltip" aria-hidden="true" className="jb-tip pointer-events-none absolute bottom-full left-1/2 mb-2 whitespace-nowrap">
+          <span className="surface-raised relative flex flex-col items-center rounded-xl bg-panel px-3 py-1.5 shadow-xl shadow-black/30">
+            <span className="text-[13px] font-semibold text-white">{p.name}</span>
+            {p.sub && <span className="text-[11px] text-white/55">{p.sub}</span>}
+            <span aria-hidden className="absolute -bottom-px left-1/2 h-px w-2/3 -translate-x-1/2 bg-gradient-to-r from-transparent via-jb to-transparent" />
+          </span>
+        </span>
+      )}
     </li>
   );
 }
