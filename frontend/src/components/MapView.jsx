@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { Circle, CircleMarker, MapContainer, Polygon, Popup, TileLayer, useMap } from "react-leaflet";
 import { useTheme } from "@/lib/theme";
-import L, { DARKEN_TILES, TILES_ATTRIBUTION, TILES_URL } from "@/lib/leaflet";
+import L, { OSM_TILES, TILES_ATTRIBUTION } from "@/lib/leaflet";
+import { useRuntime } from "@/lib/runtimeConfig";
 
 function HeatLayer({ points }) {
   const map = useMap();
@@ -33,13 +34,14 @@ function FitBounds({ bounds }) {
  */
 export default function MapView({ markers = [], heat, circles = [], polygons = [], bounds: fit, height = 480, label = "Map" }) {
   const { theme } = useTheme();
+  const { tilesUrl } = useRuntime();
   const dark = theme !== "light";
   const pts = markers.filter((m) => m.lat != null && m.lng != null);
   const bounds = fit || pts.map((m) => [m.lat, m.lng]);
   return (
     <div role="region" aria-label={label} className="relative isolate z-0 overflow-hidden rounded-2xl border border-white/10" style={{ height }}>
       <MapContainer center={[12.5, 112]} zoom={4} scrollWheelZoom preferCanvas style={{ height: "100%", width: "100%", background: dark ? "#0A0A0B" : "#E8ECF0" }}>
-        <TileLayer url={TILES_URL} attribution={TILES_ATTRIBUTION} className={DARKEN_TILES && dark ? "jb-dark-tiles" : undefined} />
+        <TileLayer url={tilesUrl || OSM_TILES} attribution={TILES_ATTRIBUTION} className={!tilesUrl && dark ? "jb-dark-tiles" : undefined} />
         {heat && <HeatLayer points={heat} />}
         {circles.map((c, i) => (
           <Circle key={`c${i}`} center={[c.lat, c.lng]} radius={c.radius} pathOptions={{ color: c.color || "#1F99DD", weight: c.dashed ? 2 : 1, dashArray: c.dashed ? "6 6" : undefined, fillOpacity: c.fill ?? 0.08 }} />

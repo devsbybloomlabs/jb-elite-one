@@ -1,7 +1,8 @@
-"""Integrations hub registry and health monitoring (P14D).
+"""Integrations hub registry, saved settings and health monitoring (P14D, P16B).
 
 Each adapter package registers itself (see `app/integrations/registrations.py`): a key, a mode function, the config
-NAMES it reads (names and set/unset only, never values) and an async `check`. `run_check` times a check and stores it
+NAMES it reads (names and set/unset only, never values), the editable `fields` (saved in the app through
+`app/core/settings_store.py`), setup `steps` and an async `check`. `run_check` times a check and stores it
 in `integration_checks` (TTL), and a scheduled job runs them all. Live integrations that fail repeatedly alert the
 super admins once, and say so again when they recover. Mock checks exercise the mock adapter and are labelled mock.
 Core never imports modules; modules subscribe to state changes through `on_transition`.
@@ -9,12 +10,11 @@ Core never imports modules; modules subscribe to state changes through `on_trans
 
 import inspect
 import logging
-import os
 import time
 from datetime import timedelta
 from typing import Any, Awaitable, Callable
 
-from app.core import jobs
+from app.core import jobs, settings_store
 from app.core.db import db, register_indexes
 from app.core.ids import new_id, now
 
@@ -22,18 +22,39 @@ log = logging.getLogger("integrations")
 
 REGISTRY: dict[str, dict] = {}
 TRANSITION_HOOKS: list[Callable[[dict], Awaitable[None]]] = []
-CATEGORIES = ["Microsoft 365", "Customers and marketing", "AI", "Finance", "Logistics", "Operations", "Platform"]
+CATEGORIES = ["AI", "Microsoft", "Messaging", "Money", "Logistics", "Maps", "Data", "Monitoring", "Core"]
 DEFAULT_MONITORING = {"enabled": True, "interval_minutes": 15, "alert_after_failures": 2}
 SPARK_POINTS = 24
 
 
-def register(key: str, name: str, category: str, *, mode_fn: Callable[[], Any], config_names: list[str],
+def field(name: str, label: str, *, secret: bool = False, kind: str = "text", choices: list[str] | None = None,
+          help: str = "", placeholder: str = "", default: str = "", optional: bool = False, readonly: bool = False,
+          generate: bool = False) -> dict:
+    """One setting on a card. secret: encrypted, shown masked. choices: a pick list. optional: not counted in the
+    "saved" total. readonly: shown as set or unset only (set in the server environment, never from the browser)."""
+    return {"name": name, "label": label, "secret": secret, "kind": "choice" if choices else kind, "choices": choices or [],
+            "help": help, "placeholder": placeholder, "default": default, "optional": optional, "readonly": readonly,
+            "generate": generate}
+
+
+def register(key: str, name: str, category: str, *, mode_fn: Callable[[], Any], config_names: list[str] | None = None,
              check: Callable[[], Awaitable[dict]], docs: str, blurb: str,
-             inbound: Callable[[], Awaitable[dict]] | None = None, icon: str = "plug"):
+             inbound: Callable[[], Awaitable[dict]] | None = None, icon: str = "plug",
+             fields: list[dict] | None = None, steps: list[str] | None = None, links: list[dict] | None = None,
+             optional: bool = False, frontend_env: list[str] | None = None):
     """mode_fn returns "mock", "live" or "off" (sync or async). check returns {ok, detail}; latency is measured here.
-    inbound (optional) returns {label, last_received, count_24h} for webhook-fed integrations."""
-    REGISTRY[key] = {"key": key, "name": name, "category": category, "mode_fn": mode_fn, "config_names": config_names,
-                     "check": check, "docs": docs, "blurb": blurb, "inbound": inbound, "icon": icon}
+    inbound (optional) returns {label, last_received, count_24h} for webhook-fed integrations.
+    fields (see `field`) are editable on the card and saved through the settings store; steps are the numbered setup
+    instructions; links are {label, url} buttons; optional marks an integration the business can do without;
+    frontend_env lists build-time variables of the web app (shown read-only; the browser reports their state)."""
+    fields = fields or []
+    for f in fields:
+        if not f["readonly"]:
+            settings_store.define(f["name"], secret=f["secret"], kind=f["kind"])
+    names = config_names if config_names is not None else [f["name"] for f in fields]
+    REGISTRY[key] = {"key": key, "name": name, "category": category, "mode_fn": mode_fn, "config_names": names,
+                     "check": check, "docs": docs, "blurb": blurb, "inbound": inbound, "icon": icon, "fields": fields,
+                     "steps": steps or [], "links": links or [], "optional": optional, "frontend_env": frontend_env or []}
 
 
 def on_transition(fn):
@@ -66,7 +87,26 @@ async def mode_of(spec: dict) -> str:
 
 
 def config_status(spec: dict) -> list[dict]:
-    return [{"name": n, "set": bool(os.environ.get(n))} for n in spec["config_names"]]
+    return [{"name": n, "set": settings_store.has_setting(n)} for n in spec["config_names"]]
+
+
+def field_status(spec: dict) -> list[dict]:
+    """Each field as the browser may see it: secrets masked (first 4 and last 4), never in full."""
+    out = []
+    for f in spec["fields"]:
+        d = settings_store.describe(f["name"])
+        row = {"name": f["name"], "label": f["label"], "secret": f["secret"], "kind": f["kind"], "choices": f["choices"],
+               "help": f["help"], "placeholder": f["placeholder"], "default": f["default"], "optional": f["optional"],
+               "readonly": f["readonly"], "generate": f["generate"], "set": d["set"], "source": d["source"], "masked": d["masked"]}
+        row["value"] = None if (f["secret"] or f["readonly"]) else (d["value"] or f["default"])
+        out.append(row)
+    return out
+
+
+def saved_counts(fields: list[dict]) -> tuple[int, int]:
+    """(fields filled, fields that count) over the editable, non-optional fields."""
+    counted = [f for f in fields if not f["optional"]]
+    return sum(1 for f in counted if f["set"]), len(counted)
 
 
 async def run_check(key: str, triggered_by: str = "schedule") -> dict:
@@ -75,7 +115,7 @@ async def run_check(key: str, triggered_by: str = "schedule") -> dict:
     mode = await mode_of(spec)
     t0 = time.perf_counter()
     if mode == "off":
-        res = {"ok": False, "detail": "Not configured: switch it on in the environment settings listed on this card.",
+        res = {"ok": False, "detail": "Not set up yet: add the settings on this card and switch it on.",
                "skipped": True}
     else:
         try:
@@ -152,6 +192,8 @@ async def status(key: str) -> dict:
     last_fail = next((r for r in week if not r["ok"]), None)
     lat = [r["latency_ms"] for r in week if r["ok"]]
     cfg = config_status(spec)
+    fields = field_status(spec)
+    filled, total = saved_counts(fields)
     if mode == "off":
         health = "off"
     elif not last:
@@ -173,7 +215,9 @@ async def status(key: str) -> dict:
             inbound = None
     return {
         "key": key, "name": spec["name"], "category": spec["category"], "icon": spec["icon"], "blurb": spec["blurb"],
-        "docs": spec["docs"], "mode": mode, "health": health, "config": cfg,
+        "docs": spec["docs"], "mode": mode, "health": health, "config": cfg, "fields": fields, "steps": spec["steps"],
+        "links": spec["links"], "optional": spec["optional"], "frontend_env": spec["frontend_env"],
+        "fields_saved": filled, "fields_total": total,
         "config_missing": [c["name"] for c in cfg if not c["set"]],
         "last_check": last, "last_success": last_ok["at"] if last_ok else None,
         "last_failure": last_fail["at"] if last_fail else None,
@@ -189,6 +233,8 @@ async def status_all() -> dict:
     summary = {"total": len(items)}
     for h in ("healthy", "mock", "failing", "degraded", "off", "unknown"):
         summary[h] = sum(1 for i in items if i["health"] == h)
+    summary["connected"] = summary["healthy"]
+    summary["to_set_up"] = sum(1 for i in items if i["health"] in ("off", "unknown") and not i["optional"])
     return {"items": items, "summary": summary, "categories": CATEGORIES}
 
 

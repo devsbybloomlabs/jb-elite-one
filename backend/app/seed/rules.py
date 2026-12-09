@@ -75,8 +75,20 @@ async def seed_rules(db):
                            "it is sent to the AI provider (AI-11). Turn off only to troubleshoot.", placeholder=False)
     await seed(db, "ai_routing", DEFAULT_ROUTING, category="ai", label="AI provider routing",
                description="Which AI provider handles each kind of task, in the order to try them (claude, openai, "
-                           "opencode; add ':fast' for the quick model). A provider without a key is skipped and a "
+                           "opencode, openrouter; add ':fast' for the quick model). A provider without a key is skipped and a "
                            "failing one falls back to the next. Used when AI_PROVIDER=auto.", placeholder=True)
+    # P16: routing stored before OpenRouter existed gets it appended at the end of each route (never reordered)
+    stored_routing = await db.rules.find_one({"_id": "ai_routing"}, {"value": 1})
+    routes = ((stored_routing or {}).get("value") or {}).get("routes") or {}
+    from app.ai.router import DEFAULT_ROUTING as AI_ROUTING_DEFAULT
+    patch = {}
+    for cat, providers in routes.items():
+        if isinstance(providers, list) and not any(str(p).startswith("openrouter") for p in providers):
+            extra = [p for p in AI_ROUTING_DEFAULT["routes"].get(cat, []) if p.startswith("openrouter")]
+            if extra:
+                patch[f"value.routes.{cat}"] = providers + extra
+    if patch:
+        await db.rules.update_one({"_id": "ai_routing"}, {"$set": patch})
     await seed(db, "support_sla_seconds", 180, category="ai", label="Teams first-reply target (seconds)",
                description="First-reply time target for Teams support conversations (TMS-11).", placeholder=False)
     # P3 field sales (placeholders until the client rulebook, input 3)

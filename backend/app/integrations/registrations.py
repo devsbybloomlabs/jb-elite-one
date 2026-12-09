@@ -1,43 +1,56 @@
-"""Registers every adapter with the integrations hub (P14D). Importing this module is enough.
+"""Registers every adapter with the integrations hub (P14D, P16B). Importing this module is enough.
 
 Checks are read-only: they call the adapter the app really uses. In mock mode they exercise the mock adapter and the
-hub labels the card "mock". Config lists hold variable NAMES only; the hub reports set or unset, never values."""
+hub labels the card "mock". Each card lists its editable `fields` (saved in the app, see `core/settings_store.py`;
+secrets are stored encrypted and shown masked) and the numbered setup `steps`. The hub reports set or unset and a
+masked preview, never a full secret."""
 
-import os
 from datetime import timedelta
 from pathlib import Path
 
 import httpx
 
-from app.core import config
 from app.core.db import db
 from app.core.ids import now
-from app.core.integrations import register
+from app.core.integrations import field, register
+from app.core.settings_store import get_setting
 
 TILE_FALLBACK = "https://tile.openstreetmap.org/0/0/0.png"
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
-def _mode(var: str, live: str, default: str = "mock") -> str:
-    return "live" if os.environ.get(var, default) == live else "mock"
+def _link(label: str, url: str) -> dict:
+    return {"label": label, "url": url}
 
 
-async def _inbound(coll: str, field: str, label: str) -> dict:
-    last = await db[coll].find_one({}, {field: 1}, sort=[(field, -1)])
-    day = await db[coll].count_documents({field: {"$gte": now() - timedelta(days=1)}})
-    return {"label": label, "last_received": (last or {}).get(field), "count_24h": day}
+async def _inbound(coll: str, field_name: str, label: str) -> dict:
+    last = await db[coll].find_one({}, {field_name: 1}, sort=[(field_name, -1)])
+    day = await db[coll].count_documents({field_name: {"$gte": now() - timedelta(days=1)}})
+    return {"label": label, "last_received": (last or {}).get(field_name), "count_24h": day}
 
 
-# ---- Microsoft 365 ----
+def tiles_url() -> str | None:
+    return get_setting("MAP_TILES_URL") or get_setting("REACT_APP_MAP_TILES_URL")
+
+
+def public_config() -> dict:
+    """Non-secret values the web app needs at run time (map tiles, Bloom embed addresses). Empty = use the built-in."""
+    return {"map_tiles_url": tiles_url() or "",
+            "connect_embed_url": get_setting("CONNECT_EMBED_URL") or get_setting("REACT_APP_CONNECT_EMBED_URL") or "",
+            "engage_embed_url": get_setting("ENGAGE_EMBED_URL") or get_setting("REACT_APP_ENGAGE_EMBED_URL") or ""}
+
+
+# ---- Microsoft ----
 
 async def _check_mail():
     from app.integrations import m365
     rows = await m365.mail().list_new(limit=1)
-    return {"ok": True, "detail": f"Mailbox read ok ({'Graph' if m365.M365_MODE == 'graph' else 'mock mailbox'}), {len(rows)} waiting"}
+    return {"ok": True, "detail": f"Mailbox read ok ({'Graph' if m365.mode() == 'graph' else 'mock mailbox'}), {len(rows)} waiting"}
 
 
 async def _check_teams():
     from app.integrations import m365
-    if m365.M365_MODE == "graph":
+    if m365.mode() == "graph":
         from app.integrations.m365.graph import _access_token
         await _access_token()
         return {"ok": True, "detail": "Graph sign-in ok (app-only token issued)"}
@@ -45,29 +58,69 @@ async def _check_teams():
     return {"ok": True, "detail": "Mock Teams adapter ready"}
 
 
-GRAPH_NAMES = ["M365_MODE", "GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET"]
-
-
 def _m365_mode() -> str:
     from app.integrations import m365
-    return "live" if m365.M365_MODE == "graph" else "mock"
+    return "live" if m365.mode() == "graph" else "mock"
 
 
-register("m365_mail", "Microsoft 365 mail", "Microsoft 365", mode_fn=_m365_mode,
-         config_names=GRAPH_NAMES + ["GRAPH_MAILBOX"], check=_check_mail, icon="mail",
-         blurb="Shared mailbox read for the inbox and RFQ pipeline, and outbound replies.",
-         docs="Mock mode keeps mail in MongoDB and needs nothing. For live: set M365_MODE=graph, then GRAPH_TENANT_ID, "
-              "GRAPH_CLIENT_ID and GRAPH_CLIENT_SECRET from an Entra app registration with Mail.ReadWrite and Mail.Send "
-              "application permissions and admin consent, and GRAPH_MAILBOX to the shared mailbox address. "
-              "The Graph path is unproven until it runs on a real tenant.")
+ENTRA = _link("Entra app registrations", "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade")
+GRAPH_PERMS = _link("Graph permissions reference", "https://learn.microsoft.com/en-us/graph/permissions-reference")
 
-register("m365_teams", "Microsoft 365 Teams", "Microsoft 365", mode_fn=_m365_mode,
-         config_names=GRAPH_NAMES + ["GRAPH_SUPPORT_USER", "TEAMS_CLIENT_STATE"], check=_check_teams, icon="message",
+
+def _graph_fields(extra: list[dict]) -> list[dict]:
+    return [
+        field("M365_MODE", "Mode", choices=["mock", "graph"], default="mock", optional=True,
+              help="Mock keeps mail and Teams inside the app for demos. Graph talks to your Microsoft 365 tenant."),
+        field("GRAPH_TENANT_ID", "Directory (tenant) ID", placeholder="00000000-0000-0000-0000-000000000000",
+              help="From the app registration's Overview page."),
+        field("GRAPH_CLIENT_ID", "Application (client) ID", placeholder="00000000-0000-0000-0000-000000000000",
+              help="From the same Overview page."),
+        field("GRAPH_CLIENT_SECRET", "Client secret value", secret=True, help="The secret's Value column, not its Secret ID."),
+        *extra,
+    ]
+
+
+register("m365_mail", "Microsoft 365 mail", "Microsoft", mode_fn=_m365_mode, check=_check_mail, icon="mail",
+         fields=_graph_fields([field("GRAPH_MAILBOX", "Shared mailbox address", placeholder="sales@yourcompany.com",
+                                     help="The mailbox the AI reads RFQs from and replies out of.")]),
+         blurb="Reads the shared mailbox for the inbox and RFQ pipeline, and sends replies.",
+         docs="Mock mode keeps mail in MongoDB and needs nothing. Live needs an Entra app registration with Mail.ReadWrite "
+              "and Mail.Send application permissions and admin consent.",
+         steps=[
+             "Sign in to the Microsoft Entra admin center as an administrator of your Microsoft 365 tenant and open Identity, Applications, App registrations, New registration.",
+             "Name it \"JB Elite One\", choose \"Accounts in this organizational directory only\", leave Redirect URI empty and press Register.",
+             "On the Overview page copy the Directory (tenant) ID and the Application (client) ID into the fields on the right.",
+             "Open Certificates and secrets, New client secret, pick the longest expiry and copy the Value straight away (it is shown once). Paste it as the client secret.",
+             "Open API permissions, Add a permission, Microsoft Graph, Application permissions, and add Mail.ReadWrite and Mail.Send.",
+             "Press \"Grant admin consent\" and check that both permissions show a green tick.",
+             "Recommended: in Exchange Online PowerShell run New-ApplicationAccessPolicy so the app can only reach the one shared mailbox.",
+             "Type the shared mailbox address, set Mode to graph, press Save, then Test. It should say \"Mailbox read ok (Graph)\".",
+         ],
+         links=[ENTRA, GRAPH_PERMS,
+                _link("Limit app access to one mailbox", "https://learn.microsoft.com/en-us/graph/auth-limit-mailbox-access")])
+
+register("m365_teams", "Microsoft Teams", "Microsoft", mode_fn=_m365_mode, check=_check_teams, icon="message",
+         fields=_graph_fields([
+             field("GRAPH_SUPPORT_USER", "Support account", placeholder="support@yourcompany.com",
+                   help="The Teams account clients message. Replies post as this account once the reply route is chosen."),
+             field("TEAMS_CLIENT_STATE", "Webhook secret (clientState)", secret=True, generate=True,
+                   help="A long random string, 32 characters or more. Microsoft sends it back with every notification so we know it is genuine."),
+         ]),
          inbound=lambda: _inbound("support_events", "received_at", "Teams webhook"),
          blurb="Client Support agent: Teams chat notifications in, replies out.",
-         docs="Uses the same Entra app as mail plus Chat.ReadWrite. Set GRAPH_SUPPORT_USER to the support account and "
-              "TEAMS_CLIENT_STATE to a long random string (never the dev default on staging). Graph posts change "
-              "notifications to /api/support/teams/webhook, so the API must be reachable over HTTPS.")
+         docs="Uses the same Entra app as mail plus chat read permissions. Notifications arrive at /api/support/teams/webhook.",
+         steps=[
+             "Use the same \"JB Elite One\" app registration as Microsoft 365 mail (or create it with steps 1 to 4 on that card) and paste the tenant ID, client ID and secret here.",
+             "Open API permissions, Add a permission, Microsoft Graph, Application permissions, and add ChatMessage.Read.All and Chat.Read.All.",
+             "Press \"Grant admin consent\" again and check every permission shows a green tick.",
+             "Type the support account's sign-in address. This is the Teams user whose chats the agent reads.",
+             "Press Generate to create the webhook secret, or paste your own random string of 32 or more characters. Never use the development default on a live system.",
+             "Microsoft must reach your API over HTTPS at /api/support/teams/webhook, so the app has to be on its public address first.",
+             "Set Mode to graph, press Save, then Test. It should say \"Graph sign-in ok\".",
+             "Note: posting replies back into Teams is not switched on yet (the reply route is still being chosen), so the agent drafts and a person sends.",
+         ],
+         links=[ENTRA, GRAPH_PERMS,
+                _link("Teams change notifications", "https://learn.microsoft.com/en-us/graph/teams-change-notification-in-microsoft-teams-overview")])
 
 
 # ---- Bloom ----
@@ -75,30 +128,55 @@ register("m365_teams", "Microsoft 365 Teams", "Microsoft 365", mode_fn=_m365_mod
 async def _check_bloom():
     from app.integrations import bloom
     rows = await bloom.client().list_campaigns()
-    return {"ok": True, "detail": f"{len(rows)} campaigns listed ({'Bloom API' if bloom.BLOOM_MODE == 'live' else 'mock'})"}
+    return {"ok": True, "detail": f"{len(rows)} campaigns listed ({'Bloom API' if bloom.mode() == 'live' else 'mock'})"}
 
 
-for _k, _n, _blurb in (("bloom_connect", "Bloom Connect", "Inbound capture and WhatsApp, embedded in the app."),
-                       ("bloom_engage", "Bloom Engage", "Outbound campaigns and LinkedIn messaging, embedded in the app.")):
-    register(_k, _n, "Customers and marketing", mode_fn=lambda: _mode("BLOOM_MODE", "live"),
-             config_names=["BLOOM_MODE", "BLOOM_WEBHOOK_SECRET",
-                           "REACT_APP_CONNECT_EMBED_URL" if _k == "bloom_connect" else "REACT_APP_ENGAGE_EMBED_URL"],
-             check=_check_bloom, icon="megaphone", blurb=_blurb,
+def _bloom_mode() -> str:
+    return "live" if get_setting("BLOOM_MODE", "mock") == "live" else "mock"
+
+
+def _bloom_fields(embed_name: str, embed_label: str, embed_default: str) -> list[dict]:
+    return [
+        field("BLOOM_MODE", "Mode", choices=["mock", "live"], default="mock", optional=True,
+              help="Mock serves demo campaigns. Live uses the Bloom API once the key is saved."),
+        field("BLOOM_API_KEY", "Bloom API key", secret=True, help="Issued by Bloom DevLabs for JB Elite's workspace."),
+        field("BLOOM_WEBHOOK_SECRET", "Webhook signing secret", secret=True, generate=True,
+              help="Bloom signs every event it sends to us with this secret. Use the same value on both sides. 32 characters or more."),
+        field(embed_name, embed_label, kind="url", optional=True, placeholder=embed_default,
+              help="Optional. Leave empty to open the product at its normal address."),
+    ]
+
+
+for _k, _n, _blurb, _embed in (
+        ("bloom_connect", "Bloom Connect", "Inbound capture and WhatsApp, embedded in the app.",
+         ("CONNECT_EMBED_URL", "Connect embed address", "https://app.connect.bybloomlabs.com")),
+        ("bloom_engage", "Bloom Engage", "Outbound campaigns and LinkedIn messaging, embedded in the app.",
+         ("ENGAGE_EMBED_URL", "Engage embed address", "https://app.engage.bybloomlabs.com"))):
+    register(_k, _n, "Messaging", mode_fn=_bloom_mode, check=_check_bloom, icon="megaphone", blurb=_blurb,
+             fields=_bloom_fields(*_embed),
              inbound=lambda: _inbound("bloom_events", "received_at", "Bloom webhook"),
-             docs="Mock mode serves demo campaigns. For live: set BLOOM_MODE=live once Bloom issues the API key, set "
-                  "BLOOM_WEBHOOK_SECRET to the shared signing secret (Bloom signs events to /api/marketing/bloom/webhook), "
-                  "and set the embed URL in frontend/.env so the product opens inside the app.")
+             docs="Mock mode serves demo campaigns. Live needs the Bloom API key and the shared webhook secret.",
+             steps=[
+                 "Ask Bloom DevLabs for JB Elite's workspace API key. It is issued per workspace and shown once.",
+                 "Paste the API key here and press Save. It is stored encrypted and only a masked preview is shown afterwards.",
+                 "Press Generate to create a webhook secret (or paste the one Bloom gives you) and save it. In Bloom, set the same secret on the webhook that points to https://your-api-address/api/marketing/bloom/webhook.",
+                 "Optional: if the product refuses to open inside the app, put a framing-friendly address in the embed field. Leave it empty otherwise.",
+                 "Set Mode to live, press Save, then Test. It should list the campaigns of your workspace.",
+                 "Until Bloom confirms the live API, keep Mode on mock: the live connection reports \"needs Bloom API key\" and will show as failing.",
+             ],
+             links=[_link("Bloom Connect", "https://app.connect.bybloomlabs.com"),
+                    _link("Bloom Engage", "https://app.engage.bybloomlabs.com")])
 
 
 # ---- AI providers ----
 
 AI_PROVIDERS = [
-    ("anthropic", "Anthropic Claude", ["AI_PROVIDER", "ANTHROPIC_API_KEY", "AI_MODEL", "AI_MODEL_FAST"]),
-    ("openai", "OpenAI", ["OPENAI_API_KEY", "OPENAI_MODEL"]),
-    ("opencode", "OpenCode (OpenAI-compatible)", ["OPENCODE_API_KEY", "OPENCODE_BASE_URL", "OPENCODE_MODEL"]),
-    ("mock", "Mock AI (deterministic)", []),
+    ("anthropic", "Anthropic Claude"),
+    ("openai", "OpenAI"),
+    ("opencode", "OpenCode"),
+    ("openrouter", "OpenRouter"),
+    ("mock", "Mock AI"),
 ]
-LEGACY_KEYS = {"anthropic": "claude", "mock": "mock"}
 
 
 def _router():
@@ -122,7 +200,7 @@ async def _provider_row(key: str) -> dict | None:
     if key == "mock":
         return {"key": key, "configured": True, "mode": "mock"}
     if key == "anthropic":
-        live = provider.AI_PROVIDER == "claude" and provider.has_credentials()
+        live = provider.ai_provider() == "claude" and provider.has_credentials()
         return {"key": key, "configured": provider.has_credentials(), "mode": "live" if live else "off"}
     return None
 
@@ -149,17 +227,92 @@ def _ai_check(key: str):
     return check
 
 
-for _key, _name, _names in AI_PROVIDERS:
-    register(f"ai_{_key}", _name, "AI", mode_fn=_ai_mode(_key), config_names=_names, check=_ai_check(_key), icon="sparkles",
-             blurb="Model provider for the assistant, drafting and sorting." if _key != "mock"
-             else "Built-in stand-in used for tests, demos and as the last fallback.",
-             docs=("Needs no setup." if _key == "mock" else
-                   f"Set {_names[1] if _key == 'anthropic' else _names[0]} in backend/.env"
-                   + (" and AI_PROVIDER=claude" if _key == "anthropic" else "")
-                   + ". Provider order and task routing are set in the AI routing rule. Tests send one tiny prompt."))
+AI_SWITCH = field("AI_PROVIDER", "AI mode", choices=["mock", "claude", "auto"], default="mock", optional=True,
+                  help="Shared by every provider. Mock keeps all AI on the built-in stand-in. Auto uses every provider "
+                       "you have set up, in the order set in Rules and approvals. Claude uses Anthropic first.")
+ROUTING_STEP = ("Set AI mode to Auto, press Save, then Test. One tiny prompt is sent. Which provider answers which task is set in "
+                "Rules and approvals, rule \"AI provider routing\".")
+
+register("ai_anthropic", "Anthropic Claude", "AI", mode_fn=_ai_mode("anthropic"), check=_ai_check("anthropic"), icon="sparkles",
+         blurb="Claude models for the assistant, drafting, sorting and reading receipts and PDFs.",
+         docs="Needs an Anthropic API key. Usage is billed to that account.",
+         fields=[AI_SWITCH,
+                 field("ANTHROPIC_API_KEY", "API key", secret=True, placeholder="sk-ant-...", help="Starts with sk-ant-."),
+                 field("AI_MODEL", "Main model", default="claude-opus-5-5", optional=True, help="Used for drafting and agent turns."),
+                 field("AI_MODEL_FAST", "Fast model", default="claude-haiku-5-5", optional=True, help="Used for sorting and short answers.")],
+         steps=["Sign in to the Anthropic Console with the account in JB Elite's name and open Settings, API keys.",
+                "Press Create Key, name it \"JB Elite One\" and pick the workspace you want billed.",
+                "Copy the key now. It starts with sk-ant- and is shown only once.",
+                "Paste it into the API key field. Leave the models on their defaults unless Anthropic retires one.",
+                ROUTING_STEP,
+                "Watch spend in Control Room, AI usage. Set a monthly spend limit in the Console as a safety net."],
+         links=[_link("Anthropic Console, API keys", "https://console.anthropic.com/settings/keys"),
+                _link("API getting started", "https://docs.anthropic.com/en/api/getting-started"),
+                _link("Model list", "https://docs.anthropic.com/en/docs/about-claude/models")])
+
+register("ai_openai", "OpenAI", "AI", mode_fn=_ai_mode("openai"), check=_ai_check("openai"), icon="sparkles", optional=True,
+         blurb="GPT models as a second opinion or a fallback when Claude is unavailable.",
+         docs="Needs an OpenAI API key with billing credit.",
+         fields=[AI_SWITCH,
+                 field("OPENAI_API_KEY", "API key", secret=True, placeholder="sk-...", help="Starts with sk-."),
+                 field("OPENAI_MODEL", "Main model", default="gpt-5", optional=True),
+                 field("OPENAI_MODEL_FAST", "Fast model", default="gpt-5-mini", optional=True),
+                 field("OPENAI_BASE_URL", "Base address", kind="url", optional=True, placeholder="https://api.openai.com/v1",
+                       help="Only for Azure OpenAI or a proxy. Leave empty for OpenAI itself.")],
+         steps=["Sign in to the OpenAI platform and make sure the organization has billing credit (Settings, Billing).",
+                "Open API keys and press Create new secret key. Name it \"JB Elite One\" and give it access to the Chat completions endpoint only.",
+                "Copy the key now. It is shown once.",
+                "Paste it into the API key field. Change the models only if you want a different tier.",
+                ROUTING_STEP],
+         links=[_link("OpenAI API keys", "https://platform.openai.com/api-keys"),
+                _link("Quickstart", "https://platform.openai.com/docs/quickstart"),
+                _link("Models", "https://platform.openai.com/docs/models")])
+
+register("ai_opencode", "OpenCode", "AI", mode_fn=_ai_mode("opencode"), check=_ai_check("opencode"), icon="sparkles", optional=True,
+         blurb="Low-cost open models through OpenCode Zen, used for code and as a fallback.",
+         docs="Needs an OpenCode Zen API key with balance. OpenAI-compatible.",
+         fields=[AI_SWITCH,
+                 field("OPENCODE_API_KEY", "API key", secret=True),
+                 field("OPENCODE_BASE_URL", "Base address", kind="url", default="https://opencode.ai/zen/v1", optional=True),
+                 field("OPENCODE_MODEL", "Main model", default="qwen3-coder", optional=True, help="Any model id listed in Zen."),
+                 field("OPENCODE_MODEL_FAST", "Fast model", optional=True, help="Empty uses the main model.")],
+         steps=["Sign in to OpenCode Zen and add a balance under Billing.",
+                "Create an API key and copy it. It is shown once.",
+                "Paste it into the API key field. The base address is already filled in.",
+                "Pick a model id from the Zen model list and type it as the main model (the default is qwen3-coder).",
+                ROUTING_STEP],
+         links=[_link("OpenCode Zen", "https://opencode.ai/zen"), _link("Zen docs", "https://opencode.ai/docs/zen/")])
+
+register("ai_openrouter", "OpenRouter", "AI", mode_fn=_ai_mode("openrouter"), check=_ai_check("openrouter"), icon="sparkles", optional=True,
+         blurb="One key for hundreds of models from many labs, with automatic routing and one invoice.",
+         docs="Needs an OpenRouter API key with credit. OpenAI-compatible at https://openrouter.ai/api/v1.",
+         fields=[AI_SWITCH,
+                 field("OPENROUTER_API_KEY", "API key", secret=True, placeholder="sk-or-...", help="Starts with sk-or-."),
+                 field("OPENROUTER_MODEL", "Main model", default="anthropic/claude-sonnet-4.5", optional=True,
+                       help="A model slug from the OpenRouter Models page, like openai/gpt-5."),
+                 field("OPENROUTER_MODEL_FAST", "Fast model", default="anthropic/claude-haiku-4.5", optional=True),
+                 field("OPENROUTER_SITE_URL", "Your site address", kind="url", optional=True, placeholder="https://app.jbelite.com",
+                       help="Optional. Sent as HTTP-Referer so your usage is attributed to the site on OpenRouter."),
+                 field("OPENROUTER_APP_NAME", "App name", default="JB Elite One", optional=True,
+                       help="Optional. Sent as X-Title next to the site address.")],
+         steps=["Sign in to OpenRouter and add credit under Credits.",
+                "Open Settings, Keys, press Create key, name it \"JB Elite One\" and set a credit limit if you want a hard cap.",
+                "Copy the key now. It starts with sk-or- and is shown once.",
+                "Paste it into the API key field.",
+                "Open the Models page, pick the models you want and copy their slugs into the main and fast model fields.",
+                "Optional: fill the site address and app name so OpenRouter shows your usage under your own name.",
+                ROUTING_STEP],
+         links=[_link("OpenRouter keys", "https://openrouter.ai/settings/keys"), _link("Models", "https://openrouter.ai/models"),
+                _link("Quickstart", "https://openrouter.ai/docs/quickstart")])
+
+register("ai_mock", "Mock AI", "AI", mode_fn=_ai_mode("mock"), check=_ai_check("mock"), icon="sparkles", config_names=[],
+         blurb="Built-in stand-in used for tests, demos and as the last fallback.",
+         docs="Needs no setup.", fields=[],
+         steps=["Nothing to set up. It answers from fixed rules so demos and tests never call a paid service.",
+                "It is always the last fallback, so the app keeps working if every real provider fails."])
 
 
-# ---- Finance ----
+# ---- Money ----
 
 async def _check_bank():
     from app.integrations.banks import get_bank
@@ -167,10 +320,16 @@ async def _check_bank():
     return {"ok": isinstance(rows, list), "detail": f"Mock bank feed answered ({len(rows)} lines)"}
 
 
-register("banks", "Bank feeds", "Finance", mode_fn=lambda: "mock", config_names=[], check=_check_bank, icon="bank",
-         blurb="Statement import is the default; an API adapter is used only where the bank offers one.",
-         docs="Only the mock adapter exists. A real adapter needs the bank's API documentation and credentials; until "
-              "then upload statements in Finance > Bank reconciliations.")
+register("banks", "Bank feeds", "Money", mode_fn=lambda: "mock", check=_check_bank, icon="bank", optional=True,
+         blurb="Statement import is the default; an API feed is used only where the bank offers one.",
+         docs="Only the mock adapter exists. Upload statements in Finance, Bank reconciliations until a bank adapter is built.",
+         fields=[field("BANK_API_URL", "Bank API address", kind="url", optional=True, help="Saved now, used once a bank adapter exists."),
+                 field("BANK_API_KEY", "Bank API key", secret=True, optional=True, help="Saved now, used once a bank adapter exists.")],
+         steps=["You do not need anything here to reconcile. Upload the bank's CSV statement in Finance, Bank reconciliations.",
+                "If a bank offers an API (BDO, BPI, UnionBank and others do for business accounts), ask for the API documentation and credentials.",
+                "Save the address and key here now so they are ready. A bank adapter still has to be built against that bank's documentation.",
+                "Test runs the built-in demo feed, so a green result proves our code, not the bank."],
+         links=[_link("UnionBank developer portal", "https://developer.unionbankph.com")])
 
 
 async def _check_fx():
@@ -181,11 +340,17 @@ async def _check_fx():
     return {"ok": True, "detail": f"{src.name}: {len(rates)} rates" + ("" if rates else " (none published today)")}
 
 
-register("fx", "Exchange rates", "Finance", mode_fn=lambda: "live" if config.FX_SOURCE == "bsp" else "mock",
-         config_names=["FX_SOURCE"], check=_check_fx, icon="coins",
+register("fx", "Exchange rates", "Money", mode_fn=lambda: "live" if get_setting("FX_SOURCE", "mock") == "bsp" else "mock",
+         check=_check_fx, icon="coins", optional=True,
+         fields=[field("FX_SOURCE", "Rate source", choices=["mock", "bsp"], default="mock", optional=True,
+                       help="Mock serves fixed demo rates. BSP fetches the Bangko Sentral reference rates daily; its endpoint is not confirmed yet, so keep mock until it is.")],
          blurb="Daily BSP reference rates for multi-currency documents.",
-         docs="FX_SOURCE=mock serves fixed demo rates. FX_SOURCE=bsp fetches the BSP reference rates daily; it needs "
-              "outbound internet. Rates can also be entered by hand in Admin > Exchange rates.")
+         docs="Rates can also be entered by hand in Control Room, Exchange rates.",
+         steps=["No key is needed. The BSP publishes its reference rates openly.",
+                "Leave the source on mock for demos. Rates can always be typed in by hand in Control Room, Exchange rates.",
+                "Switch to BSP only after Bloom has confirmed the BSP endpoint and format. The server needs outbound internet.",
+                "Press Test. It should report how many rates were fetched."],
+         links=[_link("BSP exchange rates", "https://www.bsp.gov.ph")])
 
 
 async def _check_payroll():
@@ -194,9 +359,14 @@ async def _check_payroll():
     return {"ok": isinstance(rows, list), "detail": "Mock payroll register answered"}
 
 
-register("payroll_tools", "Payroll tool (parallel run)", "Finance", mode_fn=lambda: "mock", config_names=[],
-         check=_check_payroll, icon="wallet", blurb="Pulls the current payroll tool's register to compare with our payslips.",
-         docs="Only the mock exists. A real adapter needs access to JB Elite's current payroll tool; CSV upload works meanwhile.")
+register("payroll_tools", "Payroll tool", "Money", mode_fn=lambda: "mock", check=_check_payroll, icon="wallet", optional=True,
+         blurb="Pulls the current payroll tool's register to compare with our payslips in the parallel run.",
+         docs="Only the mock exists. CSV upload works meanwhile.",
+         fields=[field("PAYROLL_TOOL_URL", "Payroll tool address", kind="url", optional=True, help="Saved now, used once an adapter exists."),
+                 field("PAYROLL_TOOL_KEY", "Payroll tool API key", secret=True, optional=True, help="Saved now, used once an adapter exists.")],
+         steps=["Parallel run works today by uploading the old payroll tool's register as CSV in Payroll, Parallel run.",
+                "If that tool has an API, ask its vendor for read-only access and save the address and key here.",
+                "An adapter still has to be built against that tool's documentation. Test runs the built-in demo register."])
 
 
 # ---- Logistics ----
@@ -207,13 +377,48 @@ async def _check_courier():
     return {"ok": bool(res), "detail": "Mock courier tracking answered"}
 
 
-register("couriers", "Courier tracking", "Logistics",
-         mode_fn=lambda: "mock" if os.environ.get("COURIER_MODE", "mock") == "mock" else "live",
-         config_names=["COURIER_MODE"], check=_check_courier, icon="truck",
-         blurb="Shipment tracking by carrier; carrier emails are also read by the AI.",
-         docs="Only the mock adapter exists until JB Elite names its carriers and shares API credentials.")
+register("couriers", "Courier tracking", "Logistics", mode_fn=lambda: "mock" if get_setting("COURIER_MODE", "mock") == "mock" else "live",
+         check=_check_courier, icon="truck", optional=True,
+         blurb="Shipment tracking by carrier. Carrier emails are also read by the AI.",
+         docs="Only the mock adapter exists until JB Elite names its carriers and shares API credentials.",
+         fields=[field("COURIER_API_KEY", "Carrier API key", secret=True, optional=True, help="Saved now, used once a carrier adapter exists."),
+                 field("COURIER_API_URL", "Carrier API address", kind="url", optional=True)],
+         steps=["Carrier emails already work: forward or copy tracking notices into the shared mailbox and the AI reads them.",
+                "For live tracking, open a developer account with each carrier you use (DHL, FedEx, LBC, J&T and others) and create an API key.",
+                "Save the key here so it is ready. A carrier adapter still has to be built for each carrier.",
+                "Test runs the built-in demo tracker."],
+         links=[_link("DHL developer portal", "https://developer.dhl.com"), _link("FedEx developer portal", "https://developer.fedex.com")])
 
-# ---- Operations ----
+
+# ---- Maps ----
+
+async def _check_tiles():
+    url = tiles_url() or TILE_FALLBACK
+    url = url.replace("{z}", "0").replace("{x}", "0").replace("{y}", "0").replace("{s}", "a").replace("{r}", "")
+    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "jb-elite-one-healthcheck"}) as c:
+        r = await c.get(url)
+    return {"ok": r.status_code == 200 and r.headers.get("content-type", "").startswith("image"),
+            "detail": f"Tile request answered {r.status_code}"}
+
+
+register("maps", "Map tiles", "Maps", mode_fn=lambda: "live", check=_check_tiles, icon="map",
+         blurb="Background map for the heat map, visits and clock-in.",
+         docs="Default is OpenStreetMap, fine for demos only. For go-live use a licensed provider such as Mapbox.",
+         fields=[field("MAP_TILES_URL", "Tile address", kind="url", optional=True,
+                       placeholder="https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}@2x?access_token=pk.xxxx",
+                       help="Must contain {z}, {x} and {y}. Empty uses OpenStreetMap (demo use only). Takes effect on the next page load.")],
+         steps=["OpenStreetMap tiles work out of the box but are only meant for demos. For go-live use a licensed provider.",
+                "Mapbox is the simplest: create an account, open Access tokens and create a public token (the default public scopes are enough).",
+                "Restrict the token to your app's address under URL restrictions so nobody can reuse it.",
+                "Build the address: https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}@2x?access_token=YOUR_TOKEN, keeping {z}, {x} and {y} exactly as written.",
+                "Paste it into the tile address field, Save, then Test. It fetches the world tile.",
+                "Google Maps tiles need a session token per user, so use Mapbox or any other provider that serves plain {z}/{x}/{y} tiles."],
+         links=[_link("Mapbox access tokens", "https://account.mapbox.com/access-tokens/"),
+                _link("Mapbox Static Tiles API", "https://docs.mapbox.com/api/maps/static-tiles/"),
+                _link("OpenStreetMap tile policy", "https://operations.osmfoundation.org/policies/tiles/")])
+
+
+# ---- Data ----
 
 async def _check_market():
     from app.integrations.market import get_source
@@ -221,9 +426,15 @@ async def _check_market():
     return {"ok": True, "detail": f"Mock market feed returned {len(rows)} items"}
 
 
-register("market", "Market feed", "Operations", mode_fn=lambda: "mock", config_names=[], check=_check_market, icon="trending",
-         blurb="Public and licensed market news for Intelligence briefs.",
-         docs="Only the mock exists until JB Elite approves a feed. See app/integrations/market/base.py for the contract.")
+register("market", "Market feed", "Data", mode_fn=lambda: "mock", check=_check_market, icon="trending", optional=True,
+         blurb="Public and licensed market news for the Intelligence briefs.",
+         docs="Only the mock exists until JB Elite approves a feed.",
+         fields=[field("MARKET_FEED_URL", "Feed address", kind="url", optional=True, help="Saved now, used once a feed is approved."),
+                 field("MARKET_FEED_KEY", "Feed API key", secret=True, optional=True, help="Saved now, used once a feed is approved.")],
+         steps=["Intelligence works on the built-in public sample until a feed is approved.",
+                "When JB Elite approves a licensed news or company-signal feed, ask the vendor for an API key and the feed address.",
+                "Save them here. The adapter contract is in app/integrations/market/base.py.",
+                "Test runs the built-in sample."])
 
 
 async def _check_machines():
@@ -233,9 +444,12 @@ async def _check_machines():
     return {"ok": bool(rows), "detail": f"Parsed the TH-5800 sample into {len(rows)} rows; models: {', '.join(machines.supported())}"}
 
 
-register("machine_exports", "Machine export parsers", "Operations", mode_fn=lambda: "mock", config_names=[],
-         check=_check_machines, icon="cpu", blurb="CSV exports from handlers into the machine AI.",
-         docs="Layouts are PLACEHOLDER until JB Elite sends real exports. The check parses a bundled sample.")
+register("machine_exports", "Machine exports", "Data", mode_fn=lambda: "mock", check=_check_machines, icon="cpu", optional=True,
+         blurb="CSV exports from handlers into the machine AI.", docs="Layouts are placeholders until JB Elite sends real exports.",
+         fields=[],
+         steps=["Nothing to paste here. Machine exports are uploaded as files on each machine's page in Service, Machines.",
+                "The parsers currently understand the sample layouts. When JB Elite sends real exports from the handlers, the layouts are adjusted.",
+                "Test parses a bundled sample file and reports how many rows it read."])
 
 
 async def _check_transcribe():
@@ -244,54 +458,23 @@ async def _check_transcribe():
     return {"ok": bool(res.get("text")), "detail": f"Provider {res.get('provider')} returned a transcript"}
 
 
-register("transcription", "Speech to text", "Operations",
-         mode_fn=lambda: "mock" if os.environ.get("TRANSCRIBE_PROVIDER", "mock") == "mock" else "live",
-         config_names=["TRANSCRIBE_PROVIDER"], check=_check_transcribe, icon="mic",
-         blurb="Turns visit recordings into text.", docs="Only the mock exists; the real provider is not chosen yet.")
+register("transcription", "Speech to text", "Data",
+         mode_fn=lambda: "mock" if get_setting("TRANSCRIBE_PROVIDER", "mock") == "mock" else "live",
+         check=_check_transcribe, icon="mic", optional=True, blurb="Turns visit recordings into text.",
+         docs="Only the mock exists; the real provider is not chosen yet.",
+         fields=[field("TRANSCRIBE_API_KEY", "Provider API key", secret=True, optional=True, help="Saved now, used once a provider is wired in.")],
+         steps=["Visit minutes work today on a built-in sample transcript so the whole flow can be tried.",
+                "Choose a speech-to-text provider (OpenAI Whisper, Deepgram or Google Speech are common) and create an API key.",
+                "Save the key here so it is ready. The provider itself still has to be wired in.",
+                "Test runs the built-in sample."],
+         links=[_link("OpenAI speech to text", "https://platform.openai.com/docs/guides/speech-to-text")])
 
 
-async def _check_tiles():
-    url = os.environ.get("REACT_APP_MAP_TILES_URL") or TILE_FALLBACK
-    url = url.replace("{z}", "0").replace("{x}", "0").replace("{y}", "0").replace("{s}", "a").replace("{r}", "")
-    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "jb-elite-one-healthcheck"}) as c:
-        r = await c.get(url)
-    return {"ok": r.status_code == 200 and r.headers.get("content-type", "").startswith("image"),
-            "detail": f"Tile request answered {r.status_code}"}
-
-
-register("maps", "Map tiles", "Operations", mode_fn=lambda: "live", config_names=["REACT_APP_MAP_TILES_URL"],
-         check=_check_tiles, icon="map", blurb="Background map for the heat map, visits and clock-in.",
-         docs="Default is OpenStreetMap, fine for demos only. For go-live set REACT_APP_MAP_TILES_URL in frontend/.env "
-              "to a licensed provider such as Mapbox or Google. The test fetches the world tile.")
-
-
-# ---- Platform ----
-
-async def _check_mongo():
-    await db.command("ping", maxTimeMS=2000)
-    return {"ok": True, "detail": "MongoDB answered ping"}
-
-
-register("mongodb", "MongoDB", "Platform", mode_fn=lambda: "live", config_names=["MONGO_URL", "DB_NAME"],
-         check=_check_mongo, icon="database", blurb="The primary database.",
-         docs="Set MONGO_URL and DB_NAME in backend/.env. Keep disk space free and rotate the server log.")
-
-
-async def _check_outbox():
-    n = await db.outbox.count_documents({}, limit=1)
-    return {"ok": True, "detail": "Outbox collection readable" + (" (has messages)" if n else "")}
-
-
-register("email_outbox", "Email and push outbox", "Platform", mode_fn=lambda: _m365_mode() if _m365_mode() == "live" else "mock",
-         config_names=["M365_MODE"], check=_check_outbox, icon="inbox",
-         inbound=lambda: _inbound("outbox", "at", "Messages queued"),
-         blurb="Every outbound email and push is recorded here; in mock mode they are only recorded.",
-         docs="Mock mode never sends. Live email goes out through Microsoft 365 mail (see that card).")
-
+# ---- Messaging ----
 
 async def _check_push():
     from app.integrations import push
-    if push.PUSH_MODE == "expo":
+    if push.mode() == "expo":
         async with httpx.AsyncClient(timeout=10) as c:
             r = await c.get("https://exp.host/--/api/v2/push/send")
         return {"ok": r.status_code < 500, "detail": f"Expo push service answered {r.status_code}"}
@@ -299,8 +482,142 @@ async def _check_push():
     return {"ok": True, "detail": f"Mock push records only; {n} registered devices"}
 
 
-register("push", "Mobile push (Expo)", "Platform", mode_fn=lambda: _mode("PUSH_MODE", "expo"),
-         config_names=["PUSH_MODE", "EXPO_ACCESS_TOKEN"], check=_check_push, icon="bell",
-         blurb="Push notifications to the field app through Expo.",
-         docs="PUSH_MODE=mock records pushes only. PUSH_MODE=expo sends through Expo; EXPO_ACCESS_TOKEN is needed only "
-              "when the Expo project enforces push security. Device credentials live in the EAS project.")
+register("push", "Expo push", "Messaging", mode_fn=lambda: "live" if get_setting("PUSH_MODE", "mock") == "expo" else "mock",
+         check=_check_push, icon="bell", blurb="Push notifications to the field app through Expo.",
+         docs="Mock records pushes only. Expo mode sends through Expo's push service.",
+         fields=[field("PUSH_MODE", "Mode", choices=["mock", "expo"], default="mock", optional=True,
+                       help="Mock only records pushes in the outbox. Expo sends them to phones."),
+                 field("EXPO_ACCESS_TOKEN", "Expo access token", secret=True, optional=True,
+                       help="Only needed when the Expo project has enhanced push security switched on.")],
+         steps=["Sign in to expo.dev with the account that owns the JB Elite mobile project.",
+                "Optional but recommended: open the project's settings and turn on enhanced push notification security so only your server can send.",
+                "Open Account settings, Access tokens, press Create token, name it \"JB Elite One server\" and copy it. It is shown once.",
+                "Paste it as the access token (leave it empty if you did not turn on enhanced security).",
+                "Set Mode to expo, press Save, then Test. It should say the Expo push service answered.",
+                "Phones register themselves when staff sign in to the app. Apple and Google push keys live in the EAS project, not here."],
+         links=[_link("Expo access tokens", "https://expo.dev/settings/access-tokens"),
+                _link("Sending notifications", "https://docs.expo.dev/push-notifications/sending-notifications/"),
+                _link("Push security", "https://docs.expo.dev/push-notifications/sending-notifications/#additional-security")])
+
+
+async def _check_email():
+    from app.integrations import smtp
+    if smtp.enabled():
+        where = await smtp.probe()
+        return {"ok": True, "detail": f"Signed in to {where}; nothing was sent"}
+    return {"ok": True, "detail": "Mock outbox: messages are recorded, not sent"}
+
+
+def _email_mode() -> str:
+    from app.integrations import smtp
+    return "live" if (smtp.enabled() or _m365_mode() == "live") else "mock"
+
+
+register("email_sending", "Email sending", "Messaging", mode_fn=_email_mode, check=_check_email, icon="send",
+         blurb="Outgoing email: portal invites, reminders and replies. Uses Microsoft 365 when it is live, otherwise SMTP.",
+         docs="If Microsoft 365 mail is live it sends everything. Otherwise set Mode to smtp and fill in the server.",
+         fields=[field("EMAIL_MODE", "Mode", choices=["mock", "smtp"], default="mock", optional=True,
+                       help="Mock records emails in the outbox without sending. Ignored while Microsoft 365 mail is live."),
+                 field("SMTP_HOST", "SMTP server", placeholder="smtp.resend.com"),
+                 field("SMTP_PORT", "Port", kind="number", default="587", optional=True, help="587 for STARTTLS, 465 for SSL."),
+                 field("SMTP_SECURITY", "Security", choices=["starttls", "ssl", "none"], default="starttls", optional=True),
+                 field("SMTP_USER", "Username", placeholder="resend", optional=True),
+                 field("SMTP_PASSWORD", "Password or API key", secret=True, optional=True),
+                 field("SMTP_FROM", "From address", placeholder="JB Elite <no-reply@yourcompany.com>", optional=True),
+                 field("PORTAL_BASE_URL", "App address for links", kind="url", optional=True, placeholder="https://app.yourcompany.com",
+                       help="Where invite links in emails point. Empty uses the address the admin is on.")],
+         steps=["If you use Microsoft 365 mail, you do not need this card: set up Microsoft 365 mail and everything sends through it.",
+                "Otherwise pick an email provider (Resend, Postmark, SendGrid, Amazon SES, or your own mail server) and verify your sending domain there.",
+                "In the provider, create SMTP credentials or an API key and note the SMTP server, port, username and password.",
+                "Paste them here: server, port (587 with STARTTLS is the usual), username and the password or key.",
+                "Type the From address on your verified domain, for example JB Elite <no-reply@yourcompany.com>.",
+                "Set Mode to smtp, press Save, then Test. It signs in to the server and sends nothing.",
+                "Fill the app address so invite links point to your real site."],
+         links=[_link("Resend SMTP", "https://resend.com/docs/send-with-smtp"),
+                _link("Postmark SMTP", "https://postmarkapp.com/developer/user-guide/send-email-with-smtp"),
+                _link("Amazon SES SMTP", "https://docs.aws.amazon.com/ses/latest/dg/send-email-smtp.html")])
+
+
+async def _check_outbox():
+    n = await db.outbox.count_documents({}, limit=1)
+    return {"ok": True, "detail": "Outbox collection readable" + (" (has messages)" if n else "")}
+
+
+register("email_outbox", "Outbox log", "Messaging", mode_fn=lambda: "live", config_names=[], check=_check_outbox, icon="inbox",
+         inbound=lambda: _inbound("outbox", "at", "Messages queued"), fields=[],
+         blurb="Every outbound email and push is recorded here, whether it was sent or only recorded.",
+         docs="Nothing to set up.",
+         steps=["Nothing to set up. Every email and push is written here first, so you can always see what the system tried to send.",
+                "Messages marked mock_sent were recorded only. Messages marked sent went out through Microsoft 365, SMTP or Expo."])
+
+
+# ---- Monitoring ----
+
+def _bugsmash_mode() -> str:
+    return "off"  # the build-time switch lives in the web app; the page reads it in the browser
+
+
+async def _check_bugsmash():
+    return {"ok": True, "detail": "Frontend-only: the widget is switched on in frontend/.env at build time", "skipped": True}
+
+
+register("bugsmash", "BugSmash review widget", "Monitoring", mode_fn=_bugsmash_mode, check=_check_bugsmash, icon="bug", optional=True,
+         frontend_env=["REACT_APP_BUGSMASH_ENABLED", "REACT_APP_BUGSMASH_PROJECT_ID", "REACT_APP_BUGSMASH_VERSION"],
+         blurb="Lets reviewers pin comments on pages during a review window. Staff app only, off by default.",
+         docs="Configured in frontend/.env at build time, so it is shown here read-only.",
+         fields=[],
+         steps=["BugSmash is built into the web app, so it is configured when the app is built, not from this page. The values on the right show what this build has.",
+                "To turn it on for a review window, set REACT_APP_BUGSMASH_ENABLED=true and REACT_APP_BUGSMASH_PROJECT_ID to your BugSmash project id in frontend/.env, then rebuild and deploy.",
+                "Optional: REACT_APP_BUGSMASH_VERSION pins the project version reviewers see.",
+                "Privacy: while on, the widget sends each page's contents to BugSmash. Turn it on only for review windows and never at go-live."])
+
+
+# ---- Core ----
+
+async def _check_mongo():
+    await db.command("ping", maxTimeMS=2000)
+    return {"ok": True, "detail": "MongoDB answered ping"}
+
+
+register("mongodb", "MongoDB", "Core", mode_fn=lambda: "live", check=_check_mongo, icon="database",
+         blurb="The primary database.", docs="Set in the server environment.",
+         fields=[field("MONGO_URL", "Connection string", readonly=True, help="Server environment only. Contains the database password, so it is never shown."),
+                 field("DB_NAME", "Database name", readonly=True, help="Server environment only.")],
+         steps=["The database connection is set in the server environment (backend/.env, or the hosting dashboard), never from this page, because the app needs it to start.",
+                "Keep free disk space on the database server and rotate its log file.",
+                "Test sends a ping and reports whether the database answered."],
+         links=[_link("MongoDB connection strings", "https://www.mongodb.com/docs/manual/reference/connection-string/")])
+
+
+def _backup_dir() -> Path:
+    raw = get_setting("BACKUP_DIR", "backups")
+    p = Path(raw)
+    return p if p.is_absolute() else BACKEND_DIR.parent / p
+
+
+def _backup_mode() -> str:
+    return "live" if _backup_dir().is_dir() else "off"
+
+
+async def _check_backups():
+    d = _backup_dir()
+    files = sorted(d.glob("jb-*.archive.gz"), key=lambda f: f.stat().st_mtime, reverse=True) if d.is_dir() else []
+    if not files:
+        return {"ok": False, "detail": f"No backup archive found in {d.name}/. Run backend/scripts/backup.sh on a schedule."}
+    age_h = (now().timestamp() - files[0].stat().st_mtime) / 3600
+    size = files[0].stat().st_size / 1_000_000
+    if age_h > 36:
+        return {"ok": False, "detail": f"Newest backup is {age_h / 24:.1f} days old ({size:.1f} MB). It should be under 36 hours."}
+    return {"ok": True, "detail": f"Newest backup {age_h:.0f} hours old, {size:.1f} MB, {len(files)} kept"}
+
+
+register("backups", "Backups", "Core", mode_fn=_backup_mode, check=_check_backups, icon="archive", optional=True,
+         blurb="Checks that a recent database backup exists. Read-only health.",
+         docs="backend/scripts/backup.sh writes jb-*.archive.gz files. This card looks for the newest one.",
+         fields=[field("BACKUP_DIR", "Backup folder", optional=True, placeholder="backups",
+                       help="Where backup.sh writes its archives. A relative path starts at the project folder.")],
+         steps=["On a managed database (Emergent or Atlas), turn on the provider's automatic backups and keep this card for self-run backups.",
+                "For your own server, run backend/scripts/backup.sh every night (cron or a scheduler). It writes one jb-DATE.archive.gz per run and removes old ones.",
+                "Type the folder the script writes to. A relative path starts at the project folder.",
+                "Keep FIELD_ENCRYPTION_KEY somewhere safe and separate: encrypted fields (MFA secrets and every key saved on this page) cannot be restored without it.",
+                "Test passes when the newest archive is under 36 hours old."])

@@ -9,7 +9,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import can, require, scope_filter
-from app.integrations.m365 import M365_MODE, mail
+from app.integrations.m365 import mail, mode as m365_mode
 from app.integrations.messaging.channels import CHANNELS
 from app.modules.comms import inbox, replies, rfq, suppliers
 from app.modules.comms.routing import CATEGORIES, route
@@ -59,7 +59,7 @@ async def stats(user: dict = Depends(require("comms"))):
     by_status = {r["_id"]: r["n"] async for r in db.messages.aggregate([
         {"$match": f}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
     mine = await db.tasks.count_documents({"assigned_to.id": user["_id"], "status": {"$in": ACTIVE_TASKS}})
-    return {"by_category": by_cat, "by_status": by_status, "my_open_tasks": mine, "mode": M365_MODE}
+    return {"by_category": by_cat, "by_status": by_status, "my_open_tasks": mine, "mode": m365_mode()}
 
 
 @router.get("/messages/{mid}")
@@ -279,7 +279,7 @@ class InboundIn(BaseModel):
 @router.post("/mock/inbound")
 async def mock_inbound(body: InboundIn, user: dict = Depends(require("comms", "create"))):
     """Dev/demo only (M365_MODE=mock): drop a message in the mock inbox and process it straight away."""
-    if M365_MODE != "mock":
+    if m365_mode() != "mock":
         raise HTTPException(404, "Not available")
     if body.channel != "email" and body.channel not in CHANNELS:
         raise HTTPException(400, "Unknown channel")

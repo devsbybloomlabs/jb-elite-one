@@ -5,19 +5,27 @@ BLOOM_MODE=mock (default) serves deterministic demo campaigns and reads credit u
 BLOOM_MODE=live is the real Bloom API; it raises until the Bloom API key exists (client input, docs/CLIENT-BLOCKERS.md).
 Webhook signatures use BLOOM_WEBHOOK_SECRET (dev default below) in both modes."""
 
-import os
-
+from app.core.settings_store import get_setting
 from app.integrations.bloom.base import BloomClient, sign, verify_signature
 
-BLOOM_MODE = os.environ.get("BLOOM_MODE", "mock")  # mock | live
+
+def mode() -> str:
+    """mock | live, read at call time so the Integrations page can switch it without a restart."""
+    return "live" if get_setting("BLOOM_MODE", "mock") == "live" else "mock"
+
+
+def __getattr__(name):  # BLOOM_MODE stays readable for older callers
+    if name == "BLOOM_MODE":
+        return mode()
+    raise AttributeError(name)
 
 
 def client() -> BloomClient:
-    if BLOOM_MODE == "live":
+    if mode() == "live":
         from app.integrations.bloom.live import LiveBloom
         return LiveBloom()
     from app.integrations.bloom.mock import MockBloom
     return MockBloom()
 
 
-__all__ = ["BLOOM_MODE", "BloomClient", "client", "sign", "verify_signature"]
+__all__ = ["BloomClient", "client", "mode", "sign", "verify_signature"]

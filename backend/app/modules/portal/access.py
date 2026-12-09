@@ -6,7 +6,6 @@ customer's portal admin and top management approve requests and manage users for
 
 import hashlib
 import re
-import os
 import secrets
 from datetime import timedelta
 from urllib.parse import urlparse
@@ -23,6 +22,7 @@ from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.core.security import hash_password, verify_password
+from app.core.settings_store import get_setting
 from app.integrations.messaging import send_email
 from app.modules.portal import common as pc
 
@@ -44,7 +44,7 @@ def _hash(token: str) -> str:
 def _base_url(request: Request | None) -> str:
     """Where invite links point. PORTAL_BASE_URL wins; otherwise the caller's Origin, but only a trusted one (a listed
     CORS origin or localhost) so nobody can make JB Elite mail a link to their own site."""
-    env = os.environ.get("PORTAL_BASE_URL", "").rstrip("/")
+    env = get_setting("PORTAL_BASE_URL", "").rstrip("/")
     if env:
         return env
     origin = (request.headers.get("origin") or "") if request else ""
@@ -540,8 +540,8 @@ async def admin_resend(uid: str, request: Request, user: dict = Depends(require(
 @router.get("/admin/mock/invite-mail")
 async def mock_invite_mail(email: str = Query(..., max_length=254), user: dict = Depends(require("sales", "edit"))):
     """Demo and E2E only (DEMO_LOGIN=true with the mock mailbox): the newest invite email sent to an address."""
-    from app.integrations.m365 import M365_MODE
-    if not config.DEMO_LOGIN or M365_MODE != "mock":
+    from app.integrations.m365 import mode as m365_mode
+    if not config.DEMO_LOGIN or m365_mode() != "mock":
         raise HTTPException(404, "Not found")
     m = await db.outbox.find_one({"channel": "email", "to": email.strip().lower(), "meta.kind": "portal_invite"},
                                  sort=[("at", -1)])

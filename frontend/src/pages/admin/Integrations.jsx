@@ -1,181 +1,128 @@
-import { useState } from "react";
+// Control Room > Integrations (P14D, rebuilt in P16B): every outside service in one list. Open a card, follow the steps,
+// paste the keys, Save and Test. Keys are saved encrypted on the server and only a masked preview comes back.
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import {
-  Bell, Building2, Cpu, Database, Coins, Inbox, Map as MapIcon, Mail, MessageSquare, Megaphone, Mic, Plug,
-  Sparkles, TrendingUp, Truck, Wallet,
-} from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { api, errorText } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
-import { Alert, Badge, Button } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { Alert, Button } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
+import Card from "./integrations/Card";
+import { CATEGORY_ALL, summarize } from "./integrations/status";
 
-const ICONS = {
-  mail: Mail, message: MessageSquare, megaphone: Megaphone, sparkles: Sparkles, bank: Building2, coins: Coins, wallet: Wallet,
-  truck: Truck, trending: TrendingUp, cpu: Cpu, mic: Mic, map: MapIcon, database: Database, inbox: Inbox, bell: Bell, plug: Plug,
-};
-
-const HEALTH = {
-  healthy: { label: "Healthy", tone: "green", dot: "bg-emerald-400" },
-  mock: { label: "Mock", tone: "blue", dot: "bg-jb-soft" },
-  degraded: { label: "Check failed", tone: "amber", dot: "bg-amber-400" },
-  failing: { label: "Failing", tone: "red", dot: "bg-red-400" },
-  off: { label: "Not set up", tone: "neutral", dot: "bg-white/30" },
-  unknown: { label: "Not checked yet", tone: "neutral", dot: "bg-white/30" },
-};
-
-const Tip = (props) => <InfoTip size={13} {...props} />;
-
-function Spark({ points }) {
-  if (!points || points.length < 2) return <span className="text-xs text-white/30">no history yet</span>;
-  const max = Math.max(...points, 1);
-  const w = 96, h = 24;
-  const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${((i / (points.length - 1)) * w).toFixed(1)},${(h - 2 - (p / max) * (h - 4)).toFixed(1)}`).join(" ");
+function Skeleton() {
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Recent check latency" className="text-jb-soft">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-const where = (name) => (name.startsWith("REACT_APP_") ? "frontend/.env" : "backend/.env");
-const pct = (v) => (v == null ? "n/a" : `${v}%`);
-
-function Card({ it, onTest, testing, onOpen }) {
-  const Icon = ICONS[it.icon] || Plug;
-  const h = HEALTH[it.health] || HEALTH.unknown;
-  const last = it.last_check;
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-ink-800 p-4" data-testid={`integration-${it.key}`}>
-      <div className="flex items-start gap-3">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/5 text-jb-soft"><Icon size={18} /></div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-white">{it.name}</p>
-          <p className="text-xs text-white/50">{it.blurb}</p>
-        </div>
-        <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${h.dot}`} aria-hidden />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={h.tone}>{h.label}</Badge>
-        {it.mode === "live" && <Badge tone="green">live mode</Badge>}
-        {it.mode === "mock" && <Tip text="Mock mode runs the built-in stand-in, so a green check proves our code works, not that the outside service does." />}
-      </div>
-      <dl className="grid grid-cols-3 gap-2 text-xs">
-        <div><dt className="text-white/40">Uptime 24h <Tip text="Share of checks in the last 24 hours that passed." /></dt><dd className="font-medium text-white">{pct(it.uptime_24h)}</dd></div>
-        <div><dt className="text-white/40">Uptime 7d</dt><dd className="font-medium text-white">{pct(it.uptime_7d)}</dd></div>
-        <div><dt className="text-white/40">Avg latency</dt><dd className="font-medium text-white">{it.avg_latency_ms == null ? "n/a" : `${it.avg_latency_ms} ms`}</dd></div>
-      </dl>
-      <div className="flex items-center justify-between gap-2">
-        <Spark points={it.sparkline} />
-        <p className="text-right text-xs text-white/40">{last ? `Checked ${fmtDateTime(last.at)}` : "Never checked"}</p>
-      </div>
-      {last && <p className={`text-xs ${last.ok ? "text-white/50" : "text-red-300"}`}>{last.detail}</p>}
-      {it.inbound && (
-        <p className="text-xs text-white/50">
-          {it.inbound.label}: {it.inbound.last_received ? `last ${fmtDateTime(it.inbound.last_received)}` : "none yet"}, {it.inbound.count_24h} in 24h
-        </p>
-      )}
-      <ul className="space-y-0.5 text-xs" aria-label="Settings checklist">
-        {it.config.length === 0 && <li className="text-white/40">No settings needed.</li>}
-        {it.config.map((c) => (
-          <li key={c.name} className="flex items-center justify-between gap-2">
-            <span className="truncate font-mono text-white/70">{c.name}</span>
-            <span className={c.set ? "text-emerald-300" : it.mode === "mock" ? "text-white/40" : "text-amber-300"}>{c.set ? "set" : `unset (${where(c.name)})`}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-auto flex gap-2 pt-1">
-        <Button busy={testing} onClick={() => onTest(it)}>Test now</Button>
-        <Button variant="ghost" onClick={() => onOpen(it)}>History and setup</Button>
-      </div>
+    <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading integrations">
+      {[0, 1, 2, 3].map((i) => <div key={i} className="h-[88px] animate-pulse rounded-2xl bg-ink-800" />)}
     </div>
-  );
-}
-
-function Drawer({ it, onClose }) {
-  const { data, loading } = useApi(it ? `/admin/integrations/${it.key}/history` : null);
-  return (
-    <Sheet open={!!it} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="w-full overflow-y-auto border-white/[0.06] bg-ink-800 text-white sm:max-w-md">
-        {it && (
-          <>
-            <SheetTitle className="text-white">{it.name}</SheetTitle>
-            <SheetDescription className="text-white/50">{it.category}</SheetDescription>
-            <h3 className="mt-5 text-sm font-semibold">Setup guide</h3>
-            <p className="mt-1 text-sm leading-relaxed text-white/70">{it.docs}</p>
-            <h3 className="mt-5 text-sm font-semibold">Check history</h3>
-            {loading && <p className="mt-2 text-sm text-white/40">Loading...</p>}
-            {data && data.items.length === 0 && <p className="mt-2 text-sm text-white/40">No checks yet. Press Test now.</p>}
-            <ul className="mt-2 space-y-1.5">
-              {(data?.items || []).map((r) => (
-                <li key={r.at + r.by} className="rounded-xl bg-ink-900 px-3 py-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge tone={r.skipped ? "neutral" : r.ok ? "green" : "red"}>{r.skipped ? "skipped" : r.ok ? "passed" : "failed"}</Badge>
-                    <span className="text-white/40">{fmtDateTime(r.at)} · {r.latency_ms} ms · {r.mode} · {r.by}</span>
-                  </div>
-                  <p className="mt-1 text-white/60">{r.detail}</p>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
   );
 }
 
 export default function Integrations() {
   const { data, loading, error, reload } = useApi("/admin/integrations");
-  const [testing, setTesting] = useState(null);
-  const [open, setOpen] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const [cat, setCat] = useState(CATEGORY_ALL);
+  const [q, setQ] = useState("");
+  const [overrides, setOverrides] = useState({}); // fresh status per card after a save or test, until the next refresh
+  const [results, setResults] = useState({});
+  const [tests, setTests] = useState({}); // key -> bump counter (refreshes that card's history)
+  const [busy, setBusy] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const open = params.get("open");
+
+  const items = useMemo(() => (data?.items || []).map((i) => overrides[i.key] || i), [data, overrides]);
+  const sum = useMemo(() => summarize(items), [items]);
+  const categories = useMemo(() => [CATEGORY_ALL, ...(data?.categories || []).filter((c) => items.some((i) => i.category === c))], [data, items]);
+  const shown = useMemo(() => {
+    const order = data?.categories || [];
+    const needle = q.trim().toLowerCase();
+    return items
+      .filter((i) => cat === CATEGORY_ALL || i.category === cat)
+      .filter((i) => !needle || `${i.name} ${i.blurb} ${i.category} ${i.key}`.toLowerCase().includes(needle))
+      .map((i, idx) => ({ i, idx }))
+      .sort((a, b) => order.indexOf(a.i.category) - order.indexOf(b.i.category) || a.idx - b.idx)
+      .map(({ i }) => i);
+  }, [items, cat, q, data]);
+
+  const toggle = (key) => setParams((p) => { const n = new URLSearchParams(p); if (n.get("open") === key) n.delete("open"); else n.set("open", key); return n; }, { replace: true });
+  const setStatus = (status) => setOverrides((o) => ({ ...o, [status.key]: status }));
 
   const test = async (it) => {
-    setTesting(it.key);
+    setBusy(it.key);
     try {
       const { data: r } = await api.post(`/admin/integrations/${it.key}/test`);
-      const res = r.result;
-      const label = it.mode === "mock" ? " (mock)" : "";
-      if (res.skipped) toast.warning(`${it.name} is not set up`, { description: res.detail });
-      else if (res.ok) toast.success(`${it.name} passed${label}`, { description: `${res.detail} (${res.latency_ms} ms)` });
-      else toast.error(`${it.name} failed`, { description: res.detail });
-      reload();
+      setStatus(r.status);
+      setResults((x) => ({ ...x, [it.key]: { ...r.result, mock: r.result.mode === "mock" } }));
+      setTests((t) => ({ ...t, [it.key]: (t[it.key] || 0) + 1 }));
     } catch (e) {
       toast.error("Could not run the test", { description: errorText(e) });
     } finally {
-      setTesting(null);
+      setBusy(null);
     }
   };
 
+  const refresh = async () => {
+    setRefreshing(true);
+    setOverrides({});
+    await reload();
+    setRefreshing(false);
+  };
+
   if (error) return <Alert>{error}</Alert>;
-  if (loading && !data) return <p className="text-sm text-white/40">Loading integrations...</p>;
-  const s = data.summary;
-  const parts = [[s.healthy, "healthy"], [s.mock, "mock"], [s.failing, "failing"], [s.degraded, "with a failed check"], [s.off, "not set up"], [s.unknown, "not checked yet"]]
-    .filter(([n]) => n > 0).map(([n, l]) => `${n} ${l}`);
-  const mon = data.monitoring;
+  const mon = data?.monitoring;
+  const parts = [`${sum.connected} connected`, sum.mock ? `${sum.mock} mock` : null, `${sum.toSetUp} to set up`].filter(Boolean);
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-2xl bg-ink-800 p-4" data-testid="integrations-summary">
-        <p className="text-lg font-semibold text-white">{parts.join(", ")}</p>
-        <p className="mt-1 text-xs text-white/50">
-          {mon.enabled ? `Checked automatically about every ${mon.interval_minutes} minutes. Super admins are alerted after ${mon.alert_after_failures} failed checks of a live connection.` : "Automatic checks are switched off."}
-          {" "}<Tip text="Change the interval and alert threshold in Rules and approvals, rule 'Integration monitoring'. History is kept for 30 days." />
-        </p>
+    <div className="space-y-5">
+      <section data-testid="integrations-summary" className="flex items-start justify-between gap-4 rounded-2xl border border-white/[0.05] bg-ink-800 p-5">
+        <div className="min-w-0 flex-1">
+          {data ? (
+            <p className="text-xl font-semibold text-white">
+              {parts.join(" · ")}
+              {sum.failing > 0 && <span className="text-red-300">{` · ${sum.failing} failing`}</span>}
+            </p>
+          ) : <div className="h-7 w-56 animate-pulse rounded-lg bg-ink-700" />}
+          <p className="mt-1 text-sm text-white/55">
+            Open a card, follow the steps, paste the key and press Save. It takes effect within a few seconds.
+            {mon && <span className="hidden sm:inline">{mon.enabled ? ` Checked automatically about every ${mon.interval_minutes} minutes, and super admins are alerted after ${mon.alert_after_failures} failed checks of a live connection.` : " Automatic checks are switched off."}</span>}
+            {" "}<InfoTip size={13} text="Change the interval and alert threshold in Rules and approvals, rule 'Integration monitoring'. History is kept for 30 days. Keys you save here are encrypted and never shown in full." />
+          </p>
+        </div>
+        <Button variant="ghost" className="shrink-0" onClick={refresh} disabled={refreshing || loading} aria-label="Refresh integrations">
+          <RefreshCw size={16} className={cn(refreshing && "animate-spin")} /><span className="hidden sm:inline">Refresh</span>
+        </Button>
+      </section>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div role="tablist" aria-label="Integration categories" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:pb-0">
+          {categories.map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={cat === c} onClick={() => setCat(c)}
+                    className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-medium transition active:scale-[0.97]",
+                      cat === c ? "bg-white text-ink-900" : "bg-ink-700 text-white/65 hover:text-white")}>
+              {c}
+            </button>
+          ))}
+        </div>
+        <label className="relative block lg:w-64">
+          <span className="sr-only">Search integrations</span>
+          <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search integrations" type="search" autoComplete="off"
+                 className="h-10 w-full rounded-full border border-transparent bg-ink-700 pl-10 pr-4 text-sm text-white placeholder:text-white/40 transition focus-visible:border-jb focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb/30" />
+        </label>
       </div>
-      {data.categories.map((cat) => {
-        const items = data.items.filter((i) => i.category === cat);
-        if (!items.length) return null;
-        return (
-          <section key={cat} aria-label={cat}>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-white/50">{cat}</h2>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {items.map((it) => <Card key={it.key} it={it} onTest={test} testing={testing === it.key} onOpen={setOpen} />)}
-            </div>
-          </section>
-        );
-      })}
-      <Drawer it={open} onClose={() => setOpen(null)} />
+
+      {loading && !data ? <Skeleton /> : (
+        <div className="space-y-3">
+          {shown.map((it) => (
+            <Card key={it.key} it={it} open={open === it.key} onToggle={() => toggle(it.key)} onStatus={setStatus} monitoring={mon}
+                  testBusy={busy === it.key} onTest={test} result={results[it.key]} setResult={(r) => setResults((x) => ({ ...x, [it.key]: r }))}
+                  refreshKey={tests[it.key]} />
+          ))}
+          {shown.length === 0 && <p className="rounded-2xl bg-ink-800 p-6 text-center text-sm text-white/50">No integrations match. Try another word or pick All.</p>}
+        </div>
+      )}
     </div>
   );
 }

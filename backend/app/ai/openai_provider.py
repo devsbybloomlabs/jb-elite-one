@@ -10,9 +10,9 @@ The platform's message and tool formats are Anthropic's (see provider.py), so th
 
 import base64
 import json
-import os
 
 from app.ai.provider import ProviderError
+from app.core.settings_store import get_setting
 
 
 def to_openai_tools(tools: list[dict]) -> list[dict]:
@@ -54,7 +54,8 @@ def to_openai_messages(system: str, messages: list[dict]) -> list[dict]:
 
 class OpenAICompatProvider:
     def __init__(self, *, name: str, api_key: str, base_url: str | None, model: str, model_fast: str,
-                 native_schema: bool = True, token_param: str = "max_completion_tokens", client=None):
+                 native_schema: bool = True, token_param: str = "max_completion_tokens", client=None,
+                 default_headers: dict | None = None):
         self.name = name
         self.model = model
         self.model_fast = model_fast
@@ -63,7 +64,8 @@ class OpenAICompatProvider:
         if client is None:
             from openai import AsyncOpenAI
 
-            client = AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=90.0, max_retries=1)
+            client = AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=90.0, max_retries=1,
+                                 default_headers=default_headers or None)
         self.client = client
 
     def _model(self, fast: bool) -> str:
@@ -135,20 +137,38 @@ class OpenAICompatProvider:
 
 
 def build_openai() -> OpenAICompatProvider | None:
-    key = os.environ.get("OPENAI_API_KEY")
+    key = get_setting("OPENAI_API_KEY")
     if not key:
         return None
-    return OpenAICompatProvider(name="openai", api_key=key, base_url=os.environ.get("OPENAI_BASE_URL") or None,
-                                model=os.environ.get("OPENAI_MODEL", "gpt-5"),
-                                model_fast=os.environ.get("OPENAI_MODEL_FAST", "gpt-5-mini"))
+    return OpenAICompatProvider(name="openai", api_key=key, base_url=get_setting("OPENAI_BASE_URL") or None,
+                                model=get_setting("OPENAI_MODEL", "gpt-5"),
+                                model_fast=get_setting("OPENAI_MODEL_FAST", "gpt-5-mini"))
 
 
 def build_opencode() -> OpenAICompatProvider | None:
-    key = os.environ.get("OPENCODE_API_KEY")
+    key = get_setting("OPENCODE_API_KEY")
     if not key:
         return None
-    model = os.environ.get("OPENCODE_MODEL", "qwen3-coder")
+    model = get_setting("OPENCODE_MODEL", "qwen3-coder")
     return OpenAICompatProvider(name="opencode", api_key=key,
-                                base_url=os.environ.get("OPENCODE_BASE_URL", "https://opencode.ai/zen/v1"),
-                                model=model, model_fast=os.environ.get("OPENCODE_MODEL_FAST", model),
+                                base_url=get_setting("OPENCODE_BASE_URL", "https://opencode.ai/zen/v1"),
+                                model=model, model_fast=get_setting("OPENCODE_MODEL_FAST", model),
                                 native_schema=False, token_param="max_tokens")
+
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+
+def build_openrouter() -> OpenAICompatProvider | None:
+    """OpenRouter speaks the OpenAI protocol. The optional site URL and app name show up in OpenRouter's rankings."""
+    key = get_setting("OPENROUTER_API_KEY")
+    if not key:
+        return None
+    headers = {}
+    if get_setting("OPENROUTER_SITE_URL"):
+        headers["HTTP-Referer"] = get_setting("OPENROUTER_SITE_URL")
+    headers["X-Title"] = get_setting("OPENROUTER_APP_NAME", "JB Elite One")
+    model = get_setting("OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5")
+    return OpenAICompatProvider(name="openrouter", api_key=key, base_url=get_setting("OPENROUTER_BASE_URL", OPENROUTER_URL),
+                                model=model, model_fast=get_setting("OPENROUTER_MODEL_FAST", "anthropic/claude-haiku-4.5"),
+                                native_schema=False, token_param="max_tokens", default_headers=headers)

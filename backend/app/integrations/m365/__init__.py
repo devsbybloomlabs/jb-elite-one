@@ -6,13 +6,22 @@ v1.0 API but is UNPROVEN until it runs on the Bloom M365 developer tenant, then 
 admin consent is granted (client input 4, docs/CLIENT-BLOCKERS.md).
 """
 
-import os
+from app.core.settings_store import get_setting
 
-M365_MODE = os.environ.get("M365_MODE", "mock")  # mock | graph
+
+def mode() -> str:
+    """mock | graph, read at call time so the Integrations page can switch it without a restart."""
+    return "graph" if get_setting("M365_MODE", "mock") == "graph" else "mock"
+
+
+def __getattr__(name):  # M365_MODE stays readable for older callers
+    if name == "M365_MODE":
+        return mode()
+    raise AttributeError(name)
 
 
 def mail():
-    if M365_MODE == "graph":
+    if mode() == "graph":
         from app.integrations.m365.graph import GraphMail
         return GraphMail()
     from app.integrations.m365.mock import MockMail
@@ -20,7 +29,7 @@ def mail():
 
 
 def teams():
-    if M365_MODE == "graph":
+    if mode() == "graph":
         from app.integrations.m365.graph import GraphTeams
         return GraphTeams()
     from app.integrations.m365.mock import MockTeams
