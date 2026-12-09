@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronDown, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { ChevronDown, GitBranch, House, LifeBuoy, List, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
 import { brandName, plainOf } from "@/lib/brand";
 import { ProfileRow } from "@/components/layout/MeSheet";
+import BranchedNav from "@/components/layout/BranchedNav";
+import { useEffects } from "@/lib/effects";
 
 const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
@@ -213,7 +215,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [onClose]);
   return (
-    <div ref={ref} className="nav-in fixed left-[92px] z-50 max-h-[70vh] w-60 overflow-y-auto rounded-2xl border border-white/10 bg-ink-800 p-2 text-white shadow-2xl"
+    <div ref={ref} className="nav-in glass fixed left-[92px] z-50 max-h-[70vh] w-60 overflow-y-auto rounded-2xl border border-white/10 p-2 text-white shadow-2xl"
          style={{ top: Math.max(12, Math.min(top, window.innerHeight - 320)) }}>
       <p className="px-3 pb-1 pt-1 text-xs font-semibold text-white/45">{section.label}</p>
       <nav aria-label={`${section.label} modules`} className="flex flex-col gap-0.5">
@@ -242,6 +244,9 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
   }, [baseSections, modules, pinned]);
 
   const ctx = useMemo(() => state, [state]);
+  // P21 H1: Account > Settings > Appearance > Menu (or the toggle at the foot) picks Normal or Compact (BranchedNav)
+  const { nav: navMode, setNav } = useEffects();
+  const compact = navMode === "compact" && !rail;
 
   return (
     <NavCtx.Provider value={ctx}>
@@ -263,6 +268,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
           <div className={`mb-2 flex flex-col ${rail ? "items-center" : ""}`}>
             <PersonalLink to="/home" label={brandName("home")} plain={plainOf("home")} icon={House} rail={rail} onNavigate={onNavigate} />
           </div>
+          {compact ? <BranchedNav sections={sections} state={state} onNavigate={onNavigate} /> : (
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>
             {sections.map((s) => (rail
               ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} isFlyOpen={fly?.key === s.key}
@@ -272,11 +278,19 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
                 : <Section key={s.key} section={s} isOpen={open.includes(s.key)} isActive={s.key === activeKey}
                          onToggle={() => toggle(s.key)} onNavigate={onNavigate} />))}
           </nav>
+          )}
         </div>
 
         <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 pt-1 ${rail ? "items-center" : ""}`}>
           <PersonalLink to="/help" label={brandName("help")} plain={plainOf("help")} icon={LifeBuoy} rail={rail} onNavigate={onNavigate} />
           <ProfileRow rail={rail} onNavigate={onNavigate} />
+          {!rail && (
+            <button type="button" data-testid="nav-mode-toggle" onClick={() => setNav(compact ? "normal" : "compact")} aria-pressed={compact}
+                    className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-medium text-white/45 transition-colors hover:bg-white/[0.04] hover:text-white">
+              {compact ? <List size={14} aria-hidden /> : <GitBranch size={14} aria-hidden />}
+              {compact ? "Normal menu" : "Compact menu"}
+            </button>
+          )}
         </div>
       </div>
       {rail && fly && sections.find((s) => s.key === fly.key) && (

@@ -190,6 +190,10 @@ const OWN = [
   ["account", "/account/settings", "Password", "change password sign in security"],
   ["account", "/account/settings", "Two-factor sign-in", "mfa 2fa authenticator security"],
   ["account", "/account/settings", "Appearance", "theme dark light mode display"],
+  ["account", "/account/settings", "Theme", "dark light auto appearance"],
+  ["account", "/account/settings", "Motion and effects", "animation reduce motion glass blur effects off light full auto"],
+  ["account", "/account/settings", "Menu", "sidebar compact normal branched navigation"],
+  ["account", "/account/settings", "Background", "dot grid ghost fibers admin background"],
   ["account", "/account/settings", "Privacy and location", "clock in photo location notice consent"],
   ["account", "/account/settings", "Notification settings", "email phone alerts push preferences"],
 ];
