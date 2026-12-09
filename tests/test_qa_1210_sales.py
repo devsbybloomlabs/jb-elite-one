@@ -149,3 +149,12 @@ def test_sales26_team_targets_leave_test_reps_out():
     d = ok(requests.get(f"{BASE}/field/targets", headers=h("salesmgr"), params={"period": datetime.now().strftime("%Y-%m")}))
     names = [r["rep"]["name"] for r in d["rows"]]
     assert "Paolo Garcia" in names and not any(n.startswith("Test ") for n in names)
+
+
+def test_sales28_paste_from_sheet_reads_plain_headers():
+    text = "Name\tCountry\tPayment terms (days)\tCurrency\nQA1210 Paste Co\tPH\t45\tPHP\nQA1210 Bad Terms\tPH\tforty\tPHP\n"
+    r = ok(requests.post(f"{BASE}/batch/customer", headers=h("rep.ph"), json={"text": text, "dry_run": True}))
+    rows = {p["name"] or p["row"]: p for p in r["preview"]}
+    assert r["valid"] == 1 and rows["QA1210 Paste Co"]["ok"]
+    bad = next(p for p in r["preview"] if not p["ok"])
+    assert "payment_terms_days" not in bad["error"] and "days" in bad["error"]
