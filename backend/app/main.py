@@ -57,6 +57,8 @@ from version import RELEASE
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.core import settings_store
+    await settings_store.start()  # keys saved in Integrations must be visible to the startup check
     from app.core.startup_checks import enforce
     enforce()  # PLT-08: no dev secrets outside DEMO_LOGIN environments
     await ensure_indexes()
@@ -64,6 +66,7 @@ async def lifespan(app: FastAPI):
     jobs.start()
     yield
     jobs.stop()
+    await settings_store.stop()
     client.close()
 
 

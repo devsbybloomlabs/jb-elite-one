@@ -157,7 +157,7 @@ def test_auto_without_keys_answers_with_mock(registry, monkeypatch, run):
 def test_status_and_test_without_keys(registry, run):
     registry()
     st = {s["key"]: s for s in run(ai_router.provider_status())}
-    assert set(st) == {"anthropic", "openai", "opencode", "mock"}
+    assert set(st) == {"anthropic", "openai", "opencode", "openrouter", "mock"}
     assert st["openai"]["configured"] is False and st["openai"]["mode"] == "off" and st["mock"]["mode"] == "mock"
     out = run(ai_router.test_provider("openai"))
     assert out["ok"] is True and "Mock" in out["detail"] and isinstance(out["latency_ms"], int)

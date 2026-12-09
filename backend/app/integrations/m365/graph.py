@@ -7,10 +7,11 @@ Posting into a chat as an app needs either a Teams bot (Bot Framework) or a dele
 account; which route is used is decided by the feasibility test (TMS-01/TMS-07, docs/feasibility-report.md).
 """
 
-import os
 import time
 
 import httpx
+
+from app.core.settings_store import get_setting, on_change
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 _token: dict = {"value": None, "exp": 0.0}
@@ -20,15 +21,21 @@ class GraphError(Exception):
     pass
 
 
+@on_change
+def _forget_token(changed: set):
+    if changed & {"GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET"}:
+        _token.update(value=None, exp=0.0)  # new credentials: sign in again
+
+
 async def _access_token() -> str:
     if _token["value"] and _token["exp"] > time.time() + 60:
         return _token["value"]
-    tenant = os.environ.get("GRAPH_TENANT_ID")
+    tenant = get_setting("GRAPH_TENANT_ID")
     if not tenant:
         raise GraphError("GRAPH_TENANT_ID is not set")
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post(f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token", data={
-            "client_id": os.environ.get("GRAPH_CLIENT_ID", ""), "client_secret": os.environ.get("GRAPH_CLIENT_SECRET", ""),
+            "client_id": get_setting("GRAPH_CLIENT_ID", ""), "client_secret": get_setting("GRAPH_CLIENT_SECRET", ""),
             "scope": "https://graph.microsoft.com/.default", "grant_type": "client_credentials"})
     if r.status_code != 200:
         raise GraphError(f"Graph sign-in failed ({r.status_code})")
@@ -50,7 +57,7 @@ class GraphMail:
     name = "graph"
 
     def __init__(self):
-        self.mailbox = os.environ.get("GRAPH_MAILBOX", "")
+        self.mailbox = get_setting("GRAPH_MAILBOX", "")
 
     async def list_new(self, limit: int = 50) -> list[dict]:
         data = await _call("GET", f"/users/{self.mailbox}/mailFolders/inbox/messages", params={

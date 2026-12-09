@@ -5,15 +5,18 @@ import { useEffect, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { CONNECT_ORIGIN } from "@/components/connect/ConnectModal";
 import { cn } from "@/lib/utils";
+import { useRuntime } from "@/lib/runtimeConfig";
 
 export const ENGAGE_ORIGIN = "https://app.engage.bybloomlabs.com";
 const trim = (u) => (u || "").replace(/\/$/, "");
 
-/** Where each product loads from. The env URL may point at a framing-friendly origin; "open" is always the real app. */
-export const BLOOM_PRODUCTS = {
-  engage: { name: "BloomEngage", embed: trim(process.env.REACT_APP_ENGAGE_EMBED_URL || ENGAGE_ORIGIN), open: ENGAGE_ORIGIN },
-  connect: { name: "BloomConnect", embed: trim(process.env.REACT_APP_CONNECT_EMBED_URL || CONNECT_ORIGIN), open: CONNECT_ORIGIN },
-};
+/** Where each product loads from. The saved embed address (Integrations) may point at a framing-friendly origin; "open" is always the real app. */
+export function bloomProducts({ engageEmbed, connectEmbed }) {
+  return {
+    engage: { name: "BloomEngage", embed: trim(engageEmbed || ENGAGE_ORIGIN), open: ENGAGE_ORIGIN },
+    connect: { name: "BloomConnect", embed: trim(connectEmbed || CONNECT_ORIGIN), open: CONNECT_ORIGIN },
+  };
+}
 
 const LOAD_TIMEOUT_MS = 30000;
 const READY_DELAY_MS = 9000; // Bloom's SPAs render (or redirect to sign-in) several seconds after load
@@ -23,7 +26,7 @@ export function PoweredBy({ text = "Powered by Bloom DevLabs", className }) {
 }
 
 export default function BloomEmbed({ product, path = "", label, poweredBy, className }) {
-  const p = BLOOM_PRODUCTS[product];
+  const p = bloomProducts(useRuntime())[product];
   const [state, setState] = useState("loading"); // loading | ready | error
   const [nonce, setNonce] = useState(0);
   const openUrl = `${p.open}${path}`;

@@ -6,9 +6,20 @@ from app.core.ids import new_id, now
 
 
 async def send_email(to: str, subject: str, body: str, meta: dict | None = None) -> str:
-    from app.integrations.m365 import M365_MODE, mail
-    if M365_MODE == "graph":
-        return await mail().send(to, subject, body, meta=meta)
+    from app.integrations import m365
+    if m365.mode() == "graph":
+        return await m365.mail().send(to, subject, body, meta=meta)
+    from app.integrations import smtp
+    if smtp.enabled():
+        status, error = "sent", None
+        try:
+            await smtp.send(to, subject, body)
+        except Exception as e:  # a failed send is recorded, never silently dropped
+            status, error = "failed", type(e).__name__
+        oid = new_id("out")
+        await db.outbox.insert_one({"_id": oid, "channel": "email", "to": to, "subject": subject, "body": body,
+                                    "meta": meta or {}, "status": status, "error": error, "at": now()})
+        return oid
     oid = new_id("out")
     await db.outbox.insert_one({"_id": oid, "channel": "email", "to": to, "subject": subject, "body": body,
                                 "meta": meta or {}, "status": "mock_sent", "at": now()})
@@ -22,7 +33,7 @@ async def send_push(user_id: str, title: str, body: str, meta: dict | None = Non
     oid = new_id("out")
     await db.outbox.insert_one({"_id": oid, "channel": "push", "to": user_id, "subject": title, "body": body,
                                 "meta": meta or {}, "devices": len(devices),
-                                "status": "sent" if push.PUSH_MODE == "expo" and devices else "mock_sent", "at": now()})
+                                "status": "sent" if push.mode() == "expo" and devices else "mock_sent", "at": now()})
     dead = await push.send([{"to": d["token"], "title": title, "body": body, "data": meta or {}} for d in devices])
     if dead:
         await db.devices.delete_many({"token": {"$in": dead}})

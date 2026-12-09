@@ -5,10 +5,7 @@ deterministic transcript so tests and demos never need a speech service. The rea
 (PLACEHOLDER, see docs/CLIENT-BLOCKERS.md); the stub raises until one is wired in.
 """
 
-import os
-
-TRANSCRIBE_PROVIDER = os.environ.get("TRANSCRIBE_PROVIDER", "mock")  # mock | <provider TBD>
-
+from app.core.settings_store import get_setting
 
 class TranscriptionError(Exception):
     pass
@@ -29,6 +26,7 @@ def mock_transcript(customer_name: str, hint: str | None = None) -> str:
 async def transcribe(audio: bytes, content_type: str, *, customer_name: str, hint: str | None = None) -> dict:
     if not audio:
         raise TranscriptionError("Empty recording")
-    if TRANSCRIBE_PROVIDER == "mock":
+    provider = get_setting("TRANSCRIBE_PROVIDER", "mock")  # mock | <provider TBD>
+    if provider == "mock":
         return {"text": mock_transcript(customer_name, hint), "provider": "mock", "language": "en"}
-    raise TranscriptionError(f"Transcription provider '{TRANSCRIBE_PROVIDER}' is not wired in yet")
+    raise TranscriptionError(f"Transcription provider '{provider}' is not wired in yet")

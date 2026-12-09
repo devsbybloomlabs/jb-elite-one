@@ -17,7 +17,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.rbac import can, require, scope_filter
-from app.integrations.bloom import BLOOM_MODE, client, sign
+from app.integrations.bloom import client, mode as bloom_mode, sign
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.marketing import credits, sync
 from app.modules.sales import customers
@@ -79,7 +79,7 @@ DEMO_LEADS = [
 @router.post("/mock/event")
 async def mock_event(body: MockEventIn, user: dict = Depends(require("marketing", "create"))):
     """Dev/demo only (BLOOM_MODE=mock): sign an event as Bloom would and send it through the webhook handler."""
-    if BLOOM_MODE != "mock":
+    if bloom_mode() != "mock":
         raise HTTPException(400, "Demo events only exist with BLOOM_MODE=mock")
     if body.type.startswith("credits.") and not await can(user, "marketing", "approve"):
         raise HTTPException(403, "Only a marketing lead can simulate credit use or reloads")  # QA P8a: reps moved the balance
@@ -112,7 +112,7 @@ async def mock_event(body: MockEventIn, user: dict = Depends(require("marketing"
 
 @router.get("/status")
 async def status(user: dict = Depends(require("marketing"))):
-    return {"mode": BLOOM_MODE}
+    return {"mode": bloom_mode()}
 
 
 @router.get("/campaigns")
@@ -300,5 +300,5 @@ async def activities(user: dict = Depends(require("marketing")), customer_code: 
 @router.get("/credits")
 async def credit_summary(user: dict = Depends(require("marketing"))):
     s = await credits.summary()
-    s["mode"] = BLOOM_MODE
+    s["mode"] = bloom_mode()
     return s

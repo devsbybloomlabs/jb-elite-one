@@ -26,6 +26,13 @@ async def branding():
     return await get("branding", {})
 
 
+@router.get("/runtime-config")
+async def runtime_config(user: dict = Depends(current_user)):
+    """Non-secret settings the web app reads at run time (map tiles, Bloom embed addresses), saved in Integrations."""
+    from app.integrations.registrations import public_config
+    return public_config()
+
+
 @router.get("/companies")
 async def companies(user: dict = Depends(current_user)):
     return {"items": [out(c) async for c in db.companies.find().sort("_id")]}

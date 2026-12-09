@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw, X } from "lucide-react";
+import { useRuntime } from "@/lib/runtimeConfig";
 
 export const CONNECT_ORIGIN = "https://app.connect.bybloomlabs.com";
-// Where the iframe loads from. Defaults to the real app. Set REACT_APP_CONNECT_EMBED_URL
-// to a framing-friendly origin if the real app refuses to be embedded.
-const EMBED_URL = (process.env.REACT_APP_CONNECT_EMBED_URL || CONNECT_ORIGIN).replace(/\/$/, "");
+// Where the iframe loads from. Defaults to the real app. Save an embed address in Control Room > Integrations > Bloom
+// Connect (or set REACT_APP_CONNECT_EMBED_URL) to a framing-friendly origin if the real app refuses to be embedded.
 const LOAD_TIMEOUT_MS = 30000;
 const READY_DELAY_MS = 9000;
 
@@ -16,6 +16,7 @@ export const SECTIONS = [
 ];
 
 export default function ConnectModal({ path, onClose }) {
+  const EMBED_URL = (useRuntime().connectEmbed || CONNECT_ORIGIN).replace(/\/$/, "");
   const idx = Math.max(0, SECTIONS.findIndex((s) => path.startsWith(s.path)));
   const section = SECTIONS[idx];
   const [state, setState] = useState("loading"); // loading | ready | error
