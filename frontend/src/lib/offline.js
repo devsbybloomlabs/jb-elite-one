@@ -48,6 +48,23 @@ const when = (it) => new Date(it.captured_at || it.created).getTime();
 const all = () => tx("readonly", (s) => s.getAll()).then((x) => (x || []).filter(mine).sort((a, b) => when(a) - when(b)));
 const put = (it) => tx("readwrite", (s) => s.put(it));
 const del = (id) => tx("readwrite", (s) => s.delete(id));
+const get = (id) => tx("readonly", (s) => s.get(id));
+
+/**
+ * A step that needs the answer of an earlier one (an expense claim needs the id of its receipt upload, "submit" needs
+ * the claim's id) carries `dep: { on, pick, into: "field" | "path", field }`. When the earlier item is delivered, its
+ * `pick` value is written into this item's JSON field, or into `{id}` in its path.
+ */
+async function resolveChildren(parent, data) {
+  const kids = (await tx("readonly", (s) => s.getAll())).filter((k) => k.dep && !k.dep.done && k.dep.on === parent.id);
+  for (const k of kids) {
+    const v = data?.[k.dep.pick || "id"];
+    const n = { ...k, dep: { ...k.dep, done: true } };
+    if (k.dep.into === "path") n.path = k.path.replace("{id}", encodeURIComponent(v));
+    else if (k.body.kind === "json") n.body = { ...k.body, data: { ...k.body.data, [k.dep.field]: v } };
+    await put(n); // eslint-disable-line no-await-in-loop
+  }
+}
 
 async function emit() {
   const items = await all().catch(() => []);
@@ -86,10 +103,10 @@ const record = (o) => ({ user: uid, kind: o.kind || "other", local: o.local || n
  * Queue a write. `form` is a FormData (photos kept as Blobs) or a plain object sent as JSON.
  * `kind` + `local` let screens show it at once (see usePending); `method` defaults to post.
  */
-export async function enqueue({ label, path, form, kind, local, method = "post" }) {
+export async function enqueue({ label, path, form, kind, local, method = "post", dep }) {
   const { form: f, at } = stamp(form);
   const id = newId();
-  await put(record({ id, key: id, label, path, kind, local, method, body: packBody(f), captured_at: at, status: "waiting", reason: null }));
+  await put(record({ id, key: id, label, path, kind, local, method, dep, body: packBody(f), captured_at: at, status: "waiting", reason: null }));
   emit();
   return id;
 }
@@ -125,8 +142,14 @@ let flushing = null;
 export function flush(onRefused) {
   if (flushing || !navigator.onLine || !uid) return flushing;
   flushing = (async () => {
-    for (const it of await all()) {
-      if (it.status === "failed" || it.status === "conflict") continue;
+    for (const stale of await all()) {
+      const it = await get(stale.id); // fresh: an earlier step may just have filled in what this one needs
+      if (!it || it.status === "failed" || it.status === "conflict") continue;
+      if (it.dep && !it.dep.done) {
+        const parent = await get(it.dep.on);
+        if (!parent) { await put({ ...it, status: "failed", reason: "The step before this one was removed, so it cannot send." }); continue; }
+        if (parent.status === "failed" || parent.status === "conflict") { await put({ ...it, status: "waiting", reason: "Waiting for the step before it to be accepted." }); continue; }
+      }
       await put({ ...it, status: "sending" });
       emit();
       try {
@@ -135,6 +158,7 @@ export function flush(onRefused) {
           await put({ ...it, status: "conflict", reason: r.data.conflict, tries: it.tries + 1 });
           onRefused?.(it, r.data.conflict);
         } else {
+          await resolveChildren(it, r.data);
           await del(it.id);
           sentListeners.forEach((fn) => fn({ item: it, data: r.data }));
         }
