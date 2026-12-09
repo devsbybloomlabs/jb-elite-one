@@ -22,6 +22,8 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
   const companies = (user?.company_ids || []).filter((c) => c !== "*");
   const [f, setF] = useState({ company_id: companies[0] || "JBE-PH", date: today(), currency: "PHP", category: "", settle_via: "reimbursement" });
   const [scan, setScan] = useState(null);
+  const [shot, setShot] = useState(null);  // local preview of the chosen file so the right receipt is seen to be attached
+  useEffect(() => () => { if (shot?.url) URL.revokeObjectURL(shot.url); }, [shot]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const { data: advs } = useApi(f.settle_via === "advance" ? "/expenses/advances" : null, { scope: "mine", status: "open" });
   const { data: funds } = useApi(f.settle_via === "petty_cash" ? "/expenses/funds/options" : null, { company_id: f.company_id });
@@ -32,6 +34,7 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
 
   const onFile = async (file) => {
     if (!file) return;
+    setShot({ url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null, name: file.name });
     const fd = new FormData();
     fd.append("file", file);
     fd.append("company_id", f.company_id);
@@ -86,6 +89,9 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
                 <Alert kind="warning">The photo is saved, but it wasn't clear enough to read. Type the merchant, date and amount from the receipt, or retake the photo in better light.</Alert>
               )}
               {scan.duplicate_of && <Alert kind="warning">This receipt is already on claim {scan.duplicate_of}.</Alert>}
+              {shot?.url
+                ? <img src={shot.url} alt={`Receipt ${scan.file?.name || shot.name}`} className="max-h-56 w-auto max-w-full rounded-xl border border-white/10 object-contain" />
+                : <p className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.04] px-3 py-2 text-white/70"><FileUp size={15} /> PDF attached</p>}
               <p className="text-xs text-white/50">{scan.file?.name}</p>
             </div>
           )}
