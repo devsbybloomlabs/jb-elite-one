@@ -4,8 +4,8 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Empty, PageHeader } from "@/components/ui";
-import { Status, label, useAction } from "@/components/biz";
-import { Priority, SlaChip, WO_OPEN, isoDay, listOf } from "./common";
+import { Status, useAction } from "@/components/biz";
+import { Priority, SlaChip, WO_OPEN, isoDay, listOf, woType } from "./common";
 
 /** SVC-04: the engineer shares a position ping so dispatch sees where they are. */
 function ShareLocation() {
@@ -47,7 +47,7 @@ export default function MyJobs() {
                     <p className="font-semibold leading-snug">{w.customer_name}</p>
                     <Status value={w.status} />
                   </div>
-                  <p className="text-xs text-white/50">{w.number} · {label(w.type)} · {isToday ? `Today ${new Date(w.scheduled_start).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}` : fmtDateTime(w.scheduled_start)}</p>
+                  <p className="text-xs text-white/50">{w.number} · {woType(w.type)} · {isToday ? `Today ${new Date(w.scheduled_start).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}` : fmtDateTime(w.scheduled_start)}</p>
                   {w.ticket_subject && <p className="line-clamp-2 text-sm text-white/85">{w.ticket_subject}{w.priority && w.priority !== "normal" ? <> <Priority value={w.priority} /></> : null}</p>}
                   {w.serial_no && <p className="text-sm text-white/70">{w.serial_no}{w.model ? ` · ${w.model}` : ""}</p>}
                   {w.address && <p className="line-clamp-1 text-xs text-white/55">{typeof w.address === "string" ? w.address : [w.address.line1, w.address.city].filter(Boolean).join(", ")}</p>}

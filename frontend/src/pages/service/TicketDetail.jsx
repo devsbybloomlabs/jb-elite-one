@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
-import { PRIORITY_OPTIONS, Priority, SlaChip, TRANSITIONS, fmtDay, listOf, localInput, useIsManager } from "./common";
+import { PRIORITY_OPTIONS, Priority, SlaChip, TRANSITIONS, fmtDay, listOf, localInput, useIsManager, woType } from "./common";
 
 const ACTION_LABEL = {
   triaged: "Mark triaged", assigned: "Back to assigned", in_progress: "Start work", on_hold: "Put on hold",
@@ -306,7 +306,7 @@ export default function TicketDetail() {
               {(t.work_orders || []).map((w) => (
                 <li key={w.id}>
                   <Link to={`/service/work-orders/${w.id}`} className="flex flex-wrap items-center gap-2 py-2.5 hover:text-white">
-                    <span className="font-mono text-xs">{w.number}</span><span className="text-white/70">{label(w.type)}</span>
+                    <span className="font-mono text-xs">{w.number}</span><span className="text-white/70">{woType(w.type)}</span>
                     <span className="min-w-0 flex-1 truncate text-white/55">{w.engineer?.name} · {fmtDateTime(w.scheduled_start)}</span>
                     <Status value={w.status} />
                   </Link>

@@ -89,7 +89,7 @@ export function OrderDetail() {
         <KeyVals items={[["Total", fmtMoney(po.total_minor, po.currency)], ["Committed delivery", fmtDay(po.committed_date)],
           ["Originally committed", fmtDay(po.original_committed_date)], ["Received", fmtDay(po.received_date)], ["Created by", po.created_by?.name],
           ["Created", fmtDateTime(po.created_at)]]} />
-        {po.approval && <p className="mt-3 text-sm">Approval: <Link className="text-jb-soft hover:underline" to={`/approvals/${po.approval.id}`}>{po.approval.status}</Link></p>}
+        {po.approval && <p className="mt-3 flex items-center gap-2 text-sm">Sign-off: <Link className="text-jb-soft hover:underline" to={`/approvals/${po.approval.id}`}><Status value={po.approval.status} /></Link></p>}
         {po.purchase_request_id && <p className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/requests/${po.purchase_request_id}`}>Purchase request</Link></p>}
         {po.sales_order_ids?.map((s) => can("logistics") && <p key={s} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/logistics/orders/${s}`}>Customer order waiting on this PO</Link></p>)}
       </Card>

@@ -6,9 +6,9 @@ import { fmtDateTime, fmtDistance } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, label, useAction } from "@/components/biz";
+import { Card, FileLink, FormDialog, KeyVals, SkuPicker, Status, TextArea, useAction } from "@/components/biz";
 import MapView from "@/components/MapView";
-import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
+import { WO_OPEN, listOf, localInput, useIsManager, woType } from "./common";
 import { locate } from "@/lib/geo";
 import { useDraft } from "@/lib/draft";
 import { enqueue, offlineDelivered, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
@@ -258,7 +258,7 @@ export default function WorkOrderDetail() {
   return (
     <>
       <PageHeader title={<span><span className="font-mono text-lg text-white/50">{w.number}</span> {w.customer_name}</span>}
-        sub={`${{ repair: "Repair", pm: "Preventive maintenance", install: "Installation" }[w.type] || label(w.type)} · ${w.engineer?.name} · ${fmtDateTime(w.scheduled_start)}`}
+        sub={`${woType(w.type)} · ${w.engineer?.name} · ${fmtDateTime(w.scheduled_start)}`}
         actions={<>
           <Link to={manager ? "/service/work-orders" : "/service/my"}><Button variant="ghost">Back</Button></Link>
           {w.ticket_id && <Link to={`/service/tickets/${w.ticket_id}`}><Button variant="ghost">Open ticket</Button></Link>}
@@ -287,7 +287,7 @@ export default function WorkOrderDetail() {
         <div className="min-w-0 space-y-5">
           <Card title="Work order">
             <KeyVals narrow items={[
-              ["Type", label(w.type)], ["Engineer", w.engineer?.name],
+              ["Type", woType(w.type)], ["Engineer", w.engineer?.name],
               ["Scheduled", fmtDateTime(w.scheduled_start)], ["Until", fmtDateTime(w.scheduled_end)],
               ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
               ["Ticket", w.ticket_number || w.ticket?.number || null],

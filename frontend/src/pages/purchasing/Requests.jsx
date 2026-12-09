@@ -9,8 +9,12 @@ import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, KeyVals, SkuPicker, Status, label, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SkuPicker, Status, toMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+
+// OPS-23: where a request came from, in words
+const SOURCES = { manual: "Raised by hand", reorder: "Reorder alert", sales_order: "Sales order short of stock", email: "Email" };
+const sourceText = (v) => SOURCES[v] || (v ? v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ") : "");
 
 function NewRequest({ open, onOpenChange, onDone }) {
   const { user } = useAuth();
@@ -61,7 +65,7 @@ export function Requests() {
         columns={[
           { key: "number", label: "No.", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <Status value={r.status} /> },
-          { key: "source", label: "Source", className: "whitespace-nowrap", render: (r) => label(r.source) },
+          { key: "source", label: "Source", className: "whitespace-nowrap", render: (r) => sourceText(r.source) },
           { key: "items", label: "Items", className: "min-w-[11rem]", render: (r) => r.lines.map((l, i) => <span key={l.sku + i}>{i > 0 && ", "}<span className="whitespace-nowrap">{l.qty} x {l.sku}</span></span>) },
           { key: "needed_by", label: "Needed by", className: "whitespace-nowrap", render: (r) => fmtDay(r.needed_by) },
           { key: "created_at", label: "Raised", className: "whitespace-nowrap", render: (r) => fmtDateTime(r.created_at) },
@@ -115,7 +119,7 @@ export function RequestDetail() {
       </div>
       {pr.status === "submitted" && can("purchasing", "approve") && <Input className="mb-4 max-w-md" label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />}
       <Card className="mb-4">
-        <KeyVals items={[["Company", pr.company_id], ["Source", label(pr.source)], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
+        <KeyVals items={[["Company", pr.company_id], ["Source", sourceText(pr.source)], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
           ["Raised", fmtDateTime(pr.created_at)], pr.sales_order && ["For order", can("logistics") && pr.sales_order.id ? <Link className="text-jb-soft hover:underline" to={`/logistics/orders/${pr.sales_order.id}`}>{pr.sales_order.number} · {pr.sales_order.customer_name}</Link> : `${pr.sales_order.number} · ${pr.sales_order.customer_name}`]]} />
         {pr.rfq && <p className="mt-3 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/rfqs/${pr.rfq.id}`}>RFQ {pr.rfq.number}</Link></p>}
         {pr.purchase_orders.map((p) => <p key={p.id} className="mt-1 text-sm"><Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${p.id}`}>{p.number} · {p.supplier_name}</Link></p>)}
