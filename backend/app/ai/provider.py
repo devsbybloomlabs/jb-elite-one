@@ -19,7 +19,7 @@ from app.ai import mock_rules
 
 log = logging.getLogger(__name__)
 
-AI_PROVIDER = os.environ.get("AI_PROVIDER", "mock")  # mock | claude
+AI_PROVIDER = os.environ.get("AI_PROVIDER", "mock")  # mock | claude | auto (route across providers, see router.py)
 AI_MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5")
 AI_MODEL_FAST = os.environ.get("AI_MODEL_FAST", "claude-haiku-5-5")
 # Server-side refusal fallback on the main model ("default" routes by refusal category; "off" disables).
@@ -33,7 +33,7 @@ class ProviderError(Exception):
 class Provider(Protocol):
     name: str
 
-    async def complete(self, system: str, prompt: str, *, fast: bool = False) -> dict: ...
+    async def complete(self, system: str, prompt: str, *, fast: bool = False, task: str | None = None) -> dict: ...
 
     async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False,
                          images: list[dict] | None = None) -> dict: ...
@@ -51,7 +51,7 @@ class MockProvider:
     name = "mock"
     model = "mock"
 
-    async def complete(self, system: str, prompt: str, *, fast: bool = False) -> dict:
+    async def complete(self, system: str, prompt: str, *, fast: bool = False, task: str | None = None) -> dict:
         return {"text": mock_rules.complete(system, prompt), "usage": dict(_NO_USAGE), "model": self.model}
 
     async def structured(self, task: str, system: str, prompt: str, schema: dict, *, fast: bool = False,
@@ -107,7 +107,7 @@ class ClaudeProvider:
     def _text(msg) -> str:
         return "".join(b.text for b in msg.content if b.type == "text")
 
-    async def complete(self, system: str, prompt: str, *, fast: bool = False) -> dict:
+    async def complete(self, system: str, prompt: str, *, fast: bool = False, task: str | None = None) -> dict:
         msg, usage = await self._create(fast=fast, max_tokens=4000, system=system,
                                         messages=[{"role": "user", "content": prompt}])
         return {"text": self._text(msg), "usage": usage, "model": msg.model}
@@ -139,13 +139,13 @@ class ClaudeProvider:
 
     async def tool_call(self, task: str, system: str, messages: list[dict], tools: list[dict], *,
                         fast: bool = False) -> dict:
-        defs = [{"name": t["name"], "description": t["description"], "strict": True,
+        defs = [{"name": t["name"], "description": t["description"], "strict": t.get("strict", True),
                  "input_schema": t["input_schema"]} for t in tools]
         msg, usage = await self._create(fast=fast, max_tokens=4000, system=system, messages=messages, tools=defs,
                                         tool_choice={"type": "auto", "disable_parallel_tool_use": True})
         use = next((b for b in msg.content if b.type == "tool_use"), None)
         return {"tool": use.name if use else None, "input": dict(use.input) if use else {},
-                "text": self._text(msg), "usage": usage, "model": msg.model}
+                "id": use.id if use else None, "text": self._text(msg), "usage": usage, "model": msg.model}
 
 
 _provider: Provider | None = None
@@ -159,7 +159,11 @@ def has_credentials() -> bool:
 def get_provider() -> Provider:
     global _provider
     if _provider is None:
-        if AI_PROVIDER == "claude" and has_credentials():
+        from app.ai import router
+
+        if AI_PROVIDER == "auto" or (AI_PROVIDER == "claude" and router.others_configured()):
+            _provider = router.build_routed()  # per-task routing with fallback; mock when nothing is configured
+        elif AI_PROVIDER == "claude" and has_credentials():
             _provider = ClaudeProvider()
         else:
             if AI_PROVIDER == "claude":

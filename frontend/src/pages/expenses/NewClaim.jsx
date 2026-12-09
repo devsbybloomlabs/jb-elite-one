@@ -105,7 +105,7 @@ export default function NewClaim() {
                 options={[{ value: "", label: funds?.items?.length ? "Choose" : "No fund for this company" }, ...(funds?.items || []).map((x) => ({ value: x.id, label: x.name }))]} />
             )}
             <div className="flex flex-wrap gap-2 pt-2">
-              <Button type="submit" busy={busy === "submit"}>Submit for approval</Button>
+              <Button info="Submit for approval" type="submit" busy={busy === "submit"}>Submit for approval</Button>
               <Button type="button" variant="ghost" busy={busy === "draft"} onClick={() => save(false)}>Save draft</Button>
             </div>
           </form>

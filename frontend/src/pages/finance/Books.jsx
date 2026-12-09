@@ -44,7 +44,7 @@ export function FixedAssets() {
     <>
       <PageHeader title="Fixed assets" sub="Equipment, demo units and vehicles at cost, depreciated straight-line each month."
         actions={<>
-          {can("finance", "approve") && <Button variant="ghost" onClick={() => setDep(lastMonth())}>Run depreciation</Button>}
+          {can("finance", "approve") && <Button info="Run depreciation" variant="ghost" onClick={() => setDep(lastMonth())}>Run depreciation</Button>}
           {can("finance", "create") && <Button onClick={() => setF({ name: "", category: "equipment", cost: "", salvage: "0", life_months: "60", acquired_on: new Date().toISOString().slice(0, 10), post_acquisition: false })}><Plus size={15} /> New asset</Button>}
         </>} />
       <div className="mb-4 w-44"><Select label="Company" value={company} onChange={(e) => setCompany(e.target.value)} options={companies.length ? companies : ["JBE-PH"]} /></div>

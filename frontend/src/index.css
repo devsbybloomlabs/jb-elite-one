@@ -57,15 +57,18 @@ html.light {
   --muted-foreground: 220 8% 38%;
   --accent: 220 14% 91%;
   --accent-foreground: 220 12% 5%;
-  --border: 220 13% 88%;
-  --input: 220 13% 85%;
+  --border: 220 13% 91%;
+  --input: 216 11% 81%;
   --ring: 202 75% 40%;
   --surface: #ffffff;
   --surface-2: #eef0f3;
+  --hairline: #e4e6eb;
+  --hairline-strong: #ced0d4;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.08);
 
   --fg: 11 12 14;
   --ink-950: 255 255 255;
-  --ink-900: 246 247 249;
+  --ink-900: 240 242 245;
   --ink-800: 255 255 255;
   --ink-700: 238 240 243;
   --ink-600: 226 229 234;
@@ -73,6 +76,23 @@ html.light {
   --sunk: 120 130 145;
   --jb-soft: 15 94 140;
 }
+
+/* P14A light-mode depth, like Facebook: a grey page, white cards with a hairline outline and a soft resting shadow, inputs and
+   buttons with visible borders, rows separated, a distinct sidebar and top bar. This overrides the P11 "no outlines or
+   resting shadows" rule for light mode only; dark keeps the tone steps. Done centrally so every page gets it. */
+html.light .card { background-color: #fff; border-color: var(--hairline); box-shadow: var(--lift); }
+html.light .bg-ink-800.border, html.light .bg-ink-800[class*="border-white"] { border-color: var(--hairline); box-shadow: var(--lift); }
+html.light .border-white\/\[0\.04\], html.light .border-white\/\[0\.05\], html.light .border-white\/5,
+html.light .border-white\/\[0\.06\], html.light .border-white\/\[0\.07\], html.light .border-white\/\[0\.08\] { border-color: var(--hairline); }
+html.light .border-white\/10, html.light .border-white\/15, html.light .border-white\/20 { border-color: var(--hairline-strong); }
+html.light .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
+html.light .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]) { border-color: var(--hairline); }
+html.light thead tr { background-color: #f7f8fa; border-bottom-color: var(--hairline-strong); }
+html.light tbody tr { border-bottom-color: var(--hairline); }
+html.light input:not([type="checkbox"]):not([type="radio"]), html.light textarea, html.light select { border-color: var(--hairline-strong); }
+html.light [role="dialog"], html.light [role="listbox"], html.light [data-radix-popper-content-wrapper] > * {
+  border-color: var(--hairline); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12), 0 0 0 1px var(--hairline); }
+html.light .surface-raised { background-color: #fff; border: 1px solid var(--hairline); box-shadow: var(--lift); }
 
 /* Status text written for dark surfaces (amber-300, red-300, emerald-300) is too light on white: darker steps */
 html.light .text-amber-100, html.light .text-amber-200, html.light .text-amber-300 { color: #a14a06; }

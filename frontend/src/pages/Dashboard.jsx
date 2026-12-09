@@ -14,6 +14,7 @@ import CeoView, { EMPTY_FILTERS, FilterBar } from "./dashboard/CeoView";
 import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";
 import { php } from "./dashboard/util";
+import InfoTip from "@/components/ui/InfoTip";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import { useChartColors } from "@/lib/theme";
 
@@ -117,7 +118,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">CEO dashboard</h1>
+        <div className="flex items-center gap-1.5"><h1 className="text-2xl font-bold tracking-tight">Command Deck <span className="ml-1 align-middle text-[11px] font-medium tracking-normal text-white/40">CEO dashboard</span></h1><InfoTip label="Command Deck" size={16} /></div>
         <ViewToggle view={view} setView={setView} />
       </div>
       {view === "simplified" ? <Simple onShowFull={() => setView("full")} /> : <FullView />}

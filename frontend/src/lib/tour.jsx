@@ -17,21 +17,22 @@ const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 
 // target: a data-tour name, or a list (first one on screen wins). route: the page the step lives on.
 const CORE = [
-  { id: "sidebar", target: ["sidebar", "menu"], title: "Your modules", body: "Everything you can open is on this list. Star a module to pin it to the top, and press [ to shrink the list.", side: "right" },
+  { id: "sidebar", target: ["sidebar", "menu"], title: "Your modules", body: "Home Base, Deal Room, Treasury and the rest: everything you can open is on this list. Star a module to pin it to the top, and press [ to shrink the list.", side: "right" },
   { id: "search", target: "search", title: "Find anything fast", body: `Search customers, quotes, tickets and pages. Press ${MAC ? "Cmd K" : "Ctrl K"} from anywhere.`, side: "bottom" },
   { id: "composer", target: "composer", route: "/home", title: "Share what you did", body: "Post a quick note, add a photo, or type # to tag it. Posting is optional, it just keeps the team in the loop.", side: "bottom" },
   { id: "whos-in", target: "whos-in", route: "/home", title: "Who is in today", body: "See who has clocked in and who is online in your team.", side: "left" },
   { id: "clock", target: "clock", title: "Clock in and out", body: "One tap here, on any page. Roles that work in the field also add a photo and location.", side: "bottom" },
+  { id: "ace", target: "ace", title: "Meet Ace", body: "Ask Ace to look something up or prepare an action in plain words. Press Ctrl J or Cmd J to open it from anywhere.", side: "bottom" },
   { id: "infotip", target: "infotip", route: "/home", title: "Every number explains itself", body: "Hover or tap the little i next to a figure to see what it means and how it is worked out.", side: "bottom" },
   { id: "notifications", target: "notifications", title: "Notifications", body: "Approvals, mentions and reminders land here, so nothing waits on you without you knowing.", side: "bottom" },
   { id: "theme", target: "theme", title: "Light or dark", body: "Pick what is easiest on your eyes. JB Elite One remembers it on every device.", side: "bottom" },
 ];
 const TODAY = { id: "today", target: "today", route: "/home", title: "Your day, in order", body: "Visits and tasks due today. Tap a circle to mark a task done.", side: "right" };
-const APPROVALS = { id: "approvals", target: "nav-approvals", title: "Approvals", body: "Anything waiting for your sign-off shows a count here.", side: "right" };
-const CEO = { id: "ceo-view", target: "ceo-view", route: "/dashboard", title: "Simplified or Full", body: "Start with the short view of the numbers that matter, and switch to Full when you want every chart.", side: "bottom" };
-const TAX = { id: "tax-forms", target: "tax-forms", route: "/finance/tax-forms", title: "BIR tax forms", body: "Fill, check and print the BIR forms from your books. Figures come straight from payroll and the ledger.", side: "bottom" };
-const INTEG = { id: "integrations", target: "admin-integrations", route: "/admin/integrations", title: "Integrations", body: "Connect email, Teams, banks and maps here. Each one shows its status and a test button.", side: "bottom" };
-const HELP = { id: "help", target: "help", title: "Help is one click away", body: "Guides for every module, plus a box where you can ask how to do something in plain words. You can retake this tour from there too.", side: "bottom" };
+const APPROVALS = { id: "approvals", target: "nav-approvals", title: "Sign-off Desk", body: "Anything waiting for your yes or no shows a count here.", side: "right" };
+const CEO = { id: "ceo-view", target: "ceo-view", route: "/dashboard", title: "Command Deck: Simplified or Full", body: "Start with the short view of the numbers that matter, and switch to Full when you want every chart.", side: "bottom" };
+const TAX = { id: "tax-forms", target: "tax-forms", route: "/finance/tax-forms", title: "Treasury: BIR tax forms", body: "Fill, check and print the BIR forms from your books. Figures come straight from payroll and the ledger.", side: "bottom" };
+const INTEG = { id: "integrations", target: "admin-integrations", route: "/admin/integrations", title: "Control Room: Integrations", body: "Connect email, Teams, banks and maps here. Each one shows its status and a test button.", side: "bottom" };
+const HELP = { id: "help", target: "help", title: "Help Desk is one click away", body: "Guides for every module, plus a box where you can ask how to do something in plain words. You can retake this tour from there too.", side: "bottom" };
 
 export function buildSteps(user, can) {
   const roles = user?.role_ids || [];

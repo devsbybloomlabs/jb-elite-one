@@ -19,7 +19,7 @@ const TABS = [
 export default function Admin() {
   return (
     <>
-      <PageHeader title="Super admin" sub="JB Elite manages users, permissions, workflows and approval rules here." />
+      <PageHeader title="Control Room" plain="Super admin" sub="JB Elite manages users, permissions, workflows and approval rules here." />
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1" aria-label="Admin sections">
         {TABS.map(([path, label]) => (
           <NavLink key={path} to={`/admin/${path}`} data-tour={path === "integrations" ? "admin-integrations" : undefined}

@@ -5,6 +5,7 @@ import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/compon
 import { useTour } from "@/lib/tour";
 import { api } from "@/lib/api";
 import { DUR, EASE_OUT, dur, gsap, travel } from "@/lib/motion";
+import { brandName, plainOf } from "@/lib/brand";
 
 const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
@@ -119,10 +120,12 @@ function ModuleRow({ item, onNavigate }) {
       <Link to={lastPaths[item.key] || modulePath(item.key)} onClick={onNavigate} aria-current={active ? "page" : undefined} className={rowClass(active)}>
         <span data-nav-dot className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${active ? "bg-jb" : "bg-transparent"}`} />
         {Icon && <Icon size={16} className="shrink-0" />}
-        <span className="truncate">{item.label}</span>
+        {/* the plain name is a CSS subtitle (data-plain), so the link text stays just the brand name */}
+        <span data-plain={plainOf(item.key) || undefined} title={plainOf(item.key) || undefined}
+              className="min-w-0 truncate leading-tight after:block after:truncate after:text-[10px] after:font-normal after:text-white/40 after:content-[attr(data-plain)]">{brandName(item.key, item.label)}</span>
         <CountPill n={badges[item.key]} className="ml-auto" />
       </Link>
-      <button type="button" onClick={() => togglePin(item.key)} aria-label={`${isPinned ? "Unpin" : "Pin"} ${item.label}`} aria-pressed={isPinned}
+      <button type="button" onClick={() => togglePin(item.key)} aria-label={`${isPinned ? "Unpin" : "Pin"} ${brandName(item.key, item.label)}`} aria-pressed={isPinned}
               className={`absolute right-1.5 grid h-7 w-7 place-items-center rounded-lg text-white/40 transition hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover/row:opacity-100 ${
                 isPinned ? "opacity-100 text-jb-soft" : "opacity-0"} ${badges[item.key] ? "right-9" : ""}`}>
         <Star size={13} className={isPinned ? "fill-current" : ""} />
@@ -244,7 +247,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
 
         <div key={rail ? "rail" : "full"} className="nav-in min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
           <div className={`mb-2 flex flex-col ${rail ? "items-center" : ""}`}>
-            <PersonalLink to="/home" label="Home" icon={House} rail={rail} onNavigate={onNavigate} />
+            <PersonalLink to="/home" label={brandName("home")} plain={plainOf("home")} icon={House} rail={rail} onNavigate={onNavigate} />
           </div>
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>
             {sections.map((s) => (rail
@@ -257,8 +260,8 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
 
         <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 border-t border-white/[0.07] pt-3 ${rail ? "items-center" : ""}`}>
           <nav aria-label="Personal" className={`flex flex-col gap-0.5 ${rail ? "items-center" : ""}`}>
-            {[{ to: "/me", label: "My HR", icon: IdCard }, { to: "/help", label: "Help", icon: LifeBuoy }].map(({ to, label, icon: Icon }) => (
-              <PersonalLink key={to} to={to} label={label} icon={Icon} rail={rail} onNavigate={onNavigate} />
+            {[{ to: "/me", k: "me", icon: IdCard }, { to: "/help", k: "help", icon: LifeBuoy }].map(({ to, k, icon: Icon }) => (
+              <PersonalLink key={to} to={to} label={brandName(k)} plain={plainOf(k)} icon={Icon} rail={rail} onNavigate={onNavigate} />
             ))}
             <TourButton rail={rail} onNavigate={onNavigate} />
             {onReportBug && (
@@ -298,11 +301,11 @@ export default function Sidebar({ modules, state, mobile, onNavigate, onOpenConn
   );
 }
 
-function PersonalLink({ to, label, icon: Icon, rail, onNavigate }) {
+function PersonalLink({ to, label, plain, icon: Icon, rail, onNavigate }) {
   const { pathname } = useLocation();
   const active = pathname === to || pathname.startsWith(`${to}/`);
   return (
-    <Link to={to} onClick={onNavigate} aria-current={active ? "page" : undefined} aria-label={rail ? label : undefined} title={rail ? label : undefined}
+    <Link to={to} onClick={onNavigate} aria-current={active ? "page" : undefined} aria-label={rail ? label : undefined} title={rail ? (plain ? `${label} (${plain})` : label) : plain || undefined}
           className={rowClass(active).replace("flex-1", "")}>
       <Icon size={17} className="shrink-0" />
       {!rail && label}

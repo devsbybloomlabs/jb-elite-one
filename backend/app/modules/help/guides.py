@@ -17,7 +17,7 @@ IMG_DIR = GUIDES_DIR / "img"
 # order of the guide list (getting started first, then roughly the sidebar order); unknown slugs go last
 ORDER = ["getting-started", "home-feed", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
          "client-support", "finance", "expenses", "hr-payroll", "kpi-commissions", "service", "intelligence",
-         "ceo-dashboard", "marketing", "customer-portal", "mobile-app"]
+         "ceo-dashboard", "marketing", "customer-portal", "mobile-app", "ai-assistant"]
 
 STOP = set("""a an and are as at be by can do does for from get go how i if in into is it its me my of on or so that the
 their them then there this to up use using was we what when where which who why will with you your our out about

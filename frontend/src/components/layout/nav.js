@@ -19,7 +19,7 @@ export const MODULE_META = {
   marketing: { icon: Megaphone, path: "/marketing" },
   comms: { icon: Inbox, path: "/comms" },
   support: { icon: Headset, path: "/support" },
-  ai: { icon: Bot, path: "/ai/reviews" },
+  ai: { icon: Bot, path: "/assistant" },
   approvals: { icon: CheckSquare, path: "/approvals" },
   admin: { icon: Shield, path: "/admin" },
 };
@@ -51,5 +51,6 @@ export function buildSections(modules) {
 // True when pathname is inside a module's area.
 export function isModuleActive(key, pathname) {
   const p = modulePath(key);
+  if (key === "ai" && (pathname === "/ai" || pathname.startsWith("/ai/"))) return true; // the review queue lives under Ace
   return pathname === p || pathname.startsWith(`${p}/`);
 }

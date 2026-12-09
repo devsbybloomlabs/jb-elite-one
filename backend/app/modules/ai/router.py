@@ -84,3 +84,16 @@ async def decide(body: DecideIn, user: dict = Depends(require("ai", "create"))):
 @router.get("/always-human")
 async def always_human(user: dict = Depends(current_user)):
     return {"actions": gateway.ALWAYS_HUMAN}
+
+
+@router.get("/providers")
+async def providers(user: dict = Depends(require("admin"))):
+    """Provider status for the integrations hub and the AI usage page, plus the routing table in force."""
+    from app.ai import router as ai_router
+    return {"providers": await ai_router.provider_status(), "routing": await ai_router.load_routing()}
+
+
+@router.post("/providers/{key}/test")
+async def provider_test(key: str, user: dict = Depends(require("admin"))):
+    from app.ai import router as ai_router
+    return await ai_router.test_provider(key)

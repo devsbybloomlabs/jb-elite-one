@@ -14,16 +14,18 @@ import {
   Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/shadcn/select";
 import { cn } from "@/lib/utils";
+import InfoTip from "@/components/ui/InfoTip";
 
 const BUTTON_VARIANT = {
   primary: { variant: "default", className: "bg-jb text-black hover:bg-jb-soft" },
-  ghost: { variant: "secondary", className: "bg-white/5 text-white hover:bg-white/10" },
+  ghost: { variant: "secondary", className: "bg-white/5 text-white hover:bg-white/10 light:border light:border-[#ced0d4] light:bg-ink-800 light:hover:bg-ink-700" },
   danger: { variant: "destructive", className: "bg-red-500/15 text-red-300 hover:bg-red-500/25" },
 };
 
-export function Button({ variant = "primary", className = "", busy, children, ...props }) {
+/** `info`: an explanation shown by an "i" after the button, for the key actions ({ text, how, action } or a glossary label). */
+export function Button({ variant = "primary", className = "", busy, children, info, ...props }) {
   const v = BUTTON_VARIANT[variant] || BUTTON_VARIANT.primary;
-  return (
+  const btn = (
     <UiButton
       {...props}
       variant={v.variant}
@@ -35,12 +37,21 @@ export function Button({ variant = "primary", className = "", busy, children, ..
       {children}
     </UiButton>
   );
+  if (!info) return btn;
+  const tip = typeof info === "string" ? { label: info } : info;
+  return <span className="inline-flex items-center gap-0.5">{btn}<InfoTip size={13} {...tip} /></span>;
 }
 
 function Field({ id, label, hint, className, children }) {
   return (
     <div className={cn("block", className)}>
-      {label && <Label htmlFor={id} className="mb-1.5 block text-xs font-medium text-white/60">{label}</Label>}
+      {label && (
+        <div className="mb-1.5 flex items-center gap-1">
+          <Label htmlFor={id} className="block text-xs font-medium text-white/60">{label}</Label>
+          {/* beside the label, not inside it, so the control's accessible name stays the plain label */}
+          {typeof label === "string" && <InfoTip label={label} size={12} className="h-4 w-4" />}
+        </div>
+      )}
       {children}
       {hint && <span id={`${id}-hint`} className="mt-1 block text-xs text-white/40">{hint}</span>}
     </div>
@@ -119,11 +130,18 @@ export function Badge({ tone = "neutral", children }) {
   );
 }
 
-export function PageHeader({ title, sub, actions }) {
+export function PageHeader({ title, sub, actions, plain, info }) {
+  const tip = typeof info === "object" && info ? info : { label: typeof info === "string" ? info : title };
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl font-bold tracking-tight">
+            {title}
+            {plain && <span className="ml-2 align-middle text-[11px] font-medium tracking-normal text-white/40" title={`Also called ${plain}`}>{plain}</span>}
+          </h1>
+          {info !== false && typeof (tip.label ?? title) === "string" && <InfoTip size={16} {...tip} />}
+        </div>
         {sub && <p className="mt-1 text-sm text-white/50">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

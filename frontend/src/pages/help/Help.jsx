@@ -119,7 +119,7 @@ function HelpHome() {
   const mine = new Set(user?.role_ids || []);
   return (
     <>
-      <PageHeader title="Help center" sub="Step-by-step guides for every part of JB Elite One. Search them, or ask how to do something." actions={<TourLink />} />
+      <PageHeader title="Help Desk" plain="Help center" sub="Step-by-step guides for every part of JB Elite One. Search them, or ask how to do something." actions={<TourLink />} />
       <div className="space-y-5">
         <AskBox />
         <div className="relative">

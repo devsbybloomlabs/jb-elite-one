@@ -45,7 +45,7 @@ export default function Customers() {
     <>
       <PageHeader title="Customers" sub="Customers, contacts and decision-makers."
         actions={can("sales", "create") && <>
-          <Button variant="ghost" onClick={() => setPaste(true)}>Paste from sheet</Button>
+          <Button info="Paste from sheet" variant="ghost" onClick={() => setPaste(true)}>Paste from sheet</Button>
           <Button onClick={() => setOpen(true)}><Plus size={15} /> New customer</Button>
         </>} />
       <BatchPaste entity="customer" label="customers" columns="name, industry, country, payment_terms_days, currency, address" open={paste} onOpenChange={setPaste} />

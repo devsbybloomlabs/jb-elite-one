@@ -3,9 +3,9 @@ title: Client Support
 summary: How the AI agent answers clients in Microsoft Teams, what it may do on its own, and how staff verify senders, take over chats, approve requests and keep the knowledge base.
 roles: sales_manager, sales_rep, logistics_manager, logistics_officer, service_manager, service_engineer, ceo
 ---
-Clients chat with JB Elite in Microsoft Teams. An AI agent answers them using only that client's own records and approved knowledge, and hands anything sensitive to staff. Open **Client Support** in the sidebar. It has three tabs: **Conversations**, **Tickets** and **Knowledge**.
+Clients chat with JB Elite in Microsoft Teams. An AI agent answers them using only that client's own records and approved knowledge, and hands anything sensitive to staff. Open **Care Line** in the sidebar. It has three tabs: **Conversations**, **Tickets** and **Knowledge**.
 
-![Client Support: Teams conversations and response times](img/client-support-1.jpg)
+![Care Line: Teams conversations and response times](img/client-support-1.jpg)
 
 ## How the Teams agent decides what it may do
 The agent only answers verified clients, and only about their own orders, quotations, machines and tickets. Each kind of request has a fixed rule, checked by the system (not by the AI):
@@ -22,7 +22,7 @@ The agent only answers verified clients, and only about their own orders, quotat
 These rules are a PLACEHOLDER the admin will confirm before go-live. Anything the agent cannot do, or does not understand, goes to a person. It never makes price, discount or payment commitments.
 
 ## How to read the Conversations list
-1. Open **Client Support** > **Conversations**.
+1. Open **Care Line** > **Conversations**.
 2. The tiles at the top show **Requests (30 days)**, **Avg first reply**, the share answered within the target, **Avg resolution**, **Waiting on staff** and **Failures (24 h)**.
 3. Filter by status, or tick **Mine** to see only your conversations.
 4. Each row shows the client (or **Unverified sender**), the last message, status, whether the **AI** is on or paused, the **Owner**, and how long the client has been **Waiting** (red when past the target).
@@ -46,7 +46,7 @@ Sending a reply yourself also pauses the AI in that conversation.
 
 ## How to approve a client request the agent passed to staff
 When a client asks for something that needs staff approval (such as rescheduling), the agent tells them it is not done yet and the conversation shows **waiting staff**.
-1. Open **AI Assistant** > **AI review queue**.
+1. Open **Ace (AI)** > **AI review queue**.
 2. Find the request. Click **Open the Teams conversation** for context if needed.
 3. Click **Approve** (or **Edit** first) or **Reject**. The agent tells the client the result.
 
@@ -57,14 +57,14 @@ The agent hands a conversation to a person when the sender is unverified, the re
 3. Click **Mark resolved** when the client's issue is closed.
 
 ## How to see tickets the agent opened
-1. Open **Client Support** > **Tickets**. The filter shows **Open** tickets; switch to **All** for every ticket.
+1. Open **Care Line** > **Tickets**. The filter shows **Open** tickets; switch to **All** for every ticket.
 2. Click **Conversation** to see the chat, or **Service ticket** (if you can see Service) to dispatch an engineer. Dispatch, work orders and reports are handled in **Service**.
 
 ![Approved knowledge articles the agent may use](img/client-support-2.jpg)
 
 ## How to add a knowledge article
 The agent may only use approved articles for general answers.
-1. Open **Client Support** > **Knowledge** and click **Add article**.
+1. Open **Care Line** > **Knowledge** and click **Add article**.
 2. Enter a **Title** and the **Content**, then click **Save**.
 3. The article shows **not approved** until a manager clicks **Approve**. Only then can the agent use it.
 

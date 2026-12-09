@@ -3,12 +3,12 @@ title: CEO Dashboard
 summary: The CEO view of bookings, revenue, gross profit and cash against target and forecast, the filters, operations and performance panels, the daily digest, Ask the AI with cited answers, and management report downloads.
 roles: ceo, finance_manager, sales_manager, super_admin
 ---
-The **CEO Dashboard** tab is one page that shows how the business is doing right now, why, and what to look at next. Open it from the top of the sidebar.
+The **Command Deck** tab is one page that shows how the business is doing right now, why, and what to look at next. Open it from the top of the sidebar.
 
 ![CEO dashboard: Ask box, filters and headline numbers](img/ceo-dashboard-1.jpg)
 
 ## How to filter the CEO view
-1. Open **CEO Dashboard**. The filter bar sits under the Ask box.
+1. Open **Command Deck**. The filter bar sits under the Ask box.
 2. Choose the **Period** (Month, Quarter or Year) and a **Date in period**.
 3. Narrow by **Company**, **Country**, **Department**, **Supplier** or **Product line** as needed.
 

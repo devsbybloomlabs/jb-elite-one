@@ -14,7 +14,7 @@ JB Elite One is where JB Elite runs sales, stock, purchasing, logistics, finance
 After 5 wrong attempts the account is locked for 15 minutes. Wait, then try again, or ask your super admin to check your account.
 
 ## How to set up multi-factor sign-in (authenticator app)
-Some roles must use multi-factor sign-in (for example Super Admin, CEO and Finance Manager). If yours does, you see **Set up multi-factor sign-in** right after you sign in, with the message "Your role requires multi-factor sign-in. Set it up to continue."
+Some roles must use multi-factor sign-in (for example Control Room, CEO and Finance Manager). If yours does, you see **Set up multi-factor sign-in** right after you sign in, with the message "Your role requires multi-factor sign-in. Set it up to continue."
 1. Open an authenticator app on your phone: Microsoft Authenticator, Google Authenticator or 1Password.
 2. Scan the QR code on screen, or type the key shown under it by hand.
 3. Type the 6-digit code the app shows into **Code** and click **Turn on**.
@@ -23,14 +23,40 @@ Some roles must use multi-factor sign-in (for example Super Admin, CEO and Finan
 Anyone else can turn it on from the account page (see below). If you get "Wrong code", check that the time on your phone is set automatically, then try the next code.
 
 ## How to find your way around the sidebar
-- The sidebar on the left lists the tabs your role can open, such as **Sales & CRM**, **Field Sales**, **Inventory**, **Purchasing**, **Logistics**, **Finance**, **Expenses**, **HR & Payroll**, **Service**, **Intelligence**, **Inbox & Tasks**, **Client Support**, **AI Assistant**, **Approvals** and **Super Admin**.
-- You only see the tabs your role allows. A sales representative, for example, sees **Sales & CRM** and **Field Sales** but not **Finance**. If a tab you need is missing, ask your manager or super admin to check your role.
-- Most tabs have section links across the top of the page (for example **Pipeline**, **Quotations**, **Customers** in Sales & CRM).
-- **My HR** sits under the module list for everyone. It holds your own HR record: **Profile**, **Attendance clock**, **Leave**, **Overtime**, **Payslips**, **Requests** and **My KPIs**.
+- The sidebar on the left lists the tabs your role can open. Each has JB Elite One's own name with the ordinary name in small print under it, so you always know what it is. Hover a tab to see the ordinary name.
+
+| Name in the sidebar | Ordinary name |
+| --- | --- |
+| Home Base | Home |
+| Command Deck | CEO Dashboard |
+| Scoreboard | KPI and commissions |
+| Radar | Intelligence |
+| Sign-off Desk | Approvals |
+| Ace (AI) | AI assistant |
+| Deal Room | Sales and CRM |
+| Fieldwork | Field sales |
+| Spotlight | Marketing |
+| The Desk | Inbox and tasks |
+| Care Line | Client support |
+| Service Bay | Service |
+| Stockroom | Inventory |
+| Sourcing | Purchasing |
+| Freight Hub | Logistics |
+| Treasury | Finance |
+| People Hub | HR and payroll |
+| My Space | My HR |
+| Control Room | Super admin |
+| Help Desk | Help center |
+- You only see the tabs your role allows. A sales representative, for example, sees **Deal Room** and **Fieldwork** but not **Finance**. If a tab you need is missing, ask your manager or super admin to check your role.
+- Most tabs have section links across the top of the page (for example **Pipeline**, **Quotations**, **Customers** in Deal Room).
+- **My Space** sits under the module list for everyone. It holds your own HR record: **Profile**, **Attendance clock**, **Leave**, **Overtime**, **Payslips**, **Requests** and **My KPIs**.
 - On a phone, tap the menu button at the top left to open the sidebar.
 - The header at the top right shows the notification bell, the account button, your name and role, and the sign-out button.
 
 ![Notifications, filtered by tier](img/getting-started-2.jpg)
+
+## How to read the "i" buttons
+A small **i** sits next to figures, headings, tabs, table column headings, filters and key buttons. Hover over it, tab to it with the keyboard, or tap it on a phone. The box that opens has a bold title, what the item means, how it is worked out, and what to do about it. Tab "i" buttons appear when you hover a tab, and on the tab you are on.
 
 ## How to read and clear notifications
 Notifications come in three tiers:
@@ -50,7 +76,7 @@ Notifications come in three tiers:
 
 ## How to approve or reject a request
 Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and other requests go to approvers in order, following JB Elite's authority matrix (who approves what, by amount).
-1. Open **Approvals** in the sidebar. **Waiting on me** lists what needs your decision.
+1. Open **Sign-off Desk** in the sidebar. **Waiting on me** lists what needs your decision.
 2. Click a row to open it. You see the amount, who asked, why, and each approval step with its status.
 3. Click **Open the document** to see the full record if you need more detail.
 4. Click **Approve**, or type a reason in **Comment (required to reject)** and click **Reject**.
@@ -60,7 +86,7 @@ Click **My requests** to follow the requests you raised. You can never approve y
 
 ## How to handle the AI review queue
 The AI does routine work by itself, but hands an action to a person when its confidence is low, the case is outside the rulebook, or the action always needs a person (prices, discounts, payments, journals and similar). You get a notification when one is waiting for you.
-1. Open **AI Assistant** in the sidebar. The **AI review queue** shows **open** items by default.
+1. Open **Ace (AI)** in the sidebar. The **AI review queue** shows **open** items by default.
 2. Read the summary and the reason badge (for example "Always needs a person" or "Outside the rulebook"). Use the link, such as **Open the message** or **Open the quotation**, to see the source.
 3. Click **Approve** to let the AI go ahead, or **Reject** to stop it.
 4. To change what the AI proposed, click **Edit**, adjust the proposal, then click **Approve edited**.
