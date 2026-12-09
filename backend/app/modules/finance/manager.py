@@ -579,7 +579,9 @@ async def list_receipts(company_id: str, q: str | None = None, limit: int = 300,
     f = {"company_id": company_id, **search(q, "reference", "customer_name", "invoice_number", "group_number", "payer")}
     groups: dict[str, list] = {}
     async for r in db.receipts.find(f).sort([("date", -1), ("created_at", -1)]).limit(min(max(limit, 1), 1000)):
-        groups.setdefault(r.get("group_id") or r["_id"], []).append(r)
+        # older receipts are one invoice each; one bank payment split over invoices shares reference, date and payer
+        key = r.get("group_id") or (f"{r['reference']}|{r.get('date')}|{r.get('customer_code')}" if r.get("reference") and r.get("customer_code") else r["_id"])
+        groups.setdefault(key, []).append(r)
     banks = {b["_id"]: b["name"] async for b in db.bank_accounts.find({"company_id": company_id}, {"name": 1})}
     items = []
     for rows in groups.values():
@@ -596,6 +598,11 @@ async def get_receipt(rid: str, user: dict = Depends(require("finance"))):
     if not rows:
         raise HTTPException(404, "Receipt not found")
     ensure_company(user, rows[0]["company_id"])
+    first = rows[0]
+    if not first.get("group_id") and first.get("reference") and first.get("customer_code"):  # same grouping as the list
+        rows = [r async for r in db.receipts.find({"company_id": first["company_id"], "reference": first["reference"],
+                                                   "date": first.get("date"), "customer_code": first["customer_code"],
+                                                   "group_id": {"$in": [None, ""]}}).sort("created_at", 1)] or rows
     return _group_view(rows)
 
 
