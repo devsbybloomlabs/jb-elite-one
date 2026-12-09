@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import Scorecards from "./Scorecards";
 import { SectionTabs } from "@/components/biz";
 import { Requests, RequestDetail } from "./Requests";
@@ -24,6 +24,7 @@ export default function Purchasing() {
         <Route path="invoices" element={<Invoices />} />
         <Route path="lead-times" element={<LeadTimes />} />
         <Route path="scorecards" element={<Scorecards />} />
+        <Route path="*" element={<Navigate to="/purchasing" replace />} />
       </Routes>
     </>
   );

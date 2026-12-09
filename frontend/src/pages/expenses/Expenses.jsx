@@ -28,6 +28,7 @@ export default function Expenses() {
         <Route path="advances/:id" element={<AdvanceDetail />} />
         <Route path="review" element={seesAll ? <Review /> : <Navigate to="/expenses" replace />} />
         <Route path="liquidation" element={seesAll ? <Liquidation /> : <Navigate to="/expenses" replace />} />
+        <Route path="*" element={<Navigate to="/expenses" replace />} />
       </Routes>
     </>
   );

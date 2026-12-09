@@ -1,6 +1,6 @@
 /** HR-08 self-service at /me, for every signed-in user: profile, clock, leave, overtime, payslips, requests, KPIs. */
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { LogIn, LogOut, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -252,6 +252,7 @@ export default function Me() {
           <Route path="payslips" element={<MyPayslips />} />
           <Route path="requests" element={<MyRequests />} />
           <Route path="kpis" element={<MyKpis />} />
+          <Route path="*" element={<Navigate to="/me" replace />} />
         </Routes>
       </Suspense>
     </>

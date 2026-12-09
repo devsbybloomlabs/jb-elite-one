@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Circle } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
@@ -312,6 +312,7 @@ export default function Logistics() {
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="shipments" element={<Shipments />} />
         <Route path="payments" element={<Payments />} />
+        <Route path="*" element={<Navigate to="/logistics" replace />} />
       </Routes>
     </>
   );

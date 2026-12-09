@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Route, Routes, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { ArrowLeftRight, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
@@ -245,6 +245,7 @@ export default function Inventory() {
         <Route index element={<Stock />} />
         <Route path="movements" element={<Movements />} />
         <Route path="alerts" element={<Alerts />} />
+        <Route path="*" element={<Navigate to="/inventory" replace />} />
       </Routes>
     </>
   );
