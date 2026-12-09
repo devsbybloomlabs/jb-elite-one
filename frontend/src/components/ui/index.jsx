@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 const BUTTON_VARIANT = {
   primary: { variant: "default", className: "bg-jb text-black hover:bg-jb-soft" },
-  ghost: { variant: "secondary", className: "bg-white/5 text-white hover:bg-white/10" },
+  ghost: { variant: "secondary", className: "bg-white/5 text-white hover:bg-white/10 light:border light:border-[#ced0d4] light:bg-ink-800 light:hover:bg-ink-700" },
   danger: { variant: "destructive", className: "bg-red-500/15 text-red-300 hover:bg-red-500/25" },
 };
 
