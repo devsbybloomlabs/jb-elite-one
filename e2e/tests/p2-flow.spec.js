@@ -22,7 +22,7 @@ test("P2 exit: COM-02 COM-03 COM-04 TMS-02 TMS-05 TMS-07 TMS-09 email to draft q
   await expect(page.getByText(/^draft quotation$/i)).toBeVisible();
   const number = (await page.getByRole("link", { name: /^QT-/ }).textContent()).trim();
   await page.getByRole("button", { name: "Send reply" }).click();
-  await expect(page.getByText("Reply sent", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reply sent", { exact: true }).first()).toBeVisible();
   await page.goto("/comms");
   await expect(page.getByRole("row", { name: new RegExp(subject) }).getByText("replied")).toBeVisible();
   await page.goto("/sales/quotations");

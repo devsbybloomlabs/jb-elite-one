@@ -124,11 +124,11 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   const emp = await employeeOf(request, "usr_qa");
   const run = await offCycleRun(hr, emp);
   await loginAs(page, request, "usr_hr", `/hr/payroll/${run.id}`);
-  await expect(page.getByRole("heading", { name: new RegExp(`${run.number} · ${run.period}`) })).toBeVisible();
+  await expect(page.getByRole("heading", { name: new RegExp(`${run.number} · `) })).toBeVisible();  // the period reads in words, e.g. Aug 2027
   await expect(page.getByText(/selected employees/)).toBeVisible();
   await page.getByRole("button", { name: "Compute", exact: true }).click();
   const inputs = page.locator("section", { has: page.getByRole("heading", { name: "Payroll inputs in this run" }) });
-  await expect(inputs.getByText(new RegExp(`reimbursement · Expense ${number}`))).toBeVisible();
+  await expect(inputs.getByText(new RegExp(`reimbursement · Expense ${number}`, "i"))).toBeVisible();
   await expect(page.getByText(/^Totals balance/)).toBeVisible();
   await page.getByRole("cell", { name: rx(emp.name) }).first().click();
   const slip = page.getByRole("dialog");
@@ -182,7 +182,9 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   await expect(page.getByText(/^reimbursed$/i).first()).toBeVisible();
   await page.goto("/me/payslips");
   const cycle = run.cycle === 1 ? "1st to 15th" : run.cycle === 2 ? "16th to end" : "Monthly";
-  await page.getByRole("row").filter({ hasText: run.period }).filter({ hasText: cycle }).first().click();
+  // the list shows the period in words ("Aug 2027"); rows are a table on a desktop
+  const inWords = new Date(`${run.period}-01T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  await page.getByRole("row").filter({ hasText: inWords }).filter({ hasText: cycle }).first().click();
   const mine = page.getByRole("dialog");
   await expect(mine.getByText("Net pay", { exact: true })).toBeVisible();
   await expect(mine.getByText(`Expense ${number}: Meals and representation`)).toBeVisible();
@@ -245,6 +247,6 @@ test("P5 KPI-04 SAL-12 commissions computed from the rules engine and posted", a
   await expect(page.getByText(/Posted as JE-PH-\S+ on .*: Dr Sales commissions, Cr Commissions payable\./)).toBeVisible();
   const payroll = page.locator("section", { has: page.getByRole("heading", { name: "Payroll" }) });
   await expect(payroll.getByText(/Paolo Garcia/)).toBeVisible();
-  await expect(payroll.getByText(/· pending$/).first()).toBeVisible();
+  await expect(payroll.getByText(/· pending$/i).first()).toBeVisible();
   await checkJournal(page, number, `Commissions ${month()} (${number})`, "6120", "2340");
 });

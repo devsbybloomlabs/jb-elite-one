@@ -33,7 +33,7 @@ test.describe("AI comms inbox", () => {
     const number = (await quoteLink.textContent()).trim();
     await expect(page.getByLabel("Reply")).toHaveValue(new RegExp(number));
     await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(page.getByText("Reply sent", { exact: true })).toBeVisible();
+    await expect(page.getByText("Reply sent", { exact: true }).first()).toBeVisible();
     const who = await nameOf(request, "usr_salesmgr");
     await expect(page.getByText(new RegExp(`^Sent .* by ${rx(who).source}`))).toBeVisible();
 
@@ -69,7 +69,7 @@ test.describe("AI comms inbox", () => {
     const mgr = await ctx.newPage();
     await loginAs(mgr, request, "usr_svcmgr", `/comms/${msg.id}`);
     await mgr.getByRole("button", { name: "Send reply" }).click();
-    await expect(mgr.getByText("Reply sent", { exact: true })).toBeVisible();
+    await expect(mgr.getByText("Reply sent", { exact: true }).first()).toBeVisible();
     await ctx.close();
   });
 

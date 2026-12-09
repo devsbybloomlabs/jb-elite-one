@@ -57,7 +57,8 @@ test.describe("P14E JB AI", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const step = page.getByTestId("ace-step").first();
     await expect(step).toContainText("Looked at");
-    await expect(step).toContainText("GET /api/finance/invoices");
+    await expect(step).toContainText("Overdue customer invoices");  // what it read, in words (no raw API path)
+    await expect(step.getByRole("link", { name: /Sales invoices/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Finance/ }).first()).toBeVisible();
   });
 
@@ -94,6 +95,7 @@ test.describe("P14E JB AI", () => {
     await page.getByTestId("ace-launcher").click();
     await page.getByLabel("Message JB AI").fill("show overdue invoices");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByTestId("ace-step").first()).toContainText("role cannot use");
+    await expect(page.getByTestId("ace-step").first()).toContainText("Couldn't look at");
+    await expect(page.getByText(/your role does not include/).first()).toBeVisible();
   });
 });

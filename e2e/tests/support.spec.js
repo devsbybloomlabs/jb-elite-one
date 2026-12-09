@@ -36,7 +36,7 @@ test.describe("Teams support agent", () => {
     await page.getByPlaceholder("Search contact, email or customer").fill("Cavite Test Services");
     await page.getByRole("option", { name: new RegExp(`${free.name}.*CUS-0003`) }).first().click();
     await dlg.getByRole("button", { name: "Verify and link" }).click();
-    await expect(page.getByText(/Verified client: .*\(CUS-0003\)/)).toBeVisible();
+    await expect(page.getByText(/^Verified client:/).locator('a[href$="/sales/customers/CUS-0003"]')).toBeVisible();  // the customer shows by name, linked
   });
 
   test("TMS-03 a contact linked to another Teams account can be unlinked from the verify dialog and the conversation", async ({ page, request }) => {
@@ -54,7 +54,7 @@ test.describe("Teams support agent", () => {
     await dlg.getByRole("button", { name: "Unlink Teams account" }).click();
     await expect(page.getByText(`${con.name} unlinked from their Teams account`)).toBeVisible();
     await dlg.getByRole("button", { name: "Verify and link" }).click();
-    await expect(page.getByText(/Verified client: .*\(CUS-0003\)/)).toBeVisible();
+    await expect(page.getByText(/^Verified client:/).locator('a[href$="/sales/customers/CUS-0003"]')).toBeVisible();  // the customer shows by name, linked
     // the older conversation lost its verification
     const svc = await apiAs(request, "usr_svcmgr");
     expect((await svc.get(`/support/conversations/${cid}`)).body.client).toBeNull();

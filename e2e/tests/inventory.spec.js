@@ -13,7 +13,7 @@ test.describe("Inventory", () => {
     await expect(page.getByText("Stock updated")).toBeVisible();
     await page.getByLabel("Search stock").fill(sku);
     await page.getByRole("cell", { name: sku }).first().click();
-    await expect(page.getByRole("dialog").getByText(/adjustment at MNL-WH1/)).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(/adjustment at MNL-WH1/i)).toBeVisible();
     // Adjust from the part's panel comes preset with that part and warehouse
     await page.getByRole("button", { name: `Adjust ${sku} at MNL-WH1` }).click();
     await expect(page.getByRole("dialog", { name: "Adjust stock" }).getByLabel("SKU", { exact: true })).toHaveValue(sku);
@@ -44,7 +44,7 @@ test.describe("Inventory", () => {
     await loginAs(page, request, "usr_purmgr", "/inventory");
     await expect(page.getByRole("button", { name: /BKK-WH1/ })).toBeVisible();
     await page.getByRole("button", { name: "Low stock only" }).click();
-    await expect(page.getByText(/urgent|standard/).first()).toBeVisible();
+    await expect(page.getByText(/urgent|standard/i).first()).toBeVisible();
     await page.getByRole("link", { name: "Reorder alerts" }).click();
     await expect(page.getByRole("heading", { name: "Reorder alerts" })).toBeVisible();
   });

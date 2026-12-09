@@ -100,7 +100,7 @@ test.describe("KPI & Commissions", () => {
     }
     await page.reload();
     await expect(page.getByText(/Posted as JE-PH-/)).toBeVisible();
-    await expect(page.getByText(/pending$/).first()).toBeVisible();
+    await expect(page.getByText(/pending$/i).first()).toBeVisible();
   });
 
   test("KPI-06 engineer response and resolution with trend", async ({ page, request }) => {

@@ -269,5 +269,7 @@ test("@mobile FIN-02 AI-05 finance overview and receivables on a phone", async (
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBeFalsy();
   await page.getByRole("link", { name: "Sales invoices", exact: true }).click();
+  // on a phone the age split is one tap away so the list stays in view
+  await page.getByRole("button", { name: "Receivables by age" }).click();
   await expect(page.getByRole("region", { name: "Receivables by age" })).toBeVisible();
 });
