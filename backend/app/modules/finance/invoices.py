@@ -23,7 +23,7 @@ from app.core.money import CURRENCIES
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, get_scoped, out, search
-from app.modules.finance import ledger
+from app.modules.finance import ledger, queries
 from app.modules.finance.common import (ACC, DEFAULT_COGS_PCT, DEFAULT_MILESTONES, REVENUE_BY_CATEGORY, company,
                                         convert, due_date, split_pct)
 from app.rules import get
@@ -99,10 +99,9 @@ async def _customer(company_id: str, code: str) -> dict:
 
 async def _new_invoice(*, company_id: str, customer_code: str, customer_name: str, currency: str, lines: list[dict],
                        so: dict | None, milestone: dict | None, by: dict, issue_date: str | None = None) -> dict:
-    co = await company(company_id)
+    await company(company_id)  # 404 for an unknown company
     cust = await _customer(company_id, customer_code)
-    # zero-rated export when the customer is in another country (PLACEHOLDER tax treatment)
-    rate = await ledger.tax_rate(company_id) if (cust.get("country") or co["country"]) == co["country"] else 0.0
+    rate = await queries.sales_tax_rate(company_id, cust.get("country"))  # zero-rated export (PLACEHOLDER treatment)
     subtotal = sum(ln["amount_minor"] for ln in lines)
     tax = split_pct(subtotal, rate)
     inv = {"_id": new_id("inv"), "number": None, "company_id": company_id, "customer_code": customer_code,

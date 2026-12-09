@@ -112,7 +112,10 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       - In `CeoView.jsx`: the money tiles.
 
       The duplicate blocks in SVC-6 go.
-- [ ] **F Quotation PDF and print** (`p21-quote-pdf`): `GET /api/quotations/{id}/pdf` rendered with reportlab, reusing
+- [x] **F Quotation PDF and print** (`p21-quote-pdf`, built 2026-12-10: `sales/quote_pdf.py`, `sales/terms.py`,
+      `pages/sales/QuotePrint.jsx`, "Edit terms" on a draft through `PUT /quotations/{id}` with `terms` and no lines;
+      validity days stay in the existing `quotation_validity_days` rule rather than a second copy in `quotation_terms`;
+      VAT on the quote uses `finance/queries.sales_tax_rate`, the same rule invoices use): `GET /api/quotations/{id}/pdf` rendered with reportlab, reusing
       the `finance/bir_render.py` approach. It carries:
       - JB Elite logo. Copied into `backend/app/assets/` because Emergent deploys only backend/ and frontend/.
       - Line items, discount, totals, validity and terms.

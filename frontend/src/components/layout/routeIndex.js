@@ -16,6 +16,8 @@ const M = {
     ["/sales", "Sales pipeline", "deals opportunities board kanban stages funnel crm leads"],
     ["/sales/quotations", "Quotations", "quotes quote price offer proposals quotation"],
     ["/sales/quotations/new", "New quotation", "create quote build quote price list discount"],
+    // each quotation's PDF and print view (/sales/quotations/:id/print) open from the quotation itself
+    ["/sales/quotations", "Quotation PDF and print", "print pdf download quotation document paper terms payment vat validity signature conforme"],
     ["/sales/customers", "Customers", "clients accounts companies contacts crm"],
     ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
     ["/sales?bloom=connect", "Bloom Connect", "chats contacts deals tasks inbox messages whatsapp"],

@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.ai import gateway
@@ -17,7 +18,7 @@ from app.integrations.messaging import send_email
 from app.modules.common import actor, ensure_company, get_scoped, out, search
 from app.modules.inventory import stock
 from app.modules.logistics.orders import create_from_quote
-from app.modules.sales import pricing
+from app.modules.sales import pricing, quote_pdf, terms
 from app.modules.sales.pipeline import set_stage
 from app.rules import get
 
@@ -44,6 +45,19 @@ class LineIn(BaseModel):
     description: str | None = None
 
 
+class TermsIn(BaseModel):
+    """Per-quote terms (SALES-4). An empty field uses the `quotation_terms` rule (validity: `quotation_validity_days`)."""
+    terms: str | None = Field(None, max_length=4000)
+    payment_terms: str | None = Field(None, max_length=500)
+    vat_rate_pct: float | None = Field(None, ge=0, le=50)
+    vat_inclusive: bool | None = None
+    validity_days: int | None = Field(None, ge=1, le=365)
+
+    def stored(self) -> dict:
+        return {k: (v.strip() if isinstance(v, str) else v) for k, v in self.model_dump().items()
+                if v is not None and not (isinstance(v, str) and not v.strip())}
+
+
 class QuoteIn(BaseModel):
     customer_code: str
     currency: str | None = None
@@ -51,12 +65,15 @@ class QuoteIn(BaseModel):
     contact_id: str | None = None
     lines: list[LineIn] = Field(..., min_length=1)
     notes: str | None = None
+    terms: TermsIn | None = None
 
 
 class QuoteUpdate(BaseModel):
-    lines: list[LineIn] = Field(..., min_length=1)
+    """Lines reprice and re-reserve the quotation (back to draft). Without lines, only the contact, notes or terms change."""
+    lines: list[LineIn] | None = Field(None, min_length=1)
     contact_id: str | None = None
     notes: str | None = None
+    terms: TermsIn | None = None  # replaces the whole override; send {} to go back to the rule
 
 
 def _lead(days: int) -> str:
@@ -146,7 +163,7 @@ async def list_quotes(user: dict = Depends(require("sales")), q: str | None = No
 
 async def create_draft(user: dict, cust: dict, lines: list[LineIn], *, currency: str | None = None,
                        opportunity_id: str | None = None, contact_id: str | None = None, notes: str | None = None,
-                       source: dict | None = None) -> dict:
+                       source: dict | None = None, terms_override: dict | None = None) -> dict:
     """Create a draft quotation with stock reserved. Shared by the quote builder and the AI (COM-03)."""
     cur = currency or cust.get("currency") or "PHP"
     if cur not in CURRENCIES:
@@ -161,7 +178,7 @@ async def create_draft(user: dict, cust: dict, lines: list[LineIn], *, currency:
              "opportunity_id": opportunity_id, "contact": await _contact(cust["code"], contact_id),
              "currency": cur, "notes": notes, "status": "draft", "approval_id": None, "valid_until": None,
              "sent_at": None, "follow_ups": [], "sales_order_id": None, "created_by": actor(user), "created_at": t,
-             "source": source}
+             "source": source, "terms_override": terms_override or {}}
     await _build(quote, lines, actor(user))
     await db.quotations.insert_one(quote)
     if opportunity_id:
@@ -181,7 +198,8 @@ async def create_quote(body: QuoteIn, user: dict = Depends(require("sales", "cre
         raise HTTPException(404, "Customer not found")
     ensure_company(user, cust["company_id"])
     quote = await create_draft(user, cust, body.lines, currency=body.currency, opportunity_id=body.opportunity_id,
-                               contact_id=body.contact_id, notes=body.notes)
+                               contact_id=body.contact_id, notes=body.notes,
+                               terms_override=body.terms.stored() if body.terms else None)
     return out(quote)
 
 
@@ -193,7 +211,20 @@ async def get_quote(qid: str, user: dict = Depends(require("sales"))):
         for ln in qt["lines"]:
             ln["reserved_now"] = held.get(ln["sku"], 0)
     approval = await db.approvals.find_one({"_id": qt["approval_id"]}) if qt.get("approval_id") else None
-    return {**out(qt), "approval": out(approval)}
+    return {**out(qt), "approval": out(approval), "document": await terms.document(qt)}
+
+
+@router.get("/quotations/{qid}/pdf")
+async def quote_pdf_download(qid: str, user: dict = Depends(require("sales"))):
+    """SALES-4: the quotation as a PDF for the customer (logo, lines, totals with VAT, terms, validity, signatures)."""
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    body = quote_pdf.render(qt, await terms.document(qt))
+    return Response(body, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="quotation-{qt["number"]}.pdf"'})
+
+
+def _line_sig(qt: dict) -> list:
+    return [(ln["sku"], ln["qty"], ln["unit_price_minor"]) for ln in qt["lines"]]
 
 
 @router.put("/quotations/{qid}")
@@ -201,16 +232,22 @@ async def update_quote(qid: str, body: QuoteUpdate, user: dict = Depends(require
     qt = await get_scoped("quotations", qid, user, "Quotation")
     if qt["status"] not in EDITABLE:
         raise HTTPException(409, f"A {qt['status'].replace('_', ' ')} quotation can't be edited")
-    before = {"total_minor": qt["total_minor"], "lines": [(ln["sku"], ln["qty"], ln["unit_price_minor"]) for ln in qt["lines"]]}
-    await _build(qt, body.lines, actor(user))
+    if body.lines is None and body.contact_id is None and body.notes is None and body.terms is None:
+        raise HTTPException(400, "Nothing to change")
+    before = {"total_minor": qt["total_minor"], "lines": _line_sig(qt), "terms_override": qt.get("terms_override") or {}}
+    if body.lines is not None:  # new lines reprice and re-reserve; the quotation goes back to draft
+        await _build(qt, body.lines, actor(user))
+        qt["status"], qt["approval_id"] = "draft", None
     if body.contact_id:
         qt["contact"] = await _contact(qt["customer_code"], body.contact_id)
     if body.notes is not None:
         qt["notes"] = body.notes
-    qt["status"], qt["approval_id"] = "draft", None
+    if body.terms is not None:
+        qt["terms_override"] = body.terms.stored()
+    qt["updated_at"] = now()
     await db.quotations.replace_one({"_id": qid}, qt)
     await audit.log(user, "quotation.updated", "quotation", qid, before=before,
-                    after={"total_minor": qt["total_minor"], "lines": [(ln["sku"], ln["qty"], ln["unit_price_minor"]) for ln in qt["lines"]]},
+                    after={"total_minor": qt["total_minor"], "lines": _line_sig(qt), "terms_override": qt.get("terms_override") or {}},
                     company_id=qt["company_id"])
     return out(qt)
 
@@ -255,7 +292,7 @@ async def send_quote(qid: str, user: dict = Depends(require("sales", "edit"))):
         raise HTTPException(409, "Discount or pricing exception needs approval before sending")
     if qt["status"] not in ("draft", "approved"):
         raise HTTPException(409, f"Quotation is {qt['status'].replace('_', ' ')}")
-    days = await get("quotation_validity_days", 30)
+    days = await terms.validity_days(qt)  # the quote's own validity, else the rule
     valid = (local_today() + timedelta(days=days)).isoformat()
     to = (qt.get("contact") or {}).get("email")
     if to:
