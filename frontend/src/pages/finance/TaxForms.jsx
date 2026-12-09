@@ -1,13 +1,13 @@
 /**
- * Finance > Tax forms (BIR) (P14C): 1601-C, 1604-C, 2316, 0619-E, 1601-EQ, 2307, 2550Q and 1702Q filled from payroll and the
- * books. A form opens like the paper form: item numbers, computed values you can overwrite, the schedules after it, gaps to
- * fix before filing. Save as a draft, mark it filed with the reference number, and export PDF or Excel or print it.
- * Layouts and item numbers are PLACEHOLDERS until JB Elite's accountant confirms them against the current BIR forms.
+ * Finance > Tax forms (BIR) (P14C, P15D): 1601-C, 1604-C, 2316, 0619-E, 1601-EQ, 2307, 2550Q and 1702Q filled from payroll and the
+ * books. A form opens drawn on its paper (BirSheet): the official item numbers and boxes, computed values you can type over,
+ * the attachments after it, gaps to fix before filing. Save as a draft, mark it filed with the reference number, export PDF
+ * or Excel, or print it on 8.5 x 13 paper. The layout follows the official forms; company details stay placeholders until confirmed.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Download, FileSpreadsheet, Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, FileSpreadsheet, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import { API, api, getToken } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -17,20 +17,14 @@ import DataTable from "@/components/ui/DataTable";
 import InfoTip from "@/components/ui/InfoTip";
 import { FormDialog, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
-import { PaperSheet, Panel, amt, useFinance } from "./kit";
+import { Panel, amt, useFinance } from "./kit";
+import BirSheet, { BirPrint } from "./BirSheet";
 import { fmtDay } from "../dayText";
 import "./document.css";
 
 const BASE = "/accounting/bir";
 const STATUS = { not_started: ["Not started", "neutral"], draft: ["Draft", "amber"], filed: ["Filed", "green"] };
 const tipText = (f) => `${f.what} Who files: ${f.who} Deadline: ${f.deadline}`;
-
-const show = (f) => {
-  if (f.value === null || f.value === undefined || f.value === "") return "";
-  if (f.kind === "money") return amt(f.value);
-  if (f.kind === "pct") return `${f.value}%`;
-  return String(f.value);
-};
 
 async function download(path, params, filename) {
   try {
@@ -227,34 +221,60 @@ function Subjects({ form, period, companyId }) {
   );
 }
 
-function ValueCell({ f, editable, pending, onEdit, onReset }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState("");
-  const shown = pending !== undefined ? { ...f, value: pending, overridden: true } : f;
-  const start = () => { setText(f.kind === "money" ? (shown.value / 100).toFixed(2) : String(shown.value ?? "")); setEditing(true); };
-  const commit = () => {
-    setEditing(false);
-    let v = text;
-    if (f.kind === "money") { v = toMinor(text); if (Number.isNaN(v)) return toast.error("Type an amount like 1,234.56"); }
-    else if (f.kind === "int") { v = parseInt(text, 10); if (Number.isNaN(v)) return toast.error("Type a whole number"); }
-    else if (f.kind === "pct") { v = Number(text); if (Number.isNaN(v)) return toast.error("Type a percentage"); }
-    if (v !== shown.value) onEdit(f.key, v);
-  };
-  if (editing) {
-    return <input autoFocus aria-label={`Item ${f.no}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}
-      onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
-      className="w-full rounded border border-neutral-400 bg-white px-1.5 py-0.5 text-right text-[13px] text-neutral-900 outline-none focus:border-[#1F99DD]" />;
-  }
+/** Figures the paper form has no box for (totals behind the alphalist, the payor's signatory), kept for Excel and checking. */
+function Working({ parts }) {
+  const rows = parts.filter((p) => p.title.startsWith("Working")).flatMap((p) => p.fields);
+  if (!rows.length) return null;
   return (
-    <span className="group flex items-center justify-end gap-1.5">
-      {editable && <span className="inline-flex items-center gap-1 opacity-40 transition group-hover:opacity-100 focus-within:opacity-100 print:hidden">
-        {shown.overridden && <button type="button" aria-label={`Reset item ${f.no} to the computed value`} onClick={() => onReset(f.key)} className="text-neutral-400 hover:text-neutral-700"><RotateCcw size={12} /></button>}
-        <button type="button" aria-label={`Edit item ${f.no}`} onClick={start} className="text-neutral-400 hover:text-neutral-700"><Pencil size={12} /></button></span>}
-      <span className={cn("tabular-nums", shown.overridden && "font-semibold text-[#0a6aa5]")} title={shown.overridden ? `Edited by hand. Computed: ${show({ ...f, value: f.computed })}` : undefined}>
-        {show(shown)}{shown.overridden ? " *" : ""}
-      </span>
-    </span>
+    <Panel title="Working figures" className="mb-5 print:hidden" aside={<span className="text-xs text-white/45">Not on the paper form</span>}>
+      <dl className="grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
+        {rows.map((f) => (
+          <div key={f.key} className="flex justify-between gap-4"><dt className="text-white/60">{f.label}</dt><dd className="tabular-nums text-white">{f.kind === "money" ? amt(f.value) : f.value}</dd></div>
+        ))}
+      </dl>
+    </Panel>
   );
+}
+
+/** Lists that go with the return (alphalist, QAP, sales listing) rather than being printed on it. */
+function Attachments({ schedules, onCsv }) {
+  if (!schedules.length) return null;
+  return (
+    <div className="space-y-5 print:hidden">
+      {schedules.map((s) => (
+        <Panel key={s.key} title={s.title} aside={<button type="button" onClick={() => onCsv(s.key)} className="text-xs text-jb-soft hover:underline">Download CSV</button>}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] border-collapse text-[13px]">
+              <thead><tr className="text-white/50">{s.columns.map((c) => <th key={c.key} className={cn("px-2 py-1 font-medium", c.kind === "money" ? "text-right" : "text-left")}>{c.label}</th>)}</tr></thead>
+              <tbody>
+                {s.rows.length === 0 && <tr><td colSpan={s.columns.length} className="px-2 py-3 text-center text-white/45">Nothing to list.</td></tr>}
+                {s.rows.map((r, i) => (
+                  <tr key={i} className="border-t border-white/[0.06]">{s.columns.map((c) => (
+                    <td key={c.key} className={cn("px-2 py-1.5", c.kind === "money" && "text-right tabular-nums")}>
+                      {c.kind === "money" ? amt(r[c.key]) : c.kind === "pct" ? `${r[c.key]}%` : r[c.key] ?? ""}</td>))}</tr>
+                ))}
+                {s.totals && s.rows.length > 0 && (
+                  <tr className="border-t border-white/10 font-semibold">{s.columns.map((c, i) => (
+                    <td key={c.key} className={cn("px-2 py-1.5", c.kind === "money" && "text-right tabular-nums")}>
+                      {i === 0 ? "Total" : c.kind === "money" && s.totals[c.key] !== undefined ? amt(s.totals[c.key]) : ""}</td>))}</tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ))}
+    </div>
+  );
+}
+
+/** Print on BIR's own paper size (8.5 x 13 inch), then put the browser's default back. */
+function printForm() {
+  const tag = document.createElement("style");
+  tag.textContent = "@page { size: 8.5in 13in; margin: 0 }";
+  document.head.appendChild(tag);
+  const done = () => { tag.remove(); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  window.print();
 }
 
 function FormPage({ form, period, subject, companyId }) {
@@ -294,12 +314,11 @@ function FormPage({ form, period, subject, companyId }) {
         actions={<>
           <Button variant="ghost" onClick={() => ex("pdf")}><Download size={15} /> Export PDF</Button>
           <Button variant="ghost" onClick={() => ex("xlsx")}><FileSpreadsheet size={15} /> Export Excel</Button>
-          <Button variant="ghost" onClick={() => window.print()}><Printer size={15} /> Print</Button>
+          <Button variant="ghost" onClick={printForm}><Printer size={15} /> Print</Button>
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         <StatusBadge status={v.status} />
         {v.filing && <span className="text-sm text-white/60">Filed {fmtDay(v.filing.filed_on)}, reference {v.filing.reference_no}</span>}
-        {v.placeholder_layout && <Badge tone="amber">Layout is a placeholder</Badge>}
         <span className="flex-1" />
         {canEdit && <>
           <Button variant="ghost" busy={busy === "recalculate"} onClick={() => recalc(false)}><RotateCcw size={15} /> Recalculate</Button>
@@ -321,65 +340,13 @@ function FormPage({ form, period, subject, companyId }) {
           </ul>
         </Panel>
       )}
-      <PaperSheet label={`BIR form ${form}`}>
-        <header className="border-b-2 border-neutral-900 pb-3">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-[22px] font-bold text-neutral-900">BIR Form No. {form}</p><p className="max-w-md text-[13px] text-neutral-600">{v.title}</p></div>
-            <dl className="grid grid-cols-[auto_auto] gap-x-5 text-right text-[13px]">
-              <dt className="text-neutral-500">Period</dt><dd className="whitespace-nowrap font-semibold">{v.period_label}</dd>
-              <dt className="text-neutral-500">Due</dt><dd className="whitespace-nowrap">{fmtDay(v.due_date)}</dd>
-              <dt className="text-neutral-500">Status</dt><dd>{(STATUS[v.status] || STATUS.not_started)[0]}</dd>
-            </dl>
-          </div>
-          {v.subject_label && <p className="mt-2 text-[13px]">For <b>{v.subject_label}</b></p>}
-        </header>
-        {v.parts.map((part) => (
-          <section key={part.title} className="mt-5 break-inside-avoid">
-            <h3 className="bg-[#1F99DD] px-2.5 py-1 text-[13px] font-semibold text-white">{part.title}</h3>
-            <table className="w-full border-collapse text-[13px]">
-              <tbody>
-                {part.fields.map((f) => (
-                  <tr key={f.key} className="border border-neutral-700 align-middle">
-                    <td className="w-12 border-r border-neutral-700 bg-neutral-100 px-2 py-1.5 font-semibold text-neutral-700">{f.no}</td>
-                    <td className="px-2.5 py-1.5">{f.label}{f.note && <span className="block text-[11px] text-neutral-500">{f.note}</span>}</td>
-                    <td className="w-56 border-l border-neutral-700 px-2.5 py-1.5 text-right">
-                      <ValueCell f={f} editable={canEdit} pending={pending[f.key]} onEdit={(k, val) => setPending((p) => ({ ...p, [k]: val }))} onReset={reset} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        ))}
-        {v.schedules.map((s) => (
-          <section key={s.key} className="mt-7 break-inside-avoid-page">
-            <div className="flex items-baseline justify-between"><h3 className="text-[14px] font-semibold text-neutral-900">{s.title}</h3>
-              <button type="button" onClick={() => ex("csv", s.key)} className="text-[12px] text-[#0a6aa5] hover:underline print:hidden">Download CSV</button></div>
-            <div className="overflow-x-auto"><table className="mt-1.5 w-full min-w-[480px] border-collapse text-[12px]">
-              <thead><tr className="bg-[#1F99DD] text-white">{s.columns.map((c) => <th key={c.key} className={cn("px-2 py-1 font-semibold", c.kind === "money" ? "text-right" : "text-left")}>{c.label}</th>)}</tr></thead>
-              <tbody>
-                {s.rows.length === 0 && <tr><td colSpan={s.columns.length} className="border border-neutral-600 px-2 py-2 text-center text-neutral-500">Nothing to list.</td></tr>}
-                {s.rows.map((r, i) => (
-                  <tr key={i}>{s.columns.map((c) => (
-                    <td key={c.key} className={cn("border border-neutral-600 px-2 py-1", c.kind === "money" && "text-right tabular-nums")}>
-                      {c.kind === "money" ? amt(r[c.key]) : c.kind === "pct" ? `${r[c.key]}%` : r[c.key] ?? ""}</td>))}</tr>
-                ))}
-                {s.totals && s.rows.length > 0 && (
-                  <tr className="font-semibold">{s.columns.map((c, i) => (
-                    <td key={c.key} className={cn("border border-neutral-600 px-2 py-1", c.kind === "money" && "text-right tabular-nums")}>
-                      {i === 0 ? "Total" : c.kind === "money" && s.totals[c.key] !== undefined ? amt(s.totals[c.key]) : ""}</td>))}</tr>
-                )}
-              </tbody>
-            </table></div>
-          </section>
-        ))}
-        <footer className="mt-8 grid grid-cols-2 gap-6 border border-neutral-700 p-3 text-[12px]">
-          <p className="col-span-2 text-neutral-600">I declare, under the penalties of perjury, that this return has been made in good faith, verified by me, and to the best of my knowledge and belief is true and correct.</p>
-          <div className="pt-8"><div className="border-t border-neutral-700 pt-1">Signature over printed name</div></div>
-          <div className="pt-8"><div className="border-t border-neutral-700 pt-1">Date filed {v.filing ? `${fmtDay(v.filing.filed_on)}, reference ${v.filing.reference_no}` : ""}</div></div>
-        </footer>
-        <p className="mt-3 text-[11px] text-neutral-500">Sources: {v.sources.map((s) => s.label).join("; ")}. Layout and item numbers are a placeholder until confirmed against the current BIR form.</p>
-      </PaperSheet>
+      <BirSheet sheet={v.sheet} parts={v.parts} pending={pending} editable={canEdit} onEdit={(k, val) => setPending((p) => ({ ...p, [k]: val }))} onReset={reset} />
+      <BirPrint sheet={v.sheet} parts={v.parts} pending={pending} />
+      <p className="mb-6 text-center text-[13px] text-white/45 print:hidden">
+        {canEdit ? "Click a box to type your own figure over the computed one; Save draft keeps it. " : ""}Sources: {v.sources.map((s) => s.label).join("; ")}.
+      </p>
+      <Working parts={v.parts} />
+      <Attachments schedules={v.schedules.filter((s) => !s.on_sheet)} onCsv={(key) => ex("csv", key)} />
       <FormDialog open={!!filing} onOpenChange={(o) => !o && setFiling(null)} title={`Mark ${form} as filed`} busy={busy === "file"} onSubmit={markFiled}
         submitLabel="Mark as filed" description="Enter what BIR gave you. The figures are frozen as filed; reopen the form to amend it.">
         {filing && <div className="space-y-3">

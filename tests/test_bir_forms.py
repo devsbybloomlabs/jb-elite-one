@@ -147,7 +147,8 @@ def test_2550q_and_1702q_foot():
     assert v["due_date"] == "2027-01-25"
     q = ok(get_form("1702Q", "2026-Q3"))
     assert val(q, "gross") == val(q, "revenue") - val(q, "cogs")
-    assert val(q, "taxable") == max(0, val(q, "total_gross") - val(q, "deductions"))
+    assert val(q, "taxable_q") == val(q, "total_gross") - val(q, "deductions")
+    assert val(q, "taxable") == max(0, val(q, "taxable_q") + val(q, "taxable_prev"))
     assert val(q, "tax_due") == max(val(q, "rcit"), val(q, "mcit"))
     assert abs(val(q, "rcit") - val(q, "taxable") * 0.25) <= 1
     assert val(q, "still_due") == val(q, "tax_due") - val(q, "credits")
@@ -169,7 +170,7 @@ def test_company_details_fill_the_header_and_clear_gaps():
         "signatory_name": "Test Signer", "signatory_title": "Finance Manager", "details_confirmed": True}))
     assert put["missing"] == [] and put["placeholder"] is False
     v = ok(get_form("1601-C", "2026-10"))
-    assert val(v, "tin") == "123-456-789 000" and val(v, "rdo") == "044" and val(v, "address") == "1 Test St, Makati"
+    assert val(v, "tin") == "123-456-789-00000" and val(v, "rdo") == "044" and val(v, "address") == "1 Test St, Makati"
     assert not any("missing" in g["message"] or "PLACEHOLDERS" in g["message"] for g in v["gaps"])
     assert requests.put(f"{URL}/settings", headers=h("rep.ph"), json={"company_id": CO, "tin": "x"}).status_code == 403
     assert requests.put(f"{URL}/settings", headers=fin(), json={"company_id": CO, "agent_category": "other"}).status_code == 422
@@ -256,7 +257,7 @@ def test_exports_pdf_excel_csv():
     sheet = next(wb[n] for n in wb.sheetnames if "QAP" in n)
     assert any(str(c.value).startswith("'=HYPERLINK") for row in sheet.iter_rows() for c in row)  # formula guard
     csv_form = requests.get(f"{URL}/forms/1601-EQ/export", headers=fin(), params={**p, "format": "csv"})
-    assert csv_form.status_code == 200 and "Item no." in csv_form.text and "Total taxes withheld" in csv_form.text
+    assert csv_form.status_code == 200 and "Item no." in csv_form.text and "Total Taxes Withheld" in csv_form.text
     qap = requests.get(f"{URL}/forms/1601-EQ/export", headers=fin(), params={**p, "format": "csv", "schedule": "qap"})
     assert qap.status_code == 200 and "'=HYPERLINK(evil)" in qap.text and "Tax withheld" in qap.text
     assert requests.get(f"{URL}/forms/1601-EQ/export", headers=fin(), params={**p, "format": "csv", "schedule": "nope"}).status_code == 404

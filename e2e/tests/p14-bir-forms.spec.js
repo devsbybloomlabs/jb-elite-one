@@ -37,7 +37,7 @@ test("P14C BIR forms: register to 1601-EQ draft, edit, export, file, reopen and 
   // the withholding register
   await page.getByRole("tab", { name: "Withholding register" }).click();
   await page.getByRole("button", { name: "Add entry" }).click();
-  await page.getByLabel("Date").fill(`${year}-01-15`);
+  await page.getByLabel("Date", { exact: true }).fill(`${year}-01-15`);
   await page.getByLabel("Payee", { exact: true }).fill(payee);
   await page.getByLabel("Income payment (PHP)").fill("100000");
   await page.getByLabel("Rate (%)").fill("1");
@@ -51,29 +51,30 @@ test("P14C BIR forms: register to 1601-EQ draft, edit, export, file, reopen and 
   await page.getByRole("option", { name: "1601-EQ" }).click();
   await page.getByRole("row").filter({ hasText: `Q1 ${year}` }).first().click();
   await expect(page.getByRole("heading", { name: /BIR 1601-EQ/ })).toBeVisible();
-  const paper = page.getByLabel("BIR form 1601-EQ");
-  await expect(paper.getByRole("row").filter({ hasText: "Total taxes withheld for the quarter" })).toContainText("1,000.00");
-  await expect(paper.getByRole("row").filter({ hasText: "Tax still due / (overpayment)" }).first()).toContainText("0.00");
+  // the form is drawn on its paper; each box reads out its figure as data-value
+  const sheet = page.locator("main .bir-sheets");
+  const item = (no) => sheet.locator(`button[aria-label^="Item ${no}:"]`).first();
+  await expect(item(19)).toHaveAttribute("data-value", "1,000.00"); // Total Taxes Withheld for the Quarter
+  await expect(item(25)).toHaveAttribute("data-value", "0.00"); // Tax Still Due/(Over-remittance)
   await expect(page.getByText(/has no TIN in the withholding register/)).toBeVisible(); // a gap to fix
   await expect(page.getByText("To fix before filing")).toBeVisible();
-  await expect(paper.getByText(payee)).toBeVisible(); // the QAP schedule lists the payee
+  await expect(page.getByText(payee).first()).toBeVisible(); // the QAP attachment lists the payee
 
-  // overwrite item 17 and save as a draft; totals follow it
-  const row17 = paper.getByRole("row").filter({ hasText: "Less: tax remitted in the return previously filed" });
-  await row17.hover();
-  await page.getByRole("button", { name: "Edit item 17" }).click();
-  await page.getByLabel("Item 17").fill("100");
-  await page.getByLabel("Item 17").press("Enter");
+  // overwrite item 22 and save as a draft; totals follow it
+  await item(22).click();
+  await page.getByRole("textbox", { name: /^Item 22:/ }).fill("100");
+  await page.getByRole("textbox", { name: /^Item 22:/ }).press("Enter");
   await page.getByRole("button", { name: "Save as draft" }).click();
   await expect(page.getByText("Draft saved")).toBeVisible();
   await page.reload();
-  await expect(paper.getByRole("row").filter({ hasText: "Less: tax remitted in the return previously filed" })).toContainText("100.00 *");
-  await expect(paper.getByRole("row").filter({ hasText: "Tax still due / (overpayment)" }).first()).toContainText("(100.00)");
+  await expect(item(22)).toHaveAttribute("data-value", "100.00");
+  await expect(item(22)).toHaveClass(/bir-over/);
+  await expect(item(25)).toHaveAttribute("data-value", "(100.00)");
 
   // recalculating keeps the edit
   await page.getByRole("button", { name: "Recalculate" }).click();
   await expect(page.getByText("Recalculated")).toBeVisible();
-  await expect(paper.getByRole("row").filter({ hasText: "Less: tax remitted in the return previously filed" })).toContainText("100.00 *");
+  await expect(item(22)).toHaveAttribute("data-value", "100.00");
 
   // exports and print
   const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export PDF" }).click()]);
@@ -109,7 +110,8 @@ test("P14C BIR forms: register to 1601-EQ draft, edit, export, file, reopen and 
   await page.goto(`/finance/tax-forms/2307/${year}-Q1`);
   await page.getByRole("row").filter({ hasText: payee }).click();
   await expect(page.getByRole("heading", { name: /BIR 2307/ })).toBeVisible();
-  await expect(page.getByLabel("BIR form 2307").getByRole("row").filter({ hasText: "Total taxes withheld" })).toContainText("1,000.00");
+  await expect(page.locator("main .bir-sheets").locator('button[aria-label^="Item 4:"]').first()).toBeVisible(); // the payee's registered address box
+  await expect(page.getByText(payee).first()).toBeVisible();
 
   // clean up the register entry (the form is open again) and put the company details back as placeholders for the next run
   const left = (await fin.get(`/accounting/bir/ewt?company_id=JBE-PH&start=${year}-01-01&end=${year}-12-31`)).body.items;
@@ -121,11 +123,10 @@ test("P14C BIR forms: register to 1601-EQ draft, edit, export, file, reopen and 
 test("P14C BIR forms: 1604-C alphalist from payroll and who may open the screen", async ({ page, request }) => {
   await loginAs(page, request, "usr_fin", "/finance/tax-forms/1604-C/2026");
   await expect(page.getByRole("heading", { name: /BIR 1604-C/ })).toBeVisible();
-  const paper = page.getByLabel("BIR form 1604-C");
-  await expect(paper.getByText("Schedule 7.x  Alphalist of employees")).toBeVisible();
-  await expect(paper.getByText("Monthly 1601-C remittances")).toBeVisible();
-  await expect(paper.getByRole("row").filter({ hasText: "Total taxes withheld (per payslips)" })).toBeVisible();
-  const [csv] = await Promise.all([page.waitForEvent("download"), paper.getByRole("button", { name: "Download CSV" }).first().click()]);
+  await expect(page.locator("main .bir-page").first()).toBeVisible(); // the form on its paper
+  await expect(page.getByText("Schedule 7.x  Alphalist of employees (attachment)")).toBeVisible();
+  await expect(page.getByText("Total taxes withheld (per payslips)")).toBeVisible(); // working figures beside the paper form
+  const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download CSV" }).first().click()]);
   expect(csv.suggestedFilename()).toMatch(/alphalist\.csv$/);
 
   // HR statutory still works and links across

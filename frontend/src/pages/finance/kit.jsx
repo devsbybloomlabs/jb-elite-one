@@ -80,8 +80,32 @@ export const FINANCE_NAV = [
 // `soon`: the Manager-style screen isn't moved in yet (P12 build order)
 const shown = (item, counts) => !item.soon && (!item.key || !counts[item.key] || counts[item.key].enabled);
 
+/** The side list sticks 16px under the top of the window once the page has scrolled, but at the top of the page it
+ * starts below the top bar. A fixed max-height therefore pushed its last rows off the bottom of the window while its own
+ * scroll (contained) never let the page move: Settings was unreachable. Size it to the room that is really left,
+ * re-measured on page scroll and resize. */
+function useFitBelow(anchor, gap = 16) {
+  const [maxH, setMaxH] = useState(null);
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const top = Math.max(gap, anchor.current?.getBoundingClientRect().top ?? gap);
+      setMaxH(Math.max(160, Math.floor(window.innerHeight - top - gap)));
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
+  }, [anchor, gap]);
+  return maxH;
+}
+
 /** Desktop: grouped side list with counts. Phone: one scrolling row. */
 export function FinanceNav() {
+  const rail = useRef(null);
+  const maxH = useFitBelow(rail);
   const { companyId, setCompanyId, companies, counts } = useFinance();
   const groups = FINANCE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => shown(i, counts)) })).filter((g) => g.items.length);
   const strip = useRef(null);
@@ -102,8 +126,8 @@ export function FinanceNav() {
           </NavLink>
         ))}
       </nav>
-      <aside className="hidden lg:block">
-        <div className="sticky top-4 max-h-[calc(100dvh-2rem)] space-y-5 overflow-y-auto overscroll-contain pb-4 pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
+      <aside ref={rail} className="hidden lg:block">
+        <div style={maxH ? { maxHeight: maxH } : undefined} className="sticky top-4 space-y-5 overflow-y-auto overscroll-auto pb-4 pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
           {companies.length > 1 && (
             <NativeSelect aria-label="Business" value={companyId || ""} onChange={(e) => setCompanyId(e.target.value)} className="font-semibold">
               {companies.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
