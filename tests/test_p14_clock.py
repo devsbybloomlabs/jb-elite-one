@@ -26,7 +26,7 @@ def test_p14b_clock_state_office_and_field_roles():
     _, office = new_person()
     s = ok(requests.get(f"{BASE}/hr/me/clock", headers=office))
     assert s["has_employee"] and not s["time_in"] and s["photo_required"] is False and s["privacy"]["version"]
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "in"}))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "in", "reason": "Test clock-in"}))
     s = ok(requests.get(f"{BASE}/hr/me/clock", headers=office))
     assert s["time_in"] and not s["time_out"]
     ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "out"}))
@@ -59,13 +59,16 @@ def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=h("rep.ph")).status_code == 403
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=me).status_code == 200  # their own
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/out", headers=h("finance")).status_code == 404
-        # outside the fence: never a distance to the office; with geocoding off the label is the coordinates
+        # outside the fence: never a distance to the office; the label is an address or the coordinates
         _, me2 = new_person(roles=("sales_rep",))
         att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=me2, files=files, data={
             "action": "in", "privacy_ack": ack(me2), "lat": "14.5590", "lng": "121.0244", "accuracy_m": "9",
             "reason": "Customer visit"}))
         g2 = att2["clock_in_geo"]
-        assert g2["place_kind"] == "coords" and g2["place"] == "14.5590, 121.0244"
+        # the dev DB may have reverse geocoding on: the label is then an address, otherwise the coordinates
+        assert g2["place_kind"] in ("coords", "address") and g2["place"]
+        if g2["place_kind"] == "coords":
+            assert g2["place"] == "14.5590, 121.0244"
         assert "near" not in g2 and "near_m" not in g2 and "fence" not in g2
     finally:
         requests.delete(f"{BASE}/geofences/{f['id']}", headers=h("finance"))
@@ -91,6 +94,6 @@ def test_p14b_ceo_view_preference_is_remembered():
 def test_p14b_presence_rows_carry_location_for_hr():
     emp, me = new_person(roles=("sales_rep",))
     ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={
-        "action": "in", "privacy_ack": ack(me), "lat": "14.5", "lng": "121.0", "accuracy_m": "20"}))
+        "action": "in", "privacy_ack": ack(me), "lat": "14.5", "lng": "121.0", "accuracy_m": "20", "reason": "Test clock-in"}))
     row = ok(requests.get(f"{BASE}/activity/presence", headers=h("finance"), params={"ids": emp["user_id"]}))["items"][0]
     assert row["geo"]["lat"] == 14.5 and row["photo"]

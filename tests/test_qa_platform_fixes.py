@@ -133,8 +133,9 @@ def test_svc05_out_of_radius_checkin_warns_and_first_checkin_sets_the_pin():
 # --- EXP-03: petty cash custodian picker and who may count ------------------------------------------------------
 
 def test_exp03_people_search_is_finance_only_and_fund_needs_an_active_staff_custodian():
-    found = ok(requests.get(f"{BASE}/expenses/people", headers=h("finance"), params={"q": "QA Tester"}))["items"]
-    assert any(p["id"] == "usr_qa" and p["name"] == "QA Tester" for p in found)
+    qa_name = ok(requests.get(f"{BASE}/auth/me", headers=h("qa")))["user"]["name"]  # seeded name changes with demo resets
+    found = ok(requests.get(f"{BASE}/expenses/people", headers=h("finance"), params={"q": qa_name}))["items"]
+    assert any(p["id"] == "usr_qa" and p["name"] == qa_name for p in found)
     assert all(set(p) == {"id", "name", "email", "department"} for p in found)
     assert ok(requests.get(f"{BASE}/expenses/people", headers=h("finance"),
                            params={"q": "portal.purchasing"}))["items"] == []  # customer users are not staff

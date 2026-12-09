@@ -110,7 +110,7 @@ def test_geofence_clock_in_inside_outside_and_flags():
 def test_mocked_and_approximate_only_are_flagged():
     _, me = new_person(roles=("sales_rep",))
     att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={
-        "action": "in", "privacy_ack": ack(me), "approx_lat": "14.55", "approx_lng": "121.02", "approx_accuracy_m": "1500", "permission": "coarse",
+        "action": "in", "privacy_ack": ack(me), "approx_lat": "14.55", "approx_lng": "121.02", "approx_accuracy_m": "1500", "permission": "coarse", "reason": "Test clock-in",
         "mocked": "true"}))
     assert {"mocked_location", "approximate_only", "low_accuracy"} <= set(att["clock_in_flags"])
 
@@ -130,13 +130,13 @@ def test_geofence_validation_and_check():
 def test_privacy_notice_needed_before_first_photo_clock_in():
     _, me = new_person(roles=("sales_rep",))
     files = {"photo": ("s.png", PNG, "image/png")}
-    r = requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={"action": "in", "lat": "14.55", "lng": "121.02"})
+    r = requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={"action": "in", "lat": "14.55", "lng": "121.02", "reason": "Test clock-in"})
     assert r.status_code == 428 and r.json()["detail"]["code"] == "privacy_notice"
     n = ok(requests.get(f"{BASE}/hr/me/privacy", headers=me))
     assert not n["accepted"] and "Data Privacy Act" in n["text"]
     assert requests.post(f"{BASE}/hr/me/privacy/accept", headers=me, json={"version": "old"}).status_code == 409
     ok(requests.post(f"{BASE}/hr/me/privacy/accept", headers=me, json={"version": n["version"]}))
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={"action": "in", "lat": "14.55", "lng": "121.02"}))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={"action": "in", "lat": "14.55", "lng": "121.02", "reason": "Test clock-in"}))
 
 
 def test_retention_job_runs():
