@@ -26,6 +26,25 @@ function useWide() {
 
 const day = (v) => (v ? new Date(v).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : null);
 
+/** SALES-36: the expected close date reads like every other date in the app ("Dec 15, 2026"), not the browser's
+ *  mm/dd/yyyy. The native date picker still does the picking: it sits invisibly over the field and opens on tap. */
+function ClosePicker({ id, value, onPick }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[13px] text-white/55">Expected close</label>
+      <div className="relative">
+        <div aria-hidden className={`flex min-h-11 items-center rounded-xl border border-white/10 bg-panel px-3 py-2.5 text-[14px] ${value ? "text-white" : "text-white/40"}`}>
+          {value ? day(`${value}T00:00:00`) : "Pick a date"}
+        </div>
+        <input id={id} type="date" value={value} aria-label={`Expected close${value ? `, ${day(`${value}T00:00:00`)}` : ""}`}
+          onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* older browsers open it themselves */ } }}
+          onChange={(e) => onPick(e.target.value)}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </div>
+    </div>
+  );
+}
+
 function Row({ k, children }) {
   if (children == null || children === "") return null;
   return (
@@ -155,8 +174,7 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, canEd
                         {STAGE_ORDER.map((k) => <option key={k} value={k}>{stages[k] || k}</option>)}
                       </NativeSelect>
                     </div>
-                    <Input label="Expected close" type="date" defaultValue={(deal.expected_close || "").slice(0, 10)} key={`${id}-${deal.expected_close}`}
-                      onBlur={(e) => setClose(e.target.value)} />
+                    <ClosePicker id={`deal-close-${id}`} value={(deal.expected_close || "").slice(0, 10)} onPick={setClose} />
                   </div>
                 )}
 
