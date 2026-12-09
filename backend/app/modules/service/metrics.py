@@ -63,7 +63,7 @@ async def repeat_failures(scope: dict, start: datetime, end: datetime, window_da
     found = []
     for serial in serials:
         rows = by_serial[serial]
-        repeats, involved = 0, []
+        repeats, involved, earlier = 0, [], []
         for i, t in enumerate(rows):
             if t["created_at"] < start:
                 continue
@@ -71,11 +71,12 @@ async def repeat_failures(scope: dict, start: datetime, end: datetime, window_da
                     and t["created_at"] - p["resolved_at"] <= timedelta(days=window_days)]
             if prev:
                 repeats += 1
+                earlier.append(prev[-1].get("number"))
                 for x in (prev[-1], t):
                     if x.get("number") not in involved:
                         involved.append(x.get("number"))
         if repeats:
-            found.append((serial, rows, repeats, involved))
+            found.append((serial, rows, repeats, involved, earlier))
     models: dict[str, str | None] = {}
     if found:
         async for e in db.installed_equipment.find({"serial_no": {"$in": [f[0] for f in found]}},
@@ -83,7 +84,8 @@ async def repeat_failures(scope: dict, start: datetime, end: datetime, window_da
             models.setdefault(e["serial_no"], e.get("model"))  # first match, as find_one gave
     out = [{"serial_no": serial, "customer_name": rows[-1].get("customer_name"),
             "model": models.get(serial) or (rows[-1].get("machine") or {}).get("model"),
-            "count": repeats, "ticket_numbers": involved} for serial, rows, repeats, involved in found]
+            "count": repeats, "ticket_numbers": involved, "earlier_numbers": earlier}
+           for serial, rows, repeats, involved, earlier in found]
     return sorted(out, key=lambda r: -r["count"])
 
 
@@ -107,6 +109,10 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
     days = _workdays(start_d, min(end_d, local_today()) if start_d <= local_today() else end_d)
     total, by_eng = _bucket(), {}
     breaches = met = closed = 0
+    rscope = {k: v for k, v in scope.items() if k != "assigned_to.id"} if is_manager(user) else scope
+    reps = await repeat_failures(rscope, start, end, int(policy.get("repeat_failure_days", 30)))
+    # SVC-05: a fix that failed again soon after is not a first-time fix, whatever the ticket's own flag says
+    refailed = {n for r in reps for n in r["earlier_numbers"]}
     # same population as KPI-06 (kpi/metrics.ticket_rows): every non-cancelled ticket, imported history included;
     # history tickets predate the SLA clocks, so they count for response and resolution but not for SLA figures
     async for t in db.tickets.find({**scope, "created_at": {"$gte": start, "$lt": end},
@@ -114,10 +120,10 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
         eng = t.get("assigned_to") or None
         buckets = [total] + ([by_eng.setdefault(eng["id"], {"name": eng.get("name"), **_bucket()})] if eng else [])
         history = t.get("source") == "history"
+        breached = late = False
         if not history:
             state = clock(t, await ensure_sla(t), datetime.now(TZ), warn)
             breached = state["state"] == "breached" or bool((t.get("sla") or {}).get("breached"))
-            breaches += breached
         for b in buckets:
             b["tickets"] += 1
             if t.get("first_response_at"):
@@ -127,15 +133,20 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
             if t.get("resolved_at"):
                 b["resolution"].append((t["resolved_at"] - t["created_at"]).total_seconds() / 3600)
             if t.get("first_time_fix") is not None and t.get("resolved_at"):
-                b["ftf"].append(bool(t["first_time_fix"]))
+                b["ftf"].append(bool(t["first_time_fix"]) and t.get("number") not in refailed)
         if t.get("resolved_at") and not history:
             # a resolved ticket met its SLA when both clocks were beaten (the live clock stops at resolution)
             sla = await ensure_sla(t)
-            late = (sla.get("resolution_due_at") and t["resolved_at"] > sla["resolution_due_at"]) or \
-                (sla.get("response_due_at") and t.get("first_response_at")
-                 and t["first_response_at"] > sla["response_due_at"])
+            late = bool((sla.get("resolution_due_at") and t["resolved_at"] > sla["resolution_due_at"]) or
+                        (sla.get("response_due_at") and t.get("first_response_at")
+                         and t["first_response_at"] > sla["response_due_at"]))
+        if not history and (t.get("resolved_at") or breached or late):
+            # SVC-05: one population for "met" and "breaches": tickets that were decided (resolved) or already
+            # breached; an open ticket still inside its window is neither met nor breached yet
+            bad = breached or late
+            breaches += bad
             closed += 1
-            met += not (breached or late)
+            met += not bad
     rf = {**scope}
     if not is_manager(user):
         rf = {k: v for k, v in scope.items() if k != "assigned_to.id"}
@@ -148,8 +159,6 @@ async def metrics(user: dict = Depends(require("service")), from_: date | None =
             x["repair"].append((r.get("duration_minutes") or 0) / 60)
             x["jobs"] += 1
     summary = _summarise(total, days)
-    reps = await repeat_failures({k: v for k, v in scope.items() if k != "assigned_to.id"} if is_manager(user) else scope,
-                                 start, end, int(policy.get("repeat_failure_days", 30)))
     summary.update(repeat_failures=sum(r["count"] for r in reps), sla_breaches=breaches,
                    sla_met_pct=pct(met, closed))
     engineers = sorted(({"user_id": k, "name": b["name"], **_summarise(b, days)} for k, b in by_eng.items()),

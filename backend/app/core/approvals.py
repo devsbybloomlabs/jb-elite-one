@@ -78,6 +78,17 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     return doc
 
 
+async def waiting_on(user: dict, scope: dict) -> list[dict]:
+    """Pending approvals whose current step this user can decide (never their own requests): the Sign-off Desk's
+    "Waiting on me" list, and the figure Command Deck shows (SVC-03)."""
+    roles = user.get("role_ids", [])
+    out = []
+    async for d in db.approvals.find({"status": "pending", **scope}).sort("created_at", 1):
+        if (d["steps"][d["current"]]["role"] in roles or "super_admin" in roles) and d["requester"]["id"] != user["_id"]:
+            out.append(d)
+    return out
+
+
 async def decide(approval_id: str, user: dict, approve: bool, comment: str | None = None) -> dict:
     doc = await db.approvals.find_one({"_id": approval_id})
     if not doc:

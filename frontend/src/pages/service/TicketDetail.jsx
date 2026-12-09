@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
-import { PRIORITIES, Priority, SlaChip, TRANSITIONS, fmtDay, listOf, localInput, useIsManager } from "./common";
+import { PRIORITY_OPTIONS, Priority, SlaChip, TRANSITIONS, fmtDay, listOf, localInput, useIsManager } from "./common";
 
 const ACTION_LABEL = {
   triaged: "Mark triaged", assigned: "Back to assigned", in_progress: "Start work", on_hold: "Put on hold",
@@ -188,7 +188,7 @@ function EditTicket({ open, onOpenChange, t, onDone }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={`Edit ${t.number}`} busy={busy === "edit"} onSubmit={submit}
       description="Changing the priority recomputes the SLA deadlines.">
-      <Select label="Priority" value={f.priority} onChange={set("priority")} options={PRIORITIES} />
+      <Select label="Priority" value={f.priority} onChange={set("priority")} options={PRIORITY_OPTIONS} />
       <Input label="Subject" required value={f.subject || ""} onChange={set("subject")} />
       <TextArea label="Description" rows={4} value={f.description || ""} onChange={set("description")} />
     </FormDialog>

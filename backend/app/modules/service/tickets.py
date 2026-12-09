@@ -47,22 +47,11 @@ def sla_state(t: dict, sla: dict, warn_pct: float) -> dict:
         done = t.get("resolved_at") or t.get("closed_at") or n
         late = sla.get("resolution_due_at") and done > sla["resolution_due_at"]
         return {**base, "state": "breached" if late else "ok", "minutes_left": None, "clock": None}
-    clocks = []
-    if not t.get("first_response_at"):
-        clocks.append(("response", sla.get("response_due_at")))
-    clocks.append(("resolution", sla.get("resolution_due_at")))
-    rank = {"ok": 0, "at_risk": 1, "breached": 2}
-    state, clock, left = "ok", None, None
-    for name, due in clocks:
-        if not due:
-            continue
-        window = (due - created).total_seconds() or 1
-        used = (n - created).total_seconds() / window * 100
-        s = "breached" if n > due else "at_risk" if used >= warn_pct else "ok"
-        mins = int((due - n).total_seconds() // 60)
-        if rank[s] > rank[state] or left is None or (rank[s] == rank[state] and mins < left):
-            state, clock, left = s, name, mins
-    return {**base, "state": state, "minutes_left": left, "clock": clock}
+    # SVC-01/05: the one SLA clock (sla.clock) that Command Deck, the SLA list and the metrics also use
+    from app.modules.service.sla import clock
+    c = clock(t, sla, n, warn_pct)
+    running = [(w["minutes_left"], k) for k, w in c["windows"].items() if w["running"]]
+    return {**base, "state": c["state"], "minutes_left": c["minutes_left"], "clock": min(running)[1] if running else None}
 
 
 async def with_sla(t: dict, warn_pct: float | None = None) -> dict:
@@ -84,13 +73,16 @@ LIST_FIELDS = {"events": 0, "notes": 0, "ai.similar": 0, "ai.steps": 0}
 async def list_tickets(user: dict = Depends(require("service")), status: str | None = None, priority: str | None = None,
                        q: str | None = None, company_id: str | None = None, assigned_to: str | None = None,
                        serial_no: str | None = None, customer_code: str | None = None, source: str | None = None,
-                       open: bool | None = None, limit: int = Query(100, ge=1, le=500), skip: int = Query(0, ge=0)):
+                       open: bool | None = None, sla: str | None = Query(None, pattern="^(ok|at_risk|breached)$"),
+                       limit: int = Query(100, ge=1, le=500), skip: int = Query(0, ge=0)):
     f = common.ticket_filter(user)
     conds = [f]
     if status:
         conds.append({"status": {"$in": [s.strip() for s in status.split(",") if s.strip()]}})
-    if open is True:
-        conds.append({"status": {"$in": list(common.OPEN_STATUSES)}})
+    if open is True or sla:
+        # SVC-01: one definition of "open" for the list, the sidebar badge, Command Deck and sla.counts: an open
+        # status and not imported history (history tickets predate the SLA clocks)
+        conds.append({"status": {"$in": list(common.OPEN_STATUSES)}, "source": {"$ne": "history"}})
     elif open is False:
         conds.append({"status": {"$in": list(CLOSED)}})
     for key, val in (("priority", priority), ("company_id", company_id), ("serial_no", serial_no),
@@ -102,8 +94,18 @@ async def list_tickets(user: dict = Depends(require("service")), status: str | N
     if q:
         conds.append(search(q, "number", "subject", "customer_name", "serial_no"))
     query = {"$and": conds}
-    total = await db.tickets.count_documents(query)
     warn = (await get("service_sla", DEFAULT_SLA) or DEFAULT_SLA).get("warn_at_pct", 75)
+    if open is True or sla:
+        # SVC-13: open tickets come most urgent first (SLA minutes left, breached first); `sla` filters by the same
+        # clock that Command Deck counts (SVC-02)
+        from app.modules.service.sla import open_states
+        rows = [(t, st) for t, st in await open_states(query) if not sla or st["state"] == sla]
+        rows.sort(key=lambda r: (r[1]["minutes_left"] if r[1]["minutes_left"] is not None else 10 ** 9,
+                                 r[0]["created_at"]))
+        ids = [t["_id"] for t, _ in rows[skip:skip + limit]]
+        docs = {t["_id"]: t async for t in db.tickets.find({"_id": {"$in": ids}}, LIST_FIELDS)}
+        return {"items": [await with_sla(docs[i], warn) for i in ids if i in docs], "total": len(rows)}
+    total = await db.tickets.count_documents(query)
     items = [await with_sla(t, warn) async for t in db.tickets.find(query, LIST_FIELDS).sort("created_at", -1)
              .skip(skip).limit(limit)]
     return {"items": items, "total": total}

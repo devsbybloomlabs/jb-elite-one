@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Circle } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
@@ -25,8 +25,10 @@ function dateBadge(o) {
 function Orders() {
   const nav = useNavigate();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("awaiting_stock,ready,partially_shipped,shipped");
-  const { data, loading, error } = useApi("/logistics/orders", { q: q || undefined, status: status || undefined });
+  const [sp, setSp] = useSearchParams();  // Command Deck links here with ?status= and ?from= (SVC-02)
+  const [status, setStatus] = useState(sp.has("status") ? sp.get("status") : "awaiting_stock,ready,partially_shipped,shipped");
+  const from = sp.get("from") || "";
+  const { data, loading, error } = useApi("/logistics/orders", { q: q || undefined, status: status || undefined, created_from: from || undefined });
   return (
     <>
       <PageHeader title="Customer orders" sub="Every order tracked from customer PO to delivery and payment." />
@@ -35,6 +37,7 @@ function Orders() {
         <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "awaiting_stock,ready,partially_shipped,shipped", label: "Open" }, { value: "awaiting_stock", label: "Waiting for stock" },
             { value: "ready", label: "Ready to ship" }, { value: "shipped,partially_shipped", label: "In transit" }, { value: "delivered", label: "Delivered" }, { value: "", label: "All" }]} />
+        {from && <Button variant="ghost" onClick={() => setSp({}, { replace: true })}>Created since {fmtDay(from)} (clear)</Button>}
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="sales_orders" onRowClick={(o) => nav(`/logistics/orders/${o.id}`)}
         columns={[

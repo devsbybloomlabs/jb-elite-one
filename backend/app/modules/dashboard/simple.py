@@ -5,7 +5,8 @@ needs attention, and the top three actions with a link each. Nothing here is a n
 from fastapi import APIRouter, Depends
 
 from app.core.db import db
-from app.core.dates import local_today
+from app.core import approvals as approvals_core
+from app.core.dates import local_today, month_start
 from app.core.rbac import require, scope_filter
 from app.modules.dashboard import digest as digest_mod
 from app.modules.dashboard import router as base
@@ -23,7 +24,7 @@ def build_actions(m: dict, s: dict, approvals: int) -> list[dict]:
     items = []
     if s.get("service_sla_breached"):
         items.append((0, {"title": f"{_n(s['service_sla_breached'], 'service ticket')} past the SLA",
-                          "detail": "Ask the service manager who is on it and when the customer will hear back.", "link": "/service"}))
+                          "detail": "Ask the service manager who is on it and when the customer will hear back.", "link": "/service?sla=breached"}))
     if d["late"]:
         late = next((x for x in d["items"] if x["late"]), None)
         items.append((1, {"title": f"{_n(d['late'], 'customer order')} past the committed date",
@@ -37,10 +38,10 @@ def build_actions(m: dict, s: dict, approvals: int) -> list[dict]:
                           "detail": "Chase the supplier before it delays a customer order.", "link": "/purchasing/orders"}))
     if s.get("service_sla_at_risk"):
         items.append((4, {"title": f"{_n(s['service_sla_at_risk'], 'service ticket')} about to miss the SLA",
-                          "detail": "Still time to reassign or call the customer.", "link": "/service"}))
+                          "detail": "Still time to reassign or call the customer.", "link": "/service?sla=at_risk"}))
     if qt["pending_approval"] and not approvals:
         items.append((5, {"title": f"{_n(qt['pending_approval'], 'quotation')} waiting for approval",
-                          "detail": "Customers are waiting on these prices.", "link": "/sales/quotations"}))
+                          "detail": "Customers are waiting on these prices.", "link": "/sales/quotations?status=pending_approval"}))
     if m["inventory"]["urgent"]:
         items.append((6, {"title": f"{_n(m['inventory']['urgent'], 'stock line')} out of or below safety stock",
                           "detail": "Reorder before the next customer order needs them.", "link": "/inventory"}))
@@ -72,16 +73,22 @@ async def simple(user: dict = Depends(require("dashboard"))):
     m = await base.metrics(user)
     s = await base.service_fields(user)
     dig = await digest_mod.build(local_today(), user)
-    approvals = await db.approvals.count_documents({"status": "pending", **scope_filter(user)})
+    # SVC-03: the figure is what this person can decide (the Sign-off Desk's "Waiting on me"); the rest is context
+    scope = scope_filter(user)
+    approvals = len(await approvals_core.waiting_on(user, scope))
+    pending_all = await db.approvals.count_documents({"status": "pending", **scope})
     d, qt = m["deliveries"], m["quotations"]
     numbers = [
         {"key": "sales_mtd", "label": "Sales this month", "value_minor": m["sales"]["mtd_minor"], "sub": "so far this month",
-         "link": "/logistics"},
+         "link": f"/logistics?status=&from={month_start(local_today()).isoformat()}"},
         {"key": "open_deliveries", "label": "Open orders", "count": d["open"], "sub": f"{d['late']} late", "tone": "red" if d["late"] else None,
          "link": "/logistics"},
         {"key": "open_quotes", "label": "Open quotations", "count": qt["open"], "value_minor": qt["value_minor"],
-         "sub": f"{qt['pending_approval']} waiting for approval", "link": "/sales/quotations"},
-        {"key": "approvals", "label": "Waiting for approval", "count": approvals, "sub": "across the company", "link": "/approvals"},
+         "sub": f"{qt['pending_approval']} waiting for approval",
+         "link": "/sales/quotations?status=draft,pending_approval,approved,sent"},
+        {"key": "approvals", "label": "Waiting for your approval", "count": approvals,
+         "sub": f"{pending_all} pending company-wide" if pending_all != approvals else "that is all of them",
+         "link": "/approvals" if approvals else "/approvals?tab=all"},
     ]
     if s.get("service_open_tickets") is not None:
         numbers.append({"key": "service", "label": "Open service tickets", "count": s["service_open_tickets"],

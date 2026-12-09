@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, Status, TextArea, useAction } from "@/components/biz";
-import { PRIORITIES, Priority, SlaChip, STATUSES, listOf, slaOf, useIsManager } from "./common";
+import { PRIORITY_OPTIONS, Priority, SlaChip, STATUSES, listOf, slaOf, useIsManager } from "./common";
 
 /** SVC-01: open a ticket for a customer's machine (staff, email or phone). */
 export function NewTicket({ open, onOpenChange, onDone }) {
@@ -34,7 +34,7 @@ export function NewTicket({ open, onOpenChange, onDone }) {
       <Input label="Subject" required minLength={3} value={f.subject} onChange={set("subject")} placeholder="e.g. Handler jams on pick and place" />
       <TextArea label="Description" rows={4} value={f.description} onChange={set("description")} placeholder="What the customer reported, error codes, when it started." />
       <div className="grid grid-cols-2 gap-3">
-        <Select label="Priority" value={f.priority} onChange={set("priority")} options={PRIORITIES} />
+        <Select label="Priority" value={f.priority} onChange={set("priority")} options={PRIORITY_OPTIONS} />
         <Select label="Received by" value={f.source} onChange={set("source")}
           options={[{ value: "staff", label: "Phone or walk-in" }, { value: "email", label: "Email" }, { value: "portal", label: "Client portal" }]} />
       </div>
@@ -48,14 +48,16 @@ export default function Tickets() {
   const nav = useNavigate();
   const { can } = useAuth();
   const manager = useIsManager();
+  const [sp] = useSearchParams();  // Command Deck links here with ?sla=breached|at_risk (SVC-02)
   const [status, setStatus] = useState("active");
   const [priority, setPriority] = useState("");
-  const [sp] = useSearchParams();
+  const [sla, setSla] = useState(["breached", "at_risk"].includes(sp.get("sla")) ? sp.get("sla") : "");
   const serial = sp.get("serial") || "";
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   const params = {
     q: q || undefined, priority: priority || undefined, serial_no: serial || undefined,
+    sla: sla || undefined,
     ...(status === "active" ? { open: true } : { status: status || undefined }),
   };
   const { data, error, loading, pager } = usePagedApi("/service/tickets", params);
@@ -72,17 +74,19 @@ export default function Tickets() {
           value={q} onChange={(e) => setQ(e.target.value)} />
         <Select aria-label="Status" className="w-full sm:w-44" value={status} onChange={(e) => setStatus(e.target.value)} options={FILTERS} />
         <Select aria-label="Priority" className="w-full sm:w-40" value={priority} onChange={(e) => setPriority(e.target.value)}
-          options={[{ value: "", label: "Any priority" }, ...PRIORITIES]} />
+          options={[{ value: "", label: "Any priority" }, ...PRIORITY_OPTIONS]} />
+        <Select aria-label="SLA" className="w-full sm:w-40" value={sla} onChange={(e) => setSla(e.target.value)}
+          options={[{ value: "", label: "Any SLA state" }, { value: "breached", label: "Past SLA" }, { value: "at_risk", label: "About to miss SLA" }]} />
         {serial && <p className="pb-2 text-xs text-jb-soft">Machine {serial}</p>}
-        {data && <p className="pb-2 text-xs text-white/55" role="status">{data.total ?? rows?.length} ticket(s){breached ? `, ${breached} past SLA` : ""}</p>}
+        {data && <p className="pb-2 text-xs text-white/55" role="status">{data.total ?? rows?.length} ticket(s){breached && !sla ? `, ${breached} past SLA on this page` : ""}</p>}
       </div>
       <DataTable rows={rows} pager={pager} loading={loading} exportDataset={can("service", "export") ? "service_tickets" : undefined} onRowClick={open}
         empty={status === "active" ? "No open tickets." : "No tickets match."}
         columns={[
           { key: "number", label: "No.", render: (t) => <span className="whitespace-nowrap font-mono text-xs text-white">{t.number}</span> },
           { key: "subject", label: "Subject", render: (t) => (
-            <><span className="block max-w-[320px] truncate text-white" title={t.subject}>{t.subject}</span>
-              <span className="block max-w-[320px] truncate text-xs text-white/55">{t.customer_name}{t.serial_no ? ` · ${t.serial_no}` : ""}</span></>
+            <><span className="block max-w-[240px] truncate text-white" title={t.subject}>{t.subject}</span>
+              <span className="block max-w-[240px] truncate text-xs text-white/55">{t.customer_name}{t.serial_no ? ` · ${t.serial_no}` : ""}</span></>
           ) },
           { key: "priority", label: "Priority", className: "min-w-[104px]", render: (t) => <Priority value={t.priority} /> },
           { key: "status", label: "Status", render: (t) => <Status value={t.status} /> },

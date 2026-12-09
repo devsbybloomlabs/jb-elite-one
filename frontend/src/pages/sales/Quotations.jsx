@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
@@ -12,7 +12,8 @@ export default function Quotations() {
   const nav = useNavigate();
   const { can } = useAuth();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
+  const [sp] = useSearchParams();  // Command Deck links here with ?status= (SVC-02)
+  const [status, setStatus] = useState(sp.get("status") || "");
   const dq = useDebounced(q);
   const { data, loading, error } = useApi("/quotations", { q: dq || undefined, status: status || undefined });
   return (
@@ -22,7 +23,7 @@ export default function Quotations() {
       <div className="mb-4 flex flex-wrap gap-3">
         <Input aria-label="Search quotations" placeholder="Search number or customer" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
         <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-52"
-          options={[{ value: "", label: "All statuses" }, { value: "draft,rejected", label: "Draft" }, { value: "pending_approval", label: "Waiting for approval" },
+          options={[{ value: "", label: "All statuses" }, { value: "draft,pending_approval,approved,sent", label: "Open" }, { value: "draft,rejected", label: "Draft" }, { value: "pending_approval", label: "Pending approval" },
             { value: "approved", label: "Approved, not sent" }, { value: "sent", label: "Sent" }, { value: "accepted", label: "Accepted" },
             { value: "lost,expired", label: "Lost or expired" }]} />
       </div>
@@ -31,7 +32,7 @@ export default function Quotations() {
         columns={[
           { key: "number", label: "No.", className: "whitespace-nowrap font-mono text-xs" },
           { key: "customer_name", label: "Customer" },
-          { key: "status", label: "Status", render: (x) => <span className="flex flex-wrap gap-1"><Status value={x.status} />{x.needs_approval && x.status === "draft" && <Badge tone="amber">needs approval</Badge>}</span> },
+          { key: "status", label: "Status", render: (x) => <span className="flex flex-wrap gap-1"><Status value={x.status} />{x.needs_approval && x.status === "draft" && <Badge tone="amber">approval not requested</Badge>}</span> },
           { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (x) => fmtMoney(x.total_minor, x.currency) },
           { key: "lead", label: "Lead time", render: (x) => (x.lead_time_days ? <span className="whitespace-nowrap">{`${x.lead_time_days} days`}</span> : "ex-stock") },
           { key: "valid_until", label: "Valid until", render: (x) => <span className="whitespace-nowrap">{x.valid_until ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(x.valid_until).slice(0, 10)}T00:00:00Z`)) : "-"}</span> },

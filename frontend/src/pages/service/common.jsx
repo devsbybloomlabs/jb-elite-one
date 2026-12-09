@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export const PRIORITIES = ["low", "normal", "high", "critical"];
+export const PRIORITY_OPTIONS = PRIORITIES.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) }));
 export const STATUSES = ["open", "triaged", "assigned", "in_progress", "on_hold", "resolved", "closed", "cancelled"];
 export const OPEN_STATUSES = ["open", "triaged", "assigned", "in_progress", "on_hold"];
 /** Mirrors backend modules/service/common.py TRANSITIONS (status -> statuses it may move to by hand). */

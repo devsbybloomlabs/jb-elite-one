@@ -59,8 +59,11 @@ def _iso_date(v: str | None, field: str) -> str:
 
 @router.get("/orders")
 async def list_orders(user: dict = Depends(require("logistics")), q: str | None = None, status: str | None = None,
-                      delayed: bool | None = None, limit: int = Query(300, le=1000)):
+                      delayed: bool | None = None, created_from: date | None = None, limit: int = Query(300, le=1000)):
     f = {**scope_filter(user), **search(q, "number", "customer_name", "customer_po")}
+    if created_from:  # Command Deck's "Sales this month" opens the orders it counted (SVC-02)
+        from app.core.dates import utc_midnight
+        f["created_at"] = {"$gte": utc_midnight(created_from)}
     if status:
         f["status"] = {"$in": status.split(",")}
     if delayed is not None:
