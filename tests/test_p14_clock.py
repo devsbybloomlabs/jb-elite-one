@@ -57,6 +57,7 @@ def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
         r = requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=h("finance"))
         assert r.status_code == 200 and r.content.startswith(b"\x89PNG")
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=h("rep.ph")).status_code == 403
+        assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/in", headers=me).status_code == 200  # their own
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/out", headers=h("finance")).status_code == 404
         # outside, but near: still names the office and says how far
         _, me2 = new_person(roles=("sales_rep",))

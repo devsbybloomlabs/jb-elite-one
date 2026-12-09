@@ -7,6 +7,7 @@ import { presencePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { PresenceCtx, STATE_LABEL } from "@/lib/presence";
 import { Avatar } from "@/components/feed/StoryCard";
+import PlaceButton from "@/components/PlaceButton";
 import InfoTip from "@/components/ui/InfoTip";
 
 const SHOWN = 8;
@@ -37,8 +38,9 @@ export default function WhosIn({ department, refreshKey }) {
                   {STATE_LABEL[p.state]}
                   {p.time_in ? ` · in at ${hhmm(p.time_in)}` : ""}
                   {p.time_out ? ` · out at ${hhmm(p.time_out)}` : ""}
-                  {p.accuracy_m != null ? <span className={p.accuracy_m > 150 ? "text-amber-300" : ""}>{` · ${Math.round(p.accuracy_m)} m`}</span> : null}
                 </span>
+                {p.geo && <PlaceButton geo={p.geo} who={p.name} when={`Clocked in ${hhmm(p.time_in)}`} title="Where they clocked in"
+                  photoUrl={p.photo ? presencePhotoUrl(p.id) : null} />}
               </span>
             </li>
           ))}

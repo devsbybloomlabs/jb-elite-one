@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
-import { api, fileUrl } from "@/lib/api";
+import { api, attendancePhotoUrl } from "@/lib/api";
+import PlaceButton from "@/components/PlaceButton";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -9,25 +10,20 @@ import { FormDialog, SectionTabs, useAction } from "@/components/biz";
 import { Route, Routes } from "react-router-dom";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
 
-/** P11.1: the geo-tagged clock-in photo and where it was taken, with its GPS accuracy. */
-function ClockProof({ rec }) {
+/** P11.1: the geo-tagged clock-in photo and where it was taken. The place opens an in-app map with the photo (P14B). */
+export function ClockProof({ rec, name }) {
   const photo = rec?.clock_in_photo;
   const geo = rec?.clock_in_geo;
   if (!photo && !geo) return <span className="text-white/40">-</span>;
-  const vague = geo?.accuracy_m > 150;
+  const url = photo && rec.id ? attendancePhotoUrl(rec.id, "in") : null;
   return (
     <span className="flex items-center gap-3" onClick={(e) => e.stopPropagation()} role="presentation">
-      {photo && (
-        <a href={fileUrl(photo.id)} target="_blank" rel="noreferrer" aria-label={`Open clock-in photo of ${rec.employee_name || "employee"}`}>
-          <img src={fileUrl(photo.id)} alt="" className="h-10 w-14 rounded-md object-cover" loading="lazy" />
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer" aria-label={`Open clock-in photo of ${name || rec.employee_name || "employee"}`}>
+          <img src={url} alt="" className="h-10 w-14 rounded-md object-cover" loading="lazy" />
         </a>
       )}
-      {geo && (
-        <a href={`https://www.openstreetmap.org/?mlat=${geo.lat}&mlon=${geo.lng}#map=17/${geo.lat}/${geo.lng}`} target="_blank" rel="noreferrer"
-           className={`text-xs hover:underline ${vague ? "text-amber-300" : "text-white/65"}`}>
-          {geo.lat.toFixed(4)}, {geo.lng.toFixed(4)} · {Math.round(geo.accuracy_m ?? 0)} m
-        </a>
-      )}
+      {geo && <PlaceButton geo={geo} photoUrl={url} who={name || rec.employee_name} when={`Clock-in ${timeOf(rec.time_in)}, ${rec.date}`} title="Where they clocked in" />}
     </span>
   );
 }
@@ -85,7 +81,7 @@ function Board() {
           { key: "status", label: "Status", render: (r) => <ST v={r.status} /> },
           { key: "in", label: "In", render: (r) => timeOf(r.record?.time_in) },
           { key: "out", label: "Out", render: (r) => timeOf(r.record?.time_out) },
-          { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r.record} /> },
+          { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r.record} name={r.name} /> },
           { key: "late", label: "Late", className: "text-right", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
           { key: "hours", label: "Hours", className: "text-right", render: (r) => r.record?.hours || "-" },
         ]} />

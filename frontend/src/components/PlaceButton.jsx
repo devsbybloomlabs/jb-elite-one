@@ -1,0 +1,81 @@
+/**
+ * A place line that opens the location inside the app (P14B): a Leaflet map with the pin, the GPS accuracy circle and
+ * the office or site outline, beside the photo taken there. Replaces the old links out to openstreetmap.org.
+ */
+import { lazy, Suspense, useState } from "react";
+import { MapPin } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/shadcn/dialog";
+import { accuracyNote, fmtDistance, placeLine } from "@/lib/place";
+
+const MapView = lazy(() => import("@/components/MapView"));
+
+const R = 111320; // metres per degree of latitude
+
+function extent(geo) {
+  const pts = [[geo.lat, geo.lng]];
+  const grow = (lat, lng, r) => {
+    const dLat = r / R, dLng = r / (R * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+    pts.push([lat + dLat, lng + dLng], [lat - dLat, lng - dLng]);
+  };
+  if (geo.accuracy_m) grow(geo.lat, geo.lng, Math.min(geo.accuracy_m, 2000));
+  const f = geo.fence;
+  if (f?.polygon?.length) f.polygon.forEach(([lng, lat]) => pts.push([lat, lng]));
+  else if (f?.lat != null && f.radius_m) grow(f.lat, f.lng, f.radius_m);
+  return pts;
+}
+
+export function LocationDialog({ open, onOpenChange, geo, photoUrl, title = "Where this was", who, when }) {
+  if (!geo) return null;
+  const f = geo.fence;
+  const acc = accuracyNote(geo);
+  const circles = [];
+  if (geo.accuracy_m) circles.push({ lat: geo.lat, lng: geo.lng, radius: geo.accuracy_m, color: "#F5A524", fill: 0.12 });
+  if (f && !f.polygon?.length && f.lat != null && f.radius_m) circles.push({ lat: f.lat, lng: f.lng, radius: f.radius_m, color: "#1F99DD", dashed: true });
+  const polygons = f?.polygon?.length ? [{ positions: f.polygon.map(([lng, lat]) => [lat, lng]) }] : [];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto border-white/10 bg-ink-800 text-white sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="text-white/60">
+            {[who, when, placeLine(geo), acc?.text].filter(Boolean).join(" · ")}
+          </DialogDescription>
+        </DialogHeader>
+        <div className={photoUrl ? "grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}>
+          <Suspense fallback={<div className="h-[360px] animate-pulse rounded-2xl bg-inset" />}>
+            <MapView label="Location map" height={360} bounds={extent(geo)}
+              markers={[{ key: "pin", lat: geo.lat, lng: geo.lng, color: "#1F99DD", radius: 9, ring: "#ffffff" }]}
+              circles={circles} polygons={polygons} />
+          </Suspense>
+          {photoUrl && (
+            <figure className="overflow-hidden rounded-2xl bg-black">
+              <img src={photoUrl} alt="Taken at this location" className="h-full max-h-[360px] w-full object-cover" />
+            </figure>
+          )}
+        </div>
+        <p className="text-[13px] text-white/60">
+          {f ? <>Dashed outline: {f.name}{geo.near_inside === false && geo.near_m != null ? `, ${fmtDistance(geo.near_m)} away` : ""}. </> : null}
+          {geo.accuracy_m ? "Amber circle: how far off the GPS fix could be." : "No accuracy was recorded for this fix."}
+        </p>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Button-styled place line. `photoUrl` shows the photo beside the map. */
+export default function PlaceButton({ geo, photoUrl, who, when, title, className = "", showAccuracy = true }) {
+  const [open, setOpen] = useState(false);
+  if (!geo || geo.lat == null) return null;
+  const acc = showAccuracy ? accuracyNote(geo) : null;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Show on map: ${placeLine(geo)}`}
+        className={`inline-flex max-w-full items-center gap-1 text-left text-[13px] text-white/55 hover:text-white ${className}`}>
+        <MapPin size={13} className="shrink-0" aria-hidden />
+        <span className="truncate">{placeLine(geo)}</span>
+        {acc && <span className={acc.vague ? "shrink-0 text-amber-300" : "shrink-0"}>· {acc.text.replace(" accuracy", "")}</span>}
+      </button>
+      {open && <LocationDialog open onOpenChange={setOpen} geo={geo} photoUrl={photoUrl} who={who} when={when} title={title} />}
+    </>
+  );
+}

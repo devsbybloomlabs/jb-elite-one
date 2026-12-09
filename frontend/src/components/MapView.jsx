@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMap } from "react-leaflet";
+import { Circle, CircleMarker, MapContainer, Polygon, Popup, TileLayer, useMap } from "react-leaflet";
 import L, { DARKEN_TILES, TILES_ATTRIBUTION, TILES_URL } from "@/lib/leaflet";
 
 function HeatLayer({ points }) {
@@ -26,18 +26,23 @@ function FitBounds({ bounds }) {
 }
 
 /**
- * markers: [{ key, lat, lng, color, radius, ring, popup }]; heat: [[lat, lng, weight]]; circles: [{ lat, lng, radius, color }]
+ * markers: [{ key, lat, lng, color, radius, ring, popup }]; heat: [[lat, lng, weight]]; circles: [{ lat, lng, radius, color,
+ * fill, dashed }] (radius in metres); polygons: [{ positions: [[lat, lng]], color }]; bounds: [[lat, lng]] overrides the
+ * auto fit (the in-app location dialog fits the fence and the accuracy circle, not just the pin).
  */
-export default function MapView({ markers = [], heat, circles = [], height = 480, label = "Map" }) {
+export default function MapView({ markers = [], heat, circles = [], polygons = [], bounds: fit, height = 480, label = "Map" }) {
   const pts = markers.filter((m) => m.lat != null && m.lng != null);
-  const bounds = pts.map((m) => [m.lat, m.lng]);
+  const bounds = fit || pts.map((m) => [m.lat, m.lng]);
   return (
     <div role="region" aria-label={label} className="relative isolate z-0 overflow-hidden rounded-2xl border border-white/10" style={{ height }}>
       <MapContainer center={[12.5, 112]} zoom={4} scrollWheelZoom preferCanvas style={{ height: "100%", width: "100%", background: "#0A0A0B" }}>
         <TileLayer url={TILES_URL} attribution={TILES_ATTRIBUTION} className={DARKEN_TILES ? "jb-dark-tiles" : undefined} />
         {heat && <HeatLayer points={heat} />}
         {circles.map((c, i) => (
-          <Circle key={`c${i}`} center={[c.lat, c.lng]} radius={c.radius} pathOptions={{ color: c.color || "#1F99DD", weight: 1, fillOpacity: 0.08 }} />
+          <Circle key={`c${i}`} center={[c.lat, c.lng]} radius={c.radius} pathOptions={{ color: c.color || "#1F99DD", weight: c.dashed ? 2 : 1, dashArray: c.dashed ? "6 6" : undefined, fillOpacity: c.fill ?? 0.08 }} />
+        ))}
+        {polygons.map((g, i) => (
+          <Polygon key={`g${i}`} positions={g.positions} pathOptions={{ color: g.color || "#1F99DD", weight: 2, dashArray: "6 6", fillOpacity: 0.08 }} />
         ))}
         {pts.map((m) => (
           <CircleMarker key={m.key} center={[m.lat, m.lng]} radius={m.radius || 7}

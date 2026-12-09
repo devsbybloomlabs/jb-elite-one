@@ -16,7 +16,8 @@ from app.core import approvals, audit, jobs, seq
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
-from app.core.rbac import require, scope_filter
+from app.core.auth import current_user
+from app.core.rbac import can, require, scope_filter
 from app.modules.common import ensure_company, out
 from app.core.dates import local_now, local_today, TZ
 from app.modules.hr.common import attendance_policy, get_employee, leave_types, month_bounds, parse_day, working_days
@@ -162,14 +163,20 @@ async def board(user: dict = Depends(require("hr")), on: str | None = None, comp
 
 
 @router.get("/attendance/{aid}/photo/{which}")
-async def attendance_photo(aid: str, which: str, user: dict = Depends(require("hr"))):
-    """The clock-in or clock-out photo of one attendance row, for HR and managers (P14B in-app map dialog)."""
+async def attendance_photo(aid: str, which: str, user: dict = Depends(current_user)):
+    """The clock-in or clock-out photo of one attendance row: HR and managers (in scope) and the person themselves."""
     if which not in ("in", "out"):
         raise HTTPException(404, "Photo not found")
-    a = await db.attendance.find_one({"_id": aid, **scope_filter(user)})
+    a = await db.attendance.find_one({"_id": aid})
     ref = (a or {}).get(f"clock_{which}_photo")
     if not ref:
         raise HTTPException(404, "Photo not found")
+    emp = await db.employees.find_one({"_id": a["employee_id"]}, {"user_id": 1})
+    if (emp or {}).get("user_id") != user["_id"]:
+        if not await can(user, "hr", "view"):
+            raise HTTPException(403, "You don't have view access to hr")
+        if await db.attendance.find_one({"_id": aid, **scope_filter(user)}, {"_id": 1}) is None:
+            raise HTTPException(404, "Photo not found")
     from app.core import files
     return Response(await files.read(ref["id"]), media_type=ref.get("content_type") or "image/jpeg",
                     headers={"Cache-Control": "private, max-age=300"})
