@@ -15,7 +15,8 @@ describe("home feed helpers", () => {
 
   test("where line shows accuracy and flags a vague fix", () => {
     expect(whereLine(null)).toBeNull();
-    expect(whereLine({ lat: 14.5, lng: 121, accuracy_m: 28, near: "Ayala Ave" })).toEqual({ text: "Near Ayala Ave · 28 m", vague: false });
+    expect(whereLine({ lat: 14.5, lng: 121, accuracy_m: 28, place: "Ayala Ave, Makati" })).toEqual({ text: "Ayala Ave, Makati · 28 m", vague: false });
+    expect(whereLine({ lat: 14.5, lng: 121, accuracy_m: 28, near: "JB Elite office" })?.text).toBe("14.5000, 121.0000 · 28 m");
     expect(whereLine({ lat: 14.5, lng: 121, accuracy_m: 400 })?.vague).toBe(true);
     expect(whereLine({ lat: 14.5, lng: 121 })?.text).toBe("14.5000, 121.0000");
   });

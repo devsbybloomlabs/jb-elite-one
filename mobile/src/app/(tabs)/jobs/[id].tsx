@@ -1,5 +1,6 @@
 // MOB-03 work order: customer, site, machine and problem; en route; check-in with GPS and a photo; the after-work
 // report. Every write goes through the offline queue, so a job still works with no signal (MOB-05).
+import { OfflineNote } from "@/features/home/components";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -93,6 +94,7 @@ export default function JobDetail() {
         <Pill value={status} />
       </Row>
       <P muted>{when(data.scheduled_start)}</P>
+      <OfflineNote offline={data.report?.offline ?? data.checkin?.offline} />
 
       <Card>
         <H2>{data.customer?.name || data.customer_name}</H2>
@@ -154,7 +156,7 @@ function QueueList({ steps, onAction }: { steps: OutboxItem[]; onAction: (n: Not
             </P>
             {item.status === "parked" ? (
               <Row>
-                <Button title="Try again" variant="ghost" label={`Try ${item.label} again`} onPress={() => outbox.retry(item.id)} />
+                {item.conflict ? null : <Button title="Try again" variant="ghost" label={`Try ${item.label} again`} onPress={() => outbox.retry(item.id)} />}
                 <Button title="Remove" variant="danger" label={`Remove ${item.label}`}
                   onPress={async () => { await outbox.remove(item.id); onAction({ tone: "info", text: `${item.label} removed` }); }} />
               </Row>

@@ -24,7 +24,7 @@ export default function Sync() {
           {i.error ? <P>{i.error}</P> : null}
           {i.status !== "sending" ? (
             <Row>
-              <Button title="Retry" variant="ghost" label={`Retry ${i.label}`} onPress={() => void outbox.retry(i.id)} />
+              {i.conflict ? null : <Button title="Retry" variant="ghost" label={`Retry ${i.label}`} onPress={() => void outbox.retry(i.id)} />}
               <Button title="Remove" variant="danger" label={`Remove ${i.label}`} onPress={() => void outbox.remove(i.id)} />
             </Row>
           ) : null}

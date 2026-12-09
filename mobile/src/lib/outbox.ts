@@ -14,7 +14,12 @@
  *  - waiting:  no connection, an expired session, or a server error (5xx); retried with backoff
  *  - parked:   the server refused it (4xx), it failed `MAX_FAILURES` times, or its photo is gone from the phone. It stays
  *              on the Sync screen with the reason until the user retries or removes it; items queued after it for the
- *              same record wait behind it.
+ *              same record wait behind it. A 200 whose answer holds `conflict` (the write came too late to fit, e.g. the day
+ *              was already closed) is parked the same way with the server's plain reason: the record is kept on the
+ *              server, but the person must see why.
+ *
+ * Every write also carries `captured_at`, the time it was queued on the phone (P20), so the server records when it
+ * happened and not when it arrived. Sent as a JSON field, or a multipart field for forms.
  *
  * A step can depend on an earlier one (`after`): its path holds `{id}`, filled from the earlier step's answer once that
  * is sent (an offline "create claim" followed by "submit it").
@@ -40,10 +45,12 @@ export type OutboxItem = {
   failures?: number;     // server errors and timeouts in a row (not "offline"); parks the item at MAX_FAILURES
   user_id?: string;      // the user whose session queued it
   after?: string;        // an earlier item's id: its answer's `id` replaces `{id}` in `path`
+  captured_at?: string;  // when the person did it (device time, ISO with offset); sent as `captured_at` so a late send keeps it
+  conflict?: boolean;    // parked because the server accepted it but said it no longer fits (200 with `conflict`)
 };
 
 export type OutboxInput = { label: string; group?: string; method?: string; path: string; json?: unknown; form?: Multipart;
-  after?: string };
+  after?: string; stamp?: boolean /* false: needs live server state (approvals, consent); no captured_at */ };
 
 type Transport = (path: string, opts?: RequestOpts) => Promise<{ data: any; status: number; replay: boolean }>;
 type Listener = (items: OutboxItem[]) => void;
@@ -53,6 +60,14 @@ const MAX_BACKOFF_MS = 5 * 60_000;
 export const MAX_FAILURES = 8;
 export const SESSION_EXPIRED = "Sign in again to send this";
 export const FILE_GONE = "The photo or recording for this is no longer on the phone. Remove it and add it again.";
+
+/** The device time with its UTC offset, e.g. 2026-12-09T14:05:12+08:00 (the server needs the offset to place it). */
+export function isoWithOffset(ms: number): string {
+  const off = -new Date(ms).getTimezoneOffset();
+  const p = (n: number) => String(Math.abs(n)).padStart(2, "0");
+  const local = new Date(ms + off * 60_000).toISOString().slice(0, 19);
+  return `${local}${off >= 0 ? "+" : "-"}${p(Math.trunc(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`;
+}
 
 export function uuid(): string {
   const c = (globalThis as any).crypto;
@@ -158,7 +173,8 @@ export class Outbox {
     }
     const item: OutboxItem = { id: uuid(), label: input.label, group: input.group, method: input.method || "POST",
       path: input.path, json: input.json, form, status: "waiting", attempts: 0, created_at: new Date(this.now()).toISOString(),
-      user_id: this.owner || undefined, after: input.after };
+      user_id: this.owner || undefined, after: input.after,
+      captured_at: input.stamp === false ? undefined : isoWithOffset(this.now()) };
     this.items.push(item);
     await this.save();
     this.emit();
@@ -249,6 +265,16 @@ export class Outbox {
     }
   }
 
+  /** The request body with `captured_at` added (a JSON object field, or a multipart field). */
+  private body(item: OutboxItem): { json?: unknown; form?: Multipart } {
+    const at = item.captured_at;
+    if (!at) return { json: item.json, form: item.form };
+    if (item.form) return { form: { ...item.form, captured_at: at } };
+    if (item.json === undefined || item.json === null) return { json: { captured_at: at } };
+    if (typeof item.json === "object" && !Array.isArray(item.json)) return { json: { captured_at: at, ...(item.json as object) } };
+    return { json: item.json };
+  }
+
   private async loop() {
     for (;;) {
       const item = this.next();
@@ -268,13 +294,21 @@ export class Outbox {
       item.attempts += 1;
       this.emit();
       try {
-        const res = await this.transport(item.path, { method: item.method, json: item.json, form: item.form,
+        const res = await this.transport(item.path, { method: item.method, ...this.body(item),
           headers: { "Idempotency-Key": item.id } });
-        item.status = "sent";
         item.response = res.data;
-        item.error = undefined;
-        this.resolveDependents(item);
-        await this.cleanup(item);
+        const conflict = (res.data as { conflict?: unknown } | null | undefined)?.conflict;
+        if (conflict) {
+          // accepted, but it no longer fits: the server keeps the record, the person sees why on the Sync screen
+          item.conflict = true;
+          this.park(item, typeof conflict === "string" ? conflict : "This no longer fits the record as it is now. Remove it.");
+          await this.cleanup(item);
+        } else {
+          item.status = "sent";
+          item.error = undefined;
+          this.resolveDependents(item);
+          await this.cleanup(item);
+        }
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           // the session expired: keep the item exactly as it was and stop until the same user signs in again
@@ -336,7 +370,7 @@ export class Outbox {
   /** Try a parked or waiting item again now (same Idempotency-Key: the server keeps only successes). */
   async retry(id: string) {
     const item = this.items.find((i) => i.id === id);
-    if (!item || item.status === "sending" || item.status === "sent") return;
+    if (!item || item.status === "sending" || item.status === "sent" || item.conflict) return; // a conflict is already on the server: only Remove
     item.status = "waiting";
     item.next_at = undefined;
     item.failures = 0;

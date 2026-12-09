@@ -13,6 +13,7 @@ import { colors, radius, space } from "@/lib/theme";
 import { useApi } from "@/lib/useApi";
 import { CaptureError, currentPosition, takePhoto } from "@/features/field/capture";
 import { noticeFor, Notice } from "@/features/field/notices";
+import { OfflineNote } from "@/features/home/components";
 import { usePending } from "@/features/field/pending";
 import { formatWhen, overlayVisit, siteNote, STATUS_LABEL, validateCancelReason, validateNotes, Visit, visitGroup } from "@/features/field/visit";
 
@@ -142,6 +143,7 @@ export default function VisitDetail() {
           <Pill value={STATUS_LABEL[status] ?? status} />
         </Row>
         <P muted>{`Planned ${formatWhen(v.planned_at)}`}</P>
+        <OfflineNote offline={v.checkin?.offline ?? v.offline} />
         {v.purpose ? <P>{v.purpose}</P> : null}
 
         {visit.stale ? <Banner tone="warn">Offline. Showing this visit as it was at your last sync.</Banner> : null}
@@ -153,7 +155,7 @@ export default function VisitDetail() {
             <P style={{ color: colors.danger, fontWeight: "700" }}>{`${p.label} was not accepted`}</P>
             <P>{p.error || "The server refused this change."}</P>
             <Row style={{ flexWrap: "wrap" }}>
-              <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />
+              {p.conflict ? null : <Button title="Try again" variant="ghost" onPress={() => void outbox.retry(p.id)} />}
               <Button title="Remove" variant="danger" onPress={() => void outbox.remove(p.id)} />
             </Row>
           </Card>

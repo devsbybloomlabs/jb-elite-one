@@ -199,3 +199,31 @@ test("removing a step removes the steps that depend on it", async () => {
   await box.remove(create.id);
   expect(box.list()).toHaveLength(0);
 });
+
+// P20: every field write carries the time it was done, and a 200 with `conflict` parks instead of vanishing.
+test("captured_at is stamped at enqueue and sent in JSON and multipart bodies, not on opt-out writes", async () => {
+  let online = false;
+  const { box, calls, advance } = setup(async () => { if (!online) throw new NetworkError("offline"); return ok(); });
+  const a = await box.submit({ label: "Clock", path: "/clock", json: { action: "out" } }, 50);
+  const b = await box.submit({ label: "Story", path: "/story", form: { body: "hi" } }, 50);
+  const c = await box.submit({ label: "Approve", path: "/decide", json: { approve: true }, stamp: false }, 50);
+  expect(a.captured_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+  expect(c.captured_at).toBeUndefined();
+  online = true;
+  advance(60 * 60_000); // sent an hour later: still carries the time it was queued
+  await box.flush();
+  const sent = calls.slice(-3);
+  expect(sent[0].opts.json).toEqual({ captured_at: a.captured_at, action: "out" });
+  expect(sent[1].opts.form).toEqual({ body: "hi", captured_at: b.captured_at });
+  expect(sent[2].opts.json).toEqual({ approve: true });
+});
+
+test("a 200 with a conflict parks the item with the reason and cannot be retried", async () => {
+  const { box } = setup(async () => ok({ id: "x", conflict: "HR already closed your day" }));
+  const r = await box.submit({ label: "Clock out", path: "/clock" });
+  expect(r.status).toBe("parked");
+  expect(r.error).toBe("HR already closed your day");
+  expect(box.parkedCount()).toBe(1);
+  await box.retry(r.id);
+  expect(box.list()[0].status).toBe("parked");
+});

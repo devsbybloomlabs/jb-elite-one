@@ -5,12 +5,14 @@ import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "r
 import { router } from "expo-router";
 import { API } from "@/lib/config";
 import { getToken } from "@/lib/api";
-import { outbox } from "@/lib/outbox";
+import { outbox, type OutboxItem } from "@/lib/outbox";
+import { useOutboxItems } from "@/features/jobs/useOutboxItems";
 import { colors, space } from "@/lib/theme";
 import { currentPosition, lastKnown, takePhoto } from "@/features/field/capture";
 import type { FilePart } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { noticeFor, type Notice } from "@/features/field/notices";
+import { applyPendingClock, applyPendingItinerary, offlineNote, WAITING, type OfflineInfo } from "./offline";
 import { hashQuery, hhmm, initials, insertTag, timeAgo, verb, visibleTags, whereLine, type Post } from "./feed";
 
 export function Avatar({ name, size = 40 }: { name?: string | null; size?: number }) {
@@ -50,10 +52,23 @@ export function TileBand({ tiles, canSales }: { tiles: Tiles; canSales: boolean 
 
 export type Clock = { has_employee: boolean; time_in?: string | null; time_out?: string | null; status?: string | null;
   photo_required?: boolean; geo?: { lat: number; lng: number; accuracy_m?: number | null } | null;
-  privacy?: { version: string; text: string; accepted: boolean } };
+  privacy?: { version: string; text: string; accepted: boolean }; offline?: OfflineInfo };
+
+/** The small "Sent offline, delivered 11:40 AM" line under a record that arrived late (P20). Nothing for a live one. */
+export function OfflineNote({ offline }: { offline?: OfflineInfo }) {
+  const text = offlineNote(offline);
+  return text ? <Text style={st.meta} accessibilityLabel={text}>{text}</Text> : null;
+}
+
+/** The "Waiting to send" chip for work that is still on this phone. */
+export function WaitingChip() {
+  return <Text style={[st.meta, { color: colors.warn, fontWeight: "700" }]}>{WAITING}</Text>;
+}
 
 /** Clock in or out with the phone's position; goes through the offline queue so it is never lost. */
-export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void }) {
+export function ClockBand({ clock: served, onDone }: { clock: Clock; onDone: () => void }) {
+  const queued = useOutboxItems();
+  const { clock, waiting } = applyPendingClock(served, queued); // a queued clock-in or clock-out shows at once
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [photo, setPhoto] = useState<FilePart | null>(null);
@@ -91,6 +106,7 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
       <Text style={st.h}>Attendance</Text>
       <Text style={[st.big, { marginTop: space(2) }]}>{clock.time_in ? hhmm(clock.time_out || clock.time_in) : "Not clocked in"}</Text>
       <Text style={st.meta}>{clock.status === "leave" ? "You are on leave today" : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}` : clock.time_in ? "Clocked in" : "Clock in to start your day"}</Text>
+      {waiting ? <WaitingChip /> : <OfflineNote offline={clock.offline} />}
       {acc != null ? <Text style={[st.meta, acc > 150 && { color: colors.warn }]}>{`Location accuracy ${acc} m`}</Text> : null}
       <Text style={st.meta}>Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</Text>
       {clock.privacy && !clock.privacy.accepted ? (
@@ -109,7 +125,10 @@ export function ClockBand({ clock, onDone }: { clock: Clock; onDone: () => void 
 
 export type Stop = { type: string; id: string; title: string; at?: string | null; done: boolean };
 
-export function Itinerary({ items, done }: { items: Stop[]; done: number }) {
+export function Itinerary({ items: served, done: servedDone }: { items: Stop[]; done: number }) {
+  const queued = useOutboxItems();
+  const { stops: items, done: nowDone, waiting } = applyPendingItinerary(served, queued); // finished while offline: ticked at once
+  const done = Math.max(servedDone, nowDone);
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 6);
   return (
@@ -122,7 +141,7 @@ export function Itinerary({ items, done }: { items: Stop[]; done: number }) {
           <View style={[st.dot, it.done && { backgroundColor: colors.blue, borderColor: colors.blue }]} />
           <View style={{ flex: 1 }}>
             <Text style={[st.body, it.done && { color: colors.muted, textDecorationLine: "line-through" }]} numberOfLines={2}>{it.title}</Text>
-            <Text style={st.meta}>{`${it.type === "visit" ? "Visit" : "Task"}${it.at ? ` · ${hhmm(it.at)}` : ""}`}</Text>
+            <Text style={st.meta}>{`${it.type === "visit" ? "Visit" : "Task"}${it.at ? ` · ${hhmm(it.at)}` : ""}${waiting.has(`${it.type}-${it.id}`) ? ` · ${WAITING}` : ""}`}</Text>
           </View>
         </Pressable>
       ))}
@@ -278,7 +297,7 @@ export function WhosIn() {
   );
 }
 
-export function StoryCard({ post }: { post: Post }) {
+export function StoryCard({ post, queued }: { post: Post; queued?: OutboxItem }) {
   const where = whereLine(post.geo ?? null);
   const v = verb(post.kind);
   const img = (post.attachments || []).find((a) => (a.content_type || "").startsWith("image/"));
@@ -294,6 +313,22 @@ export function StoryCard({ post }: { post: Post }) {
         </View>
         <Text style={st.meta}>{`${post.visibility === "private" ? "Private · " : post.visibility === "team" ? "Team · " : ""}${timeAgo(post.at)}`}</Text>
       </View>
+      {queued ? <WaitingChip /> : <OfflineNote offline={post.offline} />}
+      {queued?.status === "parked" ? (
+        <View style={{ gap: space(1) }}>
+          <Text style={[st.meta, { color: colors.danger }]}>{queued.error || "The server did not accept this."}</Text>
+          <View style={{ flexDirection: "row", gap: space(3) }}>
+            {queued.conflict ? null : (
+              <Pressable accessibilityRole="button" accessibilityLabel="Try sending again" onPress={() => void outbox.retry(queued.id)} style={st.chip}>
+                <Text style={st.chipText}>Retry</Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" accessibilityLabel="Remove this post" onPress={() => void outbox.remove(queued.id)} style={st.chip}>
+              <Text style={st.chipText}>Remove</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       {post.title ? <Text style={[st.body, { fontWeight: "700", fontSize: 16 }]}>{post.title}</Text> : null}
       {post.body ? <Text style={st.body}>{post.body}</Text> : null}
       {(post.report?.fields || []).map((f) => (

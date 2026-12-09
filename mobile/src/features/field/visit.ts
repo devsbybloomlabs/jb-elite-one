@@ -10,12 +10,13 @@ export type Visit = {
   status: "planned" | "checked_in" | "completed" | "cancelled" | string;
   planned_at?: string | null;
   purpose?: string | null;
-  checkin?: { at?: string; distance_m?: number | null; in_radius?: boolean | null; radius_m?: number; accuracy_m?: number | null } | null;
+  checkin?: { offline?: { captured_at?: string; received_at?: string } | null; at?: string; distance_m?: number | null; in_radius?: boolean | null; radius_m?: number; accuracy_m?: number | null } | null;
   notes?: string | null;
   recording?: unknown;
   minutes?: { summary?: string } | null;
   minutes_status?: string;
   cancel_reason?: string | null;
+  offline?: { captured_at?: string; received_at?: string; flags?: string[] } | null; // P20: sent offline, delivered later
 };
 
 export type PendingWrite = Pick<OutboxItem, "id" | "label" | "path" | "status" | "error" | "json">;
