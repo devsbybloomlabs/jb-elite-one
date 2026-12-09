@@ -1,6 +1,7 @@
 """P21: the one registry behind every first screen, the lead studio and the period summaries.
 
-A section is a named number ("figure") or a short list of things that need the person ("needs"), built by a function
+A section is a named number ("figure"), a short list of things that need the person ("needs") or a titled card of rows
+("list": {items: [{key, title, detail, meta, badge, tone, link}], empty, more_link}), built by a function
 that reads the same queries the module pages use. Each section names the module and action it needs, so a person only
 ever sees what they could open, and the AI never writes a number: it can only pick section keys.
 
@@ -22,7 +23,7 @@ Builder = Callable[[dict, date], Awaitable[dict | list | None]]
 class Section:
     key: str
     label: str
-    kind: str  # "figure" | "needs"
+    kind: str  # "figure" | "needs" | "list"
     module: str
     action: str = "view"
     build: Builder | None = None
@@ -35,8 +36,8 @@ SECTIONS: dict[str, Section] = {}
 
 def section(key: str, label: str, kind: str, module: str, action: str = "view", help: str = "",
             keywords: tuple[str, ...] = ()):
-    if kind not in ("figure", "needs"):
-        raise ValueError("kind must be figure or needs")
+    if kind not in ("figure", "needs", "list"):
+        raise ValueError("kind must be figure, needs or list")
 
     def wrap(fn: Builder) -> Builder:
         SECTIONS[key] = Section(key, label, kind, module, action, fn, help, keywords)
@@ -93,13 +94,27 @@ def _load():
 
 
 # ---------- role screens ----------
-# figures: at most 4; needs: merged and capped at 3 items; shortcuts: {key, label, link | action, module, action}
+# figures: at most 4; needs: merged and capped at 3 items; lists: cards in order;
+# shortcuts: {key, label, link | do, module, action, resolve}
 Shortcut = dict
 
 
 def shortcut(key: str, label: str, module: str | None, action: str = "view", link: str | None = None,
-             do: str | None = None) -> Shortcut:
-    return {"key": key, "label": label, "module": module, "perm": action, "link": link, "do": do}
+             do: str | None = None, q: str | None = None, resolve: str | None = None) -> Shortcut:
+    """resolve names a function in RESOLVERS that returns the link for this person today (None hides the shortcut),
+    e.g. "check in to my next visit"."""
+    return {"key": key, "label": label, "module": module, "perm": action, "link": link, "do": do, "q": q,
+            "resolve": resolve}
+
+
+RESOLVERS: dict[str, Callable[[dict, date], Awaitable[str | None]]] = {}
+
+
+def resolver(name: str):
+    def wrap(fn):
+        RESOLVERS[name] = fn
+        return fn
+    return wrap
 
 
 DEFAULT_SCREEN = {
@@ -111,12 +126,24 @@ DEFAULT_SCREEN = {
                   shortcut("search", "Search", None, do="search")],
 }
 
-# Filled in by the role phases (A: reps, B: department heads, C: HR); a role with no entry gets DEFAULT_SCREEN.
+# Filled in by the role phases (A: reps, B: department heads, C: HR) from their own section files with
+# `register_screen(...)`, so parallel phases never edit one shared dict. A role with no entry gets DEFAULT_SCREEN.
 SCREENS: dict[str, dict] = {}
-ROLE_ORDER: list[str] = []  # which role's screen wins when a person holds several (first match)
+ROLE_ORDER: list[str] = []  # which role's screen wins when a person holds several (lower priority first)
+_PRIORITY: dict[str, int] = {}
+
+
+def register_screen(roles: tuple[str, ...] | list[str], screen: dict, priority: int = 50):
+    """Give these roles a first screen. A person holding several roles gets the screen with the lowest priority
+    number (leads before their staff roles: CEO 0, department heads 10, HR 20, staff 50)."""
+    for r in roles:
+        SCREENS[r] = screen
+        _PRIORITY[r] = priority
+    ROLE_ORDER[:] = sorted(SCREENS, key=lambda r: (_PRIORITY.get(r, 50), r))
 
 
 def screen_for(user: dict) -> tuple[str | None, dict]:
+    _load()
     roles = user.get("role_ids") or []
     for r in ROLE_ORDER:
         if r in roles and r in SCREENS:

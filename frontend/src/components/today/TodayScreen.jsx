@@ -1,5 +1,6 @@
 /**
- * A role's first screen (P21): today's few numbers, at most three things that need you, then shortcuts. Everything
+ * A role's first screen (P21): today's few numbers, at most three things that need you, shortcuts, then the role's
+ * cards (lists). Everything
  * comes from `GET /api/today` (the section registry), so the numbers match Command Deck and Scoreboard.
  */
 import { useApi } from "@/lib/useApi";
@@ -7,6 +8,7 @@ import { useLive } from "@/lib/live";
 import { FigureRow } from "./TodayFigure";
 import NeedsYou from "./NeedsYou";
 import Shortcuts from "./Shortcuts";
+import { TodayLists } from "./TodayList";
 
 export const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
 
@@ -19,19 +21,21 @@ export function TodaySkeleton() {
   );
 }
 
-export default function TodayScreen({ path = "/today", intro, children, before }) {
+export default function TodayScreen({ path = "/today", intro, children, before, header, live = ["approval", "task", "visit"] }) {
   const { data: d, error, reload } = useApi(path);
-  useLive(["approval", "task", "visit"], () => reload?.());
+  useLive(live, () => reload?.());
   if (error) return <div role="alert" className="card p-6 text-sm text-white/70">{error}</div>;
   if (!d) return <TodaySkeleton />;
   return (
     <div className="space-y-5 sm:space-y-8" data-testid="today-screen">
-      <p className="text-[15px] leading-snug text-white/60">{intro ?? `${dayName(d.date)}.`}</p>
+      {header?.(d)}
+      <p className="text-[15px] leading-snug text-white/60">{intro ?? `${dayName(d.date)}.${d.intro ? ` ${d.intro}` : ""}`}</p>
       {before}
       <FigureRow figures={d.figures} />
       <NeedsYou items={d.needs} more={Math.max(0, (d.needs_total || 0) - (d.needs?.length || 0))} moreLink="/approvals" />
-      {children}
       <Shortcuts items={d.shortcuts} />
+      <TodayLists lists={d.lists} />
+      {children}
     </div>
   );
 }

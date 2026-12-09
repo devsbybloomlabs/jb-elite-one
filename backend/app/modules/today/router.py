@@ -24,10 +24,21 @@ async def assemble(user: dict, screen: dict) -> dict:
                 seen.add(it["key"])
                 needs.append({**it, "section": s["key"]})
     needs.sort(key=lambda it: it.get("urgency", 5))
-    shortcuts = [{k: v for k, v in sc.items() if k != "perm"} for sc in screen.get("shortcuts", [])
-                 if sc["module"] is None or await can(user, sc["module"], sc.get("perm") or "view")]
-    return {"date": day.isoformat(), "title": screen.get("title", "Today"), "figures": figures,
-            "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "shortcuts": shortcuts}
+    lists = await registry.build(user, screen.get("lists", []), day)
+    shortcuts = []
+    for sc in screen.get("shortcuts", []):
+        if sc["module"] is not None and not await can(user, sc["module"], sc.get("perm") or "view"):
+            continue
+        out = {k: v for k, v in sc.items() if k not in ("perm", "resolve")}
+        if sc.get("resolve"):
+            fn = registry.RESOLVERS.get(sc["resolve"])
+            out["link"] = await fn(user, day) if fn else None
+            if not out["link"]:
+                continue
+        shortcuts.append(out)
+    return {"date": day.isoformat(), "title": screen.get("title", "Today"), "intro": screen.get("intro"),
+            "figures": figures, "needs": needs[:NEEDS_MAX], "needs_total": len(needs), "lists": lists,
+            "shortcuts": shortcuts}
 
 
 @router.get("")
@@ -37,7 +48,7 @@ async def today(user: dict = Depends(current_user)):
 
 
 @router.get("/sections")
-async def sections(user: dict = Depends(current_user), kind: str | None = Query(None, pattern="^(figure|needs)$")):
+async def sections(user: dict = Depends(current_user), kind: str | None = Query(None, pattern="^(figure|needs|list)$")):
     """The sections this person may see (for the lead studio's chips and tests)."""
     return {"items": [{"key": s.key, "label": s.label, "kind": s.kind, "module": s.module, "help": s.help}
                       for s in await registry.visible(user, kind)]}
