@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useRiseSelf } from "@/lib/motion";
@@ -10,6 +10,47 @@ import { label as nice } from "@/components/biz";
 import { filterParams, pctText, php } from "./util";
 import InfoTip from "@/components/ui/InfoTip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
+import { useSpotlight } from "@/components/ui/motion/Spotlight";
+import CountUp from "@/components/ui/motion/CountUp";
+
+// the dotted office map is its own chunk, loaded only when the full Command Deck opens
+const WorldMap = lazy(() => import("@/components/ui/motion/WorldMap"));
+// PLACEHOLDER: office points. Makati, Singapore and Bangkok are where the seeded field data sits; the US office city is
+// not known yet (docs/CLIENT-BLOCKERS.md), so it is pinned at Los Angeles until the client confirms.
+const OFFICES = [
+  { key: "PH", label: "PH", name: "Philippines (head office)", company: "JBE-PH", lat: 14.55, lng: 121.02 },
+  { key: "SG", label: "SG", name: "Singapore", company: "JBE-SG", lat: 1.35, lng: 103.82 },
+  { key: "TH", label: "TH", name: "Thailand", company: "JBE-TH", lat: 13.75, lng: 100.52 },
+  { key: "US", label: "US", name: "United States", company: "JBE-US", lat: 34.05, lng: -118.24 },
+];
+
+/** The four offices on a dotted map with lines drawing in from head office (World Map). */
+function Offices({ companies }) {
+  const shown = OFFICES.filter((o) => !companies?.length || companies.includes(o.company));
+  return (
+    <section className="card p-5" aria-label="Our offices">
+      <div className="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_14rem]">
+        <div className="lg:col-start-2 lg:row-start-1">
+          <h2 className="card-title">Our offices</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {shown.map((o) => (
+              <li key={o.key} className="flex items-center gap-2.5">
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-jb" />
+                <span className="min-w-0 flex-1 text-white/85">{o.name}</span>
+                <span className="text-xs tabular-nums text-white/45">{o.company}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="mx-auto aspect-[800/434] w-full max-w-[640px] lg:col-start-1 lg:row-start-1">
+          <Suspense fallback={null}>
+            <WorldMap places={shown} links={shown.filter((o) => o.key !== "PH").map((o) => ["PH", o.key])} />
+          </Suspense>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export const EMPTY_FILTERS = { period: "month", start: "", company_id: "", country: "", department: "", supplier: "", product_line: "" };
 
@@ -56,18 +97,19 @@ function HeadCard({ h, index = 0, from }) {
   const link = to && can(to.split("/")[1].split("?")[0]) ? to : null;
   const floor = h.target_kind === "floor";
   const ratio = h.target_minor ? Math.min(1, Math.max(0, h.value_minor / h.target_minor)) : null;
+  const spot = useSpotlight();  // a soft JB blue light under the pointer, dark mode only
   return (
-    <div ref={riseRef} className="card relative p-4" data-testid={`headline-${h.key}`} data-metric="">
+    <div ref={riseRef} className="card jb-spotlight relative p-4" data-testid={`headline-${h.key}`} data-metric="" {...spot}>
       <div className="flex items-start justify-between gap-2">
         <p className="flex items-center gap-1 text-xs text-white/50">{link ? <Link to={link} className="after:absolute after:inset-0 hover:underline">{h.label}</Link> : h.label}<span className="relative z-10"><InfoTip label={h.label} size={12} /></span></p>
         {h.delta_pct != null && (
           <Badge tone={h.delta_pct >= 0 ? "green" : "amber"}>{h.delta_pct >= 0 ? "+" : ""}{h.delta_pct}% vs {floor ? "floor" : "target"}</Badge>
         )}
       </div>
-      <p className="mt-2 text-2xl font-bold tabular-nums">{php(h.value_minor)}</p>
+      <p className="mt-2 text-2xl font-bold tabular-nums"><CountUp value={php(h.value_minor)} /></p>
       {ratio != null && !floor && (
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
-          <div className="h-full rounded-full bg-jb" style={{ width: `${Math.max(2, ratio * 100)}%` }} />
+          <div className="jb-bar-grow h-full rounded-full bg-jb" style={{ width: `${Math.max(2, ratio * 100)}%` }} />
         </div>
       )}
       <dl className="mt-2 grid grid-cols-2 gap-x-2 text-xs">
@@ -278,6 +320,7 @@ export default function CeoView({ filters }) {
         <Operations ops={data.operations} />
         <Performance p={data.performance} />
       </div>
+      <Offices companies={fa.companies} />
     </div>
   );
 }
