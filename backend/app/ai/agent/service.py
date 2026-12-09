@@ -162,6 +162,20 @@ async def _find_colleague(user: dict, name: str) -> dict | None:
     return found[0] if len(found) == 1 else None
 
 
+async def _find_customer(user: dict, name: str) -> dict | None:
+    """A customer name the person typed to the one record it means, within the companies they can see."""
+    f = {"name": {"$regex": f"^{re.escape(name)}", "$options": "i"}}
+    mine = user.get("company_ids") or []
+    if "*" not in mine:
+        f["company_id"] = {"$in": mine}
+    found = await db.customers.find(f, {"code": 1, "name": 1}).sort("name", 1).to_list(5)
+    if not found:
+        f["name"] = {"$regex": re.escape(name), "$options": "i"}
+        found = await db.customers.find(f, {"code": 1, "name": 1}).sort("name", 1).to_list(5)
+    exact = [c for c in found if c["name"].lower() == name.lower()]
+    return (exact or found or [None])[0]
+
+
 def _last_intent(session: dict) -> str | None:
     """The intent of the previous answer, so "and February?" continues it."""
     for t in reversed(session.get("turns") or []):
@@ -205,6 +219,22 @@ async def _mock_step(app, user, token, session, w: dict, by_route: dict, steps: 
             return
         w["args"]["body"]["assignee_id"] = who["_id"]
         w["label"] = w["label"].replace(f" for {w['assignee']}", f" for {who.get('name')}")
+    if w.get("customer"):
+        cust = await _find_customer(user, w["customer"])
+        if not cust:
+            steps.append({**_step(tool, w["args"], ok=False), "label": w["label"], "intent": w.get("intent"),
+                          "error": f"I couldn't find a customer called {w['customer']} among the customers you can see. Check the name in Deal Room."})
+            return
+        w["args"]["code"] = cust["code"]
+        w["label"] = f"Customer record for {cust['name']}"
+    if w.get("also") and w.get("answer"):  # a second read the answer needs (e.g. invoices for shipped orders)
+        path, args = w["also"]
+        extra_tool = by_route.get(("GET", path))
+        extra = None
+        if extra_tool:
+            res = await executor.run(app, token, extra_tool, dict(args))
+            extra = res["data"] if res.get("ok") else None
+        w["answer"] = (lambda d, _a=w["answer"], _x=extra: _a(d, also=_x))
     step = await _do_tool(app, user, token, session, tool, w["args"], written=w.get("answer"),
                           label=w.get("label") if tool.write else None)
     if w.get("label") and not tool.write:

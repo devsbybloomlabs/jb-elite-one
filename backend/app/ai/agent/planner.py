@@ -23,6 +23,10 @@ NOT_HERE = [
 ]
 TASK = re.compile(r"(?:create|add|make|new|set up)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:high priority\s+)?task\s*(?:for|to|called|named|:|-)?\s*(.+)", re.I)
 REMIND = re.compile(r"remind me to\s+(.+)", re.I)
+DRAFT = re.compile(r"^\s*(?:please\s+|can you\s+|could you\s+|help me\s+)?(?:draft|write|compose|prepare|email|message)\b\s*"
+                   r"(?:me\s+)?(?:an?\s+|the\s+)?(?:(follow.?up|reply|email|message|note|letter|thank.?you)\s*(?:email|message|note)?\s*)?"
+                   r"(?:to|for)?\s*(.+?)(?:\s+(?:about|on|regarding|re)\s+(.+?))?\s*[.?!]?$", re.I)
+VAGUE = re.compile(r"^\s*(show me |open |what about |and )?(the )?(biggest|largest|smallest|top|first|last|that|this) ?(one)?\s*\??\s*$", re.I)
 HOWTO = re.compile(r"\b(how (do|can|should) i|where (do|can) i|help with|what does|how to)\b", re.I)
 
 
@@ -74,6 +78,12 @@ def plan(message: str, last_intent: str | None = None) -> list[dict]:
                  + (f", due {P.day(due)}" if due else ""))
         return [{"method": "POST", "path": "/comms/tasks", "args": {"body": body}, "write": True, "label": label,
                  "assignee": who}]
+    m = DRAFT.search(text)
+    if m and m.group(2) and not re.search(r"\b(task|leave)\b", low):
+        return [{"say": _draft(m.group(1), m.group(2), m.group(3)), "label": "A draft for you to copy"}]
+    if VAGUE.search(text):
+        return [{"say": "Which list do you mean? Ask it in full, for example \"biggest customer this year\", \"biggest open deal\" "
+                        "or \"largest overdue invoice\".", "label": "Which one?"}]
     if HOWTO.search(text):
         return [{"method": "POST", "path": "/help/ask", "args": {"body": {"question": text[:500]}}, "write": False,
                  "label": "The help guides"}]
@@ -82,14 +92,39 @@ def plan(message: str, last_intent: str | None = None) -> list[dict]:
         it, period = hit
         return [{"method": "GET", "path": it.path, "args": {k: v for k, v in it.args(text, period).items() if v is not None},
                  "write": False, "intent": it.key, "label": it.label(period), "period": period,
-                 "answer": (lambda data, _it=it, _p=period: _it.answer(data, text, _p)) if it.answer else None,
-                 "hint": it.extra.get("hint")}]
+                 "answer": (lambda data, also=None, _it=it, _p=period: _it.answer(data, text, _p, also) if "also" in _it.extra
+                            else _it.answer(data, text, _p)) if it.answer else None,
+                 "hint": it.extra.get("hint"), "also": it.extra.get("also")}]
     name = I.customer_name(text)
-    if name or re.search(r"\b(customers?|clients?|accounts?)\b", low):
-        return [{"method": "GET", "path": "/customers", "args": {"q": name, "limit": 10} if name else {"limit": 10},
-                 "write": False, "intent": "customers", "label": f"Customers matching “{name}”" if name else "Customers",
+    if name:  # one customer: open the record (contacts, deals, quotes, orders), the code is looked up as the person
+        return [{"method": "GET", "path": "/customers/{code}", "args": {}, "write": False, "intent": "customer",
+                 "customer": name, "label": f"Customer record for “{name}”",
+                 "answer": lambda data: I.a_customer_one(data, text, None)}]
+    if re.search(r"\b(customers?|clients?|accounts?)\b", low):
+        office = I._office(text)
+        args = {"limit": 50, **({"country": office[0][-2:]} if office else {})}
+        return [{"method": "GET", "path": "/customers", "args": args, "write": False, "intent": "customers",
+                 "label": "Customers" + (f" in {office[1]}" if office else ""),
                  "answer": lambda data: I.a_customers(data, text, None)}]
     return []
+
+
+def _draft(kind: str | None, who: str, topic: str | None) -> str:
+    """A plain message the person copies into The Desk or their mail; JB AI never sends email itself."""
+    who = re.sub(r"^(the\s+)", "", who.strip()).strip(" .?!")
+    topic = (topic or "").strip(" .?!")
+    topic = re.sub(r"\b(their|his|her)\b", "your", topic)
+    me = (P.ME.get() or {}).get("name") or "JB Elite"
+    kind = (kind or "follow-up").lower()
+    if kind.startswith("thank"):
+        subject, body = "Thank you", (f"Thank you for {topic}." if topic else "Thank you for your time and for working with us.")
+    else:
+        subject = f"Following up on {topic}" if topic else "Following up"
+        body = (f"I hope you are well. I am following up on {topic}. " if topic else
+                "I hope you are well. I am following up on our last conversation. ") + \
+               "Please let me know if you have any questions, or if there is anything you need from us to move forward."
+    return ("Here is a draft you can copy. I don't send emails myself, so send it from The Desk or your mail and it goes out "
+            f"under your name.\n\nSubject: {subject}\n\nDear {who} team,\n\n{body}\n\nBest regards,\n{me}\nJB Elite")
 
 
 SUGGEST = ("Try asking, for example: which customers are due for preventive maintenance, the revenue forecast for "

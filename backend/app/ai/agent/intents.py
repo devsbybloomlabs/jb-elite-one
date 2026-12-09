@@ -403,7 +403,15 @@ def a_targets(data, t, p):
             return f"Every rep is at or above target for {lab}."
         out = [f"{len(rows)} of {everyone} reps are behind target for {lab}, biggest gap first:"]
     else:
+        tgt = sum(r.get("target_php_minor") or 0 for r in rows)
+        act = sum(r.get("actual_php_minor") or 0 for r in rows)
+        fc = sum(r.get("forecast_php_minor") or 0 for r in rows)
         out = [f"Sales against target, {lab}:"]
+        if len(rows) > 1:
+            on = sum(1 for r in rows if (r.get("attainment_pct") or 0) >= 100)
+            out = [f"The team, {lab}: {P.money(act)} of {P.money(tgt)} ({P.pct(act / tgt * 100 if tgt else 0)}), heading for "
+                   f"{P.money(fc)}. {on} of {len(rows)} reps are at or above target. Best first:"]
+            rows = sorted(rows, key=lambda r: -(r.get("attainment_pct") or 0))
     for r in rows[:8]:
         out.append(f"- {(r.get('rep') or {}).get('name')}: {P.money(r.get('actual_php_minor'))} of {P.money(r.get('target_php_minor'))} "
                    f"({P.pct(r.get('attainment_pct'))}), heading for {P.money(r.get('forecast_php_minor'))}")
@@ -423,6 +431,16 @@ def a_schedule(data, t, p):
     name = re.search(r"\b(?:engineer|technician|is)\s+([A-Z][a-z]+)", t)
     if name:
         rows = [r for r in rows if name.group(1).lower() in (r.get("engineer_name") or "").lower()] or rows
+    if re.search(r"\b(free|available|idle|open)\b", t.lower()):
+        busy = sorted({r.get("engineer_name") for r in rows if r.get("work_orders") and r.get("engineer_name")})
+        everyone = {e.get("name") for e in (data.get("engineers") if isinstance(data, dict) else None) or []
+                    if isinstance(e, dict) and e.get("name") and e.get("active", True) is not False}
+        free = sorted((everyone | {r.get("engineer_name") for r in rows if r.get("engineer_name")}) - set(busy))
+        if not free:
+            return (f"Nobody is free {p.label if p else 'today'}: every engineer has a job booked"
+                    + (f" ({', '.join(busy[:8])})." if busy else "."))
+        return (f"Free {p.label if p else 'today'}: {', '.join(free[:12])}."
+                + (f" Booked: {', '.join(busy[:8])}." if busy else ""))
     rows = [r for r in rows if r.get("work_orders")]
     if not rows:
         return f"No engineer has a job booked {p.label if p else 'today'}."
@@ -797,6 +815,649 @@ def a_customers(data, t, p):
     return "\n".join(out)
 
 
+# ---------- P20 QA: sales, operations and CEO questions ----------
+
+DOC_NO = r"\b((?:po|so|shp|qt|wo|tk|pr|rfq|opp|vis)-[a-z]{2}-\d{4}-\d{3,5})\b"
+SKU = r"\b(?!(?:po|so|shp|qt|wo|tk|pr|rfq|opp|vis|exp|inv)-)([a-z]{2,8}-[a-z0-9]{2,}(?:-[a-z0-9]+)*)\b"
+CLOSED_SO = ("delivered", "cancelled", "closed")
+
+
+def _me() -> dict:
+    return P.ME.get() or {}
+
+
+def _iso(v) -> str:
+    d = P._as_date(v)
+    return d.isoformat() if d else ""
+
+
+def _in(p, v) -> bool:
+    s = _iso(v)
+    return bool(s) and p.start.isoformat() <= s < p.end.isoformat()
+
+
+def _named(t: str):
+    """The period the question itself names (not the intent's default)."""
+    return P.parse_period(t)
+
+
+def _person(t: str) -> str | None:
+    """"Paolo's visits", "visits by Paolo", "for Arnel" -> the first name."""
+    m = re.search(r"\b([A-Z][a-z]+)['’]s\b", t) or re.search(r"\b(?:by|for|of)\s+([A-Z][a-z]+)\b(?!\s+[A-Z])", t)
+    if not m or m.group(1) in {"Pacific", "Cavite", "Laguna", "Clark", "Batangas", "Visayas", "December", "January",
+                                "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                                "November", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+                                "Singapore", "Thailand", "Philippines", "Treasury", "JB"}:
+        return None
+    return m.group(1)
+
+
+def _doc_no(t: str) -> str | None:
+    m = re.search(DOC_NO, t.lower())
+    return m.group(1).upper() if m else None
+
+
+def _amount(t: str) -> int | None:
+    """'over 1M', 'above 500k', 'more than 2,000,000' -> whole units."""
+    m = re.search(r"(?:over|above|more than|bigger than|at least|>)\s*(?:php|usd|sgd|thb|₱|\$)?\s*([\d.,]+)\s*(k|m|mn|million|b)?\b",
+                  t.lower())
+    if not m:
+        return None
+    n = float(m.group(1).replace(",", "") or 0)
+    return int(n * {"k": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9}.get(m.group(2) or "", 1))
+
+
+COUNTRY_CO = {"singapore": "JBE-SG", "thailand": "JBE-TH", "philippines": "JBE-PH", "ph": "JBE-PH", "sg": "JBE-SG",
+              "th": "JBE-TH"}
+
+
+def _office(t: str) -> tuple[str, str] | None:
+    m = re.search(r"\b(?:in|to|from|for)\s+(?:the\s+)?(singapore|thailand|philippines)\b", t.lower())
+    return (COUNTRY_CO[m.group(1)], m.group(1).capitalize()) if m else None
+
+
+def _totals(rows, key="value_minor") -> str:
+    by: dict[str, int] = {}
+    for r in rows:
+        if isinstance(r.get(key), int):
+            by[r.get("currency") or "PHP"] = by.get(r.get("currency") or "PHP", 0) + r[key]
+    return " plus ".join(P.money(v, c) for c, v in sorted(by.items(), key=lambda x: -x[1])) or P.money(0, "PHP")
+
+
+def a_not_visited(data, t, p):
+    pts = [r for r in (data.get("points") if isinstance(data, dict) else None) or [] if isinstance(r, dict)]
+    low = t.lower()
+    m = re.search(r"(\d+)\s*days?", low)
+    named = _named(t)
+    if m:
+        days, since = int(m.group(1)), f"in the last {m.group(1)} days"
+    elif named:
+        days, since = (local_today() - named.start).days, f"since {P.day(named.start)}"
+    else:
+        days, since = 30, "in the last 30 days"
+    rows = [r for r in pts if r.get("days_since_visit") is None or r["days_since_visit"] > days]
+    if _mine(t) and _me().get("name"):
+        rows = [r for r in rows if (r.get("owner") or "") == _me()["name"]]
+    who = _person(t)
+    if who:
+        rows = [r for r in rows if (r.get("owner") or "").lower().startswith(who.lower())]
+    if not rows:
+        return f"Every {'one of your ' if _mine(t) else ''}customer has had a visit {since}."
+    rows.sort(key=lambda r: -(r.get("days_since_visit") if r.get("days_since_visit") is not None else 10 ** 6))
+    out = [f"{P.plural(len(rows), 'customer')} {'has' if len(rows) == 1 else 'have'} not had a visit {since}, longest first:"]
+    for r in rows[:8]:
+        last = (f"last visit {P.day(r['last_visit'])} ({r['days_since_visit']} days ago)" if r.get("last_visit")
+                else "never visited")
+        deals = f", {P.plural(r['open_opportunities'], 'open deal')}" if r.get("open_opportunities") else ""
+        owner = f", {r['owner']}" if r.get("owner") and not _mine(t) else ""
+        out.append(f"- {r.get('name')}: {last}{deals}{owner}")
+    return "\n".join(out) + _more(len(rows), 8)
+
+
+def a_visits2(data, t, p):
+    rows = _rows(data)
+    who = _person(t)
+    if who:
+        rows = [r for r in rows if ((r.get("rep") or {}).get("name") or "").lower().startswith(who.lower())]
+    if p:
+        rows = [r for r in rows if _in(p, r.get("planned_at") or r.get("created_at"))]
+    if re.search(r"\b(planned|upcoming|coming|next)\b", t.lower()):
+        rows = [r for r in rows if r.get("status") == "planned"]
+    whose = f"{who}'s" if who else ("Your" if _mine(t) else "")
+    when = p.label if p else ""
+    if not rows:
+        return f"No visits {when}{' for ' + who if who else ''}.".replace("  ", " ")
+    rows.sort(key=lambda r: r.get("planned_at") or "")
+    head = f"{whose} visits {when}".strip()
+    out = [f"{head[:1].upper() + head[1:]}: {len(rows)}" + (f" ({', '.join(f'{n} {s}' for s, n in _count(rows, 'status'))})"
+                                                             if len(rows) > 1 else "") + "."]
+    out += [f"- {P.day(r.get('planned_at'))}, {r.get('customer_name')}: {r.get('purpose') or 'no purpose noted'} "
+            f"({P.words(r.get('status'))}{', ' + (r.get('rep') or {}).get('name') if not who and not _mine(t) and (r.get('rep') or {}).get('name') else ''})"
+            for r in rows[:8]]
+    return "\n".join(out) + _more(len(rows), 8)
+
+
+def _count(rows, key):
+    c: dict[str, int] = {}
+    for r in rows:
+        k = P.words(r.get(key)) or "unknown"
+        c[k.lower()] = c.get(k.lower(), 0) + 1
+    return sorted(c.items(), key=lambda x: -x[1])
+
+
+STAGE_WORDS = {"lead": "lead", "rfq": "rfq", "quoted": "quoted", "quote": "quoted", "po received": "won"}
+
+
+def a_deals(data, t, p):
+    rows, low = _rows(data), t.lower()
+    me = _me()
+    if _mine(t) and me.get("id"):
+        rows = [r for r in rows if (r.get("owner") or {}).get("id") == me["id"]]
+    who = _person(t)
+    if who:
+        rows = [r for r in rows if ((r.get("owner") or {}).get("name") or "").lower().startswith(who.lower())]
+    named = _named(t)
+    if re.search(r"\bwon\b|closed won|wins?\b", low):
+        rows = [r for r in rows if r.get("stage") == "won" and (not named or _in(named, r.get("stage_changed_at")))]
+        if not rows:
+            return f"No deals won {named.label if named else 'yet'}."
+        rows.sort(key=lambda r: -(r.get("value_minor") or 0))
+        out = [f"{P.plural(len(rows), 'deal')} won {named.label if named else ''}, worth {_totals(rows)}:".replace("  ", " ")]
+        out += [f"- {r.get('customer_name')}: {r.get('title')}, {P.money(r.get('value_minor'), r.get('currency'))} "
+                f"({P.day(r.get('stage_changed_at'))}, {(r.get('owner') or {}).get('name') or 'no owner'})" for r in rows[:6]]
+        return "\n".join(out) + _more(len(rows), 6)
+    if re.search(r"\blost\b", low):
+        rows = [r for r in rows if r.get("stage") == "lost" and (not named or _in(named, r.get("stage_changed_at")))]
+        reasons = _count([{"r": r.get("lost_reason") or "no reason given"} for r in rows], "r")
+        return (f"{P.plural(len(rows), 'deal')} lost {named.label if named else ''}".replace("  ", " ")
+                + (": " + ", ".join(f"{n} {k}" for k, n in reasons[:4]) + "." if rows else "."))
+    rows = [r for r in rows if r.get("stage") not in ("won", "lost")]
+    notes = []
+    stage = next((v for k, v in STAGE_WORDS.items() if re.search(rf"\b(in|at)\s+(the\s+)?{k}\b|\b{k} stage", low)), None)
+    if stage:
+        rows = [r for r in rows if r.get("stage") == stage]
+        notes.append(f"in {P.words(stage).lower()}")
+    m = re.search(r"(\d+)\s*days?", low)
+    if re.search(r"stuck|stale|quiet|no (change|movement)|not moving|at risk|slipp", low) or m:
+        n = int(m.group(1)) if m else 14
+        cut = (local_today() - timedelta(days=n)).isoformat()
+        today = local_today().isoformat()
+        rows = [r for r in rows if _iso(r.get("stage_changed_at") or r.get("created_at")) < cut
+                or ("risk" in low and r.get("expected_close") and r["expected_close"] < today)]
+        notes.append(f"with no change in {n} days" + (" or past their expected close" if "risk" in low else ""))
+    big = _amount(t)
+    if big:
+        rows = [r for r in rows if (r.get("value_minor") or 0) >= big * 100]
+        notes.append(f"worth over {big:,} in their own currency")
+    if named and re.search(r"clos|pipeline (for|in)|expected", low):
+        rows = [r for r in rows if _in(named, r.get("expected_close"))]
+        notes.append(f"expected to close {named.label}")
+    cur = re.search(r"\b(php|usd|sgd|thb)\b", low)
+    if cur:
+        rows.sort(key=lambda r: r.get("currency") != cur.group(1).upper())
+    whose = "Your open deals" if _mine(t) else (f"{who}'s open deals" if who else "Open deals")
+    head = " ".join([whose, *notes])
+    if not rows:
+        return f"{head}: none."
+    out = [f"{head}: {len(rows)}, worth {_totals(rows)}."]
+    if cur and cur.group(1).upper() not in {r.get("currency") for r in rows}:
+        out.append(f"None of them is priced in {cur.group(1).upper()}; amounts are in each deal's own currency.")
+    if "stage" in low or not notes:
+        by: dict[str, list] = {}
+        for r in rows:
+            by.setdefault(r.get("stage"), []).append(r)
+        order = ["lead", "rfq", "quoted"]
+        out.append("By stage: " + "; ".join(f"{dict(STAGES_LABEL).get(s, P.words(s))} {len(v)} ({_totals(v)})"
+                                             for s, v in sorted(by.items(), key=lambda x: order.index(x[0]) if x[0] in order else 9)) + ".")
+    rows.sort(key=lambda r: -(r.get("value_minor") or 0))
+    out.append("Biggest:" if len(rows) > 1 else "")
+    out += [f"- {r.get('customer_name')}: {r.get('title')}, {P.money(r.get('value_minor'), r.get('currency'))} "
+            f"({dict(STAGES_LABEL).get(r.get('stage'), P.words(r.get('stage')))}"
+            + (f", close {P.day(r['expected_close'])}" if r.get("expected_close") else "")
+            + (f", {(r.get('owner') or {}).get('name')}" if not _mine(t) and (r.get('owner') or {}).get('name') else "") + ")"
+            for r in rows[:6]]
+    return "\n".join(x for x in out if x) + _more(len(rows), 6)
+
+
+STAGES_LABEL = [("lead", "Lead"), ("rfq", "RFQ received"), ("quoted", "Quoted"), ("won", "PO received"), ("lost", "Lost")]
+
+
+def a_quotes2(data, t, p):
+    rows, low = _rows(data), t.lower()
+    if re.search(r"expir|valid", low):
+        per = _named(t) or P.parse_period("this week")
+        rows = [r for r in rows if r.get("status") in ("sent", "draft", "approved") and _in(per, r.get("valid_until"))]
+        head = f"expiring {per.label}"
+    elif "approv" in low:
+        rows = [r for r in rows if r.get("status") == "pending_approval"]
+        head = "waiting for approval"
+    elif re.search(r"waiting|sent|pending|follow", low):
+        rows = [r for r in rows if r.get("status") == "sent"]
+        head = "waiting on the customer"
+    else:
+        head = "found"
+    if _mine(t) and _me().get("id"):
+        rows = [r for r in rows if (r.get("created_by") or {}).get("id") == _me()["id"]]
+    if not rows:
+        return f"No quotation is {head}." if head != "found" else "No quotations found."
+    out = [f"{P.plural(len(rows), 'quotation')} {head}:"]
+    for r in rows[:6]:
+        amt = r.get("total_minor")
+        bits = [P.words(r.get("status"))]
+        if r.get("sent_at"):
+            bits = [f"sent {P.day(r['sent_at'])}"]
+        if r.get("valid_until"):
+            bits.append(f"valid until {P.day(r['valid_until'])}")
+        out.append(f"- {r.get('number')} for {r.get('customer_name')}"
+                   + (f": {P.money(amt, r.get('currency'))}" if isinstance(amt, int) else "") + f" ({', '.join(bits)})")
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_leads(data, t, p):
+    rows = _rows(data)
+    per = _named(t) or P.parse_period("this week")
+    rows = [r for r in rows if _in(per, r.get("created_at"))]
+    src = re.search(r"\b(website|linkedin|facebook|email|bloom\w*)\b", t.lower())
+    if src:
+        rows = [r for r in rows if src.group(1) in f"{r.get('source')} {r.get('channel')}".lower()]
+    conv = [r for r in rows if r.get("status") == "converted"]
+    if not rows:
+        return f"No {src.group(1) + ' ' if src else ''}leads came in {per.label}."
+    out = [f"{P.plural(len(rows), (src.group(1) + ' lead') if src else 'lead')} came in {per.label}; {len(conv)} converted to a "
+           f"customer. By status: " + ", ".join(f"{n} {s}" for s, n in _count(rows, "status")) + "."]
+    out += [f"- {r.get('name')}, {r.get('company') or 'no company'} ({P.words(r.get('source'))}, {P.words(r.get('status'))}"
+            + (f", now {r['customer_name']}" if r.get("customer_name") else "") + ")" for r in rows[:6]]
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_inbox(data, t, p):
+    rows, low = _rows(data), t.lower()
+    named = _named(t)
+    if named:
+        rows = [r for r in rows if _in(named, r.get("received_at") or r.get("created_at"))]
+    kind = "complaint" if "complain" in low else "RFQ" if "rfq" in low else "message"
+    where = " in your inbox" if _mine(t) else ""
+    if not rows:
+        return f"No {kind}s{where}{' ' + named.label if named else ''}."
+    out = [f"{P.plural(len(rows), kind)}{where}{' ' + named.label if named else ''}:"]
+    for r in rows[:6]:
+        s = r.get("sender") or {}
+        frm = s.get("customer_name") or s.get("name") or r.get("from_name") or r.get("from_email") or "unknown sender"
+        subj = r.get("subject")
+        if not subj or re.match(r"^msg_[0-9a-f]+$", subj):
+            subj = (r.get("summary") or "no subject")[:80]
+        out.append(f"- “{subj}” from {frm}, {P.when(r.get('received_at') or r.get('created_at'))} ({P.words(r.get('status'))})")
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_pos(data, t, p):
+    rows, low = _rows(data), t.lower()
+    no = _doc_no(t)
+    if no:
+        r = next((x for x in rows if x.get("number") == no), None)
+        if not r:
+            return f"I can't find purchase order {no}."
+        due = r.get("committed_date")
+        late = due and due < local_today().isoformat() and r.get("status") not in ("received", "cancelled")
+        return (f"{no} to {r.get('supplier_name')}: {P.words(r.get('status'))}, {P.money(r.get('total_minor'), r.get('currency'))}. "
+                + (f"Supplier committed to {P.day(due)}" + (" and it is late." if late else ".") if due else "No committed date yet.")
+                + (f" Received {P.day(r['received_date'])}." if r.get("received_date") else ""))
+    if re.search(r"late|overdue|delayed|behind", low):
+        return a_late_pos(data, t, p)
+    open_ = [r for r in rows if r.get("status") not in ("received", "cancelled", "closed")]
+    named = _named(t)
+    sup = customer_name(t)
+    head = "Open purchase orders" + (f" matching {sup}" if sup else "")
+    if named:
+        open_ = [r for r in open_ if _in(named, r.get("committed_date"))]
+        head = f"Purchase orders due to arrive {named.label}"
+    if not open_:
+        return f"{head}: none."
+    open_.sort(key=lambda r: r.get("committed_date") or "9999")
+    out = [f"{head}: {len(open_)}, worth {_totals(open_, 'total_minor')}."]
+    out += [f"- {r.get('number')} to {r.get('supplier_name')}: {P.money(r.get('total_minor'), r.get('currency'))}, "
+            f"{P.words(r.get('status'))}" + (f", due {P.when(r['committed_date'])}" if r.get("committed_date") else "")
+            for r in open_[:6]]
+    return "\n".join(out) + _more(len(open_), 6)
+
+
+def a_po_spend(data, t, p):
+    rows = [r for r in _rows(data) if r.get("status") not in ("cancelled", "draft") and (not p or _in(p, r.get("created_at")))]
+    if not rows:
+        return f"No purchase orders were raised {p.label if p else ''}.".replace(" .", ".")
+    by: dict[str, list] = {}
+    for r in rows:
+        by.setdefault(r.get("supplier_name") or "Unknown supplier", []).append(r)
+    out = [f"Purchase orders raised {p.label if p else ''}: {len(rows)}, worth {_totals(rows, 'total_minor')} "
+           "(what we committed to buy; paid supplier bills are in Treasury). By supplier:"]
+    for name, rs in sorted(by.items(), key=lambda x: -sum(r.get("total_minor") or 0 for r in x[1]))[:6]:
+        out.append(f"- {name}: {_totals(rs, 'total_minor')} over {P.plural(len(rs), 'order')}")
+    return "\n".join(out)
+
+
+def a_supplier_scores(data, t, p):
+    rows = _rows(data)
+    if not rows:
+        return "No supplier deliveries are recorded yet."
+    rows.sort(key=lambda r: (r.get("on_time_pct") if r.get("on_time_pct") is not None else 101, -(r.get("deliveries") or 0)))
+    worst = rows[0]
+    out = [f"{worst.get('name')} is late most often: {P.pct(100 - (worst.get('on_time_pct') or 0))} of its "
+           f"{P.plural(worst.get('deliveries') or 0, 'delivery', 'deliveries')} arrived late"
+           + (f", and we now plan {worst['buffer_days']} extra days for it." if worst.get("buffer_days") else ".")]
+    out.append("On-time delivery by supplier, worst first:")
+    out += [f"- {r.get('name')}: {P.pct(r.get('on_time_pct'))} on time over {P.plural(r.get('deliveries') or 0, 'delivery', 'deliveries')}"
+            f" (score {round(r.get('score') or 0)}, band {r.get('band')})" for r in rows[:6]]
+    return "\n".join(out)
+
+
+def a_prs(data, t, p):
+    rows, low = _rows(data), t.lower()
+    if _mine(t) and not re.search(r"approv", low) and _me().get("id"):
+        rows = [r for r in rows if (r.get("requested_by") or {}).get("id") == _me()["id"]]
+    if re.search(r"approv|pending|waiting", low):
+        rows = [r for r in rows if r.get("status") in ("submitted", "pending", "pending_approval")]
+        head = "waiting for a decision"
+    else:
+        rows = [r for r in rows if r.get("status") not in ("closed", "cancelled", "rejected", "ordered")]
+        head = "open"
+    if not rows:
+        return f"No purchase request is {head}."
+    out = [f"{P.plural(len(rows), 'purchase request')} {head}:"]
+    for r in rows[:6]:
+        items = ", ".join(f"{ln.get('qty')} x {ln.get('description') or ln.get('sku')}" for ln in (r.get("lines") or [])[:2])
+        out.append(f"- {r.get('number')}: {items or 'no lines'} ({P.words(r.get('status'))}, by "
+                   f"{(r.get('requested_by') or {}).get('name') or 'unknown'}, {P.when(r.get('created_at'))})")
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_purchase_rfqs(data, t, p):
+    rows = _rows(data)
+    waiting = []
+    for r in rows:
+        missing = [s.get("name") for s in r.get("suppliers") or [] if s.get("status") not in ("quoted", "declined")]
+        if missing:
+            waiting.append((r, missing))
+    if not waiting:
+        return f"Every supplier has replied to our open RFQs ({P.plural(len(rows), 'RFQ')})."
+    out = [f"{P.plural(len(waiting), 'RFQ')} still {'waits' if len(waiting) == 1 else 'wait'} for supplier replies:"]
+    out += [f"- {r.get('number')} ({', '.join(ln.get('sku') for ln in (r.get('lines') or [])[:2])}): waiting on "
+            f"{', '.join(m[:3])}" + (f", due {P.when(r['due_date'])}" if r.get("due_date") else "") for r, m in waiting[:6]]
+    return "\n".join(out) + _more(len(waiting), 6)
+
+
+def a_sku(data, t, p):
+    rows = _rows(data)
+    m = re.search(SKU, t.lower())
+    sku = m.group(1).upper() if m else None
+    if sku:
+        exact = [r for r in rows if (r.get("sku") or "").upper() == sku]
+        rows = exact or rows
+    if not rows:
+        return f"No stock item {sku or 'by that code'}."
+    total = sum(r.get("available") or 0 for r in rows)
+    out = [f"{rows[0].get('sku')} {rows[0].get('description') or ''}: {total} available across "
+           f"{P.plural(len(rows), 'location')}."]
+    out += [f"- {r.get('location')}: {r.get('qty_on_hand', 0)} on hand, {r.get('qty_reserved', 0)} reserved, "
+            f"{r.get('available', 0)} available (reorder at {r.get('reorder_point', 0)})" for r in rows[:6]]
+    return "\n".join(out)
+
+
+def a_shipments2(data, t, p):
+    rows, low = _rows(data), t.lower()
+    today = local_today().isoformat()
+    no = _doc_no(t)
+    if no:
+        r = next((x for x in rows if x.get("number") == no), None)
+        if not r:
+            return f"I can't find shipment {no}."
+        bits = [f"{no} to {r.get('customer_name')} ({r.get('so_number') or 'no order'}): {P.words(r.get('status'))}"]
+        bits.append(f"by {r.get('carrier') or 'carrier not set'}" + (f", tracking {r['tracking_no']}" if r.get("tracking_no") else ", no tracking number"))
+        for k, w in (("dispatched_date", "dispatched"), ("committed_date", "promised for"), ("delivered_date", "delivered")):
+            if r.get(k):
+                bits.append(f"{w} {P.day(r[k])}")
+        return ", ".join(bits) + "."
+    office = _office(t)
+    if office:
+        rows = [r for r in rows if r.get("company_id") == office[0]]
+    named = _named(t)
+    if re.search(r"delivered|deliveries (made|done|completed)", low):
+        per = named or P.parse_period("this month")
+        rows = [r for r in rows if r.get("status") == "delivered" and _in(per, r.get("delivered_date"))]
+        head = f"delivered {per.label}"
+        late = [r for r in rows if r.get("committed_date") and (r.get("delivered_date") or "") > r["committed_date"]]
+        extra = f" {len(late)} arrived after the promised date." if rows else ""
+    else:
+        rows = [r for r in rows if r.get("status") != "delivered"]
+        extra = ""
+        if re.search(r"late|overdue|delayed|behind", low):
+            rows = [r for r in rows if r.get("committed_date") and r["committed_date"] < today]
+            head = "past the promised date"
+        elif "custom" in low:
+            rows = [r for r in rows if r.get("status") in ("customs", "at_port")]
+            head = "in customs or at port"
+        elif re.search(r"no tracking|without (a )?tracking|missing tracking|tracking number", low):
+            rows = [r for r in rows if not r.get("tracking_no")]
+            head = "without a tracking number"
+        elif named:
+            rows = [r for r in rows if _in(named, r.get("committed_date"))]
+            head = f"due {named.label}"
+        else:
+            head = "on the way"
+    if office:
+        head += f" ({office[1]} office)"
+    if not rows:
+        return f"No shipment is {head}."
+    rows.sort(key=lambda r: r.get("committed_date") or "")
+    out = [f"{P.plural(len(rows), 'shipment')} {'is' if len(rows) == 1 else 'are'} {head}.{extra}"]
+    out += [f"- {r.get('number')} to {r.get('customer_name')} by {r.get('carrier') or 'carrier not set'}: {P.words(r.get('status'))}"
+            + (f", promised {P.when(r['committed_date'])}" if r.get("committed_date") else "")
+            + (f", delivered {P.day(r['delivered_date'])}" if r.get("delivered_date") else "") for r in rows[:6]]
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_to_ship(data, t, p):
+    rows = [r for r in _rows(data) if r.get("status") in ("ready", "partially_shipped")]
+    if not rows:
+        return "No sales order is ready to ship."
+    rows.sort(key=lambda r: r.get("committed_date") or "9999")
+    today = local_today().isoformat()
+    due = [r for r in rows if (r.get("committed_date") or "9999") <= today]
+    out = [f"{P.plural(len(rows), 'order')} {'is' if len(rows) == 1 else 'are'} ready to ship; "
+           f"{len(due)} {'is' if len(due) == 1 else 'are'} due today or already late:"]
+    out += [f"- {r.get('number')} for {r.get('customer_name')}: {P.words(r.get('status'))}, promised {P.when(r.get('committed_date'))}"
+            for r in rows[:6]]
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_not_invoiced(data, t, p, also=None):
+    orders = [r for r in _rows(data) if r.get("status") in ("delivered", "shipped", "partially_shipped")]
+    if also is None:
+        return ("I can see the delivered orders but not the invoices: Treasury is not part of your role. "
+                f"{P.plural(len(orders), 'order')} {'is' if len(orders) == 1 else 'are'} shipped or delivered; finance can check which are billed.")
+    billed = {i.get("so_id") for i in _rows(also) if i.get("status") not in ("void", "cancelled")}
+    rows = [r for r in orders if r.get("id") not in billed]
+    if not rows:
+        return f"Every shipped or delivered order has an invoice ({P.plural(len(orders), 'order')} checked)."
+    out = [f"{P.plural(len(rows), 'shipped or delivered order')} {'has' if len(rows) == 1 else 'have'} no invoice yet:"]
+    out += [f"- {r.get('number')} for {r.get('customer_name')}: {P.money(r.get('total_minor'), r.get('currency'))} "
+            f"({P.words(r.get('status'))})" for r in rows[:6]]
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def a_tickets2(data, t, p):
+    rows, low = _rows(data), t.lower()
+    named = _named(t)
+    if re.search(r"closed|resolved|fixed|done", low):
+        per = named or P.parse_period("this week")
+        rows = [r for r in rows if r.get("status") in ("resolved", "closed")
+                and _in(per, r.get("closed_at") or r.get("resolved_at") or r.get("updated_at"))]
+        head = f"closed {per.label}"
+    else:
+        rows = [r for r in rows if r.get("status") not in ("resolved", "closed", "cancelled")]
+        head = "open"
+    if re.search(r"assigned to me|my tickets", low):
+        head += " and assigned to you"
+    cust = customer_name(t)
+    if cust:
+        head += f" for {cust}"
+    if not rows:
+        return f"No service tickets {head}."
+    mine = "assigned to you" in head
+    out = [f"{P.plural(len(rows), 'service ticket')} {head}:"]
+    out += [f"- {r.get('number')} {r.get('subject')}, {r.get('customer_name')} ({P.words(r.get('priority'))} priority, "
+            f"{P.words(r.get('status'))}" + ("" if mine else f"; {(r.get('assigned_to') or {}).get('name') or 'not assigned'}") + ")"
+            for r in rows[:6]]
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def _ticket_args(t, p):
+    low = t.lower()
+    a = {"limit": 500}
+    if not re.search(r"closed|resolved|fixed|done", low):
+        a["open"] = True
+    if re.search(r"assigned to me|my tickets", low) and _me().get("id"):
+        a["assigned_to"] = _me()["id"]
+    cust = customer_name(t)
+    if cust:
+        a["q"] = cust
+    return a
+
+
+def a_work_orders(data, t, p):
+    rows, low = _rows(data), t.lower()
+    rows = [r for r in rows if r.get("status") not in ("completed", "cancelled")] if "completed" not in low else rows
+    if re.search(r"unassigned|no engineer|not assigned", low):
+        rows = [r for r in rows if not (r.get("engineer") or {}).get("id")]
+        head = "without an engineer"
+    else:
+        head = "open"
+    named = _named(t)
+    if named:
+        rows = [r for r in rows if _in(named, r.get("scheduled_start"))]
+        head += f" {named.label}"
+    rows.sort(key=lambda r: r.get("scheduled_start") or "9999")
+    if re.search(r"\bnext\b", low):
+        nxt = [r for r in rows if (r.get("scheduled_start") or "") >= local_today().isoformat()] or rows
+        if not nxt:
+            return "You have no work order coming up." if _mine(t) else "No work order is coming up."
+        r = nxt[0]
+        return (f"Next: {r.get('number')} {P.words(r.get('type'))} at {r.get('customer_name')}, {P.day(r.get('scheduled_start'))} "
+                f"{P.clock(r.get('scheduled_start'))}: {r.get('subject')} ({P.words(r.get('status'))}"
+                + (f", {(r.get('engineer') or {}).get('name')}" if not _mine(t) and (r.get('engineer') or {}).get('name') else "") + ").")
+    noun = "of your work orders" if _mine(t) else "work orders"
+    if not rows:
+        return f"No {'work orders of yours' if _mine(t) else 'work orders'} {head}."
+    out = [f"{len(rows)} {noun if len(rows) != 1 else noun.replace('orders', 'order')} {head}:".replace(" of your work order ", " of your work orders ")]
+    out += [f"- {r.get('number')} {P.words(r.get('type'))} at {r.get('customer_name')}, "
+            f"{P.day(r.get('scheduled_start')) if r.get('scheduled_start') else 'not scheduled'}: {r.get('subject')} "
+            f"({P.words(r.get('status'))}" + (f", {(r.get('engineer') or {}).get('name')}" if not _mine(t) else "") + ")"
+            for r in rows[:6]]
+    return "\n".join(out) + _more(len(rows), 6)
+
+
+def _wo_args(t, p):
+    a = {"open": True, "limit": 500}
+    if _mine(t) and _me().get("id"):
+        a["engineer_id"] = _me()["id"]
+    return a
+
+
+def a_machines(data, t, p):
+    rows = _rows(data)
+    m = re.search(r"\b([a-z]{2}-\d{3,5}-\d{4,8})\b", t.lower())
+    if m:
+        r = next((x for x in rows if (x.get("serial_no") or "").lower() == m.group(1)), None)
+        if not r:
+            return f"No machine with serial {m.group(1).upper()}."
+        return (f"{r.get('serial_no')} ({r.get('model')}) at {r.get('customer_name')}: {P.words(r.get('risk'))} risk. "
+                + "; ".join(r.get("reasons") or [r.get("reason") or "no warning signs"]) + ".")
+    risky = [r for r in rows if r.get("risk") in ("high", "medium")]
+    if not risky:
+        return f"No machine shows warning signs ({P.plural(len(rows), 'machine')} checked)."
+    risky.sort(key=lambda r: (r.get("risk") != "high", r.get("score") or 0))
+    high = sum(1 for r in risky if r.get("risk") == "high")
+    out = [f"{P.plural(len(risky), 'machine')} at risk ({high} high):"]
+    out += [f"- {r.get('serial_no')} ({r.get('model')}) at {r.get('customer_name')}: {P.words(r.get('risk'))} risk, {r.get('reason')}"
+            for r in risky[:6]]
+    return "\n".join(out) + _more(len(risky), 6)
+
+
+def a_top_customers2(data, t, p):
+    rows = _rows(data)
+    office = _office(t)
+    if office:
+        rows = [r for r in rows if r.get("company_id") == office[0]]
+    rows.sort(key=lambda r: -(r.get("revenue_12m_minor") or 0))
+    if not rows:
+        return f"No customer revenue in the last 12 months{' for the ' + office[1] + ' office' if office else ''}."
+    if re.search(r"\b(biggest|largest|top)\s+(customer|client|account)\b(?!s)", t.lower()):
+        r = rows[0]
+        return (f"The biggest customer{' of the ' + office[1] + ' office' if office else ''} over the last 12 months is "
+                f"{r.get('customer_name')}: {P.money(r.get('revenue_12m_minor'), r.get('currency'))} (score {round(r.get('score') or 0)}, "
+                f"band {r.get('band')}). Scorecards count the last 12 months, not the calendar year.")
+    n = int(re.search(r"top (\d+)", t.lower()).group(1)) if re.search(r"top (\d+)", t.lower()) else 5
+    out = [f"Top customers by revenue over the last 12 months{' (' + office[1] + ' office)' if office else ''} "
+           "(scorecards count a rolling 12 months, not the calendar year or quarter):"]
+    out += [f"{i}. {r.get('customer_name')}: {P.money(r.get('revenue_12m_minor'), r.get('currency'))} "
+            f"(score {round(r.get('score') or 0)}, band {r.get('band')})" for i, r in enumerate(rows[:n], 1)]
+    return "\n".join(out)
+
+
+def a_year_on_year(data, t, p):
+    rows = _rows(data)
+    if not rows:
+        return "No customer revenue recorded."
+    by: dict[str, list[int]] = {}
+    for r in rows:
+        c = r.get("currency") or "PHP"
+        by.setdefault(c, [0, 0])
+        by[c][0] += r.get("revenue_12m_minor") or 0
+        by[c][1] += r.get("revenue_prior_12m_minor") or 0
+    out = ["Revenue from customer invoices, the last 12 months against the 12 months before:"]
+    for c, (now_, before) in by.items():
+        change = f"{(now_ - before) / before * 100:+.0f}%" if before else "no revenue the year before to compare"
+        out.append(f"- {P.money(now_, c)} against {P.money(before, c)} ({change})")
+    grow = sorted((r for r in rows if r.get("revenue_prior_12m_minor")), key=lambda r: -((r.get("revenue_12m_minor") or 0)
+                                                                                       - r["revenue_prior_12m_minor"]))
+    if grow:
+        r = grow[0]
+        out.append(f"Biggest increase: {r.get('customer_name')}, {P.money(r.get('revenue_prior_12m_minor'), r.get('currency'))} to "
+                   f"{P.money(r.get('revenue_12m_minor'), r.get('currency'))}.")
+    return "\n".join(out)
+
+
+def a_customer_one(data, t, p):
+    if not isinstance(data, dict) or not data.get("code"):
+        return "No customer by that name."
+    c = data
+    if re.search(r"contacts?|who (do|should) i (call|talk|speak)|people at", t.lower()):
+        cons = c.get("contacts") or []
+        if not cons:
+            return f"{c.get('name')} has no contacts on file."
+        out = [f"{P.plural(len(cons), 'contact')} at {c.get('name')}:"]
+        out += [f"- {x.get('name')}, {x.get('title') or 'no title'}"
+                + (" (decision maker)" if x.get("decision_maker") else "") + (" (main contact)" if x.get("is_primary") else "")
+                + f": {x.get('email') or 'no email'}" + (f", {x['phone']}" if x.get("phone") else "") for x in cons[:8]]
+        return "\n".join(out) + _more(len(cons), 8)
+    opps = [o for o in c.get("opportunities") or [] if o.get("stage") not in ("won", "lost")]
+    quotes = [q for q in c.get("quotations") or [] if q.get("status") in ("sent", "pending_approval", "approved")]
+    orders = [o for o in c.get("orders") or [] if o.get("status") not in CLOSED_SO]
+    owner = (c.get("account_owner") or {}).get("name")
+    lines = [f"{c.get('name')} ({c.get('code')}): {c.get('industry') or 'customer'} in "
+             f"{COUNTRY.get(c.get('country'), c.get('country') or 'an unknown country')}"
+             + (f", account owner {owner}" if owner else "") + (f", {c['payment_terms_days']}-day terms" if c.get("payment_terms_days") else "") + "."]
+    lines.append(f"Open: {P.plural(len(opps), 'deal')} worth {_totals(opps)}, {P.plural(len(quotes), 'quotation')} "
+                 f"and {P.plural(len(orders), 'order')} in progress; {P.plural(len(c.get('equipment') or []), 'machine')} installed.")
+    prim = next((x for x in c.get("contacts") or [] if x.get("is_primary")), None) or next(iter(c.get("contacts") or []), None)
+    if prim:
+        lines.append(f"Main contact: {prim.get('name')}, {prim.get('title') or 'no title'} ({prim.get('email') or 'no email'}).")
+    if opps:
+        big = max(opps, key=lambda o: o.get("value_minor") or 0)
+        lines.append(f"Biggest open deal: {big.get('title')}, {P.money(big.get('value_minor'), big.get('currency'))} "
+                     f"({dict(STAGES_LABEL).get(big.get('stage'), P.words(big.get('stage')))}).")
+    return "\n".join(lines)
+
+
 # ---------- the intents, most specific first ----------
 
 PM_RX = (r"\b(pm|preventive|preventative|maintenance)\b|due for (a )?(repair|service|servicing|check)|"
@@ -804,14 +1465,29 @@ PM_RX = (r"\b(pm|preventive|preventative|maintenance)\b|due for (a )?(repair|ser
          r"due .*(repair|servic)|needs? (a )?(service|servicing|repair)")
 
 INTENTS: list[Intent] = [
+    # a document number answers itself
+    Intent("po_no", r"\bpo-[a-z]{2}-\d{4}-\d{3,5}\b", "/purchasing/orders", lambda p: "Purchase order",
+           lambda t, p: {"q": _doc_no(t), "limit": 5}, a_pos),
+    Intent("shp_no", r"\bshp-[a-z]{2}-\d{4}-\d{3,5}\b", "/logistics/shipments", lambda p: "Shipment", answer=a_shipments2),
+    Intent("sku", r"(" + SKU + r").*(stock|on hand|available|have|left)|(stock|on hand|available|how many).*" + SKU,
+           "/inventory/items", lambda p: "Stock by location", lambda t, p: {"q": (re.search(SKU, t.lower()) or [None, None])[1]},
+           a_sku),
+    Intent("not_visited", r"(haven'?t|have not|hasn'?t|has not|not been|not)\s+(i\s+|we\s+|he\s+|she\s+)?(been\s+)?visit|"
+           r"no visits? (in|for|since)|without (a )?visits?|overdue for a visit|need(s)? a visit",
+           "/field/map", lambda p: "Customers and their last visit", answer=a_not_visited),
     Intent("pm_due", PM_RX, "/service/pm", lambda p: f"Preventive maintenance due by {P.day(p.last)}",
            lambda t, p: {"overdue": True, "limit": 200} if re.search(r"overdue|missed|late", t.lower()) else
-           {"due_within": _within(p), "limit": 200}, a_pm, default=_next_days(30)),
+           {"due_within": _within(p), "limit": 200}, a_pm, default=_next_days(30),
+           extra={"hint": "Service Bay keeps the maintenance plan; your service manager can tell you which of your "
+                          "customers are due."}),
     Intent("contracts", r"contracts?\b|renewals?\b", "/service/contracts",
            lambda p: f"Service contracts ending by {P.day(p.last)}",
            lambda t, p: {"expiring_within": _within(p), "limit": 200}, a_contracts, default=_next_days(60)),
     Intent("sla", r"\bsla\b|breach|overdue tickets?|late tickets?|tickets? (at risk|overdue|late)", "/service/sla",
            lambda p: "Open tickets against their SLA", lambda t, p: {"limit": 200}, a_sla),
+    Intent("machines", r"machines?\b.*(risk|fail|health|warning|down)|(risk|failing|unhealthy)\b.*machines?|"
+           r"machine health|\b[a-z]{2}-\d{3,5}-\d{4,8}\b", "/service/machines", lambda p: "Machine health from uploaded data",
+           lambda t, p: {"limit": 500}, a_machines),
     Intent("equipment_due", r"replace(ment)?s?\b|upgrades?\b|end of life|installed base", "/equipment/due",
            lambda p: f"Installed machines due for replacement by {P.day(p.last)}",
            lambda t, p: {"within_days": _within(p)}, a_equipment_due, default=_next_days(90)),
@@ -840,33 +1516,55 @@ INTENTS: list[Intent] = [
            lambda p: "What we owe suppliers", answer=a_owe_suppliers),
     Intent("cash", r"\bcash\b|bank balance|money (in|at) the bank|liquidity", "/finance/overview",
            lambda p: "Cash, receivables and payables today", answer=a_cash),
+    Intent("not_invoiced", r"(deliver|ship)\w*.*not (yet )?(been )?(invoiced|billed)|not (yet )?(invoiced|billed)|uninvoiced|unbilled",
+           "/logistics/orders", lambda p: "Shipped orders without an invoice", lambda t, p: {"limit": 1000}, a_not_invoiced,
+           extra={"also": ("/finance/invoices", {"limit": 1000})}),
+    Intent("late_shipments", r"(late|overdue|delayed)\s+(deliver|shipment)|(deliver\w*|shipments?)\s+(that\s+)?(are\s+|is\s+)?(late|overdue|delayed)",
+           "/logistics/shipments", lambda p: "Shipments against their promised dates", answer=a_shipments2),
     Intent("overdue", r"overdue|past due|who owes|unpaid (customer |sales )?invoices?|collections?", "/finance/invoices",
            lambda p: "Overdue customer invoices", lambda t, p: {"overdue": True, "limit": 200}, a_overdue),
     Intent("receivables", r"owe us|owed to us|customers owe|receivables?", "/finance/overview",
            lambda p: "What customers owe us", answer=a_receivables),
+    Intent("supplier_scores", r"suppliers?\b.*\b(late|on.?time|reliab|scores?|perform|worst|best)|(late|worst|best|reliable|unreliable) suppliers?",
+           "/purchasing/scorecards", lambda p: "Supplier scorecards (on-time delivery)", answer=a_supplier_scores),
+    Intent("supplier_spend", r"spen[dt]\b.*\bsuppliers?|suppliers?\b.*\bspen[dt]|purchas(es|ing) (this|last|in)|how much did we (buy|purchase)",
+           "/purchasing/orders", lambda p: f"Purchase orders raised, {p.label}", lambda t, p: {"limit": 1000}, a_po_spend,
+           prefer="past", default=_this_month),
     Intent("spend", r"spen[dt]|expense (categor|account)|biggest (expense|cost)|costs? (by|breakdown)|where .*money go",
            "/finance/statements/pnl", lambda p: f"Costs by account, {p.label}",
            lambda t, p: {"company_id": "consolidated", "period": p.month_key()}, a_spend, prefer="past", default=_this_month),
+    Intent("year_on_year", r"last year (vs\.?|versus|against|compared)|this year (vs\.?|versus|against|compared)|year.on.year|"
+           r"year.over.year|\byoy\b|compared (to|with) last year", "/intel/scorecards/customers",
+           lambda p: "Customer revenue, last 12 months against the 12 before", lambda t, p: {"limit": 1000}, a_year_on_year),
     Intent("profit", r"profit|margin|p ?& ?l|p and l|income statement|revenue (in|for|last|this)|how much did we (sell|make|earn)",
            "/finance/segments", lambda p: f"Revenue and profit, {p.label}",
            lambda t, p: {"by": "company", "period": p.month_key()}, a_segments, prefer="past", default=_this_month),
-    Intent("top_customers", r"top (\d+ )?(customers?|clients?|accounts?)|best (customers?|clients?)|biggest (customers?|clients?)",
-           "/intel/scorecards/customers", lambda p: "Customer scorecards (last 12 months)", lambda t, p: {"limit": 200},
-           a_top_customers),
-    Intent("ceo", r"how are (we|sales)|how('s| is) (business|sales)|company health|headline|sales (this|last|in|for)|bookings|(vs|versus|against) (the )?target\b",
-           "/dashboard/ceo", lambda p: f"Company figures, {p.label}", lambda t, p: p.forecast_args(), a_ceo, prefer="past",
+    Intent("top_customers", r"top (\d+ )?(customers?|clients?|accounts?)|best (customers?|clients?)|(biggest|largest) (customers?|clients?|accounts?)",
+           "/intel/scorecards/customers", lambda p: "Customer scorecards (last 12 months)", lambda t, p: {"limit": 1000},
+           a_top_customers2),
+    Intent("team_targets", r"\b(team|reps?|salespeople|sales people|sales team)\b.*\b(targets?|quota|behind|doing)|"
+           r"\b(targets?|quota|behind)\b.*\b(team|reps?)\b|who is behind", "/field/targets",
+           lambda p: f"Sales against target, {p.label}", lambda t, p: {"period": p.month_key()}, a_targets, prefer="past",
            default=_this_month),
     Intent("my_targets", r"my targets?|against (my )?target|my quota|how am i doing|my (sales|numbers)", "/field/targets",
            lambda p: f"Sales against target, {p.label}", lambda t, p: {"period": p.month_key()}, a_targets, prefer="past",
            default=_this_month),
-    Intent("team_targets", r"targets?\b|behind|attainment|quota", "/field/targets",
+    Intent("ceo", r"how are (we|sales)|how('s| is) (business|sales)|company health|headline|sales (this|last|in|for)|bookings|(vs|versus|against) (the )?target\b",
+           "/dashboard/ceo", lambda p: f"Company figures, {p.label}", lambda t, p: p.forecast_args(), a_ceo, prefer="past",
+           default=_this_month),
+    Intent("team_targets2", r"targets?\b|attainment|quota", "/field/targets",
            lambda p: f"Sales against target, {p.label}", lambda t, p: {"period": p.month_key()}, a_targets, prefer="past",
            default=_this_month),
     Intent("kpi_me", r"commission|my kpis?|my performance|my score|scorecard", "/kpi/me",
            lambda p: f"Your figures, {p.label}", lambda t, p: {"period": p.month_key()}, a_kpi_me, prefer="past",
            default=_this_month),
-    Intent("brief", r"worry|attention|risks?\b|watch out|focus on|priorit|what needs me|anything urgent|my day|my brief",
-           "/activity/brief", lambda p: "Your brief for today", answer=a_brief),
+    Intent("funnel", r"win rate|conversion rate|funnel|pass.?through", "/opportunities/summary",
+           lambda p: "Deals and how they move through the stages", lambda t, p: {"mine": _mine(t)}, a_pipeline),
+    Intent("deals", r"pipeline|opportunit|deals?\b|(going|gone|went) quiet|stale", "/opportunities",
+           lambda p: "Deals in the pipeline", lambda t, p: {"limit": 2000}, a_deals),
+    Intent("brief", r"worry|attention|risks?\b|watch out|focus on|priorit|what needs me|anything urgent|my day|my brief|"
+           r"morning brief|daily brief|summar\w* my (week|day)|my week", "/activity/brief",
+           lambda p: "Your brief for today", answer=a_brief),
     Intent("headcount", r"how many (employees|people|staff)|headcount|employee count|number of (employees|staff)",
            "/hr/employees", lambda p: "Active employees", lambda t, p: {"status": "active", "limit": 2000}, a_headcount),
     Intent("board", r"who (was|is|came|clocked in) late|late today|who('s| is| are)? (in|absent|present) today|"
@@ -874,6 +1572,8 @@ INTENTS: list[Intent] = [
            "/hr/attendance/board", lambda p: "Today's attendance board", answer=a_board),
     Intent("clock_me", r"(did|have) i (clock|punch)|am i (clocked|punched)|my clock.?in (today|time)|when did i clock",
            "/hr/me/attendance", lambda p: "Your attendance today", answer=a_clock_me),
+    Intent("prs", r"\bprs?\b|purchase requests?|purchase requisitions?", "/purchasing/requests",
+           lambda p: "Purchase requests", lambda t, p: {"limit": 500}, a_prs),
     Intent("openings", r"job openings?|\bopenings?\b|vacanc|requisitions?|hiring|open (roles|positions)",
            "/hr/requisitions", lambda p: "Job openings", answer=a_reqs),
     Intent("leave_pending", r"leave (requests? )?(are |is )?(pending|waiting)|pending leave|leave .*waiting|leave requests?\b",
@@ -888,26 +1588,28 @@ INTENTS: list[Intent] = [
     Intent("tasks", r"my tasks|open tasks|to.?do|tasks? (list|due)|on my plate|what do i have", "/comms/tasks",
            lambda p: "Your open tasks", lambda t, p: {"mine": True, "status": "open", "limit": 200}, a_tasks),
     Intent("tickets", r"tickets?|service requests?|breakdowns?|repairs?", "/service/tickets",
-           lambda p: "Open service tickets", lambda t, p: {"open": True, "limit": 20}, a_tickets),
-    Intent("work_orders", r"work orders?|my jobs", "/service/work-orders", lambda p: "Work orders",
-           lambda t, p: {"open": True, "limit": 20}),
+           lambda p: "Service tickets", _ticket_args, a_tickets2),
+    Intent("work_orders", r"work orders?|my jobs|\bjobs\b", "/service/work-orders", lambda p: "Work orders", _wo_args,
+           a_work_orders),
     Intent("stock", r"low stock|stock alerts?|reorder|running (out|low)|out of stock|inventory alerts?|below .*reorder",
            "/inventory/alerts", lambda p: "Low stock", answer=a_stock),
     Intent("inventory", r"inventory|stock level|stock on hand|in stock", "/inventory/summary", lambda p: "Stock summary"),
-    Intent("quiet_deals", r"(going|gone|went) quiet|stale|stuck deals?", "/opportunities/summary",
-           lambda p: "Deals and how they are moving", lambda t, p: {"mine": _mine(t)}, a_pipeline),
-    Intent("pipeline", r"pipeline|opportunit|deals?\b|win rate|conversion", "/opportunities/summary",
-           lambda p: "Deals and how they are moving", lambda t, p: {"mine": _mine(t)}, a_pipeline),
-    Intent("quotes", r"quotations?|quotes?\b", "/quotations", lambda p: "Quotations",
-           lambda t, p: {"status": "sent", "limit": 100} if re.search(r"waiting|sent|pending|follow", t.lower()) else {"limit": 20},
-           a_quotes),
-    Intent("late_pos", r"(late|overdue|delayed) (purchase orders?|pos?)|(purchase orders?|pos?) .*(late|overdue|delayed)|supplier.*late",
-           "/purchasing/orders", lambda p: "Purchase orders against their committed dates", lambda t, p: {"limit": 200}, a_late_pos),
-    Intent("shipments", r"shipments?|deliver(y|ies)|arriv", "/logistics/shipments", lambda p: f"Shipments, {p.label}" if p else "Shipments",
-           answer=a_shipments, default=lambda: P.parse_period("this week")),
+    Intent("quotes", r"quotations?|quotes?\b", "/quotations", lambda p: "Quotations", lambda t, p: {"limit": 500}, a_quotes2),
+    Intent("leads", r"\bleads?\b|inquir(y|ies)|enquir(y|ies)", "/marketing/leads", lambda p: "Marketing leads",
+           lambda t, p: {"limit": 500}, a_leads),
+    Intent("purchase_rfqs", r"rfqs?\b.*(suppliers?|repl|respon|quoted|waiting)|(suppliers?|repl).*\brfqs?\b", "/purchasing/rfqs",
+           lambda p: "Supplier RFQs", answer=a_purchase_rfqs),
+    Intent("rfq_inbox", r"\brfqs?\b|requests? for quot", "/comms/messages", lambda p: "RFQs in the inbox",
+           lambda t, p: {"category": "rfq", "mine": _mine(t) or None, "limit": 200}, a_inbox),
+    Intent("complaints", r"complain", "/comms/messages", lambda p: "Customer complaints in the inbox",
+           lambda t, p: {"category": "complaint", "mine": _mine(t) or None, "limit": 200}, a_inbox),
+    Intent("pos", r"purchase orders?|\bpos?\b", "/purchasing/orders", lambda p: "Purchase orders",
+           lambda t, p: {"limit": 500, "q": (customer_name(t) or None)}, a_pos),
+    Intent("to_ship", r"(need|have|ready) to ship|ship (today|now)|ready for (dispatch|shipping)|to dispatch",
+           "/logistics/orders", lambda p: "Orders ready to ship", lambda t, p: {"status": "ready,partially_shipped"}, a_to_ship),
+    Intent("shipments", r"shipments?|deliver(y|ies|ed)|arriv|customs|tracking", "/logistics/shipments",
+           lambda p: f"Shipments, {p.label}" if p else "Shipments", answer=a_shipments2),
     Intent("orders", r"sales orders?|\borders?\b", "/logistics/orders", lambda p: "Sales orders", lambda t, p: {"limit": 20}),
-    Intent("pos", r"purchase orders?|\bpos?\b|suppliers?", "/purchasing/orders", lambda p: "Purchase orders",
-           lambda t, p: {"limit": 200}, a_late_pos),
     Intent("expense_approvals", r"(claims?|expenses?).*(approv|waiting for me)|approv.*(claims?|expenses?)", "/expenses/approvals",
            lambda p: "Claims and advances waiting for you", answer=a_approvals),
     Intent("approvals", r"approvals?|waiting (for|on) me|need my (ok|approval)|to approve", "/approvals/inbox",
@@ -923,13 +1625,14 @@ INTENTS: list[Intent] = [
            lambda p: "Your attendance"),
     Intent("claims", r"expense claims?|\bclaims?\b|expenses|reimburse", "/expenses/claims", lambda p: "Your expense claims",
            lambda t, p: {"scope": "mine", "limit": 20}, a_claims),
-    Intent("visits", r"visits?|field sales|visited", "/field/visits", lambda p: f"Your visits, {p.label}" if p else "Your visits",
-           lambda t, p: {"mine": True, "limit": 200}, a_visits),
+    Intent("visits", r"visits?|field sales|visited", "/field/visits", lambda p: f"Visits, {p.label}" if p else "Visits",
+           lambda t, p: {"mine": True if _mine(t) and not _person(t) else None, "limit": 500}, a_visits2),
     Intent("cross_sell", r"cross.?sell|upsell", "/intel/cross-sell", lambda p: "Cross-sell ideas"),
     Intent("competitors", r"competitors?", "/intel/competitors", lambda p: "Competitors"),
     Intent("markets", r"market (trend|news)|markets?\b", "/intel/market-trends", lambda p: "Market news", lambda t, p: {"limit": 10}),
     Intent("briefs", r"\bbriefs?\b", "/intel/briefs", lambda p: "Briefs"),
-    Intent("inbox", r"inbox|emails?|messages?", "/comms/messages", lambda p: "Your inbox", lambda t, p: {"limit": 20}),
+    Intent("inbox", r"inbox|emails?|messages?", "/comms/messages", lambda p: "Your inbox",
+           lambda t, p: {"limit": 50, "mine": _mine(t) or None}, a_inbox),
     Intent("notifications", r"notifications?|alerts?\b", "/notifications", lambda p: "Your alerts"),
 ]
 
@@ -941,13 +1644,25 @@ FOLLOW_UP = re.compile(r"^\s*(and|what about|how about|same for|now|also)?\s*(fo
 NAMED = re.compile(r"\b(?:customer|client|account|company)\s+(?:called|named)?\s*([A-Z][\w&.' -]{2,60})")
 
 
+PERIOD_WORDS = set("""and what about how same for now also in the of a for next last this coming previous past today tomorrow
+yesterday week weeks month months quarter quarters year years q1 q2 q3 q4 h1 h2 ytd mtd to from until through january february march
+april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec""".split())
+
+
+def _only_period(text: str) -> bool:
+    """'and February?', 'what about next quarter', 'Q1 2027': nothing but a period. 'website leads this week' is a
+    new question, not a follow-up."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return bool(words) and all(w in PERIOD_WORDS or w.isdigit() for w in words)
+
+
 def match(text: str, last_key: str | None = None) -> tuple[Intent, P.Period | None] | None:
-    low = text.lower()
+    low = text.lower().replace("’", "'")
     for it in INTENTS:
         if re.search(it.rx, low):
             p = P.parse_period(text, it.prefer) or (it.default() if it.default else None)
             return it, p
-    if last_key and last_key in BY_KEY and FOLLOW_UP.match(text):
+    if last_key and last_key in BY_KEY and FOLLOW_UP.match(text) and _only_period(text):
         it = BY_KEY[last_key]
         p = P.parse_period(text, it.prefer)
         if p:
@@ -955,8 +1670,21 @@ def match(text: str, last_key: str | None = None) -> tuple[Intent, P.Period | No
     return None
 
 
+SKIP_NAMES = {"I", "JB", "AI", "Singapore", "Thailand", "Philippines", "December", "January", "Treasury"}
+
+
 def customer_name(text: str) -> str | None:
     """'tell me about customer Cavite Test Services' -> 'Cavite Test Services'. Only an explicit name, never the rest
-    of a question (that was how 'what clients are due for repairs' became a search for 'are upcoming due repairs')."""
-    m = NAMED.search(text) or re.search(r"\b(?:about|for|on)\s+([A-Z][\w&.'-]+(?:\s+[A-Z][\w&.'-]+){0,4})", text)
-    return m.group(1).strip(" ?.") if m else None
+    of a question (that was how 'what clients are due for repairs' became a search for 'are upcoming due repairs').
+    Document words ('open POs for Advantest') are skipped: the name is the next capitalised words."""
+    word = r"[A-Z][\w&.'-]+"
+    cands = [m.group(1) for m in [NAMED.search(text)] if m]
+    cands += [m.group(1) for m in re.finditer(rf"\b(?:about|for|on|show me|open|to|with|at)\s+({word}(?:\s+{word}){{0,4}})", text)]
+    cands += [m.group(1) for m in [re.search(rf"^\s*({word}(?:\s+{word}){{0,4}})(?:'s)?\s+(?:contacts?|details|account)\b", text)] if m]
+    for c in cands:
+        name = re.sub(r"'s$", "", c.strip(" ?.,"))
+        first = name.split()[0]
+        if first in SKIP_NAMES or re.fullmatch(r"[A-Z]{2,5}s?", first):  # POs, PRs, RFQs, SKUs
+            continue
+        return name
+    return None

@@ -248,6 +248,9 @@ def sources_for(tool: Tool, data: Any) -> list[dict]:
         for r in rows_of(data)[0][:5]:
             if r.get("code"):
                 src.append({"type": "customer", "id": r["code"], "label": row_label(r), "link": f"/sales/customers/{r['code']}"})
+    if tool.path == "/customers/{code}" and isinstance(data, dict) and data.get("code"):
+        src.append({"type": "customer", "id": data["code"], "label": data.get("name") or data["code"],
+                    "link": f"/sales/customers/{data['code']}"})
     if isinstance(data, dict) and isinstance(data.get("sources"), list):  # an answer that already cites its sources
         for c in data["sources"][:5]:
             if isinstance(c, dict) and c.get("link"):
