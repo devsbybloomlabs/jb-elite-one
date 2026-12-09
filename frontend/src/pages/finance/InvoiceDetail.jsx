@@ -67,6 +67,7 @@ export default function InvoiceDetail() {
           {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
+          {inv.number && inv.status !== "void" && can("finance", "create") && <Button variant="ghost" onClick={() => nav(`/finance/notes?credit=${id}`)}>Credit note</Button>}
           {can("finance", "edit") && <Button variant="ghost" onClick={() => nav(`/finance/sales-invoices/new?clone=${id}`)}><Copy size={14} /> Clone</Button>}
           <Button variant="ghost" onClick={() => window.print()} title="Print, or choose Save as PDF in the print dialog"><Printer size={14} /> Print or PDF</Button>
           {inv.number && <Button variant="ghost" onClick={() => { window.location.href = mailto; }}><Mail size={14} /> Email</Button>}
