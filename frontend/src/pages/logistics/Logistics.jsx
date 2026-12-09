@@ -302,7 +302,7 @@ function Payments() {
 export default function Logistics() {
   return (
     <>
-      <SectionTabs tabs={[{ to: "/logistics", label: "Orders", end: true }, { to: "/logistics/shipments", label: "Shipments" }, { to: "/logistics/payments", label: "Payments" }]} />
+      <SectionTabs tabs={[{ to: "/logistics", label: "Orders", end: true, also: ["/logistics/orders"] }, { to: "/logistics/shipments", label: "Shipments" }, { to: "/logistics/payments", label: "Payments" }]} />
       <Routes>
         <Route index element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />

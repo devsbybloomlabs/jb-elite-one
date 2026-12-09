@@ -15,7 +15,7 @@ export default function Hr() {
   return (
     <>
       <SectionTabs tabs={[
-        { to: "/hr", label: "Employees", end: true },
+        { to: "/hr", label: "Employees", end: true, also: ["/hr/employees"] },
         { to: "/hr/org", label: "Org chart" },
         { to: "/hr/attendance", label: "Attendance" },
         { to: "/hr/geofences", label: "Geofences" },

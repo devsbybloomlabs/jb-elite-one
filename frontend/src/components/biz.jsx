@@ -3,7 +3,7 @@
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
 import { useEffect, useState } from "react";
-import { NavLink, useMatch, useResolvedPath } from "react-router-dom";
+import { NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
 import { Check, ChevronsUpDown, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
@@ -22,7 +22,9 @@ import InfoTip from "@/components/ui/InfoTip";
 // One tab. Only the open tab carries its "i", inside its own pill, so inactive tabs keep even spacing and nothing
 // floats outside the highlight.
 function SectionTab({ t }) {
-  const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end });
+  const here = useLocation().pathname;
+  // `also`: other path prefixes that belong to this tab (a request's detail page keeps "Requests" lit)
+  const active = !!useMatch({ path: useResolvedPath(t.to).pathname, end: !!t.end }) || !!t.also?.some((p) => here === p || here.startsWith(`${p}/`));
   const tip = active && typeof t.label === "string";
   return (
     <span className={cn("flex shrink-0 items-center rounded-xl text-sm font-semibold transition",

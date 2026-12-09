@@ -14,7 +14,7 @@ export default function Expenses() {
   return (
     <>
       <SectionTabs tabs={[
-        { to: "/expenses", label: "My claims", end: true },
+        { to: "/expenses", label: "My claims", end: true, also: ["/expenses/new", "/expenses/claims"] },
         { to: "/expenses/approvals", label: "Approvals and team" },
         { to: "/expenses/advances", label: "Advances and petty cash" },
         ...(seesAll ? [{ to: "/expenses/review", label: "Review queue" }, { to: "/expenses/liquidation", label: "Liquidation" }] : []),

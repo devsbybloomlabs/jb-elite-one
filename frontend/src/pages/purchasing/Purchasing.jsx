@@ -10,7 +10,7 @@ export default function Purchasing() {
   return (
     <>
       <SectionTabs tabs={[
-        { to: "/purchasing", label: "Requests", end: true }, { to: "/purchasing/rfqs", label: "Supplier RFQs" },
+        { to: "/purchasing", label: "Requests", end: true, also: ["/purchasing/requests"] }, { to: "/purchasing/rfqs", label: "Supplier RFQs" },
         { to: "/purchasing/orders", label: "Purchase orders" }, { to: "/purchasing/invoices", label: "Invoices" },
         { to: "/purchasing/lead-times", label: "Lead times" }, { to: "/purchasing/scorecards", label: "Scorecards" },
       ]} />
