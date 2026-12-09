@@ -176,7 +176,7 @@ def test_csx02_staff_invite_portal_user_on_an_approved_domain():
     assert requests.post(url, headers=sm, json={**body, "email": "ivy@elsewhere.example"}).status_code == 409
     assert requests.post(url, headers=sm, json={**body, "portal_role": "boss"}).status_code == 400
     assert requests.post(url, headers=h("qa"), json=body).status_code == 403
-    assert requests.post(url, headers=h("ceo"), json=body).status_code == 403  # view only
+    assert requests.post(url, headers=h("hr"), json=body).status_code == 403  # no sales access
     res = ok(requests.post(url, headers=sm, json=body))
     assert res["user"]["email"] == f"ivy@{dom}" and res["user"]["portal_role"] == "engineer" and res["user"]["invited"]
     assert requests.post(url, headers=sm, json=body).status_code == 409  # already has a portal account

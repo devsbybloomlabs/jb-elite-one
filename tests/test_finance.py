@@ -441,9 +441,9 @@ def test_finance_rbac_and_company_scope():
     th = ok(requests.get(f"{BASE}/finance/invoices", headers=h("finance"), params={"company_id": "JBE-TH"}))["items"]
     if th:
         assert requests.get(f"{BASE}/finance/invoices/{th[0]['id']}", headers=h("accountant")).status_code == 404
-    # CEO reads but cannot post
+    # the CEO has full rights on business modules (PLT-02), so reads and posts; a role without finance still cannot
     assert requests.get(f"{BASE}/finance/overview", headers=h("ceo")).status_code == 200
-    assert requests.post(f"{BASE}/finance/invoices", headers=h("ceo"), json={
+    assert requests.post(f"{BASE}/finance/invoices", headers=h("rep.ph"), json={
         "company_id": "JBE-PH", "customer_code": "CUS-0003", "currency": "PHP",
         "lines": [{"description": "x", "unit_price_minor": 1}]}).status_code == 403
 
@@ -569,16 +569,16 @@ def test_qa_fin09_consolidated_cash_flow_eliminates_intercompany_and_ties_to_pnl
     assert not any(x["account"] in ("1150", "2150") for x in cf["operating"]) and cf["reconciles"]
 
 
-def test_qa_fin05_ceo_reads_but_cannot_run_ledger_controls():
+def test_qa_fin05_accountant_cannot_run_ledger_controls():
     jr = ok(requests.get(f"{BASE}/finance/journals", headers=h("finance"), params={"company_id": "JBE-PH", "source": "opening"}))
     opening = jr["items"][0]
     assert requests.post(f"{BASE}/finance/journals/{opening['id']}/reverse", headers=h("finance"),
                          json={"reason": "Opening balance"}).status_code == 409  # opening balances aren't reversed here
-    assert requests.post(f"{BASE}/finance/journals/{opening['id']}/reverse", headers=h("ceo"),
+    assert requests.post(f"{BASE}/finance/journals/{opening['id']}/reverse", headers=h("accountant"),
                          json={"reason": "Opening balance"}).status_code == 403
-    assert requests.post(f"{BASE}/finance/periods/close", headers=h("ceo"),
+    assert requests.post(f"{BASE}/finance/periods/close", headers=h("accountant"),
                          json={"company_id": "JBE-US", "period": LAST_MONTH.isoformat()[:7]}).status_code == 403
-    assert requests.post(f"{BASE}/finance/accounts", headers=h("ceo"), json={
+    assert requests.post(f"{BASE}/finance/accounts", headers=h("accountant"), json={
         "company_id": "JBE-US", "code": "99991", "name": "CEO account", "type": "asset", "cf": "cash"}).status_code == 403
 
 
