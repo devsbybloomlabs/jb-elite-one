@@ -24,7 +24,14 @@ export const ROLE_FIRST = [
 export const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
 
 // role -> {path, module}: where the person lands. Empty roles fall through to HOME.
-export const LANDING = [];
+export const LANDING = [
+  // P21 B: department heads land on "Your department today"; their phone tab stays their module (ROLE_FIRST)
+  ["sales_manager", { path: "/today", module: "sales" }],
+  ["service_manager", { path: "/today", module: "service" }],
+  ["purchasing_manager", { path: "/today", module: "purchasing" }],
+  ["logistics_manager", { path: "/today", module: "logistics" }],
+  ["finance_manager", { path: "/today", module: "finance" }],
+];
 export const HOME = "/home";
 
 /** The module the phone's second tab opens for this person. */

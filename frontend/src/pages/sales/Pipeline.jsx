@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
@@ -142,7 +143,9 @@ function Segmented({ value, onChange, options }) {
 export default function Pipeline() {
   const { can, user } = useAuth();
   // a sales rep opens on their own deals; anyone's last choice is remembered
+  const [sp] = useSearchParams();
   const [mine, setMineRaw] = useState(() => {
+    if (sp.has("all") || sp.has("deal")) return false;  // a first-screen link to the team's deals or one deal
     const saved = localStorage.getItem("jb_pipeline_mine");
     return saved === null ? (user?.role_ids || []).includes("sales_rep") : saved === "1";
   });

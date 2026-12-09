@@ -179,6 +179,17 @@ const DATA = {
   "used this month": ["Credits used since the start of the month.", "Counts sends and syncs since the 1st.", "Compare with last month to see the trend."],
   "projected run-out": ["When credits run out at the current rate of use.", "Credits left divided by the average daily use.", "Reload before this date."],
   "reload pack": ["Credits added by one reload, and its price.", "Pack size and price from the credits rule.", "Order a reload when the run-out date is near."],
+
+  // ---- P21 first screens (Today, "Your department today") ----
+  "my open tasks": ["Tasks assigned to you that are not done or abandoned.", "Counts not started, in progress and on hold. The line under it says how many are past their due time.", "Open The Desk > Tasks and finish or reschedule the overdue ones first."],
+  "waiting for your approval": ["Requests where you decide the current step.", "Counted the same way as the Sign-off Desk's Waiting on me. Your own requests are not counted.", "Open the Sign-off Desk and decide, oldest first."],
+  "open deals": ["Deals in your companies that are not won or lost yet.", "Counts every open deal on the pipeline board. Gone quiet means nobody changed the deal within the activity feed rule's days (14 by default).", "Open the pipeline, filter Quiet deals only and ask each owner for the next step."],
+  "open service tickets": ["Service tickets not resolved yet, and how many are past or close to their SLA.", "Same count as Command Deck and Service Bay: open, triaged, assigned, in progress and on hold tickets. At risk means most of the SLA window is used.", "Open Tickets, start with the ones past SLA and reassign if the engineer is overloaded."],
+  "open purchase orders": ["Purchase orders not fully received yet, and how many are past the date the supplier promised.", "Counts draft, waiting for approval, approved, sent and part-received orders, the same as Command Deck.", "Chase the late ones with the supplier before they delay a customer order."],
+  "open customer orders": ["Customer orders not delivered yet, and how many are past the date promised to the customer.", "Counts orders waiting for stock, ready, part shipped and shipped, the same as Command Deck.", "Open each late order, check what holds it and update the customer."],
+  "overdue sales invoices": ["Sales invoices still owed after their due date.", "Issued or part-paid invoices whose due date is before today, the same list as Treasury > Sales invoices > Overdue.", "Send reminders on the oldest first and call the biggest balances."],
+  "team kpis vs target": ["Your department's numbers this month against the targets in the KPI rules.", "From Scoreboard for the department you head: bookings against the sales target (green when on pace for the month), engineer response and resolution times, attendance and tasks done.", "Open Scoreboard to see who is behind and talk to them this week."],
+  "team workload": ["Who in your department has what right now.", "Per person: open tasks (late ones flagged), open service jobs (tickets plus work orders without a ticket, as dispatch counts them) and open deals.", "Spread new work to the people with the least on their plate and help the ones with late tasks."],
 };
 
 export default DATA;

@@ -3,7 +3,7 @@
  *  lifted card is on screen, so it works the same for all three inputs and while the board or a column scrolls. */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, FilePlus2, GripVertical, MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
@@ -202,7 +202,8 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
   const [lostAsk, setLostAsk] = useState(null);
   const [reason, setReason] = useState("");
   const [say, setSay] = useState("");
-  const [openId, setOpenId] = useState(null);
+  const [sp] = useSearchParams();
+  const [openId, setOpenId] = useState(() => sp.get("deal"));  // /sales?deal=<id> opens that deal (first screens link here)
   const lastDrag = useRef(0);
 
   const boardRef = useRef(null);
