@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
 import { api } from "@/lib/api";
@@ -295,7 +296,7 @@ export default function Comms() {
         <Route index element={<Inbox />} />
         <Route path="tasks" element={<Tasks />} />
         <Route path=":id" element={<MessageDetail />} />
-        <Route path="*" element={<Navigate to="/comms" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

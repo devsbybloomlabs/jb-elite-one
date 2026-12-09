@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Circle } from "lucide-react";
 import { api } from "@/lib/api";
@@ -353,7 +354,7 @@ export default function Logistics() {
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="shipments" element={<Shipments />} />
         <Route path="payments" element={<Payments />} />
-        <Route path="*" element={<Navigate to="/logistics" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

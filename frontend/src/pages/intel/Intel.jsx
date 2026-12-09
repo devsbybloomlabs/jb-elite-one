@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import Forecast from "./Forecast";
 import ForecastDeals from "./ForecastDeals";
@@ -37,7 +38,7 @@ export default function Intel() {
         <Route path="markets" element={<Markets />} />
         <Route path="targets" element={<Targets />} />
         <Route path="briefs" element={<Briefs />} />
-        <Route path="*" element={<Navigate to="/intel" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

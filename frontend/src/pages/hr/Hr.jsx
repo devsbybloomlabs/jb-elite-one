@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import Overview from "./Overview";
 import Employees, { OrgChart } from "./Employees";
@@ -44,7 +45,7 @@ export default function Hr() {
         <Route path="parallel" element={<Parallel />} />
         <Route path="geofences" element={<Geofences />} />
         <Route path="statutory" element={<Statutory />} />
-        <Route path="*" element={<Navigate to="/hr" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

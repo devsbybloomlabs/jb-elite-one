@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Hand, MessageSquare, Play, ShieldCheck, User } from "lucide-react";
 import { api } from "@/lib/api";
@@ -314,7 +315,7 @@ export default function Support() {
         <Route path="tickets/*" element={<Tickets />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path=":id" element={<ConversationDetail />} />
-        <Route path="*" element={<Navigate to="/support" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

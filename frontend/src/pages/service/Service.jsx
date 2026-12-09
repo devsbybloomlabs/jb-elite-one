@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import Tickets from "./Tickets";
@@ -49,7 +50,7 @@ export default function Service() {
           <Route path="assistant" element={<Assistant />} />
           <Route path="machines" element={<Machines />} />
           <Route path="machines/:serial" element={<MachineDetail />} />
-          <Route path="*" element={<Navigate to="/service" replace />} />
+          <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
         </Routes>
       </Suspense>
     </>

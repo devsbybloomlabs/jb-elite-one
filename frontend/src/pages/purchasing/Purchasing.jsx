@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import Scorecards from "./Scorecards";
 import { SectionTabs } from "@/components/biz";
 import { Requests, RequestDetail } from "./Requests";
@@ -27,7 +28,7 @@ export default function Purchasing() {
         <Route path="suppliers/:code" element={<SupplierDetail />} />
         <Route path="lead-times" element={<Navigate to="/purchasing/scorecards" replace />} />
         <Route path="scorecards" element={<Scorecards />} />
-        <Route path="*" element={<Navigate to="/purchasing" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );
