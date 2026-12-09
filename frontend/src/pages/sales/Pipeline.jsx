@@ -134,10 +134,10 @@ export default function Pipeline() {
   return (
     <>
       <PageHeader title="Sales pipeline" sub="Leads, customer RFQs, quotations and POs in one place. Drag a deal to move it to another stage."
-        actions={<>
+        actions={<div className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:px-0 sm:pb-0 [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden">
           {can("sales", "create") && <Button onClick={() => setAdding("lead")}><Plus size={15} /> New opportunity</Button>}
           <BloomLaunchers />
-        </>} />
+        </div>} />
       <Alert>{error}</Alert>
       <Summary mine={mine} refresh={tick} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
