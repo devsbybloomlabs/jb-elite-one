@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from pydantic import BaseModel, Field, field_validator
 
 from app.ai import llm, safety, transcribe
-from app.core import audit, files, seq
+from app.core import audit, files, offline, seq
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
@@ -234,15 +234,30 @@ async def get_visit(vid: str, user: dict = Depends(require("field"))):
     return await _detail(await _visit(vid, user))
 
 
-@router.post("/{vid}/check-in")
-async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..., ge=-90, le=90),
-                   lng: float = Form(..., ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
-                   user: dict = Depends(require("field", "edit"))):
-    """SAL-07: arrival photo with the device's GPS position. Outside the radius is allowed but flagged."""
-    v = await _visit(vid, user)
-    _own(v, user)
+async def _keep_visit_conflict(v: dict, user: dict, occ, action: str, why: str, extra: dict | None = None) -> dict:
+    """P20: an offline visit action that no longer fits (already checked in or out, cancelled): keep it as a note on
+    the visit and for the sales manager, and answer 200 with `conflict` so the sender's outbox can say why."""
+    note = {"action": action, "by": {"id": user["_id"], "name": user.get("name")}, "at": occ.at,
+            "offline": occ.stamp("conflict"), "reason": why, "kept_at": now(), **(extra or {})}
+    await db.visits.update_one({"_id": v["_id"]}, {"$push": {"offline_notes": note}})
+    await audit.log(user, f"visit.{action}_conflict", "visit", v["_id"], company_id=v["company_id"], reason=why)
+    await offline.review(occ, user, module="field", entity="visit", entity_id=v["_id"],
+                         summary=f"{user.get('name')}'s offline {action.replace('_', ' ')} on {v['number']} needs a look",
+                         link=f"/field/visits/{v['_id']}", company_id=v["company_id"], conflict=why)
+    return {**await _detail(await db.visits.find_one({"_id": v["_id"]})), "conflict": why[:1].upper() + why[1:] + ". It was kept as a note on the visit.",
+            "offline": note["offline"]}
+
+
+async def do_check_in(v: dict, user: dict, photo, lat: float, lng: float, accuracy_m: float | None, occ) -> dict:
+    """SAL-07 check-in at `occ.at`. `photo` is an UploadFile, or None for a queued check-in sent in a sync batch
+    (kept, flagged `no_photo`)."""
+    vid = v["_id"]
     if v["status"] != "planned":
-        raise HTTPException(409, "This visit is already checked in" if v["checkin"] else f"Visit is {v['status']}")
+        why = "This visit is already checked in" if v["checkin"] else f"Visit is {v['status']}"
+        if occ.offline:
+            return await _keep_visit_conflict(v, user, occ, "check_in", "the visit was already checked in" if v["checkin"]
+                                              else f"the visit was {v['status']}", {"lat": lat, "lng": lng, "accuracy_m": accuracy_m})
+        raise HTTPException(409, why)
     cust = await db.customers.find_one({"code": v["customer_code"]}, {"lat": 1, "lng": 1})
     radius = int(await get("visit_checkin_radius_m", DEFAULT_RADIUS_M) or DEFAULT_RADIUS_M)
     # GPS accuracy widens the radius only a little, so a vague (or spoofed) fix can't count as on site
@@ -255,15 +270,23 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
     else:
         dist, in_radius = None, None
     # photo first: a rejected upload must not change the visit or the customer's pin
-    ref = await files.save(photo, user=user, module="field", entity="visit", entity_id=vid, kind="arrival_photo",
-                           company_id=v["company_id"], allowed=PHOTO_TYPES)
-    t = now()
+    ref = None
+    if photo is not None:
+        ref = await files.save(photo, user=user, module="field", entity="visit", entity_id=vid, kind="arrival_photo",
+                               company_id=v["company_id"], allowed=PHOTO_TYPES)
+    t = occ.at
     pin_set = not has_pin and not low_accuracy
     checkin = {"at": t, "lat": lat, "lng": lng, "accuracy_m": accuracy_m, "distance_m": dist, "in_radius": in_radius,
-               "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy}
+               "radius_m": radius, "photo": ref, "pin_set": pin_set, "low_accuracy": low_accuracy,
+               **({"no_photo": True} if ref is None else {})}
     res = await db.visits.update_one({"_id": vid, "status": "planned"},
-                                     {"$set": {"checkin": checkin, "status": "checked_in", "updated_at": t}})
+                                     {"$set": {"checkin": checkin, "status": "checked_in", "updated_at": occ.received_at,
+                                               **occ.sets("checkin_")}})
     if not res.modified_count:
+        fresh = await db.visits.find_one({"_id": vid}) or v
+        if occ.offline:
+            return await _keep_visit_conflict(fresh, user, occ, "check_in", "the visit was already checked in",
+                                              {"lat": lat, "lng": lng, "accuracy_m": accuracy_m})
         raise HTTPException(409, "This visit is already checked in")
     if pin_set:  # no pin yet: the first accurate on-site check-in places the customer on the map
         await customers.set_pin_if_missing(v["customer_code"], lat, lng, "visit_checkin")
@@ -279,10 +302,24 @@ async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..
                                  title=f"Checked in at {v['customer_name']}", body=v.get("purpose"),
                                  customer={"code": v["customer_code"], "name": v["customer_name"]}, geo=geo,
                                  refs=[{"type": "visit", "id": vid, "label": v["number"], "link": f"/field/visits/{vid}"}],
-                                 tags=[activity.activity_tag("Face_to_face")],
-                                 attachments=[{**ref, "via_visit": vid}], key=f"visit_checkin:{vid}")
+                                 tags=[activity.activity_tag("Face_to_face")], at=t,
+                                 attachments=[{**ref, "via_visit": vid}] if ref else [], key=f"visit_checkin:{vid}")
     places.schedule_fill(geo, [("activity", posted["_id"], ["geo"])] if posted else [])
+    await offline.review(occ, user, module="field", entity="visit", entity_id=vid,
+                         summary=f"{user.get('name')}'s check-in at {v['customer_name']} was sent offline",
+                         link=f"/field/visits/{vid}", company_id=v["company_id"])
     return await _detail(await db.visits.find_one({"_id": vid}))
+
+
+@router.post("/{vid}/check-in")
+async def check_in(vid: str, photo: UploadFile = File(...), lat: float = Form(..., ge=-90, le=90),
+                   lng: float = Form(..., ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
+                   captured_at: str | None = Form(None), user: dict = Depends(require("field", "edit"))):
+    """SAL-07: arrival photo with the device's GPS position. Outside the radius is allowed but flagged. P20:
+    `captured_at` is when the rep arrived, if the check-in waited offline."""
+    v = await _visit(vid, user)
+    _own(v, user)
+    return await do_check_in(v, user, photo, lat, lng, accuracy_m, await offline.when(captured_at, "visit_check_in"))
 
 
 async def _context(v: dict) -> str:
@@ -480,15 +517,37 @@ async def _make_items(v: dict, minutes: dict, user: dict, t: datetime, made: dic
     return made
 
 
+class CheckOutIn(BaseModel):
+    captured_at: datetime | None = None  # P20: when the rep left, if the check-out waited offline
+
+
+async def do_check_out(v: dict, user: dict, occ) -> dict:
+    vid = v["_id"]
+    if v["status"] != "checked_in":
+        if occ.offline:
+            why = {"completed": "the visit was already checked out", "planned": "the visit had no check-in",
+                   "cancelled": "the visit was cancelled"}.get(v["status"], f"the visit was {v['status']}")
+            return await _keep_visit_conflict(v, user, occ, "check_out", why)
+        raise HTTPException(409, "Only a checked-in visit can be checked out")
+    res = await db.visits.update_one({"_id": vid, "status": "checked_in"}, {"$set": {
+        "status": "completed", "checkout_at": occ.at, "updated_at": occ.received_at, **occ.sets("checkout_")}})
+    if not res.modified_count:
+        if occ.offline:
+            return await _keep_visit_conflict(await db.visits.find_one({"_id": vid}) or v, user, occ, "check_out",
+                                              "the visit was already checked out")
+        raise HTTPException(409, "Only a checked-in visit can be checked out")
+    await audit.log(user, "visit.checked_out", "visit", vid, company_id=v["company_id"])
+    await offline.review(occ, user, module="field", entity="visit", entity_id=vid,
+                         summary=f"{user.get('name')}'s check-out on {v['number']} was sent offline",
+                         link=f"/field/visits/{vid}", company_id=v["company_id"])
+    return await _detail(await db.visits.find_one({"_id": vid}))
+
+
 @router.post("/{vid}/check-out")
-async def check_out(vid: str, user: dict = Depends(require("field", "edit"))):
+async def check_out(vid: str, body: CheckOutIn | None = None, user: dict = Depends(require("field", "edit"))):
     v = await _visit(vid, user)
     _own(v, user)
-    if v["status"] != "checked_in":
-        raise HTTPException(409, "Only a checked-in visit can be checked out")
-    await db.visits.update_one({"_id": vid}, {"$set": {"status": "completed", "checkout_at": now(), "updated_at": now()}})
-    await audit.log(user, "visit.checked_out", "visit", vid, company_id=v["company_id"])
-    return await _detail(await db.visits.find_one({"_id": vid}))
+    return await do_check_out(v, user, await offline.when(body.captured_at if body else None, "visit_check_out"))
 
 
 @router.post("/{vid}/cancel")
