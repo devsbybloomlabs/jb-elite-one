@@ -20,6 +20,9 @@ function apply(resolved) {
   el.classList.toggle("light", resolved === "light");
   el.classList.toggle("dark", resolved !== "light");
   el.style.colorScheme = resolved;
+  // the browser and installed-app chrome (status bar, Android task bar) follows the page colour
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) requestAnimationFrame(() => meta.setAttribute("content", getComputedStyle(document.body).backgroundColor || (resolved === "light" ? "#F0F2F5" : "#000000")));
 }
 
 const Ctx = createContext({ pref: "dark", theme: "dark", setPref: () => {} });

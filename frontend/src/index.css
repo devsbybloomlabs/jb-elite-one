@@ -127,6 +127,10 @@ body,
   min-height: 100%;
 }
 
+/* The installed iPhone app draws under the status bar (black-translucent), so the page colour must reach the very top
+   and the overscroll areas; otherwise a white strip shows above the app. */
+html { background: rgb(var(--ink-900)); }
+
 body {
   margin: 0;
   background: rgb(var(--ink-900));
