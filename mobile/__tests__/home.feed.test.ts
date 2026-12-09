@@ -17,7 +17,7 @@ describe("home feed helpers", () => {
     expect(whereLine(null)).toBeNull();
     expect(whereLine({ lat: 14.5, lng: 121, accuracy_m: 28, near: "Ayala Ave" })).toEqual({ text: "Near Ayala Ave · 28 m", vague: false });
     expect(whereLine({ lat: 14.5, lng: 121, accuracy_m: 400 })?.vague).toBe(true);
-    expect(whereLine({ lat: 14.5, lng: 121 })?.text).toBe("Near 14.5000, 121.0000");
+    expect(whereLine({ lat: 14.5, lng: 121 })?.text).toBe("14.5000, 121.0000");
   });
 
   test("time ago", () => {
