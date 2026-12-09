@@ -10,6 +10,12 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, Status, TextArea, label as human, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { Figure, Loading, lastMonth, money, pct } from "./common";
+import { fmtDay } from "../dayText";
+import { useCompanyName } from "../hr/common";
+
+// FIN-27: the rates stay placeholders until the client confirms them, but people see it in plain words
+const TBC_LONG = "Rates to be confirmed by JB Elite";
+const sentence = (s) => { const t = human(s || ""); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
 
 function monthOptions() {
   const d = new Date();
@@ -44,6 +50,7 @@ function NewRun({ open, onOpenChange, onDone }) {
 export default function Commissions() {
   const nav = useNavigate();
   const { can } = useAuth();
+  const coName = useCompanyName();
   const [status, setStatus] = useState("");
   const [company, setCompany] = useState("");
   const { data: meta } = useApi("/kpi/meta");
@@ -60,7 +67,7 @@ export default function Commissions() {
           <div><p className="text-2xl font-bold tabular-nums">{+(pol.rate_pct * pol.windfall_multiplier).toFixed(4)}%</p><p className="text-white/60">Windfall rate ({pol.rate_pct}% x {pol.windfall_multiplier})</p></div>
           <div><p className="text-2xl font-bold">{pol.basis === "collected" ? "When collected" : "On PO value"}</p><p className="text-white/60">Basis</p></div>
           {pol.accelerator?.enabled && <div><p className="text-2xl font-bold tabular-nums">x{pol.accelerator.multiplier}</p><p className="text-white/60">Worked, at {pol.accelerator.threshold_pct}% of target</p></div>}
-          {pol.placeholder && <Badge tone="amber">PLACEHOLDER rates until JB Elite confirms them</Badge>}
+          {pol.placeholder && <Badge tone="amber">{TBC_LONG}</Badge>}
         </section>
       )}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end">
@@ -76,8 +83,8 @@ export default function Commissions() {
         empty="No commission runs yet."
         columns={[
           { key: "number", label: "Run", render: (r) => <span className="font-medium text-white">{r.number}{r.supplementary ? <span className="ml-1 text-xs text-white/45">supplementary</span> : null}</span> },
-          { key: "company_id", label: "Company" },
-          { key: "period", label: "Month" },
+          { key: "company_id", label: "Company", render: (r) => coName(r.company_id) },
+          { key: "period", label: "Month", className: "whitespace-nowrap", render: (r) => fmtDay(r.period) },
           { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "deals", label: "Deals", className: "text-right" },
           { key: "reps", label: "Reps", className: "text-right" },
@@ -159,6 +166,7 @@ function RepLine({ ln, run, canEdit, onRemove, busy }) {
 export function RunDetail() {
   const { id } = useParams();
   const { can } = useAuth();
+  const coName = useCompanyName();
   const { data: r, error, reload } = useApi(`/kpi/commissions/runs/${id}`);
   const [go, busy] = useAction();
   const [adjusting, setAdjusting] = useState(false);
@@ -173,7 +181,7 @@ export function RunDetail() {
       <Loading data={r} error={error} />
       {r && (
         <>
-          <PageHeader title={`${r.number} · ${r.period}`} sub={`${r.company_id}, in ${r.currency}${r.supplementary ? ". Supplementary run: deals the first run of the month did not cover." : ""}`}
+          <PageHeader title={`${r.number} · ${fmtDay(r.period)}`} sub={`${coName(r.company_id)}, in ${r.currency}${r.supplementary ? ". Supplementary run: deals the first run of the month did not cover." : ""}`}
             actions={canEdit && (
               <>
                 <Button variant="ghost" busy={busy === "rc"} onClick={() => act("rc", "recompute", "Recomputed from the current rules")}>Recompute</Button>
@@ -184,7 +192,7 @@ export function RunDetail() {
             )} />
           <section className="card mb-5 p-6">
             <div className="mb-4 flex flex-wrap items-center gap-2"><Status value={r.status} />
-              {r.policy?.placeholder && <Badge tone="amber">PLACEHOLDER rates</Badge>}
+              {r.policy?.placeholder && <Badge tone="amber">{TBC_LONG}</Badge>}
               <span className="text-sm text-white/55">{r.policy ? `${r.policy.rate_pct}% standard, windfall x ${r.policy.windfall_multiplier}, ${r.policy.basis === "collected" ? "when collected" : "on PO value"}` : ""}</span>
             </div>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -210,7 +218,7 @@ export function RunDetail() {
               {r.approval && <Link to={`/approvals/${r.approval.id}`} className="mt-3 inline-block text-sm text-jb-soft hover:underline">Open in Approvals</Link>}
             </Card>
             <Card title="Books">
-              {r.journal ? <p className="text-sm text-white/80">Posted as {r.journal.number} on {r.journal.date}: Dr Sales commissions, Cr Commissions payable.</p>
+              {r.journal ? <p className="text-sm text-white/80">Posted as {r.journal.number} on {fmtDay(r.journal.date)}: Dr Sales commissions, Cr Commissions payable.</p>
                 : <p className="text-sm text-white/55">Posts to the ledger when approved.</p>}
             </Card>
             <Card title="Payroll">
@@ -231,7 +239,7 @@ export function RunDetail() {
             <Card title="History" className="mt-5">
               <ul className="space-y-1 text-sm text-white/70">
                 {[...r.events].reverse().map((e, i) => (
-                  <li key={i} className={cn("flex flex-wrap gap-x-2")}><span className="text-white/45">{fmtDateTime(e.at)}</span><span>{human(e.type)}</span>{e.by && <span className="text-white/50">by {e.by}</span>}{e.note && <span className="text-white/50">({e.note})</span>}</li>
+                  <li key={i} className={cn("flex flex-wrap gap-x-2")}><span className="text-white/45">{fmtDateTime(e.at)}</span><span>{sentence(e.type)}</span>{e.by && <span className="text-white/50">by {e.by}</span>}{e.note && <span className="text-white/50">({e.note})</span>}</li>
                 ))}
               </ul>
             </Card>

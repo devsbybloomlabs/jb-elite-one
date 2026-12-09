@@ -4,7 +4,8 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, PageHeader } from "@/components/ui";
 import { Status, useAction } from "@/components/biz";
-import { Figure, Filters, Loading, money, pct, useFilters } from "./common";
+import { Figure, Filters, Loading, money, pct, periodText, useFilters } from "./common";
+import { fmtDay } from "../dayText";
 
 const peso = (m) => money(m, "PHP");
 
@@ -37,7 +38,7 @@ export default function Incentives() {
       <Loading data={data} error={error} />
       {data && (
         <div className="space-y-5">
-          <p className="hidden text-sm print:block">Period {data.period.label} ({data.period.start} to {data.period.last_day})</p>
+          <p className="hidden text-sm print:block">Period {periodText(data.period.label)} ({fmtDay(data.period.start)} to {fmtDay(data.period.last_day)})</p>
           <section className="card grid gap-6 p-6 sm:grid-cols-2 lg:grid-cols-4">
             <Figure small label="Commission earned" value={peso(t.earned_php_minor)} tone="blue"
               note={t.pending_php_minor ? `${peso(t.pending_php_minor)} awaiting approval` : null} />
