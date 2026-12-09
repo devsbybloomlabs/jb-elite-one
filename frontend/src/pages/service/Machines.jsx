@@ -51,11 +51,11 @@ export default function Machines() {
         empty={deb ? "No machine matches. Try a serial number or customer name." : "No machine data uploaded yet. Search for a machine to upload its export."}
         columns={[
           { key: "serial_no", label: "Serial", render: (m) => <span className="whitespace-nowrap font-mono text-xs text-white">{m.serial_no}</span> },
-          { key: "model", label: "Model", render: (m) => <span className="whitespace-nowrap">{(m.model || "").replace("Test handler ", "")}</span> },
+          { key: "model", label: "Model", className: "min-w-[96px]", render: (m) => <span className="whitespace-nowrap">{(m.model || "").replace("Test handler ", "")}</span> },
           { key: "customer_name", label: "Customer", render: (m) => m.customer_name || m.customer_code },
           { key: "risk", label: "Risk", render: (m) => <Risk value={m.risk} /> },
           { key: "reason", label: "Why", render: (m) => <span className="text-white/75">{m.reason}</span> },
-          { key: "ppj", label: "Latest PPJ", className: "text-right", render: (m) => <span className="tabular-nums">{num(m.latest?.ppj, 0)}</span> },
+          { key: "ppj", label: "Latest PPJ", className: "min-w-[120px] text-right", render: (m) => <span className="tabular-nums">{num(m.latest?.ppj, 0)}</span> },
           { key: "last_upload_at", label: "Last upload", render: (m) => <span className="whitespace-nowrap">{m.last_upload_at ? fmtDateTime(m.last_upload_at) : "-"}</span> },
         ]} />
     </>

@@ -88,9 +88,9 @@ function Conversations() {
           { key: "last_text", label: "Last message", render: (c) => <p className="max-w-sm truncate text-sm text-white/70">{c.last_text}</p> },
           { key: "status", label: "Status", render: (c) => <Status value={c.status} /> },
           { key: "ai", label: "AI", render: (c) => (c.ai_paused ? <Badge tone="amber">paused</Badge> : <Badge tone="blue">on</Badge>) },
-          { key: "owner", label: "Owner", render: (c) => <span className="text-xs">{c.owner?.name || "-"}</span> },
-          { key: "sla", label: "Waiting", render: (c) => (c.waiting_seconds != null ? <Badge tone={c.sla_breached ? "red" : "amber"}>{secs(c.waiting_seconds)}</Badge> : "") },
-          { key: "last_message_at", label: "Updated", render: (c) => <span className="whitespace-nowrap text-xs text-white/50">{timeAgo(c.last_message_at)}</span> },
+          { key: "owner", label: "Owner", className: "min-w-[120px]", render: (c) => <span className="whitespace-nowrap text-xs">{c.owner?.name || "-"}</span> },
+          { key: "sla", label: "Waiting", className: "min-w-[96px]", render: (c) => (c.waiting_seconds != null ? <Badge tone={c.sla_breached ? "red" : "amber"}>{secs(c.waiting_seconds)}</Badge> : "") },
+          { key: "last_message_at", label: "Updated", className: "min-w-[96px]", render: (c) => <span className="whitespace-nowrap text-xs text-white/50">{timeAgo(c.last_message_at)}</span> },
         ]} />
       {sim && <SimulateDialog onOpenChange={setSim} onDone={(r) => { reload(); if (r.conversation_id) nav(`/support/${r.conversation_id}`); }} />}
     </>
@@ -243,7 +243,7 @@ function Tickets() {
         options={[{ value: "open", label: "Open" }, { value: "", label: "All" }]} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No tickets."
         columns={[
-          { key: "number", label: "Ticket", className: "font-mono text-xs" },
+          { key: "number", label: "Ticket", className: "whitespace-nowrap font-mono text-xs" },
           { key: "customer_name", label: "Client" },
           { key: "subject", label: "Subject" },
           { key: "priority", label: "Priority", render: (t) => <Status value={t.priority} /> },

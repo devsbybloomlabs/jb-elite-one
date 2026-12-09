@@ -3,6 +3,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { fmtDay } from "../service/common";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -79,17 +80,17 @@ function Inbox() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="messages" onRowClick={(m) => nav(`/comms/${m.id}`)}
         empty="No messages match."
         columns={[
-          { key: "received_at", label: "Received", render: (m) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(m.received_at)}</span> },
+          { key: "received_at", label: "Received", className: "min-w-[104px]", render: (m) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(m.received_at)}</span> },
           { key: "from", label: "From", render: (m) => (
             <div className="min-w-0"><p className="truncate">{m.from_name || m.from_email}</p>
               <p className="truncate text-xs text-white/40">{m.sender?.customer_name || m.sender?.supplier_name || label(m.sender?.type)}{m.channel !== "email" ? ` · ${m.channel}` : ""}</p></div>) },
           { key: "subject", label: "Subject", render: (m) => (
-            <div className="min-w-0 max-w-md"><p className="truncate font-medium">{m.subject || "(no subject)"}</p>
+            <div className="min-w-0 max-w-[260px]"><p className="truncate font-medium" title={m.subject || ""}>{m.subject || "(no subject)"}</p>
               <p className="truncate text-xs text-white/40">{m.summary}</p></div>) },
           { key: "category", label: "Category", render: (m) => (m.category ? <span className="flex items-center gap-1"><Status value={m.category} /><span className="text-[11px] text-white/40">{pct(m.confidence)}</span></span> : "") },
           { key: "priority", label: "", render: (m) => (m.priority === "high" ? <Badge tone="red">high</Badge> : "") },
-          { key: "status", label: "Status", render: (m) => <Status value={m.status} /> },
-          { key: "assigned", label: "Owner", render: (m) => <span className="text-xs">{m.assigned_to?.name || "-"}</span> },
+          { key: "status", label: "Status", className: "min-w-[112px]", render: (m) => <Status value={m.status} /> },
+          { key: "assigned", label: "Owner", render: (m) => <span className="whitespace-nowrap text-xs">{m.assigned_to?.name || "-"}</span> },
         ]} />
       {sim && <SimulateDialog onOpenChange={setSim} onDone={(m) => { reload(); stats.reload(); nav(`/comms/${m.id}`); }} />}
     </>
@@ -147,7 +148,7 @@ function ActionLog({ actions }) {
           <span className="font-medium">{label(a.kind)}</span>
           <Status value={a.outcome} />
           {a.quotation_number && <span className="font-mono text-xs">{a.quotation_number}</span>}
-          {a.po_number && <span className="font-mono text-xs">{a.po_number}{a.committed_date ? ` → ${a.committed_date}` : ""}</span>}
+          {a.po_number && <span className="font-mono text-xs">{a.po_number}{a.committed_date ? ` → ${fmtDay(a.committed_date)}` : ""}</span>}
           {a.reason && <span className="text-xs text-white/50">{a.reason}</span>}
         </li>
       ))}

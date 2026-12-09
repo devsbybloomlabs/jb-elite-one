@@ -17,7 +17,7 @@ export default function Inbound({ poweredBy }) {
       <h2 className="mb-3 text-sm font-semibold text-white/70">Recent inbound</h2>
       <DataTable rows={data?.items} loading={loading} error={error} empty="No inbound yet."
         columns={[
-          { key: "created_at", label: "When", render: (r) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(r.created_at)}</span> },
+          { key: "created_at", label: "When", className: "min-w-[96px]", render: (r) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(r.created_at)}</span> },
           { key: "name", label: "From", render: (r) => (
             <div className="min-w-0"><p className="truncate">{r.name || r.email || r.phone}</p>
               <p className="truncate text-xs text-white/40">{r.email || r.phone}</p></div>) },

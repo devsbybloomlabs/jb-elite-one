@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
-import { PRIORITIES, Priority, SlaChip, TRANSITIONS, listOf, localInput, useIsManager } from "./common";
+import { PRIORITIES, Priority, SlaChip, TRANSITIONS, fmtDay, listOf, localInput, useIsManager } from "./common";
 
 const ACTION_LABEL = {
   triaged: "Mark triaged", assigned: "Back to assigned", in_progress: "Start work", on_hold: "Put on hold",
@@ -320,14 +320,14 @@ export default function TicketDetail() {
             {t.serial_no || m.serial_no ? (
               <KeyVals narrow items={[
                 ["Serial", m.serial_no || t.serial_no], ["Model", m.model],
-                m.installed_at && ["Installed", m.installed_at], m.install_date && ["Installed", m.install_date],
-                m.warranty_end && ["Warranty to", m.warranty_end], m.site && ["Site", m.site],
+                m.installed_at && ["Installed", fmtDay(m.installed_at)], m.install_date && ["Installed", fmtDay(m.install_date)],
+                m.warranty_end && ["Warranty to", fmtDay(m.warranty_end)], m.site && ["Site", m.site],
               ]} />
             ) : <p className="text-sm text-white/55">Not linked to a machine.</p>}
           </Card>
           <Card title="Contract">
             {c ? (
-              <KeyVals narrow items={[["Number", c.number], ["Tier", c.tier], ["Valid", `${c.start} to ${c.end}`], ["Status", <Status value={c.status} />]]} />
+              <KeyVals narrow items={[["Number", c.number], ["Tier", c.tier], ["Valid", `${fmtDay(c.start)} to ${fmtDay(c.end)}`], ["Status", <Status value={c.status} />]]} />
             ) : <p className="text-sm text-white/55">No active service contract. Work is billable.</p>}
           </Card>
           <Card title="Machine history">

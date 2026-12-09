@@ -9,7 +9,7 @@ import { fmtDateTime } from "@/lib/format";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, KeyVals, useAction } from "@/components/biz";
-import { listOf, num } from "./common";
+import { fmtDay, listOf, num } from "./common";
 import { Risk } from "./Machines";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import NativeSelect from "@/components/ui/NativeSelect";
@@ -234,11 +234,11 @@ function PredictionCard({ serial }) {
       <DataTable rows={data?.parts} loading={loading} error={error} rowKey="sku" empty="No wear parts tracked."
         columns={[
           { key: "sku", label: "Part", className: "min-w-[150px]", render: (p) => (<><span className="font-mono text-xs text-white">{p.sku}</span><span className="block text-xs text-white/55">{p.description}</span></>) },
-          { key: "last_replaced", label: "Last replaced", render: (p) => <span className="whitespace-nowrap">{p.last_replaced}{p.basis === "install" ? " (install)" : ""}</span> },
+          { key: "last_replaced", label: "Last replaced", render: (p) => <span className="whitespace-nowrap">{fmtDay(p.last_replaced)}{p.basis === "install" ? " (install)" : ""}</span> },
           { key: "expected_life_days", label: "Expected life", render: (p) => (
             <span className="whitespace-nowrap">{p.expected_life_days} days<span className="block text-xs text-white/55">{p.method === "blended" ? `expected ${p.rule_life_days}, seen ${p.observed_life_days}` : `expected life (${p.replacements} replacement${p.replacements === 1 ? "" : "s"} seen)`}</span></span>
           ) },
-          { key: "predicted_due", label: "Predicted due", render: (p) => <span className="whitespace-nowrap">{p.predicted_due}<span className="block text-xs text-white/55">{p.days_left < 0 ? `${-p.days_left} days overdue` : `in ${p.days_left} days`}</span></span> },
+          { key: "predicted_due", label: "Predicted due", render: (p) => <span className="whitespace-nowrap">{fmtDay(p.predicted_due)}<span className="block text-xs text-white/55">{p.days_left < 0 ? `${-p.days_left} days overdue` : `in ${p.days_left} days`}</span></span> },
           { key: "risk", label: "Risk", render: (p) => (<><Badge tone={tone[p.risk]}>{p.risk}</Badge>{p.signal && <span className="block text-xs text-amber-300">{p.signal}</span>}</>) },
         ]} />
     </section>
@@ -296,9 +296,9 @@ export default function MachineDetail() {
         </div>
         {data.health.reasons.length > 1 && <ul className="mb-3 list-disc pl-5 text-xs text-white/65">{data.health.reasons.slice(1).map((r) => <li key={r}>{r}</li>)}</ul>}
         <KeyVals items={[
-          ["Installed", m.install_date], ["Warranty ends", m.warranty_end], ["Replacement date", m.replacement_date],
-          ["Contract", data.contract ? <span>{data.contract.number || "Active"} to {data.contract.end}</span> : "None"],
-          ["Next PM", data.pm?.next_due || "Not scheduled"],
+          ["Installed", fmtDay(m.install_date)], ["Warranty ends", fmtDay(m.warranty_end)], ["Replacement date", fmtDay(m.replacement_date)],
+          ["Contract", data.contract ? <span>{data.contract.number || "Active"} to {fmtDay(data.contract.end)}</span> : "None"],
+          ["Next PM", data.pm?.next_due ? fmtDay(data.pm.next_due) : "Not scheduled"],
           ["Latest PPJ", num(data.latest?.ppj, 0)],
           ["Last reading", data.latest?.at ? fmtDateTime(data.latest.at) : "-"],
           ["Last alarms", data.latest?.alarms?.length ? data.latest.alarms.join(", ") : "-"],

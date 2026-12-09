@@ -97,7 +97,7 @@ export default function Leads() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="marketing_leads"
         empty={status === "pending" ? "No leads waiting. New ones arrive from BloomEngage campaigns, BloomConnect and the website contact form." : "No leads match."}
         columns={[
-          { key: "created_at", label: "Received", render: (r) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(r.created_at)}</span> },
+          { key: "created_at", label: "Received", className: "min-w-[104px]", render: (r) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(r.created_at)}</span> },
           { key: "name", label: "Lead", render: (r) => (
             <div className="min-w-0"><p className="truncate font-medium">{r.name}</p>
               <p className="truncate text-xs text-white/40">{[r.title, r.company].filter(Boolean).join(", ")}</p>

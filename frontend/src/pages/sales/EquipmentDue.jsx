@@ -4,6 +4,8 @@ import { useApi } from "@/lib/useApi";
 import { PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 
+const day = (d) => (d ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "-");
+
 export default function EquipmentDue() {
   const nav = useNavigate();
   const [days, setDays] = useState("365");
@@ -16,9 +18,9 @@ export default function EquipmentDue() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="installed_equipment" empty="Nothing due in this window."
         onRowClick={(e) => nav(`/sales/customers/${e.customer_code}`)}
         columns={[
-          { key: "replacement_date", label: "Due" }, { key: "customer_code", label: "Customer", className: "font-mono text-xs" },
-          { key: "model", label: "Model" }, { key: "serial_no", label: "Serial", className: "font-mono text-xs" },
-          { key: "install_date", label: "Installed" }, { key: "upgrade_note", label: "Plan" },
+          { key: "replacement_date", label: "Due", render: (e) => <span className="whitespace-nowrap">{day(e.replacement_date)}</span> }, { key: "customer_code", label: "Customer", className: "whitespace-nowrap font-mono text-xs" },
+          { key: "model", label: "Model" }, { key: "serial_no", label: "Serial", className: "whitespace-nowrap font-mono text-xs" },
+          { key: "install_date", label: "Installed", render: (e) => <span className="whitespace-nowrap">{day(e.install_date)}</span> }, { key: "upgrade_note", label: "Plan" },
         ]} />
     </>
   );

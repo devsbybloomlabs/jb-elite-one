@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, TextArea, fromMinor, label, toMinor, useAction } from "@/components/biz";
-import { isoDay, listOf, useIsManager } from "./common";
+import { dayCount, fmtDay, isoDay, listOf, useIsManager } from "./common";
 
 const CURRENCIES = ["PHP", "THB", "SGD", "USD"];
 // an early renewal keeps the old contract active (and covering) until its end; it no longer needs a renewal
@@ -128,7 +128,7 @@ function Contracts() {
           { key: "tier", label: "Tier", render: (c) => <Badge tone={c.tier === "premium" ? "blue" : "neutral"}>{c.tier}</Badge> },
           { key: "end", label: "Period", render: (c) => {
             const d = c.days_left ?? daysTo(c.end);
-            return <span className="whitespace-nowrap">{c.start}<span className="block">to {c.end}</span>{c.status === "active" && d != null && d <= 60 && <span className={`block text-xs ${d < 0 ? "text-red-300" : "text-amber-300"}`}>{d < 0 ? "ended" : `${d} day(s) left`}</span>}</span>;
+            return <span className="whitespace-nowrap">{fmtDay(c.start)}<span className="block">to {fmtDay(c.end)}</span>{c.status === "active" && d != null && d <= 60 && <span className={`block text-xs ${d < 0 ? "text-red-300" : "text-amber-300"}`}>{d < 0 ? "ended" : `${dayCount(d, "day")} left`}</span>}</span>;
           } },
           { key: "value_minor", label: "Value", className: "text-right", render: (c) => <span className="tabular-nums">{fmtMoney(c.value_minor, c.currency)}</span> },
           { key: "status", label: "Status", render: (c) => <span className="flex flex-wrap gap-1"><Status value={c.status} />{renewedEarly(c) && <Badge tone="green">renewed</Badge>}{renewalDue(c) && <Badge tone="amber">{`renewal due${c.renewal.stage ? ` (${c.renewal.stage}d)` : ""}`}</Badge>}</span> },
@@ -197,11 +197,11 @@ function Pm() {
           { key: "customer_name", label: "Customer" },
           { key: "next_due", label: "Next PM", render: (p) => {
             const d = daysTo(p.next_due);
-            return <span className="whitespace-nowrap">{p.next_due || "-"}{d != null && <span className={`block text-xs ${d < 0 ? "text-red-300" : d <= 21 ? "text-amber-300" : "text-white/55"}`}>{d < 0 ? `${-d} day(s) overdue` : d === 0 ? "today" : `in ${d} day(s)`}</span>}</span>;
+            return <span className="whitespace-nowrap">{fmtDay(p.next_due)}{d != null && <span className={`block text-xs ${d < 0 ? "text-red-300" : d <= 21 ? "text-amber-300" : "text-white/55"}`}>{d < 0 ? `${dayCount(-d, "day")} overdue` : d === 0 ? "today" : `in ${dayCount(d, "day")}`}</span>}</span>;
           } },
-          { key: "last_done", label: "Last done", render: (p) => <span className="whitespace-nowrap">{p.last_done || "-"}</span> },
+          { key: "last_done", label: "Last done", render: (p) => <span className="whitespace-nowrap">{fmtDay(p.last_done)}</span> },
           { key: "work_order_id", label: "Work order", render: (p) => (p.work_order_id
-            ? <Link className="text-jb-soft hover:underline" to={`/service/work-orders/${p.work_order_id}`}>{p.work_order_number || "Open"}</Link>
+            ? <Link className="whitespace-nowrap text-jb-soft hover:underline" to={`/service/work-orders/${p.work_order_id}`}>{p.work_order_number || "Open"}</Link>
             : <span className="text-white/55">Not yet</span>) },
           { key: "quote", label: "Parts quote", render: (p) => (p.quote
             ? <span className="flex flex-wrap items-center gap-1">

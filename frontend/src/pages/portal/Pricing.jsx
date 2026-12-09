@@ -43,8 +43,8 @@ function QuoteList() {
               <p className="font-semibold text-white">{x.number}</p>
               <p className="text-xs text-white/65">{x.line_count} item{x.line_count === 1 ? "" : "s"}{x.valid_until ? ` · valid until ${fmtDate(x.valid_until)}` : ""}</p>
             </div>
-            <div className="sm:text-right">
-              <p className="font-semibold tabular-nums text-white">{fmtMoney(x.total_minor, x.currency)}</p>
+            <div className="ml-auto flex flex-col items-end gap-1">
+              <p className="whitespace-nowrap font-semibold tabular-nums text-white">{fmtMoney(x.total_minor, x.currency)}</p>
               <Pill value={x.status} />
             </div>
           </div>

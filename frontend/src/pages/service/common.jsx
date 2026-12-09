@@ -46,6 +46,9 @@ export const isoDay = (d) => {
   const x = new Date(d);
   return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+/** "2026-12-05" -> "Dec 5, 2026" (date-only strings have no timezone, so format them as UTC). */
+export const fmtDay = (d) => (d ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "-");
+export const dayCount = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const localInput = (d) => {
   const off = d.getTimezoneOffset() * 60000;
   return new Date(d.getTime() - off).toISOString().slice(0, 16);
