@@ -186,7 +186,7 @@ test.describe("P11 Home feed", () => {
     await page.getByLabel("What's happening?").fill(`Offline from the web #${word}`);
     await page.getByRole("button", { name: "Post", exact: true }).click();
     await expect(page.getByText(/Saved offline/)).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: /1 item is waiting/ })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /1 waiting to send/ })).toBeVisible();
     await context.setOffline(false);
     const rep = await apiAs(request, "usr_rep_ph");
     await expect.poll(async () => (await rep.get(`/activity/feed?tag=activity:${word.toLowerCase()}`)).body.items.length, { timeout: 45000 }).toBe(1);
