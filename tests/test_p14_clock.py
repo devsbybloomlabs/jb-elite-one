@@ -69,6 +69,23 @@ def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
         requests.delete(f"{BASE}/geofences/{f['id']}", headers=h("finance"))
 
 
+def test_p14b_ceo_simple_view_numbers_summary_and_at_most_three_actions():
+    d = ok(requests.get(f"{BASE}/dashboard/simple", headers=h("ceo")))
+    assert {n["key"] for n in d["numbers"]} >= {"sales_mtd", "open_deliveries", "open_quotes", "approvals"}
+    assert 2 <= len(d["summary"]) <= 5 and all(isinstance(x, str) and "—" not in x for x in d["summary"])
+    assert len(d["actions"]) <= 3 and all(a["title"] and a["link"].startswith("/") for a in d["actions"])
+    assert d["all_clear"] == (not d["actions"])
+    assert requests.get(f"{BASE}/dashboard/simple", headers=h("rep.ph")).status_code == 403
+
+
+def test_p14b_ceo_view_preference_is_remembered():
+    hd = h("ceo")
+    ok(requests.patch(f"{BASE}/auth/me/prefs", headers=hd, json={"ceo_view": "simplified"}))
+    assert ok(requests.get(f"{BASE}/auth/me", headers=hd))["user"]["prefs"]["ceo_view"] == "simplified"
+    ok(requests.patch(f"{BASE}/auth/me/prefs", headers=hd, json={"ceo_view": "full"}))
+    assert requests.patch(f"{BASE}/auth/me/prefs", headers=hd, json={"ceo_view": "loud"}).status_code == 422
+
+
 def test_p14b_presence_rows_carry_location_for_hr():
     emp, me = new_person(roles=("sales_rep",))
     ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={

@@ -211,7 +211,7 @@ def answer(question: str, m: dict) -> dict:
 
 # P7 (CEO-02..08, AI-06): the full CEO view, the daily digest, the advisor behind /dashboard/ask and the
 # management reports. Imported last because they use the helpers above.
-from app.modules.dashboard import advisor, ceo, digest, reports  # noqa: E402
+from app.modules.dashboard import advisor, ceo, digest, reports, simple  # noqa: E402
 
-for _m in (ceo, digest, advisor, reports):
+for _m in (ceo, digest, advisor, reports, simple):
     router.include_router(_m.router)
