@@ -37,18 +37,20 @@ function Tiles({ tiles, can }) {
   return (
     <ul className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 md:grid-cols-4">
       {list.map((t) => {
-        const inner = (
-          <>
-            <span className="block text-[44px] font-bold leading-none tracking-tight tabular-nums text-white">
-              {t.n}{t.of != null && <span className="text-[22px] font-semibold text-white/45"> of {t.of}</span>}
-            </span>
-            <span className="mt-2 block text-[14px] leading-snug text-white/65">{t.label}</span>
-          </>
-        );
+        const Wrap = ({ children, className = "" }) => (t.to
+          ? <Link to={t.to} className={`group block rounded-xl transition active:scale-[0.98] ${className}`}>{children}</Link>
+          : <div className={className}>{children}</div>);
         return (
-          <li key={t.label} data-metric="" className="relative">
-            <InfoTip label={t.label} className="absolute right-0 top-0" />
-            {t.to ? <Link to={t.to} className="group block rounded-xl transition active:scale-[0.98] [&:hover_span:first-child]:text-jb-soft">{inner}</Link> : inner}
+          <li key={t.label} data-metric="">
+            <Wrap>
+              <span className="block text-[44px] font-bold leading-none tracking-tight tabular-nums text-white transition group-hover:text-jb-soft">
+                {t.n}{t.of != null && <span className="text-[22px] font-semibold text-white/45"> of {t.of}</span>}
+              </span>
+            </Wrap>
+            <p className="mt-2 flex items-start gap-1.5 text-[14px] leading-snug text-white/65">
+              <span>{t.to ? <Link to={t.to} className="hover:text-white">{t.label}</Link> : t.label}</span>
+              <InfoTip label={t.label} className="mt-[3px] shrink-0" />
+            </p>
           </li>
         );
       })}
