@@ -49,9 +49,12 @@ export function Button({ variant = "primary", className = "", busy, children, in
   );
 }
 
+/** Fixed-width fields (w-64) fill the row on a phone, so filter bars stop looking ragged. `shrink-0` opts out. */
+const phoneFull = (c) => (c && !/\bshrink-0\b/.test(c) ? c.replace(/(^|\s)(w-\d+)(?=\s|$)/g, "$1max-sm:w-full $2") : c);
+
 function Field({ id, label, hint, className, children }) {
   return (
-    <div className={cn("block", className)}>
+    <div className={cn("block", phoneFull(className))}>
       {label && (
         <div className="mb-1.5 flex items-center gap-1">
           <Label htmlFor={id} className="block text-xs font-medium text-white/60">{label}</Label>
@@ -91,7 +94,7 @@ export function Select({ label, options, className = "", value, onChange, disabl
   return (
     <Field id={fid} label={label} className={className}>
       <UiSelect
-        value={value === "" || value == null ? EMPTY : String(value)}
+        value={value === "" || value == null ? (placeholder && !opts.some((o) => o.value === "") ? "" : EMPTY) : String(value)}
         onValueChange={(v) => onChange?.({ target: { value: v === EMPTY ? "" : v } })}
         disabled={disabled}
       >

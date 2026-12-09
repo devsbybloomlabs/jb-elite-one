@@ -55,7 +55,7 @@ export default function SalesInvoiceForm() {
           <div className="grid gap-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
             <Input label="Issue date" type="date" max={localToday()} value={f.issue_date} onChange={(e) => set("issue_date", e.target.value)} />
             <div className="flex items-end gap-2">
-              <Select label="Due" className="w-36" value={f.due} onChange={(e) => set("due", e.target.value)}
+              <Select label="Due" className="w-36 shrink-0" value={f.due} onChange={(e) => set("due", e.target.value)}
                 options={[{ value: "immediate", label: "Immediately" }, { value: "net", label: "In days" }, { value: "by", label: "By date" }]} />
               {f.due === "net" && <Input aria-label="Days until due" className="flex-1" type="number" min="0" placeholder="Per terms" title="Leave blank to use the customer's payment terms"
                 value={f.due_days} onChange={(e) => set("due_days", e.target.value)} />}
