@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
+import { isNetworkError } from "@/lib/offline";
 
 const mounted = new Set();
 /** Reload every resource the page on screen has loaded (what pulling down on a list page refreshes, P18A). */
@@ -13,15 +14,20 @@ export function useApi(path, params) {
   const key = JSON.stringify(params || {});
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const latest = useRef(0);
+  const shown = useRef(null); // which request the data on screen came from
   const reload = useCallback(async () => {
     const ticket = ++latest.current;
-    if (!path) { setState({ data: null, error: null, loading: false }); return; }
+    const req = `${path}?${key}`;
+    if (!path) { shown.current = null; setState({ data: null, error: null, loading: false }); return; }
     setState((s) => ({ ...s, loading: true }));
     try {
       const r = await api.get(path, { params: JSON.parse(key) });
-      if (ticket === latest.current) setState({ data: r.data, error: null, loading: false });
+      if (ticket === latest.current) { shown.current = req; setState({ data: r.data, error: null, loading: false, stale: false }); }
     } catch (e) {
-      if (ticket === latest.current) setState({ data: null, error: errorText(e), loading: false });
+      if (ticket !== latest.current) return;
+      // offline (P20): keep what is on screen for the same request so a queued action never blanks the page
+      if (isNetworkError(e) && shown.current === req) setState((s) => ({ ...s, loading: false, stale: true }));
+      else { shown.current = null; setState({ data: null, error: errorText(e), loading: false, stale: false }); }
     }
   }, [path, key]);
   useEffect(() => { reload(); }, [reload]);
