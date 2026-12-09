@@ -46,7 +46,7 @@ const VERB = {
   task_assigned: "assigned a task",
 };
 
-function Where({ post }) {
+export function Where({ post }) {
   const geo = post.geo;
   if (!geo) return null;
   const photo = (post.attachments || []).find((f) => (f.content_type || "").startsWith("image/"));
@@ -56,7 +56,7 @@ function Where({ post }) {
   );
 }
 
-function Report({ report }) {
+export function Report({ report }) {
   if (!report?.fields?.length) return null;
   return (
     <dl className="mt-3 grid gap-3">
@@ -74,7 +74,7 @@ function Report({ report }) {
   );
 }
 
-function Attachments({ post }) {
+export function Attachments({ post }) {
   const files = post.attachments || [];
   if (!files.length) return null;
   const [first, ...rest] = files;
@@ -96,7 +96,7 @@ function Attachments({ post }) {
   );
 }
 
-function Comments({ post, onCount }) {
+export function Comments({ post, onCount }) {
   const [items, setItems] = useState(null);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -157,7 +157,7 @@ const REACTIONS = [{ type: "like", label: "Like", Icon: ThumbsUp }, { type: "cel
   { type: "noted", label: "Noted", Icon: CheckCheck }];
 
 /** Like, celebrate or mark as noted (P13a). One tap toggles; the count updates from the server. */
-function Reactions({ post }) {
+export function Reactions({ post }) {
   const [counts, setCounts] = useState(post.reactions || {});
   const [mine, setMine] = useState(post.my_reactions || []);
   const toggle = async (type) => {
