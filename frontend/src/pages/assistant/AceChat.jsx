@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 
 export const ACE_TIP = "JB AI reads and prepares work in JB Elite One as you. It only sees what your role allows, and nothing changes until you press Confirm.";
-const EXAMPLES = ["Show overdue invoices", "What is the forecast?", "List my open tasks", "Open service tickets", "Create a task to follow up on the pending quotes", "Clock me in"];
+const EXAMPLES = ["Which customers are due for maintenance?", "Revenue forecast for next month", "Show overdue invoices", "List my open tasks", "What is waiting for my approval?", "Create a task to follow up on the pending quotes"];
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** The answer appears word by word, like it is being written (a short beat, never slower than about a second). */
@@ -25,7 +25,7 @@ function Typed({ text, onDone }) {
 }
 
 /** One tool the assistant used: what it read (a read), or what it wants to do (a change, with Confirm / Cancel). */
-function StepCard({ step, onConfirm, onCancel, onNavigate }) {
+function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
   const proposed = step.proposed || step.action_id;
   const state = step.status; // proposed | executed | failed | cancelled | running (changes), or an HTTP status number (reads)
   const Icon = step.write ? Pencil : Eye;
@@ -36,16 +36,14 @@ function StepCard({ step, onConfirm, onCancel, onNavigate }) {
         <Icon size={15} className={`mt-0.5 shrink-0 ${step.write ? "text-amber-300" : "text-jb"}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-white/90">{step.write ? "Wants to do" : "Looked at"}: {step.label}</p>
-          {step.write && <p className="text-xs text-white/50">{step.module} change</p>}
-          {!proposed && !step.write && (step.summary || step.path) && (
-            <details className="group mt-1 text-xs text-white/50">
-              <summary className="cursor-pointer select-none list-none text-white/55 hover:text-white/80">How I got this</summary>
-              <p className="mt-1">{step.module} data · {step.method} {step.path}</p>
-              {step.summary && <p className="mt-1 whitespace-pre-wrap leading-relaxed text-white/60">{step.summary}</p>}
-            </details>
+          {step.write && step.where && <p className="text-xs text-white/50">In {step.where.label}</p>}
+          {!proposed && !step.write && step.ok !== false && step.where && (
+            <p className="mt-1 text-xs text-white/50">
+              From <Link to={step.where.link} onClick={onNavigate} className="text-jb-soft hover:underline">{step.where.label}</Link>
+            </p>
           )}
           {!proposed && step.write && step.summary && <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-white/70">{step.summary}</p>}
-          {step.error && <p className="mt-1.5 text-xs text-red-300">{step.error}</p>}
+          {step.error && !(answer || "").includes(step.error) && <p className="mt-1.5 text-xs text-red-300">{step.error}</p>}
           {proposed && state === "proposed" && (
             <div className="mt-2.5 flex gap-2">
               <button type="button" onClick={() => onConfirm(step)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-jb px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-jb-soft active:scale-95">
@@ -83,7 +81,7 @@ function Turn({ turn, onSettled, ...handlers }) {
           {turn.fresh && !shown ? <Typed text={turn.text} onDone={() => { setShown(true); onSettled?.(); }} /> : turn.text}
         </div>
       )}
-      {(shown || !turn.text) && (turn.steps || []).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} {...handlers} />)}
+      {(shown || !turn.text) && (turn.steps || []).filter((s) => !s.say).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} answer={turn.text} {...handlers} />)}
       {shown && turn.notice && <p className="text-xs text-amber-300">{turn.notice}</p>}
       {shown && turn.sources?.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-white/50">

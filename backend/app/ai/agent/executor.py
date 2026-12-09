@@ -12,36 +12,68 @@ from urllib.parse import quote
 
 import httpx
 
+from app.ai.agent import plain
 from app.ai.agent.catalog import Tool
 
 MAX_ITEMS = 15
 MAX_CHARS = 6000
 
-# UI page for a tool's data, longest matching prefix wins (path after /api)
+# The page in the app for a tool's data, longest matching API prefix wins (path after /api): (app path, where it is)
 UI_PAGES = [
-    ("/customers", "/sales/customers"), ("/equipment", "/sales/equipment"), ("/opportunities", "/sales"),
-    ("/quotations", "/sales/quotations"), ("/inventory", "/inventory"), ("/purchasing", "/purchasing"),
-    ("/logistics/shipments", "/logistics/shipments"), ("/logistics", "/logistics"),
-    ("/comms/tasks", "/comms/tasks"), ("/comms", "/comms"), ("/support", "/support"),
-    ("/service/work-orders", "/service/work-orders"), ("/service/machines", "/service/machines"),
-    ("/service/metrics", "/service/metrics"), ("/service", "/service"),
-    ("/intel/forecast/shortfalls", "/intel/shortfalls"), ("/intel/forecast", "/intel"),
-    ("/intel/cross-sell", "/intel/cross-sell"), ("/intel/competitors", "/intel/competitors"),
-    ("/intel/markets", "/intel/markets"), ("/intel/briefs", "/intel/briefs"), ("/intel/targets", "/intel/targets"),
-    ("/intel/comparison", "/intel/comparison"), ("/intel", "/intel"),
-    ("/finance", "/finance"), ("/expenses", "/expenses"), ("/hr/me", "/me"), ("/hr", "/hr"), ("/kpi", "/kpi"),
-    ("/field", "/field"), ("/marketing", "/marketing"), ("/dashboard", "/dashboard"), ("/approvals", "/approvals"),
-    ("/ai/reviews", "/ai/reviews"), ("/notifications", "/notifications"), ("/activity", "/home"), ("/help", "/help"),
+    ("/customers", "/sales/customers", "Deal Room · Customers"), ("/equipment", "/sales/equipment", "Deal Room · Equipment due"),
+    ("/opportunities", "/sales", "Deal Room · Pipeline"), ("/quotations", "/sales/quotations", "Deal Room · Quotations"),
+    ("/inventory/alerts", "/inventory/alerts", "Stockroom · Reorder alerts"), ("/inventory", "/inventory", "Stockroom"),
+    ("/purchasing/orders", "/purchasing/orders", "Sourcing · Purchase orders"), ("/purchasing", "/purchasing", "Sourcing"),
+    ("/logistics/shipments", "/logistics/shipments", "Freight Hub · Shipments"), ("/logistics", "/logistics", "Freight Hub"),
+    ("/comms/tasks", "/comms/tasks", "The Desk · Tasks"), ("/comms", "/comms", "The Desk"), ("/support", "/support", "Care Line"),
+    ("/service/work-orders", "/service/work-orders", "Service Bay · Work orders"),
+    ("/service/machines", "/service/machines", "Service Bay · Machines"), ("/service/metrics", "/service/metrics", "Service Bay · Metrics"),
+    ("/service/pm", "/service/pm", "Service Bay · PM and contracts"), ("/service/contracts", "/service/pm", "Service Bay · PM and contracts"),
+    ("/service/schedule", "/service/map", "Service Bay · Dispatch and map"), ("/service/map", "/service/map", "Service Bay · Dispatch and map"),
+    ("/service/me", "/service/my", "Service Bay · My jobs"), ("/service", "/service", "Service Bay · Tickets"),
+    ("/intel/forecast/shortfalls", "/intel/shortfalls", "Radar · Shortfalls"), ("/intel/forecast", "/intel", "Radar · Forecast"),
+    ("/intel/cross-sell", "/intel/cross-sell", "Radar · Cross-sell"), ("/intel/competitors", "/intel/competitors", "Radar · Competitors"),
+    ("/intel/market", "/intel/markets", "Radar · Markets"), ("/intel/markets", "/intel/markets", "Radar · Markets"),
+    ("/intel/briefs", "/intel/briefs", "Radar · Briefs"), ("/intel/targets", "/intel/targets", "Radar · Targets"),
+    ("/intel/comparison", "/intel/comparison", "Radar · Comparison"), ("/intel/scorecards", "/intel", "Radar"), ("/intel", "/intel", "Radar"),
+    ("/finance/invoices", "/finance/sales-invoices", "Treasury · Sales invoices"), ("/finance/segments", "/finance/budget", "Treasury · Budget and segments"),
+    ("/finance/statements", "/finance/statements", "Treasury · Statements"),
+    ("/finance/payables", "/finance/purchase-invoices", "Treasury · Purchase invoices"),
+    ("/finance/bank", "/finance/bank-reconciliations", "Treasury · Bank reconciliations"),
+    ("/finance/journals", "/finance/journal-entries", "Treasury · Journal entries"),
+    ("/accounting/bir", "/finance/tax-forms", "Treasury · Tax forms"),
+    ("/finance", "/finance", "Treasury · Summary"), ("/accounting", "/finance", "Treasury"),
+    ("/expenses/approvals", "/expenses/approvals", "Expenses · Approvals"), ("/expenses", "/expenses", "Expenses · My claims"),
+    ("/hr/me/payslips", "/account/work/payslips", "Account · My work · Payslips"), ("/hr/me/leave", "/account/work/leave", "Account · My work · Leave"),
+    ("/hr/me/attendance", "/account/work/attendance", "Account · My work · Attendance"), ("/hr/me", "/account/work", "Account · My work"),
+    ("/hr/leave", "/hr/leave", "People Hub · Leave and overtime"), ("/hr/overtime", "/hr/leave", "People Hub · Leave and overtime"),
+    ("/hr/attendance", "/hr/attendance", "People Hub · Attendance"), ("/hr/employees", "/hr", "People Hub · Employees"),
+    ("/hr/requisitions", "/hr/recruitment", "People Hub · Recruitment"), ("/hr/payroll", "/hr/payroll", "People Hub · Payroll"),
+    ("/hr", "/hr", "People Hub"),
+    ("/kpi/me", "/account/work/kpis", "Account · My work · KPIs"), ("/kpi", "/kpi", "Scoreboard"),
+    ("/field/targets", "/field/targets", "Fieldwork · Targets"), ("/field", "/field", "Fieldwork"), ("/marketing", "/marketing", "Spotlight"),
+    ("/dashboard", "/dashboard", "Command Deck"), ("/approvals", "/approvals", "Sign-off Desk"),
+    ("/ai/reviews", "/ai/reviews", "Sign-off Desk · AI review queue"), ("/notifications", "/notifications", "Alerts"),
+    ("/activity", "/home", "Home Base"), ("/help", "/help", "Help Desk"),
 ]
 
 
-def ui_link(path: str) -> str:
-    best = ""
-    target = "/home"
-    for prefix, to in UI_PAGES:
+def _page(path: str) -> tuple[str, str]:
+    best, target, label = "", "/home", "Home Base"
+    for prefix, to, where in UI_PAGES:
         if path.startswith(prefix) and len(prefix) > len(best):
-            best, target = prefix, to
-    return target
+            best, target, label = prefix, to, where
+    return target, label
+
+
+def ui_link(path: str) -> str:
+    return _page(path)[0]
+
+
+def where(path: str) -> dict:
+    """{label, link}: the page in the app this data comes from, for the step card and the sources."""
+    link, label = _page(path)
+    return {"label": label, "link": link}
 
 
 def split_args(tool: Tool, args: dict) -> tuple[str, dict, Any, str | None]:
@@ -91,7 +123,15 @@ def trim(value: Any, depth: int = 0) -> Any:
             out.append(f"... {len(value) - MAX_ITEMS} more")
         return out
     if isinstance(value, dict):
-        return {k: trim(v, depth + 1) for k, v in value.items() if not k.startswith("_")}
+        out = {}
+        for k, v in value.items():
+            if k.startswith("_"):
+                continue
+            out[k] = trim(v, depth + 1)
+            if k.endswith("_minor") and isinstance(v, int) and not isinstance(v, bool):
+                cur = "PHP" if "_php_" in k else value.get("currency")
+                out[k[:-6] + "_display"] = plain.money(v, cur)
+        return out
     if isinstance(value, str) and len(value) > 300:
         return value[:300] + "..."
     return value
@@ -112,10 +152,11 @@ FIGURE_KEYS = ("balance", "outstanding", "amount", "total", "forecast", "value",
                "balance_minor", "total_minor", "amount_minor", "outstanding_minor")
 
 
-def _figure(k: str, v) -> str:
-    """Money fields end in _minor (integer cents): show them as amounts."""
+def _figure(k: str, v, currency: str | None = None) -> str:
+    """Money fields end in _minor (integer cents): show them as amounts with the currency."""
     if k.endswith("_minor"):
-        return f"{k[:-6].replace('_', ' ')} {v / 100:,.0f}"
+        name = k[:-6].replace("_php", "").replace("_", " ")
+        return f"{name} {plain.money(v, 'PHP' if '_php' in k else currency)}"
     return f"{k.replace('_', ' ')} {v:,}"
 
 
@@ -148,13 +189,13 @@ def row_label(row: dict) -> str:
     extra = []
     status = _first(row, STATUS_KEYS)
     if status:
-        extra.append(status)
+        extra.append(plain.words(status))
     for k in FIGURE_KEYS:
         v = row.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
-            extra.append(_figure(k, v))
+            extra.append(_figure(k, v, row.get("currency")))
         elif isinstance(v, str) and k.endswith(("_date", "_at")):
-            extra.append(f"{k.replace('_', ' ')} {v[:10]}")
+            extra.append(f"{k.replace('_', ' ')} {plain.day(v)}")
         if len(extra) >= 3:
             break
     return f"{head} ({', '.join(extra)})" if extra else head
@@ -179,7 +220,7 @@ def summarize(tool: Tool, data: Any) -> str:
         lines = [f"- {row_label(r)}" for r in rows[:5]]
         totals = data.get("totals") if isinstance(data, dict) and isinstance(data.get("totals"), dict) else None
         if totals:
-            lines.insert(0, "Totals: " + ", ".join(_figure(k, v) for k, v in totals.items()
+            lines.insert(0, "Totals: " + ", ".join(_figure(k, v, data.get("currency")) for k, v in totals.items()
                                                     if isinstance(v, (int, float)) and k.endswith("_minor") and v)[:300])
         more = f"\n...and {total - 5} more." if total > 5 else ""
         return f"Found {total} item{'' if total == 1 else 's'} in {noun}:\n" + "\n".join(lines) + more
@@ -189,15 +230,20 @@ def summarize(tool: Tool, data: Any) -> str:
         scalars = [(k, v) for k, v in data.items() if isinstance(v, (str, int, float, bool)) and not k.startswith("_")
                    and k not in ("id", "created_at", "updated_at")]
         if scalars:
-            return "; ".join(f"{humanize(k)}: {v}" for k, v in scalars[:8]) + "."
+            def show(k, v):
+                if k.endswith("_minor") and isinstance(v, int):
+                    return _figure(k, v, data.get("currency"))
+                if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v):
+                    return f"{humanize(k)}: {plain.day(v)}"
+                return f"{humanize(k)}: {plain.words(v) if isinstance(v, str) else v}"
+            return "; ".join(show(k, v) for k, v in scalars[:8]) + "."
         return f"Returned data for {noun}."
     return str(data)[:300]
 
 
 def sources_for(tool: Tool, data: Any) -> list[dict]:
-    page = ui_link(tool.path)
-    label = " > ".join(humanize(p) for p in tool.path.strip("/").split("/") if not p.startswith("{"))
-    src = [{"type": "page", "id": tool.name, "label": label, "link": page}]
+    w = where(tool.path)
+    src = [{"type": "page", "id": tool.name, "label": w["label"], "link": w["link"]}]
     if tool.path == "/customers":
         for r in rows_of(data)[0][:5]:
             if r.get("code"):

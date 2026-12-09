@@ -49,6 +49,9 @@ P6_GRANTS = {"service_manager": {"kpi": VIEW}}  # the Service head reads enginee
 P7_GRANTS = {"sales_manager": {"intel": LEAD}, "sales_rep": {"intel": WORK}, "service_manager": {"intel": VIEW},
              "purchasing_manager": {"intel": VIEW}}  # P7 forecasting and market intelligence
 P8_GRANTS = {"sales_rep": {"marketing": WORK}}  # P8a marketing tab (sales_manager has LEAD)
+# JB AI for everyone (P14 shell: the bottom bar's JB AI tab). It answers as the person, so it only reaches what their
+# role already opens; VIEW shows the assistant without the AI review decisions that need ai:create.
+AI_GRANTS = {"hr_officer": {"ai": VIEW}, "staff": {"ai": VIEW}}
 
 
 async def _ceo_without_admin(db):
@@ -106,10 +109,16 @@ async def seed_roles(db):
             if role:
                 await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()},
                                                                   "p8_grants": True}})
+        for rid, grants in AI_GRANTS.items():
+            role = await db.roles.find_one({"_id": rid, "ai_grants": {"$exists": False}})
+            if role:
+                await db.roles.update_one({"_id": rid}, {"$set": {**{f"permissions.{m}": a for m, a in grants.items()
+                                                                     if m not in (role.get("permissions") or {})},
+                                                                  "ai_grants": True}})
         return
     await db.roles.insert_many([
-        {"_id": rid, "name": name, "permissions": {**perms, **P7_GRANTS.get(rid, {}), **P8_GRANTS.get(rid, {})},
-         "mfa_required": mfa, "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS, "p8_grants": rid in P8_GRANTS,
+        {"_id": rid, "name": name, "permissions": {**AI_GRANTS.get(rid, {}), **perms, **P7_GRANTS.get(rid, {}), **P8_GRANTS.get(rid, {})},
+         "mfa_required": mfa, "system": rid == "super_admin", "p7_grants": rid in P7_GRANTS, "p8_grants": rid in P8_GRANTS, "ai_grants": rid in AI_GRANTS,
          "ceo_no_admin": rid == "ceo", "ceo_full": rid == "ceo", "created_at": now()}
         for rid, name, perms, mfa in ROLES
     ])

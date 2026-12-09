@@ -1,5 +1,5 @@
-"""JB AI, the in-app assistant (P14E): `/api/ai/agent/*`. Any signed-in staff user may chat; what the assistant can read
-or propose is limited to what that user's roles allow (see app/ai/agent/catalog.py). Writes run only after the same
+"""JB AI, the in-app assistant (P14E): `/api/ai/agent/*`. Anyone whose role includes JB AI (the `ai` module) may chat;
+what the assistant can read or propose is limited to what that user's roles allow (see app/ai/agent/catalog.py). Writes run only after the same
 user confirms the proposed action."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -7,14 +7,14 @@ from pydantic import BaseModel, Field
 
 from app.ai.agent import catalog as cat
 from app.ai.agent import service
-from app.core.auth import current_user
 from app.core.db import db
-from app.core.rbac import module_enabled
+from app.core.rbac import module_enabled, require
 
 router = APIRouter(prefix="/ai/agent", tags=["ai"])
 
 
-async def ace_user(user: dict = Depends(current_user)) -> dict:
+async def ace_user(user: dict = Depends(require("ai"))) -> dict:
+    """The same check the UI makes before it shows JB AI: the role must include it, and it must be switched on."""
     if not await module_enabled("ai"):
         raise HTTPException(403, "This part of the system is switched off")
     return user

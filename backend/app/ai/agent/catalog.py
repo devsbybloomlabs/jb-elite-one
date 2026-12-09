@@ -140,7 +140,8 @@ def _resolve(schema, comps: dict, depth: int = 0):
 def _describe(route: APIRoute, method: str, op: dict, path: str) -> str:
     doc = (route.endpoint.__doc__ or "").strip().split("\n\n")[0].replace("\n", " ").strip()
     text = doc or (op.get("summary") or route.name).replace("_", " ").strip().capitalize()
-    return f"{text[:300]} ({method} /api{path})"
+    from app.ai.agent.plain import strip_codes  # no feature IDs in what the model or the person sees
+    return f"{(strip_codes(text) or text)[:300]} ({method} /api{path})"
 
 
 def build(app) -> Catalog:
