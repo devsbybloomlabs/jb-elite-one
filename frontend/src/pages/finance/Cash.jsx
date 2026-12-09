@@ -9,6 +9,7 @@ import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import LinkedFilter from "@/components/ui/LinkedFilter";
 import { CustomerPicker, FormDialog, toMinor, useAction } from "@/components/biz";
 import { amt, Panel, PaperSheet, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
@@ -136,12 +137,18 @@ function ReceiptList() {
   const nav = useNavigate();
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
-  const { data, error, loading } = useApi(companyId ? "/accounting/receipts" : null, { company_id: companyId, ...(dq && { q: dq }) });
+  // Command Deck's collections figure links here with ?company=&date_from=&date_to= (P21 D)
+  const [sp, setSp] = useSearchParams();
+  const dateFrom = sp.get("date_from") || "", dateTo = sp.get("date_to") || "";
+  const { data, error, loading } = useApi(companyId ? "/accounting/receipts" : null, { company_id: companyId, ...(dq && { q: dq }),
+    ...(dateFrom && { date_from: dateFrom }), ...(dateTo && { date_to: dateTo }) });
   return (
     <>
       <PageHeader title="Receipts" sub="Money received: against sales invoices, or straight to an account."
         actions={can("finance", "edit") && <Button onClick={() => nav("/finance/receipts/new")}><Plus size={15} /> New receipt</Button>} />
       <Input label="Search" className="mb-4 w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Reference, payer or invoice" />
+      <LinkedFilter parts={[(dateFrom || dateTo) && `Dated ${fmtDay(dateFrom)} to ${fmtDay(dateTo)}`]} count={data?.items?.length} noun="receipt"
+        onClear={() => setSp({}, { replace: true })} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No receipts match." onRowClick={(r) => nav(`/finance/receipts/${r.id}`)}
         columns={[
           { key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) },

@@ -165,6 +165,7 @@ async def me(user: dict = Depends(current_user_allow_setup)):
 class PrefsIn(BaseModel):
     theme: str | None = Field(None, pattern="^(system|light|dark)$")
     ceo_view: str | None = Field(None, pattern="^(simplified|full)$")  # P14B: the CEO dashboard's Simplified or Full view
+    ceo_slide: str | None = Field(None, pattern="^(sales|money|operations|people)$")  # P21 D: the Full view's last slide
     tour_done: str | None = Field(None, max_length=8)  # P14F: set once the guided tour was taken or dismissed
     notify: dict[str, dict[str, bool]] | None = None  # P15: {tier: {email: bool, push: bool}}; in-app is always on
     feedback: bool | None = None  # P18A: haptics and subtle sounds on key actions (default on)

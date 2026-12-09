@@ -14,7 +14,7 @@ from app.core.ids import new_id, now
 from app.core.money import CURRENCIES, from_minor
 from app.core.rbac import require, scope_filter
 from app.integrations.messaging import send_email
-from app.modules.common import actor, ensure_company, get_scoped, out, search
+from app.modules.common import actor, ensure_company, get_scoped, narrow_company, out, search
 from app.modules.inventory import stock
 from app.modules.logistics.orders import create_from_quote
 from app.modules.sales import pricing
@@ -130,8 +130,8 @@ async def catalog(user: dict = Depends(require("sales")), q: str | None = None, 
 @router.get("/quotations")
 async def list_quotes(user: dict = Depends(require("sales")), q: str | None = None, status: str | None = None,
                       customer_code: str | None = None, mine: bool = False, open: bool | None = None,
-                      limit: int = Query(200, le=1000)):
-    f = {**scope_filter(user), **search(q, "number", "customer_name")}
+                      company_id: str | None = None, limit: int = Query(200, le=1000)):
+    f = narrow_company(user, {**scope_filter(user), **search(q, "number", "customer_name")}, company_id)
     if status:
         f["status"] = {"$in": status.split(",")}
     elif open is not None:
@@ -141,7 +141,7 @@ async def list_quotes(user: dict = Depends(require("sales")), q: str | None = No
     if customer_code:
         f["customer_code"] = customer_code
     items = [out(d) async for d in db.quotations.find(f, {"lines.reserved": 0}).sort("created_at", -1).limit(limit)]
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": await db.quotations.count_documents(f)}
 
 
 async def create_draft(user: dict, cust: dict, lines: list[LineIn], *, currency: str | None = None,

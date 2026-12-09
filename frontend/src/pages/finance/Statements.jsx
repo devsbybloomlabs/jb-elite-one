@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { Alert, Input, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -110,15 +111,22 @@ function CashFlow({ d }) {
 }
 
 export default function Statements() {
-  const [kind, setKind] = useState("pnl");
+  // P21 D: Command Deck's revenue, gross profit and cash open the statement they come from with ?kind=, ?company=
+  // (a business or "consolidated"), ?period= (2026-12, 2026-Q4, 2026) and ?as_of=
+  const [sp] = useSearchParams();
+  const linkedCo = sp.get("company");
+  const [kind, setKind] = useState(KINDS.some(([k]) => k === sp.get("kind")) ? sp.get("kind") : "pnl");
   // FIN-13: open on the business picked in Treasury (and follow it); Consolidated stays one pick away
   const { companyId, companies } = useFinance();
-  const [company, setCompany] = useState(companyId || "consolidated");
-  useEffect(() => { if (companyId) setCompany(companyId); }, [companyId]);
+  const [company, setCompany] = useState(linkedCo || companyId || "consolidated");
+  // a linked company wins; the picker on this page still changes it
+  useEffect(() => { if (companyId && !linkedCo) setCompany(companyId); }, [companyId, linkedCo]);
   const coName = (id) => (id === "consolidated" ? "JB Elite group" : companies?.find((c) => c.value === id)?.label || id);
-  const opts = periodOptions();
-  const [period, setPeriod] = useState(opts[3].value);
-  const [asOf, setAsOf] = useState(today());
+  const linkedPeriod = /^\d{4}(-(\d{2}|Q[1-4]))?$/.test(sp.get("period") || "") ? sp.get("period") : null;
+  const base = periodOptions();
+  const opts = linkedPeriod && !base.some((o) => o.value === linkedPeriod) ? [...base, { value: linkedPeriod, label: fmtDay(linkedPeriod) }] : base;
+  const [period, setPeriod] = useState(linkedPeriod || opts[3].value);
+  const [asOf, setAsOf] = useState(/^\d{4}-\d{2}-\d{2}$/.test(sp.get("as_of") || "") ? sp.get("as_of") : today());
   const params = kind === "balance-sheet" ? { company_id: company, as_of: asOf } : { company_id: company, period };
   const { data, error, loading } = useApi(`/finance/statements/${kind}`, params);
   return (

@@ -22,7 +22,8 @@ from app.modules.dashboard.common import Filters
 from app.modules.common import PhpConverter
 from app.modules.field.common import DEFAULT_TARGETS
 from app.modules.finance import queries as books
-from app.modules.finance.common import DEFAULT_FINANCE_ALERTS, average_rate, translate
+from app.modules.finance.common import AP_UNPAID, DEFAULT_FINANCE_ALERTS, INVOICE_OPEN, average_rate, translate
+from app.modules.inventory.stock import tier
 from app.rules import get
 
 log = logging.getLogger(__name__)
@@ -153,11 +154,11 @@ async def open_orders_value(f: Filters, skus: dict, php: PhpConverter, start: st
 
 async def ar_ap_due(f: Filters, php: PhpConverter, before: str) -> tuple[int, int]:
     ar = ap = 0
-    async for inv in db.invoices.find({**c.co_match(f), "status": {"$in": ["issued", "partially_paid"]}},
+    async for inv in db.invoices.find({**c.co_match(f), "status": {"$in": list(INVOICE_OPEN)}},
                                       {"balance_minor": 1, "currency": 1, "due_date": 1, "promise_date": 1}):
         if (inv.get("promise_date") or inv["due_date"]) < before:
             ar += await php(inv["balance_minor"], inv["currency"])
-    async for si in db.supplier_invoices.find({**c.co_match(f), "ap.status": {"$in": ["open", "scheduled", "partially_paid"]}},
+    async for si in db.supplier_invoices.find({**c.co_match(f), "ap.status": {"$in": list(AP_UNPAID)}},
                                               {"ap": 1, "currency": 1}):
         if si["ap"]["due_date"] < before:
             ap += await php(si["ap"]["balance_minor"], si["currency"])
@@ -261,33 +262,55 @@ async def operations(user: dict, f: Filters, skus: dict) -> dict:
     delayed.sort(key=lambda x: -x["days_late"])
     out["deliveries"] = {"open": so_n, "late": so_late, "due_14": so_due, "awaiting_stock": so_wait}
     out["delayed_orders"] = {"count": len(delayed), "items": delayed[:6]}
+    # P21 D: stock for the Operations slide, narrowed by company and product line like the other line figures
+    inv_q = {**c.co_match(f), **({"category": f.product_line} if f.product_line else {})}
+    inv_value = urgent = standard = 0
+    async for r in db.inventory_items.find(inv_q, {"unit_cost": 1, "qty_on_hand": 1, "qty_reserved": 1, "currency": 1,
+                                                   "reorder_point": 1, "safety_stock": 1}):
+        inv_value += await php((r.get("unit_cost") or 0) * r.get("qty_on_hand", 0), r.get("currency") or "PHP")
+        t = tier(r)
+        urgent += t == "urgent"
+        standard += t == "standard"
+    out["inventory"] = {"value_minor": inv_value, "urgent": urgent, "standard": standard}
     if await can(user, "finance", "view"):
+        # Treasury lists work one company at a time, so each money figure also carries its split by company (P21 D):
+        # every part links to that company's list
+        by_co = {cid: {"receivables": 0, "overdue": 0, "overdue_n": 0, "collected": 0, "receipts": 0, "payables": 0}
+                 for cid in f.company_ids}
         ar = overdue = overdue_n = 0
-        async for inv in db.invoices.find({**c.co_match(f), "status": {"$in": ["issued", "partially_paid"]}},
-                                          {"balance_minor": 1, "currency": 1, "due_date": 1}):
+        async for inv in db.invoices.find({**c.co_match(f), "status": {"$in": list(INVOICE_OPEN)}},
+                                          {"balance_minor": 1, "currency": 1, "due_date": 1, "company_id": 1}):
             v = await php(inv["balance_minor"], inv["currency"])
             ar += v
+            by_co[inv["company_id"]]["receivables"] += v
             if inv["due_date"] < today:
                 overdue += v
                 overdue_n += 1
+                by_co[inv["company_id"]]["overdue"] += v
+                by_co[inv["company_id"]]["overdue_n"] += 1
         collected = receipts = 0
         async for r in db.receipts.find({**c.co_match(f), "date": {"$gte": f.start, "$lt": f.end}},
-                                        {"amount_minor": 1, "currency": 1}):
-            collected += await php(r["amount_minor"], r["currency"])
+                                        {"amount_minor": 1, "currency": 1, "company_id": 1}):
+            v = await php(r["amount_minor"], r["currency"])
+            collected += v
             receipts += 1
-        ap_q = {**c.co_match(f), "ap.status": {"$in": ["open", "scheduled", "partially_paid"]}}
+            by_co[r["company_id"]]["collected"] += v
+            by_co[r["company_id"]]["receipts"] += 1
+        ap_q = {**c.co_match(f), "ap.status": {"$in": list(AP_UNPAID)}}
         if f.supplier:
             ap_q["supplier_code"] = f.supplier
         ap = ap_30 = 0
         soon = (local_today() + timedelta(days=30)).isoformat()
-        async for si in db.supplier_invoices.find(ap_q, {"ap": 1, "currency": 1}):
+        async for si in db.supplier_invoices.find(ap_q, {"ap": 1, "currency": 1, "company_id": 1}):
             v = await php(si["ap"]["balance_minor"], si["currency"])
             ap += v
             ap_30 += v if si["ap"]["due_date"] <= soon else 0
+            by_co[si["company_id"]]["payables"] += v
         out["collections"] = {"collected_minor": collected, "receipts": receipts, "overdue_minor": overdue,
                               "overdue_count": overdue_n}
         out["receivables"] = {"open_minor": ar, "overdue_minor": overdue}
         out["payables"] = {"open_minor": ap, "due_30_minor": ap_30}
+        out["money_by_company"] = by_co
     return out
 
 
@@ -407,7 +430,12 @@ async def ceo_view(user: dict, f: Filters) -> dict:
     skus = await sku_info() if f.line_filter else {}
     (head, extra), ops = await asyncio.gather(headline(user, f, skus), operations(user, f, skus))
     perf = await performance(user, f, extra)
-    return {"headline": head, "operations": ops, "performance": perf, "filters_applied": f.applied(),
+    from app.modules.dashboard import deck  # P21 D: the Full view's four slides, every figure linked to its list
+    slides = deck.build(f, head, ops, perf)
+    tile_links = {t["key"]: t.get("link") for s in slides for t in s["tiles"]}
+    for h in head:
+        h["link"] = tile_links.get(h["key"])
+    return {"headline": head, "operations": ops, "performance": perf, "slides": slides, "filters_applied": f.applied(),
             "currency": "PHP", "targets_placeholder": True}
 
 

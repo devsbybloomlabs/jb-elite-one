@@ -1,7 +1,7 @@
 /** Finance shell pieces (P12): the company in focus, the Manager-shaped side list with counts, amounts and badges.
  * Manager.io's structure and flows, in the JB Elite look (P11 taste rules: tone steps, no outlines, one accent). */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { useMyCompanies } from "@/lib/companies";
 import { useApi } from "@/lib/useApi";
@@ -19,9 +19,15 @@ const COMPANY_KEY = "jb_finance_company";
 /** Holds the company the Finance pages work in (remembered per browser) and the record counts for the side list. */
 export function FinanceProvider({ children }) {
   const companies = useMyCompanies();
+  // P21 D: a Command Deck figure opens a Treasury list for one company with ?company= (the group statements take
+  // "consolidated", which is not a business, so it is left to the statements page)
+  const [sp] = useSearchParams();
+  const linked = sp.get("company");
   const [companyId, setCompanyId] = useState(() => {
+    if (linked && linked !== "consolidated") return linked;
     try { return localStorage.getItem(COMPANY_KEY); } catch { return null; }
   });
+  useEffect(() => { if (linked && linked !== "consolidated") setCompanyId(linked); }, [linked]);
   useEffect(() => {
     if (companies.length && !companies.some((c) => c.value === companyId)) setCompanyId(companies[0].value);
   }, [companies, companyId]);

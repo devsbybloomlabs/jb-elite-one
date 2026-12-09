@@ -62,10 +62,11 @@ export default function Tickets() {
   const [priority, setPriority] = useState("");
   const [sla, setSla] = useState(["breached", "at_risk"].includes(sp.get("sla")) ? sp.get("sla") : "");
   const serial = sp.get("serial") || "";
+  const company = sp.get("company_id") || "";  // P21 D: Command Deck sends ?open=1 (the default) and ?company_id=
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   const params = {
-    q: q || undefined, priority: priority || undefined, serial_no: serial || undefined,
+    q: q || undefined, priority: priority || undefined, serial_no: serial || undefined, company_id: company || undefined,
     sla: sla || undefined,
     ...(status === "active" ? { open: true } : { status: status || undefined }),
   };
@@ -87,7 +88,8 @@ export default function Tickets() {
         <Select aria-label="SLA" className="w-full sm:w-40" value={sla} onChange={(e) => setSla(e.target.value)}
           options={[{ value: "", label: "Any SLA state" }, { value: "breached", label: "Past SLA" }, { value: "at_risk", label: "About to miss SLA" }]} />
         {serial && <p className="pb-2 text-xs text-jb-soft">Machine {serial}</p>}
-        {data && <p className="pb-2 text-xs text-white/55" role="status">{data.total ?? rows?.length} ticket(s){breached && !sla ? `, ${breached} past SLA on this page` : ""}</p>}
+        {company && <p className="pb-2 text-xs text-jb-soft">{company}</p>}
+        {data && <p className="pb-2 text-xs text-white/55" role="status" data-testid="ticket-count" data-count={data.total ?? rows?.length}>{data.total ?? rows?.length} ticket(s){breached && !sla ? `, ${breached} past SLA on this page` : ""}</p>}
       </div>
       <DataTable rows={rows} pager={pager} loading={loading} exportDataset={can("service", "export") ? "service_tickets" : undefined} onRowClick={open}
         empty={status === "active" ? "No open tickets." : "No tickets match."}

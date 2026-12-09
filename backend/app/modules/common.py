@@ -63,6 +63,14 @@ def ensure_company(user: dict, company_id: str):
         raise HTTPException(403, f"You don't have access to {company_id}")
 
 
+def narrow_company(user: dict, f: dict, company_id: str | None) -> dict:
+    """A list's optional ?company_id= (P21 D: Command Deck tiles carry it when one company is in view)."""
+    if company_id:
+        ensure_company(user, company_id)
+        f["company_id"] = company_id
+    return f
+
+
 class PhpConverter:
     """Converts minor units to PHP minor units at today's BSP rate, one rate lookup per currency."""
 

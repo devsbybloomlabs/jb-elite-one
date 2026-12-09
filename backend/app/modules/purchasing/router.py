@@ -14,7 +14,7 @@ from app.core.ids import new_id, now
 from app.core.money import CURRENCIES, from_minor
 from app.core.rbac import require, scope_filter
 from app.integrations.messaging import send_email
-from app.modules.common import actor, ensure_company, get_scoped, out, search
+from app.modules.common import actor, ensure_company, get_scoped, narrow_company, out, search
 from app.modules.purchasing.service import SupplierUpdateIn, apply_supplier_update, raise_request, steps
 
 register(Dataset("purchase_requests", "Purchase requests", "purchase_requests", "purchasing",
@@ -390,14 +390,19 @@ async def create_po(body: PoIn, user: dict = Depends(require("purchasing", "crea
 
 @router.get("/orders")
 async def list_pos(user: dict = Depends(require("purchasing")), status: str | None = None, q: str | None = None,
-                   supplier_code: str | None = None, limit: int = Query(200, le=1000)):
-    f = {**scope_filter(user), **search(q, "number", "supplier_name")}
+                   supplier_code: str | None = None, late: bool = False, company_id: str | None = None,
+                   limit: int = Query(200, le=1000)):
+    """`late` (past the supplier's committed date) and `company_id` let Command Deck tiles open exactly what they
+    count (P21 D). `total` counts every match."""
+    f = narrow_company(user, {**scope_filter(user), **search(q, "number", "supplier_name")}, company_id)
     if status:
         f["status"] = {"$in": status.split(",")}
     if supplier_code:
         f["supplier_code"] = supplier_code
+    if late:
+        f["committed_date"] = {"$lt": local_today().isoformat()}
     items = [out(d) async for d in db.purchase_orders.find(f).sort("created_at", -1).limit(limit)]
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": await db.purchase_orders.count_documents(f)}
 
 
 @router.get("/orders/{pid}")
