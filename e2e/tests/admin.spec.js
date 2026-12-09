@@ -19,8 +19,8 @@ test.describe("PLT-03 super admin", () => {
     await page.getByRole("button", { name: "Add user" }).click();
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Name", { exact: true }).fill("E2E Rep");
-    await page.getByLabel("Department").click();
-    await page.getByRole("option", { name: "Freight Hub" }).click(); // LOG-01: Freight Hub (Logistics), not Delivery
+    await page.getByLabel("Department", { exact: true }).click();
+    await page.getByRole("option", { name: "Logistics" }).click(); // LOG-01: the department is Logistics (Freight Hub is only the module brand), not Delivery
     await page.getByRole("button", { name: "Sales Representative" }).click();
     await page.getByRole("button", { name: "Create user" }).click();
     await expect(page.getByText("It is shown once")).toBeVisible();
@@ -34,6 +34,7 @@ test.describe("PLT-03 super admin", () => {
     await page.getByPlaceholder("Search name or email").fill(email);
     await page.getByRole("cell", { name: new RegExp(email) }).click();
     await page.getByRole("button", { name: "Deactivate" }).click();
+    await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Deactivate" }).click(); // confirm
     await expect(page.getByRole("row", { name: new RegExp(email) })).toContainText("inactive");
     const me = await request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
     expect(me.status()).toBe(401);
@@ -42,7 +43,7 @@ test.describe("PLT-03 super admin", () => {
   test("department list offers only the five departments", async ({ page, request }) => {
     await loginAs(page, request, "usr_admin", "/admin/users");
     await page.getByRole("button", { name: "Add user" }).click();
-    await page.getByLabel("Department").click();
+    await page.getByLabel("Department", { exact: true }).click();
     await expect(page.getByRole("option")).toHaveText(["None (management)", "Sales", "Service", "Purchasing", "Logistics", "Finance", "HR"]);
     await expect(page.getByRole("option", { name: "Delivery" })).toHaveCount(0);
   });
@@ -52,7 +53,7 @@ test.describe("PLT-03 super admin", () => {
     const before = (await admin.get("/admin/roles")).body.items.find((r) => r.id === "hr_officer");
     await loginAs(page, request, "usr_admin", "/admin/roles");
     await page.getByRole("button", { name: "HR Officer" }).click();
-    await page.getByRole("checkbox", { name: "Service view" }).click();
+    await page.getByRole("checkbox", { name: /Service Bay view/ }).click();
     await page.getByRole("button", { name: "Save role" }).click();
     await expect(page.getByText("Role saved")).toBeVisible();
     const after = (await admin.get("/admin/roles")).body.items.find((r) => r.id === "hr_officer");
@@ -63,8 +64,10 @@ test.describe("PLT-03 super admin", () => {
   test("PLT-11 branding is JB Elite with Powered by Bloom DevLabs on Connect", async ({ page, request }) => {
     const b = await (await request.get(`${API}/meta/branding`)).json();
     expect(b.primary_color.toUpperCase()).toBe("#1F99DD");
-    await loginAs(page, request, "usr_admin");
+    await loginAs(page, request, "usr_admin", "/sales"); // the Bloom launchers live in Sales since P17A
     await expect(page.getByText("JB ELITE ONE").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /Bloom Connect.*Powered by Bloom DevLabs/ })).toBeVisible();
+    await expect(page.getByTestId("bloom-connect-open")).toBeVisible();
+    await page.getByTestId("bloom-engage-open").click();
+    await expect(page.getByRole("dialog", { name: "Bloom Engage" }).getByText("Powered by Bloom DevLabs").first()).toBeVisible();
   });
 });

@@ -49,11 +49,11 @@ test.describe("Accessibility (axe, serious/critical)", () => {
     }
   });
 
-  // My HR needs an employee record, which the admin account doesn't have, so these sign in as a staff member
-  for (const path of ["/me", "/me/attendance", "/me/leave", "/me/overtime", "/me/payslips", "/me/requests", "/me/kpis"]) {
+  // My work needs an employee record, which the admin account doesn't have, so these sign in as a staff member
+  for (const path of ["/account/work", "/account/work/attendance", "/account/work/leave", "/account/work/overtime", "/account/work/payslips", "/account/work/requests", "/account/work/kpis", "/account/settings"]) {
     test(`self-service page ${path}`, async ({ page, request }) => {
       await loginAs(page, request, "usr_qa", path);
-      await expect(page.getByRole("heading", { name: /^My Space · / })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
       await settle(page);
       const v = blocking(await new AxeBuilder({ page }).analyze());
       expect(v, describe(v)).toEqual([]);

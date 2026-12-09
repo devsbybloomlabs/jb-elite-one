@@ -13,8 +13,9 @@ test.describe("PLT-08 sign-in and security", () => {
     await page.goto("/login");
     await page.getByRole("button", { name: /^CEO/ }).click();
     await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByText("J. Briones Jr.")).toBeVisible();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByTestId("sidebar-profile")).toContainText("J. Briones Jr.");
+    await page.getByTestId("sidebar-profile").click();       // one Me sheet holds sign out
+    await page.getByTestId("me-sign-out").click();
     await expect(page).toHaveURL(/\/login/);
   });
 
@@ -32,14 +33,19 @@ test.describe("PLT-08 sign-in and security", () => {
 
     await loginWithForm(page, email, temp);
     await expect(page.getByRole("navigation", { name: "Modules" })).toBeVisible();
-    await page.getByRole("link", { name: "Account and security" }).click();
+    await page.getByTestId("sidebar-profile").click();
+    await page.getByTestId("account-settings-link").click();
+    await expect(page).toHaveURL(/\/account\/settings/);
+    await page.getByRole("button", { name: /Two-factor sign-in/ }).click();
     const secret = (await page.locator("code").first().innerText()).trim();
     await page.getByLabel("Code", { exact: true }).fill(authenticator.generate(secret));
     await page.getByRole("button", { name: "Turn on" }).click();
-    await expect(page.getByText("Multi-factor sign-in is on")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Two-factor sign-in/ })).toContainText("On");
+    await expect(page.getByRole("button", { name: "Turn off to reset" })).toBeVisible();
 
     // second step is now required
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByTestId("sidebar-profile").click();
+    await page.getByTestId("me-sign-out").click();
     await loginWithForm(page, email, temp);
     await expect(page.getByLabel("Authentication code")).toBeVisible();
     await page.getByLabel("Authentication code").fill("000000");
@@ -50,7 +56,8 @@ test.describe("PLT-08 sign-in and security", () => {
     await expect(page.getByRole("navigation", { name: "Modules" })).toBeVisible();
 
     // password change
-    await page.goto("/account");
+    await page.goto("/account/settings");
+    await page.getByRole("button", { name: /^Password/ }).click();
     await page.getByLabel("Current password").fill(temp);
     await page.getByLabel("New password").fill("A-much-longer-pass-123");
     await page.getByRole("button", { name: "Change password" }).click();
