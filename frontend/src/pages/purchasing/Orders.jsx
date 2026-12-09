@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { fmtDateTime, fmtMoney, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
@@ -47,7 +47,7 @@ export function OrderDetail() {
   const [run, busy] = useAction();
   const [dlg, setDlg] = useState(null);
   const [recv, setRecv] = useState({});
-  const [inv, setInv] = useState({ invoice_no: "", invoice_date: "", rows: {} });
+  const [inv, setInv] = useState({ invoice_no: "", invoice_date: localToday(), rows: {} });
   const [upd, setUpd] = useState({ committed_date: "", note: "" });
   const [reason, setReason] = useState("");
   const [variance, setVariance] = useState(null);
@@ -56,7 +56,7 @@ export function OrderDetail() {
   const edit = can("purchasing", "edit");
   const post = async (key, path, body, msg) => { const r = await run(key, () => api.post(`/purchasing/${path}`, body), msg); if (r) { setDlg(null); reload(); } return r; };
   const openRecv = () => { setRecv(Object.fromEntries(po.lines.map((l) => [l.sku, { qty: String(l.qty - l.received_qty), location: l.location }]))); setDlg("recv"); };
-  const openInv = () => { setInv({ invoice_no: "", invoice_date: "", rows: Object.fromEntries(po.lines.map((l) => [l.sku, { qty: String(l.qty), price: fromMinor(l.unit_price_minor) }])) }); setDlg("inv"); };
+  const openInv = () => { setInv({ invoice_no: "", invoice_date: localToday(), rows: Object.fromEntries(po.lines.map((l) => [l.sku, { qty: String(l.qty), price: fromMinor(l.unit_price_minor) }])) }); setDlg("inv"); };
   const receive = () => post("recv", `orders/${id}/receipts`, { lines: Object.entries(recv).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, location: v.location })) },
     (r) => `Goods received${r.data.allocated_to_orders ? `, ${r.data.allocated_to_orders} reserved for waiting orders` : ""}`);
   const invoice = () => post("inv", `orders/${id}/invoices`, {
@@ -121,8 +121,8 @@ export function OrderDetail() {
       <FormDialog open={dlg === "recv"} onOpenChange={(o) => setDlg(o ? "recv" : null)} title="Receive goods" submitLabel="Receive" busy={busy === "recv"} onSubmit={receive}
         description="Stock goes up and is reserved for any customer order waiting on it.">
         {po.lines.filter((l) => l.received_qty < l.qty).map((l) => (
-          <div key={l.sku} className="grid grid-cols-[1fr_90px_150px] items-end gap-2">
-            <p className="pb-2.5 text-sm"><span className="font-mono text-xs">{l.sku}</span> <span className="text-white/40">{l.received_qty}/{l.qty}</span></p>
+          <div key={l.sku} className="grid grid-cols-[90px_1fr] items-end gap-2 sm:grid-cols-[1fr_90px_150px]">
+            <p className="col-span-full text-sm sm:col-span-1 sm:pb-2.5"><span className="font-mono text-xs">{l.sku}</span> <span className="text-white/40">{l.received_qty}/{l.qty}</span></p>
             <Input label="Qty" type="number" min="0" value={recv[l.sku]?.qty || ""} onChange={(e) => setRecv({ ...recv, [l.sku]: { ...recv[l.sku], qty: e.target.value } })} />
             <Select label="Location" value={recv[l.sku]?.location || ""} onChange={(e) => setRecv({ ...recv, [l.sku]: { ...recv[l.sku], location: e.target.value } })}
               options={(locs?.items || []).map((x) => x.id)} />
@@ -136,8 +136,8 @@ export function OrderDetail() {
           <Input label="Invoice date" type="date" value={inv.invoice_date} onChange={(e) => setInv({ ...inv, invoice_date: e.target.value })} />
         </div>
         {po.lines.map((l) => (
-          <div key={l.sku} className="grid grid-cols-[1fr_90px_130px] items-end gap-2">
-            <p className="pb-2.5 font-mono text-xs">{l.sku}</p>
+          <div key={l.sku} className="grid grid-cols-[90px_1fr] items-end gap-2 sm:grid-cols-[1fr_90px_130px]">
+            <p className="col-span-full font-mono text-xs sm:col-span-1 sm:pb-2.5">{l.sku}</p>
             <Input label="Qty" type="number" min="0" value={inv.rows[l.sku]?.qty || ""} onChange={(e) => setInv({ ...inv, rows: { ...inv.rows, [l.sku]: { ...inv.rows[l.sku], qty: e.target.value } } })} />
             <Input label={`Price (${po.currency})`} inputMode="decimal" value={inv.rows[l.sku]?.price || ""} onChange={(e) => setInv({ ...inv, rows: { ...inv.rows, [l.sku]: { ...inv.rows[l.sku], price: e.target.value } } })} />
           </div>
