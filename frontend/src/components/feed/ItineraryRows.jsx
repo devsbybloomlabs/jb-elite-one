@@ -6,6 +6,7 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
+import { StateTick } from "@/components/ui";
 import { toast } from "sonner";
 import { errorText } from "@/lib/api";
 import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
@@ -35,8 +36,10 @@ export function useTaskTicks(onDone) {
   return { ticked, complete };
 }
 
-export function Box({ done, busy, onClick, label }) {
-  const cls = `grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md transition active:scale-90 ${done ? "bg-jb text-black" : "bg-white/[0.08] text-transparent"}`;
+/** The tick box. `spring`: it was just ticked here, so the box springs and the tick draws in (SpringCheck). */
+export function Box({ done, busy, onClick, label, spring }) {
+  const cls = `grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md transition active:scale-90 ${done ? "bg-jb text-black" : "bg-white/[0.08] text-transparent"} ${spring && done ? "jb-spring" : ""}`;
+  if (spring && done) return <span role="img" aria-label="Done" className={cls}><StateTick size={14} /></span>;
   return onClick ? (
     <button type="button" onClick={onClick} disabled={busy} aria-label={label} aria-pressed={done} className={cls}><Check size={14} strokeWidth={3} /></button>
   ) : (
@@ -47,8 +50,16 @@ export function Box({ done, busy, onClick, label }) {
 export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onDone, canDone, heading = "today", limit = 6 }) {
   const [all, setAll] = useState(false);
   const { ticked, complete } = useTaskTicks(onDone);
-  const items = rawItems.map((i) => (ticked.has(i.id) && i.type === "task" ? { ...i, done: true, waiting: true } : i));
-  const ordered = [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
+  // ticked here a moment ago: shown done at once with the spring tick, and left in place until the tick has played
+  const [fresh, setFresh] = useState(() => new Set());
+  const tick = (it) => {
+    setFresh((f) => new Set(f).add(it.id));
+    setTimeout(() => setFresh((f) => { const n = new Set(f); n.delete(it.id); return n; }), 900);
+    complete(it);
+  };
+  const items = rawItems.map((i) => (ticked.has(i.id) && i.type === "task" ? { ...i, done: true, waiting: true } : fresh.has(i.id) && i.type === "task" ? { ...i, done: true } : i));
+  const settled = (i) => i.done && !fresh.has(i.id);
+  const ordered = [...items.filter((i) => !settled(i)), ...items.filter(settled)];
   const shown = all ? ordered : ordered.slice(0, limit);
   const doneCount = rawDone + items.filter((i) => i.waiting).length;
   const n = items.length;
@@ -62,8 +73,8 @@ export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onD
         {shown.map((it) => (
           <li key={`${it.type}-${it.id}`} className="flex items-center gap-3 rounded-2xl bg-ink-700 px-3.5 py-3">
             {it.type === "task" && !it.done && canDone
-              ? <Box done={false} onClick={() => complete(it)} label={`Mark "${it.title}" done`} />
-              : <Box done={it.done} />}
+              ? <Box done={false} onClick={() => tick(it)} label={`Mark "${it.title}" done`} />
+              : <Box done={it.done} spring={fresh.has(it.id)} />}
             <Link to={it.link} className="min-w-0 flex-1">
               <span className={`block truncate text-[15px] font-semibold leading-snug ${it.done ? "text-white/45 line-through" : "text-white"}`}>{it.title}</span>
               <span className="block text-[12.5px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>

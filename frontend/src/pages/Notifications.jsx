@@ -8,6 +8,7 @@ import { useLive } from "@/lib/live";
 import { refreshUnread } from "@/lib/unread";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Alert, Badge, Button, Empty, PageHeader } from "@/components/ui";
+import useArrivals from "@/components/ui/motion/useArrivals";
 
 const TONE = { admin: "blue", urgent: "red" };
 const TIERS = [["", "All"], ["admin", "Admin"], ["urgent", "Urgent"], ["standard", "Standard"]];
@@ -33,6 +34,7 @@ export default function Notifications() {
     const rank = (n) => (!n.read && n.tier === "urgent" ? 0 : 1);
     return [...seen.values()].sort((a, b) => rank(a) - rank(b));
   }, [data]);
+  const arrived = useArrivals(items.map((n) => n.id));  // an alert that comes in live slides in (Animated List)
   const unread = items.filter((n) => !n.read).length;
   const open = async (n) => {
     if (!n.read) await api.post(`/notifications/${n.id}/read`).catch(() => {});
@@ -54,7 +56,7 @@ export default function Notifications() {
       {items.length > 0 && (
         <ul className="card divide-y divide-white/[0.06]" aria-label="Notifications">
           {items.slice(0, shown).map((n) => (
-            <li key={n.id}>
+            <li key={n.id} className={arrived.has(n.id) ? "jb-arrive" : undefined}>
               <button type="button" onClick={() => open(n)}
                 className="flex w-full items-start gap-3 px-4 py-3.5 text-left transition hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none active:bg-white/[0.05]">
                 <span aria-hidden className={`mt-2 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-jb"}`} />

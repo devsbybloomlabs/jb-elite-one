@@ -13,6 +13,7 @@ import { Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
+import MovingBorder from "@/components/ui/motion/MovingBorder";
 
 const STATUS_OPTS = [
   { value: "open", label: "Not started" }, { value: "in_progress", label: "In progress" }, { value: "on_hold", label: "On hold" },
@@ -133,7 +134,7 @@ export default function Tasks() {
   return (
     <>
       <PageHeader title="Tasks" sub="Your tasks from email, messages, visits and colleagues."
-        actions={can("comms", "create") && <Button onClick={() => setOpen(true)}><Plus size={15} /> New task</Button>} />
+        actions={can("comms", "create") && <MovingBorder on={data && !q && !data.items?.length}><Button onClick={() => setOpen(true)}><Plus size={15} /> New task</Button></MovingBorder>} />
       <ScoreCard mine={mine} key={tick} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input aria-label="Search tasks" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" />

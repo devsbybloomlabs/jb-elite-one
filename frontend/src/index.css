@@ -351,3 +351,25 @@ html.light .jb-aurora { opacity: 0.28; }
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   .jb-aurora:not([data-lite]) { animation: jb-aurora 60s linear infinite; will-change: background-position; }
 }
+/* SpringCheck (components/feed/ItineraryRows.jsx Box): a ticked box springs, the tick draws in (.jb-tick) */
+@keyframes jb-spring { 0% { transform: scale(0.7); } 45% { transform: scale(1.2); } 70% { transform: scale(0.94); } 100% { transform: none; } }
+.jb-spring { animation: jb-spring 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) { .jb-spring { animation: none; } }
+/* Animated List (components/ui/motion/useArrivals.js): a row that arrives at the top slides down and grows in */
+@keyframes jb-arrive { from { opacity: 0; transform: translateY(-10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.jb-arrive { animation: jb-arrive 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .jb-arrive { animation: none; } }
+/* Moving Border (components/ui/motion/MovingBorder.jsx): a light runs round the one call to action of an empty page */
+@property --jb-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.jb-moving-border::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 0; pointer-events: none;
+  background: conic-gradient(from var(--jb-angle), transparent 0 62%, rgb(31 153 221 / 0.35) 75%, #8fd0f3 85%, #1F99DD 90%, transparent 100%);
+  animation: jb-angle 3.2s linear infinite;
+}
+.jb-moving-border > * { position: relative; z-index: 1; }
+@keyframes jb-angle { to { --jb-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .jb-moving-border::before { animation: none; background: rgb(31 153 221 / 0.5); } }
+/* Gradual Blur, the cheap way (components/ui/motion/useEdgeFade.js): fade the edge of a scroll box that has more past it */
+[data-vfade="bottom"] { -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+[data-vfade="top"] { -webkit-mask-image: linear-gradient(transparent, #000 28px); mask-image: linear-gradient(transparent, #000 28px); }
+[data-vfade="both"] { -webkit-mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }

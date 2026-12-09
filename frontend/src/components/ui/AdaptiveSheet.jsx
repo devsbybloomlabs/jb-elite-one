@@ -11,6 +11,7 @@ import { usePhone } from "@/components/feed/phone";
 import { cn } from "@/lib/utils";
 import { useSwipeDismiss } from "@/lib/useSwipeDismiss";
 import { ScrollLock } from "@/lib/scrollLock";
+import useEdgeFade from "@/components/ui/motion/useEdgeFade";
 
 /** Pixels of the layout viewport the on-screen keyboard covers (0 when there is none). */
 function useKeyboardInset(active) {
@@ -29,6 +30,7 @@ function useKeyboardInset(active) {
 
 function PhoneSheet({ open, onOpenChange, title, description, children, footer, className, z }) {
   const kb = useKeyboardInset(open);
+  const fade = useEdgeFade();  // the scroll area fades at the edge that has more under it
   const dirty = useRef(false);
   const [confirm, setConfirm] = useState(false);
   useEffect(() => { if (open) { dirty.current = false; } else setConfirm(false); }, [open]);
@@ -60,7 +62,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
                 className="-mr-2 -mt-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-white/70 active:bg-white/10"><X size={20} /></DialogPrimitive.Close>
             </div>
           </div>
-          <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 [&_input]:text-[16px] [&_select]:text-[16px] [&_textarea]:text-[16px]", footer ? "pb-4" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]")}>{children}</div>
+          <div ref={fade} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 [&_input]:text-[16px] [&_select]:text-[16px] [&_textarea]:text-[16px]", footer ? "pb-4" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]")}>{children}</div>
           {footer && (
             <div className="shrink-0 bg-ink-800 px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3">{footer}</div>
           )}

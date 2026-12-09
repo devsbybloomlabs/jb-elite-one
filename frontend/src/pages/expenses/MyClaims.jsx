@@ -8,6 +8,7 @@ import { ClaimList, Figure, money } from "./common";
 import { fmtDateTime } from "@/lib/format";
 import { removeItem, retryItem, useOnline, usePending, useSentRefresh } from "@/lib/offline";
 import { OutboxChip } from "@/components/layout/OfflineBar";
+import MovingBorder from "@/components/ui/motion/MovingBorder";
 
 const sum = (b) => Object.entries(b?.amounts || {}).map(([c, m]) => money(m, c)).join(" + ") || "0";
 
@@ -25,7 +26,12 @@ export default function MyClaims() {
   return (
     <>
       <PageHeader title="My claims" sub="Photograph a receipt, the AI reads and checks it, and approved claims are paid with your next payroll."
-        actions={<Link to="/expenses/new" className="inline-flex items-center gap-1.5 rounded-xl bg-jb px-4 py-2 text-sm font-semibold text-black hover:bg-jb-soft"><Plus size={16} /> New claim</Link>} />
+        actions={(
+          // no claims yet: a light runs round New claim, the one way in (Moving Border)
+          <MovingBorder on={data && !status && !data.items?.length}>
+            <Link to="/expenses/new" className="inline-flex items-center gap-1.5 rounded-xl bg-jb px-4 py-2 text-sm font-semibold text-black hover:bg-jb-soft"><Plus size={16} /> New claim</Link>
+          </MovingBorder>
+        )} />
       <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:grid-cols-3">
         <Figure value={m.submitted?.count || 0} name="Waiting for approval" tone={m.submitted?.count ? "amber" : undefined} />
         <Figure value={sum(waiting)} name="Approved, to be paid in payroll" />
