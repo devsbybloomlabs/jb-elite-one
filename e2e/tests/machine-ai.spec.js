@@ -58,7 +58,7 @@ test.describe("P7 machine AI", () => {
       name: "wrong.csv", mimeType: "text/csv", buffer: Buffer.from("timestamp,units\n2026-11-01T00:00:00Z,5\n"),
     });
     await page.getByRole("button", { name: "Upload data" }).click();
-    await expect(page.getByText(/TH-3200 export is missing column/)).toBeVisible();
+    await expect(page.getByText(/TH-3200 export is missing (a column|columns)/)).toBeVisible();
   });
 
   test("MAI-02 shows the PPJ trend, jam rate, top alarms and recurring failures", async ({ page, request }) => {

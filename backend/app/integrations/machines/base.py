@@ -79,7 +79,8 @@ def reader(data: bytes) -> csv.DictReader:
 def need(fields: list[str], cols: list[str], model: str):
     missing = [c for c in cols if c not in fields]
     if missing:
-        raise ParseError(f"{model} export is missing column(s): {', '.join(missing)}. Expected: {', '.join(cols)}")
+        raise ParseError(f"{model} export is missing {'a column' if len(missing) == 1 else 'columns'}: {', '.join(missing)}. "
+                         f"Expected: {', '.join(cols)}")
 
 
 EARLIEST = datetime(2000, 1, 1, tzinfo=timezone.utc)
