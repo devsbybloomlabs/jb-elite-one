@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { Alert, Badge, Button, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { stageLabel } from "./deals";
 import { Card, CustomerPicker, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
 
 // a discount stays within 0..100 so the summary never shows a negative total
@@ -19,7 +20,7 @@ export default function QuoteBuilder() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const [customer, setCustomer] = useState(params.get("customer") || "");
-  const [opportunity, setOpportunity] = useState(params.get("opportunity") || "");
+  const [opportunity, setOpportunity] = useState(params.get("opportunity") || params.get("deal") || "");
   const [contactId, setContactId] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState([blank()]);
@@ -40,7 +41,11 @@ export default function QuoteBuilder() {
     if (!customer) { setDetail(null); return; }
     api.get(`/customers/${customer}`).then(({ data }) => {
       setDetail(data);
-      if (!id && opportunity) prefill(data.opportunities.find((o) => o.id === opportunity), data);
+      if (id) return;
+      if (opportunity) { prefill(data.opportunities.find((o) => o.id === opportunity), data); return; }
+      // SALES-5: exactly one open RFQ-stage deal is the one being quoted, so preselect it
+      const rfqs = (data.opportunities || []).filter((o) => o.stage === "rfq");
+      if (rfqs.length === 1) { setOpportunity(rfqs[0].id); prefill(rfqs[0], data); }
     }).catch(() => setDetail(null));
   }, [customer]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -89,7 +94,7 @@ export default function QuoteBuilder() {
   };
 
   return (
-    <>
+    <div className="pb-24 lg:pb-0">
       <PageHeader title={id ? "Edit quotation" : "New quotation"}
         sub="Prices come from the approved list. Stock is reserved as soon as you save, so no one else can promise the same units." />
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -101,7 +106,7 @@ export default function QuoteBuilder() {
                 options={[{ value: "", label: "Primary contact" }, ...(detail?.contacts || []).filter((c) => c.active !== false || c.id === contactId).map((c) => ({ value: c.id, label: `${c.name}${c.title ? `, ${c.title}` : ""}` }))]} />
               {!id && detail?.opportunities?.length > 0 && (
                 <Select label="Deal (optional)" value={opportunity} onChange={(e) => pickDeal(e.target.value)}
-                  options={[{ value: "", label: "None" }, ...detail.opportunities.filter((o) => !["won", "lost"].includes(o.stage)).map((o) => ({ value: o.id, label: o.title }))]} />
+                  options={[{ value: "", label: "None" }, ...detail.opportunities.filter((o) => !["won", "lost"].includes(o.stage)).map((o) => ({ value: o.id, label: `${o.title} (${stageLabel(o.stage)})` }))]} />
               )}
             </div>
           </Card>
@@ -151,6 +156,6 @@ export default function QuoteBuilder() {
         </div>
         <Button busy={busy === "save"} disabled={!customer} onClick={save}>{id ? "Save" : "Save and reserve"}</Button>
       </div>
-    </>
+    </div>
   );
 }
