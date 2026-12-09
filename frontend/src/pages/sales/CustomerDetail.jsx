@@ -14,6 +14,7 @@ import { Card, FormDialog, KeyVals, Status, fromMinor, toMinor, useAction } from
 import PortalAccessCard from "@/pages/sales/PortalAccessCard";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
+import { usePhone } from "@/components/feed/phone";
 import { DealActions, StageBadge } from "./deals";
 
 const nullIfBlank = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === "" ? null : v]));
@@ -113,8 +114,14 @@ export default function CustomerDetail() {
   const feed = useRef(null);
   const [dlg, setDlg] = useState(null); // "contact" | "equipment" | "customer" | { contact } | { unit }
   const [run, busy] = useAction();
+  const phone = usePhone();
+  const [writing, setWriting] = useState(false);
   if (error) return <Alert>{error}</Alert>;
   if (!c) return null;
+  // SALES-15: who to call, and what is open, without opening a tab
+  const live = c.contacts.filter((x) => x.active !== false);
+  const primary = live.find((x) => x.is_primary) || live.find((x) => x.decision_maker) || live[0];
+  const openDeals = c.opportunities.filter((o) => !["won", "lost"].includes(o.stage)).length;
   const edit = can("sales", "edit");
   const close = (o) => !o && setDlg(null);
   const setActive = async (x, active) => {
@@ -129,7 +136,11 @@ export default function CustomerDetail() {
           {can("sales", "create") && <Button onClick={() => nav(`/sales/quotations/new?customer=${c.code}`)}><Plus size={15} /> New quotation</Button>}
         </>} />
       <Card className="mb-4">
-        <KeyVals items={[["Company", c.company_id], ["Quote currency", c.currency], ["Payment terms", c.payment_terms_days ? `${c.payment_terms_days} days` : null],
+        <KeyVals items={[primary && ["Primary contact", <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            <span>{primary.name}{primary.title ? `, ${primary.title}` : ""}</span>
+            {primary.phone && <a className="text-jb-soft hover:underline" href={`tel:${primary.phone}`}>{primary.phone}</a>}
+            {primary.email && <a className="text-jb-soft hover:underline" href={`mailto:${primary.email}`}>{primary.email}</a>}</span>],
+          ["Open deals", openDeals], ["Company", c.company_id], ["Quote currency", c.currency], ["Payment terms", c.payment_terms_days ? `${c.payment_terms_days} days` : null],
           ["Credit limit", c.credit_limit ? fmtMoney(c.credit_limit, "PHP") : null], ["Account owner", c.account_owner ? <span className="inline-flex items-center gap-2"><Avatar user={c.account_owner} size={20} />{c.account_owner.name}</span> : c.account_owner_email], ["Address", c.address]]} />
       </Card>
       <Tabs defaultValue="stories">
@@ -145,7 +156,9 @@ export default function CustomerDetail() {
         <TabsContent value="stories">
           {/* P11: the client's history as Squadzip shows it: visits, reports, deal moves and notes, newest first */}
           <div className="grid max-w-[760px] gap-4">
-            <Composer user={user} customer={{ code: c.code, name: c.name }} onPosted={(p) => feed.current?.prepend(p)} />
+            {phone && !writing
+              ? <Button variant="ghost" onClick={() => setWriting(true)}><Plus size={15} /> Write a story</Button>
+              : <Composer user={user} customer={{ code: c.code, name: c.name }} onPosted={(p) => { feed.current?.prepend(p); setWriting(false); }} />}
             <Feed ref={feed} params={{ customer: c.code }} empty="No stories about this customer yet. Visits, reports and deal updates show up here." />
           </div>
         </TabsContent>
