@@ -9,8 +9,9 @@ import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, KeyVals, SkuPicker, Status, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SkuPicker, Status, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { badPrice, priceMinor } from "./price";
 
 // OPS-23: where a request came from, in words
 const SOURCES = { manual: "Raised by hand", reorder: "Reorder alert", sales_order: "Sales order short of stock", email: "Email" };
@@ -94,9 +95,11 @@ export function RequestDetail() {
     if (r) nav(`/purchasing/rfqs/${r.data.id}`);
   };
   const direct = async () => {
+    const bad = badPrice(pr.lines.map((l) => [l.sku, po.prices[l.sku]]));
+    if (bad) { toast.error(bad); return; }
     const r = await run("po", () => api.post("/purchasing/orders", {
       supplier_code: po.supplier_code, company_id: pr.company_id, currency: po.currency, purchase_request_id: id,
-      lines: pr.lines.map((l) => ({ sku: l.sku, qty: l.qty, description: l.description, unit_price_minor: toMinor(po.prices[l.sku] || 0) })),
+      lines: pr.lines.map((l) => ({ sku: l.sku, qty: l.qty, description: l.description, unit_price_minor: priceMinor(po.prices[l.sku] || 0) ?? 0 })),
     }), "Draft PO created");
     if (r) nav(`/purchasing/orders/${r.data.id}`);
   };

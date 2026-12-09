@@ -8,8 +8,10 @@ import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
-import { Card, FormDialog, Status, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
+import { toast } from "sonner";
+import { Card, FormDialog, Status, fromMinor, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { badPrice, priceMinor } from "./price";
 
 export function Rfqs() {
   const nav = useNavigate();
@@ -38,7 +40,9 @@ function QuoteDialog({ rfq, supplier, onOpenChange, onDone }) {
   })));
   const [run, busy] = useAction();
   const submit = async () => {
-    const lines = declined ? [] : Object.entries(rows).filter(([, v]) => v.price !== "").map(([sku, v]) => ({ sku, unit_price_minor: toMinor(v.price), lead_time_days: parseInt(v.lead || "0", 10) }));
+    const bad = !declined && badPrice(Object.entries(rows).map(([sku, v]) => [sku, v.price]));
+    if (bad) { toast.error(bad); return; }
+    const lines = declined ? [] : Object.entries(rows).filter(([, v]) => v.price !== "").map(([sku, v]) => ({ sku, unit_price_minor: priceMinor(v.price), lead_time_days: parseInt(v.lead || "0", 10) }));
     if (await run("s", () => api.post(`/purchasing/rfqs/${rfq.id}/quotes/${supplier.supplier_code}`, { currency, lines, declined }), "Supplier quote saved")) { onOpenChange(false); onDone(); }
   };
   return (

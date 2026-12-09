@@ -7,8 +7,9 @@ import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, KeyVals, Status, fromMinor, label, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, fromMinor, label, useAction, LoadError } from "@/components/biz";
 import { fmtDay } from "../dayText";
+import { badPrice, priceMinor } from "./price";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
 
@@ -59,9 +60,14 @@ export function OrderDetail() {
   const openInv = () => { setInv({ invoice_no: "", invoice_date: localToday(), rows: Object.fromEntries(po.lines.map((l) => [l.sku, { qty: String(l.qty), price: fromMinor(l.unit_price_minor) }])) }); setDlg("inv"); };
   const receive = () => post("recv", `orders/${id}/receipts`, { lines: Object.entries(recv).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, location: v.location })) },
     (r) => `Goods received${r.data.allocated_to_orders ? `, ${r.data.allocated_to_orders} reserved for waiting orders` : ""}`);
-  const invoice = () => post("inv", `orders/${id}/invoices`, {
+  const invoice = () => {
+    const bad = badPrice(Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => [sku, v.price]));
+    if (bad) { toast.error(bad); return null; }
+    return invoiceSend();
+  };
+  const invoiceSend = () => post("inv", `orders/${id}/invoices`, {
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date || null, currency: po.currency,
-    lines: Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, unit_price_minor: toMinor(v.price) })),
+    lines: Object.entries(inv.rows).filter(([, v]) => +v.qty > 0).map(([sku, v]) => ({ sku, qty: +v.qty, unit_price_minor: priceMinor(v.price) })),
   }).then((r) => {
     if (r) (r.data.status === "matched" ? toast.success("Invoice matched PO and receipts") : toast.warning("Invoice flagged: doesn't match the PO or receipts"));
   });
