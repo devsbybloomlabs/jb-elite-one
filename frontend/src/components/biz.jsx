@@ -318,6 +318,8 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]);
   const [picked, setPicked] = useState(null);
+  const [active, setActive] = useState("");  // highlighted row, reset to the first match so Enter picks it
+  useEffect(() => { setActive(items[0]?.code || ""); }, [items]);
   useEffect(() => {
     if (!value) { setPicked(null); return; }
     if (picked?.code === value) return;
@@ -347,7 +349,7 @@ export function CustomerPicker({ value, onChange, label: fieldLabel = "Customer"
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-[min(92vw,420px)] border-white/10 bg-ink-800 p-0" align="start">
-          <Command shouldFilter={false} className="bg-transparent">
+          <Command shouldFilter={false} value={active} onValueChange={setActive} className="bg-transparent">
             <CommandInput placeholder={placeholder} value={q} onValueChange={setQ} />
             <CommandList>
               <CommandEmpty>No matching customers.</CommandEmpty>

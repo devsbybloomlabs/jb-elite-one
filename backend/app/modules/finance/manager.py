@@ -257,6 +257,29 @@ def line_amounts(lines: list[SalesLineIn], rate_pct: float) -> list[dict]:
     return rows
 
 
+@router.post("/sales-invoices/preview")
+async def preview_sales_invoice(body: SalesInvoiceIn, user: dict = Depends(require("finance", "edit"))):
+    """What Create will post: the customer's currency, VAT rate, totals and the books-currency amount. Same maths as create."""
+    ensure_company(user, body.company_id)
+    cust = await db.customers.find_one({"code": body.customer_code, "company_id": body.company_id})
+    if not cust:
+        raise HTTPException(404, "Customer not found in that business")
+    co = await company(body.company_id)
+    export = (cust.get("country") or co["country"]) != co["country"]
+    rate = 0.0 if export else await ledger.tax_rate(body.company_id)
+    amounts = line_amounts(body.lines, rate)
+    subtotal = sum(a["amount_minor"] for a in amounts)
+    tax = sum(a["tax_minor"] for a in amounts)
+    currency = cust.get("currency") or co["currency"]
+    on = (body.issue_date or local_today()).isoformat()
+    base_total, fx = (subtotal + tax, None)
+    if currency != co["currency"]:
+        base_total, fx = await convert(subtotal + tax, currency, co["currency"], on)
+    return {"currency": currency, "books_currency": co["currency"], "vat_rate_pct": rate, "export": export,
+            "lines": amounts, "subtotal_minor": subtotal, "tax_minor": tax, "total_minor": subtotal + tax,
+            "books_total_minor": base_total, "fx_rate": fx}
+
+
 @router.post("/sales-invoices")
 async def create_sales_invoice(body: SalesInvoiceIn, user: dict = Depends(require("finance", "edit"))):
     """New Sales Invoice: one form that posts on Create, like Manager (no draft step). Corrections are credit notes."""
@@ -328,10 +351,10 @@ async def customers(company_id: str, q: str | None = None, user: dict = Depends(
                                                    "$balance_minor", 0]}}}}])}
     f = {"company_id": company_id, **search(q, "name", "code")}
     items = []
-    async for c in db.customers.find(f, {"code": 1, "name": 1, "currency": 1, "email": 1, "active": 1}).sort("name", 1).limit(1000):
+    async for c in db.customers.find(f, {"code": 1, "name": 1, "currency": 1, "email": 1, "active": 1, "country": 1}).sort("name", 1).limit(1000):
         b = bal.get(c["code"], {})
         items.append({"id": str(c["_id"]), "code": c["code"], "name": c["name"], "currency": c.get("currency"),
-                      "active": c.get("active", True), "invoices": b.get("invoices", 0),
+                      "country": c.get("country"), "active": c.get("active", True), "invoices": b.get("invoices", 0),
                       "balance_due_minor": b.get("due", 0), "overdue_minor": b.get("overdue", 0)})
     return {"items": items}
 

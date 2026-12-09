@@ -9,7 +9,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, toMinor, useAction } from "@/components/biz";
 import { amt, Panel, useFinance } from "./kit";
 
-const TAX = [{ value: "vat", label: "VAT" }, { value: "zero_rated", label: "Zero rated" }, { value: "exempt", label: "Exempt" }];
+const TAX = [{ value: "vat", label: "12% VAT" }, { value: "zero_rated", label: "Zero-rated" }, { value: "exempt", label: "VAT-exempt" }];
 const blank = () => ({ account: "4100", description: "", qty: "1", price: "", discount: "", tax_code: "vat" });
 const lineAmount = (l) => Math.round(Number(l.qty || 0) * (toMinor(l.price || 0) || 0) * (1 - Number(l.discount || 0) / 100));
 
@@ -33,6 +33,22 @@ export default function SalesInvoiceForm() {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const setLine = (i, k, v) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   const subtotal = lines.reduce((s, l) => s + lineAmount(l), 0);
+  // What Create will post, from the server's own maths (same function as create), so the totals shown are the totals booked
+  const [pv, setPv] = useState(null);
+  const key = JSON.stringify([f.customer?.code, f.issue_date, lines.map((l) => [l.qty, l.price, l.discount, l.tax_code])]);
+  useEffect(() => {
+    if (!f.customer?.code || subtotal <= 0) { setPv(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      api.post("/accounting/sales-invoices/preview", {
+        company_id: companyId, customer_code: f.customer.code, issue_date: f.issue_date,
+        lines: lines.map((l) => ({ account: l.account, description: l.description || "-", qty: Number(l.qty || 0),
+          unit_price_minor: toMinor(l.price || 0) || 0, discount_pct: Number(l.discount || 0), tax_code: l.tax_code })),
+      }).then((r) => live && setPv(r.data)).catch(() => live && setPv(null));
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [key, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = pv?.currency || f.customer?.currency || company?.currency || "";
 
   const create = async () => {
     const body = {
@@ -55,9 +71,9 @@ export default function SalesInvoiceForm() {
           <div className="grid gap-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
             <Input label="Issue date" type="date" max={localToday()} value={f.issue_date} onChange={(e) => set("issue_date", e.target.value)} />
             <div className="flex items-end gap-2">
-              <Select label="Due" className="w-36 shrink-0" value={f.due} onChange={(e) => set("due", e.target.value)}
-                options={[{ value: "immediate", label: "Immediately" }, { value: "net", label: "In days" }, { value: "by", label: "By date" }]} />
-              {f.due === "net" && <Input aria-label="Days until due" className="flex-1" type="number" min="0" placeholder="Per terms" title="Leave blank to use the customer's payment terms"
+              <Select label="Due date" className="w-40 shrink-0" value={f.due} onChange={(e) => set("due", e.target.value)}
+                options={[{ value: "immediate", label: "Immediately" }, { value: "net", label: "Terms (days)" }, { value: "by", label: "By date" }]} />
+              {f.due === "net" && <Input aria-label="Days until due" className="flex-1" type="number" min="0" placeholder="Per terms" title="Payment terms in days. Leave blank to use the customer's payment terms"
                 value={f.due_days} onChange={(e) => set("due_days", e.target.value)} />}
               {f.due === "by" && <Input aria-label="Due date" className="flex-1" type="date" min={f.issue_date} value={f.due_date}
                 onChange={(e) => set("due_date", e.target.value)} />}
@@ -81,7 +97,7 @@ export default function SalesInvoiceForm() {
                 onChange={(e) => setLine(i, "description", e.target.value)} />
               <Input label="Qty" className="col-span-4 sm:col-span-2" aria-label={`Line ${i + 1} quantity`} type="number" min="0" step="any" value={l.qty}
                 onChange={(e) => setLine(i, "qty", e.target.value)} />
-              <Input label="Unit price" className="col-span-8 sm:col-span-3" aria-label={`Line ${i + 1} unit price`} inputMode="decimal" required value={l.price}
+              <Input label={cur ? `Unit price (${cur})` : "Unit price"} className="col-span-8 sm:col-span-3" aria-label={`Line ${i + 1} unit price`} inputMode="decimal" required value={l.price}
                 onChange={(e) => setLine(i, "price", e.target.value)} />
               <Input label="Discount %" className="col-span-5 sm:col-span-2" aria-label={`Line ${i + 1} discount`} type="number" min="0" max="99" step="any" value={l.discount}
                 onChange={(e) => setLine(i, "discount", e.target.value)} />
@@ -96,8 +112,22 @@ export default function SalesInvoiceForm() {
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <Button type="button" variant="ghost" onClick={() => setLines((ls) => [...ls, blank()])}><Plus size={14} /> Add line</Button>
-            <p className="text-sm text-white/60">Subtotal <span className="ml-2 text-[17px] font-semibold tabular-nums text-white">{amt(subtotal)}</span>
-              <span className="ml-2">VAT is added on create</span></p>
+            <div className="ml-auto space-y-1 text-sm text-white/60" aria-live="polite">
+              <p className="flex justify-between gap-6">Subtotal, before VAT {cur && <span className="text-white/40">({cur})</span>}
+                <span className="tabular-nums text-white">{amt(pv?.subtotal_minor ?? subtotal)}</span></p>
+              {pv ? (
+                <>
+                  <p className="flex justify-between gap-6">{pv.vat_rate_pct ? `VAT ${pv.vat_rate_pct}%` : pv.export ? "VAT (export, zero-rated)" : "VAT"}
+                    <span className="tabular-nums text-white">{amt(pv.tax_minor)}</span></p>
+                  <p className="flex justify-between gap-6 border-t border-white/10 pt-1 text-white">Total to bill
+                    <span className="text-[17px] font-semibold tabular-nums">{pv.currency} {amt(pv.total_minor)}</span></p>
+                  {pv.currency !== pv.books_currency && (
+                    <p className="text-xs text-white/50">Booked as {pv.books_currency} {amt(pv.books_total_minor)} at {Number(pv.fx_rate).toFixed(4)} {pv.books_currency} per {pv.currency}</p>
+                  )}
+                </>
+              ) : <p className="text-xs">VAT and the total show once a customer and a price are entered.</p>}
+              <p className="text-xs text-white/50">Unit prices exclude VAT; VAT is added on top.</p>
+            </div>
           </div>
         </Panel>
 
