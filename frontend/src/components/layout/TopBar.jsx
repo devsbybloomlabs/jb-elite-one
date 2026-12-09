@@ -18,6 +18,7 @@ export default function TopBar({ onMenu }) {
     let on = false;
     const run = () => {
       frame = 0;
+      if (document.body.hasAttribute("data-scroll-locked")) return;   // a modal froze the page: scrollY reads 0, keep the state
       const next = window.scrollY > 4;
       if (next !== on && bar.current) { on = next; bar.current.dataset.scrolled = String(next); }
     };
