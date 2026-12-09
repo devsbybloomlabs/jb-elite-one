@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, nameOf, employeeOf, rx } = require("../support/helpers");
 
 const API = (process.env.E2E_API_URL || "http://localhost:8001") + "/api";
 const PNG = (text) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(` ${text} `)]);
@@ -154,9 +154,10 @@ test.describe("Expenses", () => {
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Name").fill(name);
     await dlg.getByRole("button", { name: "Custodian" }).click();
-    await page.getByPlaceholder("Search staff by name, email or department").fill("Dana Ramos");
-    await page.getByRole("option", { name: /Dana Ramos/ }).click();
-    await expect(dlg.getByRole("button", { name: "Custodian" })).toContainText("Dana Ramos");
+    const qa = await nameOf(request, "usr_qa");
+    await page.getByPlaceholder("Search staff by name, email or department").fill(qa);
+    await page.getByRole("option", { name: rx(qa) }).first().click();
+    await expect(dlg.getByRole("button", { name: "Custodian" })).toContainText(qa);
     await dlg.getByLabel("Amount").fill("1000");
     await dlg.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Fund opened")).toBeVisible();

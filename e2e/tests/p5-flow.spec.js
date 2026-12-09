@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, nameOf, employeeOf, rx } = require("../support/helpers");
 
 const PNG = (text) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(` ${text} `)]);
 const month = () => new Date().toISOString().slice(0, 7);
@@ -36,7 +36,7 @@ async function offCycleRun(hr, emp) {
     if (r.status === 200) return r.body;
     expect(r.status, JSON.stringify(r.body)).toBe(409);
   }
-  throw new Error("no free payroll slot for Dana Ramos; run backend/scripts/reset_p5.py");
+  throw new Error(`no free payroll slot for ${emp.name}; run backend/scripts/reset_p5.py`);
 }
 
 /** Open a journal entry from the ledger by a search term and check its debit and credit accounts. */
@@ -121,7 +121,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   // HR-03 / HR-04: an off-cycle run for this employee only (created through the API so the test can pick a free
   // slot), then computed, checked and submitted in the UI
   const hr = await apiAs(request, "usr_hr");
-  const emp = (await hr.get("/hr/employees?q=Dana Ramos")).body.items.find((e) => e.user_id === "usr_qa");
+  const emp = await employeeOf(request, "usr_qa");
   const run = await offCycleRun(hr, emp);
   await loginAs(page, request, "usr_hr", `/hr/payroll/${run.id}`);
   await expect(page.getByRole("heading", { name: new RegExp(`${run.number} · ${run.period}`) })).toBeVisible();
@@ -130,7 +130,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   const inputs = page.locator("section", { has: page.getByRole("heading", { name: "Payroll inputs in this run" }) });
   await expect(inputs.getByText(new RegExp(`reimbursement · Expense ${number}`))).toBeVisible();
   await expect(page.getByText(/^Totals balance/)).toBeVisible();
-  await page.getByRole("cell", { name: /Dana Ramos/ }).click();
+  await page.getByRole("cell", { name: rx(emp.name) }).first().click();
   const slip = page.getByRole("dialog");
   await expect(slip.getByText(`Expense ${number}: Meals and representation`)).toBeVisible();
   await page.keyboard.press("Escape");

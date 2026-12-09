@@ -167,7 +167,8 @@ test.describe("P7 machine AI", () => {
     // the app shell clips overflow, so check element edges as well as the document width
     expect(wide.scroll, JSON.stringify(wide.over)).toBeLessThanOrEqual(wide.vw);
     expect(wide.over).toEqual([]);
-    await expect(table.locator("th", { hasText: "Expected life" })).toBeAttached();
+    // phones show each part as a stacked card (no table header), labelled the same way
+    await expect(table.getByText("Expected life").first()).toBeAttached();
   });
 });
 

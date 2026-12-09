@@ -62,6 +62,20 @@ async function settle(page, quietMs = 600) {
 
 const sidebarTabs = (page) => page.getByRole("navigation", { name: "Modules" }).getByRole("link");
 
+/** A demo user's display name (demo_reset renames people, so specs never hardcode one). */
+async function nameOf(request, userId) {
+  return (await (await apiAs(request, userId)).get("/auth/me")).body.user.name;
+}
+
+/** The employee record linked to a demo user (looked up as HR). */
+async function employeeOf(request, userId) {
+  const hr = await apiAs(request, "usr_hr");
+  return (await hr.get("/hr/employees?company_id=JBE-PH&status=&limit=2000")).body.items.find((e) => e.user_id === userId);
+}
+
+/** Text as an exact regular expression. */
+const rx = (s) => new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle };
+module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx };

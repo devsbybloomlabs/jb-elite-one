@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, nameOf, employeeOf, rx } = require("../support/helpers");
 
 async function contactOf(request, code = "CUS-0003") {
   const admin = await apiAs(request, "usr_admin");
@@ -34,7 +34,8 @@ test.describe("AI comms inbox", () => {
     await expect(page.getByLabel("Reply")).toHaveValue(new RegExp(number));
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(page.getByText("Reply sent", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Sent .* by Marco Dela Cruz/)).toBeVisible();
+    const who = await nameOf(request, "usr_salesmgr");
+    await expect(page.getByText(new RegExp(`^Sent .* by ${rx(who).source}`))).toBeVisible();
 
     await quoteLink.click();
     await expect(page.getByRole("heading", { name: new RegExp(number) })).toBeVisible();

@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, uid, nameOf, employeeOf, rx } = require("../support/helpers");
 
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };  // local parts: toISOString shifts a month in UTC+8
 
@@ -106,7 +106,8 @@ test.describe("HR and payroll", () => {
     await expect(page.getByRole("heading", { name: new RegExp(run.number) })).toBeVisible();
     await expect(page.getByText(/^Totals balance/)).toBeVisible();
     await expect(page.getByText(/Payroll .* paid/).first()).toBeVisible();
-    await page.getByRole("cell", { name: /Dana Ramos/ }).click();
+    const qa = (await employeeOf(request, "usr_qa")).name;
+    await page.getByRole("cell", { name: rx(qa) }).first().click();
     await expect(page.getByRole("dialog").getByText("Net pay", { exact: true })).toBeVisible();
     await expect(page.getByRole("dialog").getByText("SSS (employee)")).toBeVisible();
   });
