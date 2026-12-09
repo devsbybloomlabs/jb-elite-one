@@ -43,7 +43,7 @@ function Group({ label, less, group, linkFor }) {
   return (
     <section aria-label={label} className="overflow-hidden rounded-[20px] bg-ink-800">
       <div className="flex items-baseline justify-between gap-4 bg-white/[0.03] px-5 py-4">
-        <h3 className="text-[17px] font-semibold text-white">{less && <span className="font-normal text-white/55">Less </span>}{label}</h3>
+        <h3 className="text-[17px] font-semibold text-white">{label}{less && <span className="ml-2 text-xs font-normal text-white/50">deducted</span>}</h3>
         <span className="text-[17px] font-semibold tabular-nums text-white">{amt(group.total_minor)}</span>
       </div>
       {group.rows.length > 0 && (
@@ -96,11 +96,12 @@ function Todo() {
   const { data } = useApi("/finance/overview");
   const t = data?.todo;
   if (!t) return null;
+  const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
   const items = [
-    t.draft_invoices > 0 && { to: "/finance/sales-invoices?status=draft", label: `${t.draft_invoices} invoices to issue` },
-    t.unmatched_bank_lines > 0 && { to: "/finance/bank-reconciliations", label: `${t.unmatched_bank_lines} bank lines to match` },
-    t.payments_awaiting_approval > 0 && { to: "/approvals", label: `${t.payments_awaiting_approval} payments awaiting approval` },
-    t.journals_awaiting_approval > 0 && { to: "/approvals", label: `${t.journals_awaiting_approval} journals awaiting approval` },
+    t.draft_invoices > 0 && { to: "/finance/sales-invoices?status=draft", label: `${n(t.draft_invoices, "invoice", "invoices")} to issue` },
+    t.unmatched_bank_lines > 0 && { to: "/finance/bank-reconciliations", label: `${n(t.unmatched_bank_lines, "bank line", "bank lines")} to match` },
+    t.payments_awaiting_approval > 0 && { to: "/approvals", label: `${n(t.payments_awaiting_approval, "payment", "payments")} awaiting approval` },
+    t.journals_awaiting_approval > 0 && { to: "/approvals", label: `${n(t.journals_awaiting_approval, "journal", "journals")} awaiting approval` },
   ].filter(Boolean);
   if (!items.length) return null;
   return (

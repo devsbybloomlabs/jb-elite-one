@@ -918,8 +918,8 @@ async def build_view(user: dict, form: str, company_id: str, period: str, subjec
         parts[-1]["fields"].append(it)
     gaps = list(built["gaps"])
     if cfg["missing"]:
-        _gap(gaps, "company_details", "Company details are missing: " + ", ".join(cfg["missing"]) + ".")
-    if cfg["placeholder"]:
+        _gap(gaps, "company_details", "Company details are missing: " + ", ".join(cfg["missing"]) + ". Until the accountant confirms them they are placeholders.")
+    elif cfg["placeholder"]:
         _gap(gaps, "details_unconfirmed", "Company details are PLACEHOLDERS until an accountant confirms them.")
     view = {**base, "parts": parts, "schedules": built["schedules"], "sources": built["sources"], "gaps": gaps,
             "subject_label": built.get("subject_label") or c["subject_label"], "draft_id": (draft or {}).get("_id"), "status": _status(draft),
