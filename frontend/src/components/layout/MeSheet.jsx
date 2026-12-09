@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, Bug, ChevronRight, ChevronsUpDown, Clock3, Compass, Download, LifeBuoy, LogOut, MapPin, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Bell, Briefcase, Bug, ChevronRight, ChevronsUpDown, Clock3, Compass, Download, LifeBuoy, LogOut, MapPin, Monitor, Moon, ReceiptText, Sparkles, Sun } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
 import Avatar from "@/components/layout/Avatar";
 import { openAce } from "@/components/layout/AceLauncher";
@@ -76,7 +76,7 @@ function Header({ onDone }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[19px] font-bold leading-tight">{user?.name}</span>
         <span className="mt-0.5 block truncate text-[14px] text-white/55">{rolesOf(user)}{user?.department ? ` · ${user.department}` : ""}</span>
-        <span className="mt-1 block text-[14px] font-semibold text-jb-soft">Account settings</span>
+        <span className="mt-1 block text-[14px] font-semibold text-jb-soft">My account</span>
       </span>
       <ChevronRight size={18} className="shrink-0 text-white/25 transition-transform group-hover:translate-x-0.5" aria-hidden />
     </Link>
@@ -153,7 +153,9 @@ function Today({ open, canDone, phone }) {
 
   return (
     <section aria-label="Today" data-testid="me-today">
-      {home.data
+      {home.data && !home.data.itinerary.length
+        ? <p className="rounded-2xl bg-white/[0.045] p-3.5 text-[14px] text-white/65">Nothing planned today.</p>
+        : home.data
         ? <ItineraryRows items={home.data.itinerary} doneCount={home.data.itinerary_done} onDone={home.reload} canDone={canDone} limit={phone ? 3 : 2} />
         : <div aria-hidden className="h-[88px] animate-pulse rounded-2xl bg-white/[0.045] motion-reduce:animate-none" />}
       <div className="mt-3 flex items-start gap-2.5 px-1">
@@ -176,6 +178,7 @@ function Body({ open, onDone, onReportBug, phone }) {
   const unread = useUnread();
   const install = useInstall();
   const nav = useNavigate();
+  const hasEmployee = !!useClock().state?.has_employee;
   const done = (fn) => () => { onDone(); fn?.(); };
 
   return (
@@ -185,6 +188,8 @@ function Body({ open, onDone, onReportBug, phone }) {
       <Today open={open} canDone={can("comms", "edit")} phone={phone} />
 
       <Group label="Shortcuts">
+        <Row icon={Briefcase} to="/account/work" onClick={onDone}>My work</Row>
+        {hasEmployee && <Row icon={ReceiptText} to="/account/work/payslips" onClick={onDone}>Payslips</Row>}
         <Row icon={Bell} to="/notifications" onClick={onDone} trailing={<Count n={unread} />}>Notifications</Row>
         {can("ai") && <Row icon={Sparkles} onClick={done(openAce)}>{brandName("ai")}</Row>}
         <Row icon={LifeBuoy} to="/help" onClick={onDone}>{brandName("help")}</Row>
@@ -195,19 +200,21 @@ function Body({ open, onDone, onReportBug, phone }) {
         )}
       </Group>
 
-      <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
-        {THEMES.map(({ value, label, icon: I }) => (
-          <button key={value} type="button" role="radio" aria-checked={pref === value} onClick={() => setPref(value)}
-                  className={`flex min-h-11 lg:min-h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold transition-colors active:scale-[0.97] ${
-                    pref === value ? "bg-white/[0.14] text-white" : "text-white/55 hover:text-white"}`}>
-            <I size={15} aria-hidden /> {label}
-          </button>
-        ))}
-      </div>
+      <div className="sticky bottom-0 z-10 -mx-3.5 mt-auto flex flex-col gap-2 bg-ink-800 px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:gap-1.5">
+        <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.045] p-1">
+          {THEMES.map(({ value, label, icon: I }) => (
+            <button key={value} type="button" role="radio" aria-checked={pref === value} onClick={() => setPref(value)}
+                    className={`flex min-h-11 lg:min-h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold transition-colors active:scale-[0.97] ${
+                      pref === value ? "bg-white/[0.14] text-white" : "text-white/55 hover:text-white"}`}>
+              <I size={15} aria-hidden /> {label}
+            </button>
+          ))}
+        </div>
 
-      <Group label="Sign out">
-        <Row icon={LogOut} danger data-testid="me-sign-out" onClick={done(() => { logout(); nav("/", { replace: true }); })}>Sign out</Row>
-      </Group>
+        <Group label="Sign out">
+          <Row icon={LogOut} danger data-testid="me-sign-out" onClick={done(() => { logout(); nav("/", { replace: true }); })}>Sign out</Row>
+        </Group>
+      </div>
     </div>
   );
 }
