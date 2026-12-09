@@ -12,6 +12,7 @@ from app.seed.p6 import seed_p6
 from app.seed.p7 import seed_p7
 from app.seed.p8a import seed_p8a
 from app.seed.p11 import seed_p11
+from app.seed.p17c_myspace import seed as seed_p17c
 from app.seed.roles import seed_roles
 from app.seed.rules import seed_rules
 
@@ -30,6 +31,7 @@ async def seed_all(db):
     await seed_p6(db)
     await seed_p7(db)
     await seed_p8a(db)
+    await seed_p17c(db)  # My Space demo rows for the office users (needs the P5 people)
     await seed_p11(db)  # after every module seed: it turns their rows into feed posts
     from app.rules import clear_cache
     clear_cache()  # seeds and migrations write rules directly; drop anything read before them
