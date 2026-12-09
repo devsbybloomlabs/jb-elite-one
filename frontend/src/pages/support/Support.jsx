@@ -299,6 +299,7 @@ export default function Support() {
         <Route path="tickets/*" element={<Tickets />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path=":id" element={<ConversationDetail />} />
+        <Route path="*" element={<Navigate to="/support" replace />} />
       </Routes>
     </>
   );

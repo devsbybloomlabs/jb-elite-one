@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, Navigate } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import Pipeline from "./Pipeline";
 import Customers from "./Customers";
@@ -26,6 +26,7 @@ export default function Sales() {
         <Route path="quotations/:id/edit" element={<QuoteBuilder />} />
         <Route path="quotations/:id" element={<QuoteDetail />} />
         <Route path="equipment" element={<EquipmentDue />} />
+        <Route path="*" element={<Navigate to="/sales" replace />} />
       </Routes>
     </>
   );

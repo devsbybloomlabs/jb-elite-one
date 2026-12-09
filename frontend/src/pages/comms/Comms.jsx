@@ -258,6 +258,7 @@ export default function Comms() {
         <Route index element={<Inbox />} />
         <Route path="tasks" element={<Tasks />} />
         <Route path=":id" element={<MessageDetail />} />
+        <Route path="*" element={<Navigate to="/comms" replace />} />
       </Routes>
     </>
   );
