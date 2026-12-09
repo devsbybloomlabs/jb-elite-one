@@ -155,6 +155,14 @@ function ReportForm({ wo, reload }) {
   );
 }
 
+/** OPS-27: "45 min", "2 h 5 min", "Under a minute" (a report filed right after check-in), never "0h 0m". */
+const repairTime = (m) => {
+  if (m == null) return null;
+  if (m < 1) return "Under a minute";
+  const h = Math.floor(m / 60), min = m % 60;
+  return h ? `${h} h${min ? ` ${min} min` : ""}` : `${min} min`;
+};
+
 function ReportView({ r }) {
   return (
     <Card title={<span className="flex items-center gap-2"><ClipboardCheck size={18} className="text-jb" /> After-work report {r.number}</span>}
@@ -166,7 +174,7 @@ function ReportView({ r }) {
         <KeyVals items={[
           ["Root cause", r.root_cause], ["Severity", r.severity && <Status value={r.severity} />],
           ["Repair start", fmtDateTime(r.repair_start)], ["Repair end", fmtDateTime(r.repair_end)],
-          ["Duration", r.duration_minutes != null ? `${Math.floor(r.duration_minutes / 60)}h ${r.duration_minutes % 60}m` : null],
+          ["Duration", repairTime(r.duration_minutes)],
           ["Signed off by", r.customer_signoff_name], ["Engineer", r.engineer?.name], ["Filed", fmtDateTime(r.created_at)],
           offlineDelivered(r) && ["Sent offline", offlineDelivered(r)],
         ]} />
