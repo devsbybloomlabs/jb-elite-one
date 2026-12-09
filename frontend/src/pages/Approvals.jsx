@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { deferWithUndo } from "@/lib/undo";
@@ -30,8 +30,9 @@ function Detail({ id, onDecide }) {
   const { data: a, error } = useApi(`/approvals/${id}`);
   const [comment, setComment] = useState("");
   const [err, setErr] = useState("");
+  const box = useRef(null);
   const decide = (approve) => {
-    if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); return; }
+    if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); box.current?.focus(); return; }
     setErr("");
     onDecide(a, approve, comment.trim() || null);
   };
@@ -56,7 +57,7 @@ function Detail({ id, onDecide }) {
       )}
       {a.status === "pending" && a.can_decide !== false && (
         <div className="space-y-3 border-t border-white/[0.06] pt-4">
-          <Input label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Input ref={box} label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Alert kind="warning">{err}</Alert>
           <div className="flex flex-wrap gap-2">
             <Button info="Approve" onClick={() => decide(true)}>Approve</Button>

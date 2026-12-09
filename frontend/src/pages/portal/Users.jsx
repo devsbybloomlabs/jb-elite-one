@@ -11,11 +11,14 @@ export default function Users() {
   const { data, error, reload } = usePortalApi("/users");
   const [roleFor, setRoleFor] = useState({});
   const [busy, setBusy] = useState(null);
-  const act = async (key, fn, msg) => {
+  // `undo`: a call that puts it back, offered as an Undo button on the toast (deactivating or changing a role is reversible)
+  const act = async (key, fn, msg, undo) => {
     setBusy(key);
     try {
       await fn();
-      toast.success(msg);
+      if (undo) {
+        toast.success(msg, { duration: 8000, action: { label: "Undo", onClick: () => undo().then(() => { reload(); reloadMe(); }).catch((e) => toast.error(errorText(e))) } });
+      } else toast.success(msg);
       await reload();
       reloadMe();
     } catch (e) {
@@ -40,7 +43,7 @@ export default function Users() {
                     <p className="font-semibold text-white">{r.name}</p>
                     <p className="break-all text-xs text-white/65">{r.email}{r.title ? ` · ${r.title}` : ""} · {fmtDateTime(r.created_at)}</p>
                   </div>
-                  <Select label={`Role for ${r.name}`} value={roleFor[r.id] || ""} 
+                  <Select label={`Role for ${r.name}`} value={roleFor[r.id] || ""}
                           onChange={(e) => setRoleFor({ ...roleFor, [r.id]: e.target.value })} options={[{ value: "", label: "Pick a role" }, ...roles]} />
                   <div className="flex gap-2">
                     <Button busy={busy === `a${r.id}`} disabled={!roleFor[r.id] || !!busy}
@@ -64,7 +67,7 @@ export default function Users() {
                   <div className="mt-1"><Pill value={u.deactivated ? "inactive" : u.invited ? "invited" : u.active ? "active" : "inactive"} /></div>
                 </div>
                 <Select label={`Role for ${u.name || u.email}`} value={u.portal_role} disabled={!!busy}
-                        onChange={(e) => act(`p${u.id}`, () => portalApi.put(`/users/${u.id}`, { portal_role: e.target.value }), "Role updated")}
+                        onChange={(e) => act(`p${u.id}`, () => portalApi.put(`/users/${u.id}`, { portal_role: e.target.value }), "Role updated", () => portalApi.put(`/users/${u.id}`, { portal_role: u.portal_role }))}
                         options={roles} />
                 <div className="flex gap-2">
                   {u.invited ? (
@@ -73,13 +76,15 @@ export default function Users() {
                               onClick={() => act(`i${u.id}`, () => portalApi.post(`/users/${u.id}/resend-invite`), "Invite sent again")}>{u.deactivated ? "Re-invite" : "Resend invite"}</Button>
                       {!u.deactivated && (
                         <Button variant="danger" disabled={!!busy}
-                                onClick={() => act(`d${u.id}`, () => portalApi.put(`/users/${u.id}`, { active: false }), "Invite cancelled")}>Deactivate</Button>
+                                onClick={() => act(`d${u.id}`, () => portalApi.put(`/users/${u.id}`, { active: false }), "Invite cancelled",
+                                  () => portalApi.put(`/users/${u.id}`, { active: true }))}>Deactivate</Button>
                       )}
                     </>
                   ) : u.id !== me.user.id && (
                     <Button variant={u.active ? "danger" : "ghost"} disabled={!!busy}
                             onClick={() => act(`d${u.id}`, () => portalApi.put(`/users/${u.id}`, { active: !u.active }),
-                              u.active ? "Access removed" : "Access restored")}>{u.active ? "Deactivate" : "Reactivate"}</Button>
+                              u.active ? `Access removed for ${u.name || u.email}` : "Access restored",
+                              () => portalApi.put(`/users/${u.id}`, { active: !u.active }))}>{u.active ? "Deactivate" : "Reactivate"}</Button>
                   )}
                 </div>
               </li>
