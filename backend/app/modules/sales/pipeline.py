@@ -50,6 +50,10 @@ class OppIn(BaseModel):
     source: str | None = None
 
 
+class OppNote(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
 class OppPatch(BaseModel):
     title: str | None = None
     stage: str | None = None
@@ -203,6 +207,26 @@ async def get_one(oid: str, user: dict = Depends(require("sales"))):
     quotes = [out(q) async for q in db.quotations.find({"opportunity_id": oid}).sort("created_at", -1)]
     order = await db.sales_orders.find_one({"opportunity_id": oid})
     return {**out(d), "quotations": quotes, "sales_order": out(order)}
+
+
+@router.post("/{oid}/notes")
+async def add_note(oid: str, body: OppNote, user: dict = Depends(require("sales", "edit"))):
+    """SALES-6: a one-line note on a deal. It lands in the feed with a ref to the deal (the deal sheet's Activity list)."""
+    d = await get_scoped("opportunities", oid, user, "Opportunity")
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "Write a note first")
+    post = await activity.post("story", user=user, module="sales", company_id=d["company_id"], body=text,
+                               title=f"Note on {d['title']}",
+                               customer={"code": d.get("customer_code"), "name": d.get("customer_name")},
+                               refs=[{"type": "opportunity", "id": oid, "label": d.get("number") or d["title"],
+                                      "link": f"/intel/deals?opp={oid}"}])
+    if not post:
+        raise HTTPException(500, "The note could not be saved")
+    await db.opportunities.update_one({"_id": oid}, {"$set": {"updated_at": now()}})
+    await audit.log(user, "opportunity.note", "opportunity", oid, company_id=d["company_id"])
+    return {"ok": True, "post": {"id": post["_id"], "title": post["title"], "body": text, "at": post["at"],
+                                 "actor": post["actor"]}}
 
 
 @router.patch("/{oid}")

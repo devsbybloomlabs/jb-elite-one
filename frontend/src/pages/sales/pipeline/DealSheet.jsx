@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ChevronRight, FilePlus2, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
 import { ScrollLock } from "@/lib/scrollLock";
 import { fmtMoney, timeAgo } from "@/lib/format";
 import { Status } from "@/components/biz";
-import { Button } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
+import NativeSelect from "@/components/ui/NativeSelect";
 
 function useWide() {
   const q = "(min-width: 768px)";
@@ -34,11 +36,15 @@ function Row({ k, children }) {
   );
 }
 
-export default function DealSheet({ deal, stageLabel, canCreate, canIntel, onClose }) {
+const STAGE_ORDER = ["lead", "rfq", "quoted", "lost"];
+
+export default function DealSheet({ deal, stageLabel, canCreate, canIntel, canEdit, stages = {}, onStage, onChanged, onClose }) {
   const nav = useNavigate();
   const wide = useWide();
   const [full, setFull] = useState(null);
   const [posts, setPosts] = useState(null);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
   const id = deal?.id;
   const customer = deal?.customer_code;
 
@@ -52,6 +58,24 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, onClo
       .catch(() => live && setPosts([]));
     return () => { live = false; };
   }, [id, customer]);
+
+  useEffect(() => { setNote(""); }, [id]);
+  const addNote = async (e) => {
+    e.preventDefault();
+    if (!note.trim() || saving) return;
+    setSaving(true);
+    try {
+      const r = await api.post(`/opportunities/${id}/notes`, { text: note.trim() });
+      setPosts((xs) => [{ id: r.data.post.id, title: r.data.post.body, actor: r.data.post.actor, at: r.data.post.at }, ...(xs || [])]);
+      setNote("");
+      toast.success("Note added");
+    } catch (err) { toast.error(errorText(err)); } finally { setSaving(false); }
+  };
+  const setClose = async (v) => {
+    if (!v || v === (deal.expected_close || "").slice(0, 10)) return;
+    try { await api.patch(`/opportunities/${id}`, { expected_close: v }); toast.success("Close date saved"); onChanged?.(); }
+    catch (err) { toast.error(errorText(err)); }
+  };
 
   const quotes = full ? full.quotations || [] : null;
   const latest = quotes?.[0];
@@ -122,9 +146,23 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, onClo
                     )}
                 </section>
 
+                {canEdit && deal.stage !== "won" && onStage && (
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="deal-stage" className="mb-1.5 block text-[13px] text-white/55">Stage</label>
+                      <NativeSelect id="deal-stage" aria-label="Stage" value={deal.stage}
+                        onChange={(e) => { if (e.target.value !== deal.stage) onStage(deal, e.target.value); }}>
+                        {STAGE_ORDER.map((k) => <option key={k} value={k}>{stages[k] || k}</option>)}
+                      </NativeSelect>
+                    </div>
+                    <Input label="Expected close" type="date" defaultValue={(deal.expected_close || "").slice(0, 10)} key={`${id}-${deal.expected_close}`}
+                      onBlur={(e) => setClose(e.target.value)} />
+                  </div>
+                )}
+
                 <dl className="mt-4 divide-y divide-white/[0.07]">
                   <Row k="Owner">{deal.owner?.name}</Row>
-                  <Row k="Expected close">{day(deal.expected_close)}</Row>
+                  {!(canEdit && deal.stage !== "won" && onStage) && <Row k="Expected close">{day(deal.expected_close)}</Row>}
                   <Row k="Moved to this stage">{deal.stage_changed_at ? timeAgo(deal.stage_changed_at) : null}</Row>
                   <Row k="Added">{day(deal.created_at)}</Row>
                   <Row k="Customer RFQ">{deal.rfq?.reference}</Row>
@@ -142,6 +180,12 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, onClo
 
                 <section className="mt-5">
                   <h3 className="text-[13px] font-medium text-white/55">Activity</h3>
+                  {canEdit && (
+                    <form onSubmit={addNote} className="mt-2 flex gap-2">
+                      <Input aria-label="Add a note" placeholder="Add a note or log a call" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+                      <Button type="submit" busy={saving} disabled={!note.trim()}>Add</Button>
+                    </form>
+                  )}
                   {posts === null ? <div className="mt-2 h-10 animate-pulse rounded-xl bg-white/[0.05]" aria-busy="true" />
                     : posts.length ? (
                       <ol className="mt-2 space-y-2.5">

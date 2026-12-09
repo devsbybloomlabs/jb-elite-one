@@ -424,7 +424,8 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
           </DragOverlay>
         </DndContext>
       </div>
-      <DealSheet deal={openId ? deals[openId] : null} stageLabel={openId ? labels[deals[openId]?.stage] : ""} canCreate={canCreate} canIntel={canIntel} onClose={() => setOpenId(null)} />
+      <DealSheet deal={openId ? deals[openId] : null} stageLabel={openId ? labels[deals[openId]?.stage] : ""} canCreate={canCreate} canIntel={canIntel} canEdit={canEdit} stages={labels}
+        onStage={(d, st) => moveTo(d, st)} onChanged={reload} onClose={() => setOpenId(null)} />
       <div role="status" aria-live="polite" className="sr-only">{say}</div>
       <FormDialog open={!!lostAsk} onOpenChange={(o) => !o && setLostAsk(null)} title={lostAsk ? `Mark "${lostAsk.title}" lost` : ""} submitLabel="Mark lost"
         onSubmit={() => { const d = lostAsk; setLostAsk(null); move(d, "lost", 0, { lost_reason: reason }); }}>
