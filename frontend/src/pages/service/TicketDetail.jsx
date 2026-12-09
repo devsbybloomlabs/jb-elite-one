@@ -182,7 +182,12 @@ export function ScheduleWo({ open, onOpenChange, ticket, onDone, defaultEngineer
           options={list.map((e) => ({ value: e.user_id, label: `${e.name}${e.status && e.status !== "available" ? ` (${label(e.status)})` : ""}` }))} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Input label="Start" type="datetime-local" required value={f.scheduled_start} onChange={set("scheduled_start")} />
+        <Input label="Start" type="datetime-local" required value={f.scheduled_start} onChange={(e) => {
+          // moving the start carries the end along so the visit keeps its length
+          const ns = new Date(e.target.value), os = new Date(f.scheduled_start), oe = new Date(f.scheduled_end);
+          const len = oe - os;
+          setF({ ...f, scheduled_start: e.target.value, scheduled_end: !isNaN(ns) && len > 0 ? localInput(new Date(ns.getTime() + len)) : f.scheduled_end });
+        }} />
         <Input label="End" type="datetime-local" required value={f.scheduled_end} onChange={set("scheduled_end")} />
       </div>
       {late && <Alert kind="warning">This start is after the SLA deadline ({fmtDateTime(dueIso)}). Pick an earlier slot or expect a breach.</Alert>}
