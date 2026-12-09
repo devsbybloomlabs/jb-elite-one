@@ -19,7 +19,7 @@ import { CHART_RESIZE_MS } from "@/lib/motion";
 import { useChartColors } from "@/lib/theme";
 
 const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
-const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
+const KPI_LINK = { sales_mtd: "/logistics", open_quotes: "/sales/quotations?status=draft,pending_approval,approved,sent", open_pos: "/purchasing/orders", deliveries: "/logistics", inventory: "/inventory" };
 const KPI_MODULE = { sales_mtd: "logistics", open_quotes: "sales", open_pos: "purchasing", deliveries: "logistics", inventory: "inventory" };
 
 function Kpi({ k, index = 0 }) {
