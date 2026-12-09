@@ -10,6 +10,7 @@ import { Building2, Check, ChevronDown, ChevronLeft, ImagePlus, Lock, MapPin, Pe
 import { toast } from "sonner";
 import { errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
+import { postLocal } from "@/components/feed/PendingPost";
 import { sendOrQueue, useOnline } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import { useScrollLock } from "@/lib/scrollLock";
@@ -153,7 +154,8 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
         if (g === null) { setBusy(false); return; }
         if (g !== "skip") { fd.append("lat", g.lat); fd.append("lng", g.lng); fd.append("accuracy_m", g.accuracy_m); }
       }
-      const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd });
+      const r = await sendOrQueue({ label: "Post", path: "/activity/stories", form: fd, kind: "post",
+        local: postLocal({ user, body, template, answers, audience, company }) });
       if (r.queued) toast.message("Saved offline. It will post when you are back online.");
       else { onPosted?.(r.data); cue("sent"); toast.success("Posted"); }
       reset();

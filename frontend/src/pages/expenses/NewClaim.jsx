@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Camera, FileUp } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, TextArea, fromMinor, toMinor, useAction } from "@/components/biz";
 import { CURRENCIES, money, today, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
+import { enqueue, isNetworkError } from "@/lib/offline";
 
 /**
  * EXP-01: capture the receipt, let the AI read it, then confirm the figures. `ClaimForm` is the whole form; the page
@@ -38,7 +40,17 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("company_id", f.company_id);
-    const r = await run("scan", () => api.post("/expenses/receipts", fd));
+    // P20: with no connection the photo is kept on this device and uploaded (and read) later; the claim waits behind it
+    const keep = async () => {
+      const id = await enqueue({ label: `Receipt: ${file.name}`, path: "/expenses/receipts", form: fd, kind: "expense_receipt", local: { name: file.name } });
+      setScan({ queued: true, queuedId: id, file: { name: file.name } });
+      toast.message("Receipt saved on this device. Type the merchant, date and amount; it is read when you are back online.");
+      return null;
+    };
+    if (!navigator.onLine) { await keep(); return; }
+    const r = await run("scan", async () => {
+      try { return await api.post("/expenses/receipts", fd); } catch (e) { if (isNetworkError(e)) return keep(); throw e; }
+    });
     if (!r) return;
     const o = r.data.ocr;
     setScan(r.data);
@@ -53,11 +65,37 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
       currency: f.currency, category: f.category || null, description: f.description, settle_via: f.settle_via,
       advance_id: f.settle_via === "advance" ? advanceId : null, fund_id: f.settle_via === "petty_cash" ? fundId : null };
     let created = null;
+    // P20: no connection: the claim (and its submit) wait in the outbox behind the receipt photo, with the time it was filed
+    const later = async () => {
+      const dep = scan?.queuedId ? { on: scan.queuedId, into: "field", field: "receipt_id", pick: "id" } : null;
+      const form = { ...body };
+      if (dep || !form.receipt_id) delete form.receipt_id;
+      const label = f.merchant || "expense";
+      const local = { merchant: f.merchant || "", amount_minor: body.amount_minor, currency: f.currency, date: f.date, submit };
+      let cid = created?.id;
+      if (!cid) cid = await enqueue({ label: `Claim: ${label}`, path: "/expenses/claims", form, kind: "expense_claim", local, dep });
+      if (submit) {
+        await enqueue({ label: `Submit claim: ${label}`, kind: "expense_submit", form: {},
+          path: created?.id ? `/expenses/claims/${created.id}/submit` : "/expenses/claims/{id}/submit",
+          dep: created?.id ? undefined : { on: cid, into: "path", pick: "id" } });
+      }
+      toast.message("Saved on this device. The claim sends with this time when you are back online.");
+      return { offline: true };
+    };
+    if (!navigator.onLine) {
+      await later();
+      if (onSaved) onSaved(null, submit); else nav("/expenses");
+      return;
+    }
     const r = await run(submit ? "submit" : "draft", async () => {
-      created = (await api.post("/expenses/claims", body)).data;
-      if (submit) await api.post(`/expenses/claims/${created.id}/submit`);
+      try {
+        created = (await api.post("/expenses/claims", body)).data;
+        if (submit) await api.post(`/expenses/claims/${created.id}/submit`);
+      } catch (e) { if (isNetworkError(e)) return later(); throw e; }
       return created;
-    }, onSaved ? undefined : submit ? "Claim sent for approval" : "Draft saved");
+    });
+    if (r?.offline) { if (onSaved) onSaved(null, submit); else nav("/expenses"); return; }
+    if (r && !onSaved) toast.success(submit ? "Claim sent for approval" : "Draft saved");
     // the draft exists even when submitting it failed: open it there (fix and resubmit) instead of creating a second one
     if (r || created) {
       if (onSaved) onSaved(r || created, submit && !!r);
@@ -95,7 +133,13 @@ export function ClaimForm({ onSaved, stacked, formId, onBusy }) {
               <p className="text-xs text-white/50">{scan.file?.name}</p>
             </div>
           )}
-          {!ocr && <p className="mt-3 text-sm text-white/50">No receipt? You can still fill in the claim; it will be flagged for Finance.</p>}
+          {scan?.queued && (
+            <div className="mt-4 space-y-2 text-sm" data-testid="receipt-queued">
+              <Alert kind="info">The receipt is saved on this device. It is uploaded and read when you are back online. Type the figures below.</Alert>
+              {shot?.url && <img src={shot.url} alt={`Receipt ${shot.name}`} className="max-h-56 w-auto max-w-full rounded-xl border border-white/10 object-contain" />}
+            </div>
+          )}
+          {!ocr && !scan?.queued && <p className="mt-3 text-sm text-white/50">No receipt? You can still fill in the claim; it will be flagged for Finance.</p>}
         </Card>
 
         <Card title="2. Claim">

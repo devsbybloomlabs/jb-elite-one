@@ -10,7 +10,8 @@ import { PresenceCtx, usePresence } from "@/lib/presence";
 import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { haptic } from "@/lib/haptics";
-import { isNetworkError, recall, remember } from "@/lib/offline";
+import PendingPost from "@/components/feed/PendingPost";
+import { isNetworkError, recall, remember, usePending, useSentRefresh } from "@/lib/offline";
 
 const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." }, ref) {
   const key = JSON.stringify(params || {});
@@ -60,6 +61,13 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
   useLive("post", (e) => { if (e.actor_id !== user?.id) peek(); });
   useLive("resync", peek);
 
+  // P20: posts made offline show at the top at once; when one is delivered the server's record takes its place
+  const queued = usePending("post");
+  const filtered = !!(params && (params.tag || params.actor || params.kind || params.q));
+  const pendingPosts = filtered ? [] : [...queued].reverse().filter((it) => !params?.customer || it.local?.customer_code === params.customer);
+  const delivered = useCallback((e) => { if (e.data?.id) setItems((xs) => [e.data, ...xs.filter((x) => x.id !== e.data.id)]); else load(); }, [load]);
+  useSentRefresh("post", delivered);
+
   const reveal = () => {
     haptic("light");
     setItems((xs) => [...fresh, ...xs.filter((x) => !fresh.some((f) => f.id === x.id))]);
@@ -79,9 +87,10 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
           </button>
         </div>
       )}
+      {pendingPosts.map((it) => <PendingPost key={it.id} item={it} />)}
       {items.map((p) => <Card key={p.id} post={p} />)}
       {state.error && <p role="alert" className="text-[14px] text-red-300">{state.error}</p>}
-      {!state.loading && !state.error && !items.length && <p className="py-10 text-center text-[15px] text-white/55">{empty}</p>}
+      {!state.loading && !state.error && !items.length && !pendingPosts.length && <p className="py-10 text-center text-[15px] text-white/55">{empty}</p>}
       {state.loading && !items.length && <p className="py-6 text-center text-[14px] text-white/55">Loading feed</p>}
       {next && !state.loading && (
         <button type="button" onClick={() => load(next)}

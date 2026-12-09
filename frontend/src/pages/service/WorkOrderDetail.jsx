@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Camera, Check, ClipboardCheck, LocateFixed, Navigation, Plus, Trash2 } from "lucide-react";
 import { api, fileUrl } from "@/lib/api";
@@ -11,6 +11,7 @@ import MapView from "@/components/MapView";
 import { WO_OPEN, listOf, localInput, useIsManager } from "./common";
 import { locate } from "@/lib/geo";
 import { useDraft } from "@/lib/draft";
+import { enqueue, offlineNote, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 
 
 /** SVC-05: on-site check-in with device GPS and an arrival photo; starts the repair clock. */
@@ -32,7 +33,10 @@ function CheckIn({ wo, reload }) {
     const fd = new FormData();
     fd.append("photo", photo);
     fd.append("lat", pos.lat); fd.append("lng", pos.lng); fd.append("accuracy_m", pos.accuracy_m);
-    const r = await run("in", () => api.post(`/service/work-orders/${wo.id}/check-in`, fd), "Checked in, repair clock started");
+    // P20: with no connection the check-in is saved with this time and sends later
+    const r = await run("in", () => sendOrQueue({ label: `Check in: ${wo.number}`, path: `/service/work-orders/${wo.id}/check-in`, form: fd, kind: "wo_in",
+      local: { wo_id: wo.id, lat: pos.lat, lng: pos.lng, accuracy_m: pos.accuracy_m } }),
+      (x) => (x.queued ? "Saved on this device. Your check-in will send with this time when you are back online." : x.conflict || "Checked in, repair clock started"));
     if (r) reload();
   };
   // SVC-10: warn when the visit is booked for another time (more than 2 hours before the start or after the end)
@@ -89,14 +93,21 @@ function ReportForm({ wo, reload }) {
       repair_end: f.repair_end ? new Date(f.repair_end).toISOString() : null,
       parts_used: parts.filter((p) => p.sku).map((p) => ({ sku: p.sku, qty: Number(p.qty) || 0 })),
     };
-    const r = await run("rep", () => api.post(`/service/work-orders/${wo.id}/report`, body), (res) => `Report ${res.data.number || ""} filed`.replace("  ", " "));
+    // P20: the report (and its photos, after it) are saved on this device when there is no connection
+    const r = await run("rep", () => sendOrQueue({ label: `After-work report: ${wo.number}`, path: `/service/work-orders/${wo.id}/report`, form: body, kind: "wo_report",
+      local: { wo_id: wo.id, body } }),
+      (res) => (res.queued ? "Saved on this device. Your report will send with this time when you are back online." : res.conflict || `Report ${res.data?.number || ""} filed`.replace("  ", " ")));
     if (!r) return;
     clearF(); clearParts();
     for (const p of photos) {
       const fd = new FormData();
       fd.append("photo", p);
+      const path = `/service/work-orders/${wo.id}/report/photos`;
+      // a photo can only follow its report: if the report is waiting, the photo waits behind it
       // eslint-disable-next-line no-await-in-loop
-      await run("ph", () => api.post(`/service/work-orders/${wo.id}/report/photos`, fd));
+      if (r.queued) await enqueue({ label: `Report photo: ${wo.number}`, path, form: fd, kind: "wo_report_photo", local: { wo_id: wo.id } });
+      // eslint-disable-next-line no-await-in-loop
+      else await run("ph", () => sendOrQueue({ label: `Report photo: ${wo.number}`, path, form: fd, kind: "wo_report_photo", local: { wo_id: wo.id } }));
     }
     reload();
   };
@@ -157,6 +168,7 @@ function ReportView({ r }) {
           ["Repair start", fmtDateTime(r.repair_start)], ["Repair end", fmtDateTime(r.repair_end)],
           ["Duration", r.duration_minutes != null ? `${Math.floor(r.duration_minutes / 60)}h ${r.duration_minutes % 60}m` : null],
           ["Signed off by", r.customer_signoff_name], ["Engineer", r.engineer?.name], ["Filed", fmtDateTime(r.created_at)],
+          offlineNote(r) && ["Sent", offlineNote(r)],
         ]} />
         {r.parts_used?.length > 0 && (
           <div><h3 className="mb-1 text-xs text-white/55">Parts used</h3>
@@ -200,7 +212,28 @@ export default function WorkOrderDetail() {
   const { user, can } = useAuth();
   const manager = useIsManager();
   const canWork = can("service", "edit"); // the work order routes need service:edit (view-only approvers like the CEO lack it)
-  const { data: w, error, reload } = useApi(`/service/work-orders/${id}`);
+  const { data: base, error, reload } = useApi(`/service/work-orders/${id}`);
+  // P20: a check-in or report made offline shows at once, with the time it was done, until it is delivered
+  const queued = usePending(["wo_in", "wo_report", "wo_report_photo"]);
+  const waiting = useMemo(() => queued.filter((it) => String(it.local?.wo_id) === String(id) && it.status !== "failed"), [queued, id]);
+  useSentRefresh(["wo_in", "wo_report", "wo_report_photo"], reload);
+  const w = useMemo(() => {
+    if (!base || !waiting.length) return base;
+    const out = { ...base };
+    waiting.forEach((it) => {
+      if (it.kind === "wo_in" && ["scheduled", "en_route"].includes(out.status)) {
+        out.status = "on_site";
+        out.checkin = { at: it.captured_at, lat: it.local.lat, lng: it.local.lng, accuracy_m: it.local.accuracy_m };
+        out.repair_start = it.captured_at;
+      }
+      if (it.kind === "wo_report" && out.status === "on_site") {
+        out.status = "completed";
+        out.report = { ...it.local.body, number: "(waiting to send)", created_at: it.captured_at, engineer: out.engineer, repair_start: out.repair_start,
+          parts_used: it.local.body.parts_used || [] };
+      }
+    });
+    return out;
+  }, [base, waiting]);
   const rid = w && !w.report && w.report_id ? w.report_id : null;
   const { data: fetched } = useApi(rid ? `/service/reports/${rid}` : null);
   const [run, busy] = useAction();
@@ -236,6 +269,7 @@ export default function WorkOrderDetail() {
       <div className="-mt-2 mb-5 flex flex-wrap items-center gap-2"><Status value={w.status} /></div>
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-5">
+          {waiting.length > 0 && <Alert kind="info">Saved on this device, waiting to send. It goes with the time you did it.</Alert>}
           {ci?.in_radius === false && (
             <Alert kind="warning">
               {mine ? "You" : w.engineer?.name} checked in {fmtDistance(ci.distance_m)} from the customer's location,
@@ -258,6 +292,7 @@ export default function WorkOrderDetail() {
               ["Machine", w.serial_no ? `${w.serial_no}${w.machine?.model || w.model ? ` · ${w.machine?.model || w.model}` : ""}` : null],
               ["Ticket", w.ticket_number || w.ticket?.number || null],
               ["Checked in", ci ? fmtDateTime(ci.at) : null],
+              offlineNote(w) && ["Sent", offlineNote(w)],
               ["Distance", ci?.distance_m != null ? `${fmtDistance(ci.distance_m)} from site${ci.in_radius === false ? " (outside radius)" : ""}` : null],
               ["Repair start", w.repair_start ? fmtDateTime(w.repair_start) : null],
               ["Address", cust.address],

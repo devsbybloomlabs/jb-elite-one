@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Bot, Camera, Check, LocateFixed, Mic, Square, Trash2, Upload } from "lucide-react";
 import { api, fileUrl } from "@/lib/api";
@@ -12,6 +12,7 @@ import AtSite from "./AtSite";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
 import { locate } from "@/lib/geo";
+import { offlineNote, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import NativeSelect from "@/components/ui/NativeSelect";
 
 const NATIVE_SELECT = "rounded-xl border border-white/10 bg-ink-900 px-2 py-2 text-sm text-white focus:border-jb focus:outline-none";
@@ -35,7 +36,10 @@ function CheckIn({ visit, reload }) {
     const fd = new FormData();
     fd.append("photo", photo);
     fd.append("lat", pos.lat); fd.append("lng", pos.lng); fd.append("accuracy_m", pos.accuracy_m);
-    const r = await run("in", () => api.post(`/field/visits/${visit.id}/check-in`, fd), "Checked in");
+    // P20: with no connection the check-in is saved with this time and sends later
+    const r = await run("in", () => sendOrQueue({ label: `Check in: ${visit.customer_name}`, path: `/field/visits/${visit.id}/check-in`, form: fd, kind: "visit_in",
+      local: { visit_id: visit.id, lat: pos.lat, lng: pos.lng, accuracy_m: pos.accuracy_m } }),
+      (x) => (x.queued ? "Saved on this device. Your check-in will send with this time when you are back online." : x.conflict || "Checked in"));
     if (r) reload();
   };
   return (
@@ -301,8 +305,24 @@ export default function VisitDetail() {
   const { id } = useParams();
   const { user, can } = useAuth();
   const storyFeed = useRef(null);
-  const { data: v, error, reload } = useApi(`/field/visits/${id}`);
+  const { data: base, error, reload } = useApi(`/field/visits/${id}`);
   const [run, busy] = useAction();
+  // P20: a check-in or check-out made offline shows at once, with the time it was done
+  const queued = usePending(["visit_in", "visit_out"]);
+  const waiting = useMemo(() => queued.filter((it) => it.local?.visit_id === id && it.status !== "failed"), [queued, id]);
+  useSentRefresh(["visit_in", "visit_out"], reload);
+  const v = useMemo(() => {
+    if (!base || !waiting.length) return base;
+    const out = { ...base };
+    waiting.forEach((it) => {
+      if (it.kind === "visit_in" && out.status === "planned") {
+        out.status = "checked_in";
+        out.checkin = { at: it.captured_at, lat: it.local.lat, lng: it.local.lng, accuracy_m: it.local.accuracy_m };
+      }
+      if (it.kind === "visit_out" && out.status === "checked_in") { out.status = "completed"; out.checkout_at = it.captured_at; }
+    });
+    return out;
+  }, [base, waiting]);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
   if (error) return <><Alert>{error}</Alert><Link to="/field" className="mt-3 inline-block text-sm text-jb-soft hover:underline">Back to visits</Link></>;
@@ -319,7 +339,8 @@ export default function VisitDetail() {
     if (r) { setCancelOpen(false); reload(); }
   };
   const canCancel = v.status === "planned" && (mine || can("field", "approve"));
-  const checkout = () => run("out", () => api.post(`/field/visits/${id}/check-out`), "Checked out").then((r) => r && reload());
+  const checkout = () => run("out", () => sendOrQueue({ label: `Check out: ${v.customer_name}`, path: `/field/visits/${id}/check-out`, form: {}, kind: "visit_out", local: { visit_id: id } }),
+    (x) => (x.queued ? "Saved on this device. Your check-out will send with this time when you are back online." : x.conflict || "Checked out")).then((r) => r && reload());
   return (
     <>
       <PageHeader title={v.customer_name} sub={<>{v.number} · {v.rep.name} · planned {fmtDateTime(v.planned_at)}</>}
@@ -330,6 +351,7 @@ export default function VisitDetail() {
         </>} />
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
+          {waiting.length > 0 && <Alert kind="info">Saved on this device, waiting to send. It goes with the time you did it.</Alert>}
           {v.status === "planned" && mine && can("field", "edit") && <CheckIn visit={v} reload={reload} />}
           {v.status === "planned" && !mine && <Alert kind="info">Waiting for {v.rep.name} to check in on site.</Alert>}
           {!editable && v.notes && (
@@ -356,6 +378,7 @@ export default function VisitDetail() {
               ["Status", <Status value={v.status} />],
               ["Purpose", v.purpose],
               ["Checked in", v.checkin ? fmtDateTime(v.checkin.at) : null],
+              offlineNote(v) && ["Sent", offlineNote(v)],
               ["Location", v.checkin ? <AtSite checkin={v.checkin} /> : null],
               ["GPS accuracy", v.checkin?.accuracy_m != null ? `${v.checkin.accuracy_m} m` : null],
               ["Checked out", v.checkout_at ? fmtDateTime(v.checkout_at) : null],
