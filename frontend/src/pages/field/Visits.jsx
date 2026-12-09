@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarPlus, MapPin, Navigation } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
@@ -84,6 +84,13 @@ export default function Visits() {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState(null);
+  const [sp, setSp] = useSearchParams();
+  // ?new=1 (phone Home "Event") opens the plan-a-visit dialog straight away
+  useEffect(() => {
+    if (sp.get("new") !== "1") return;
+    if (can("field", "create")) setDialog("plan");
+    setSp((cur) => { const n = new URLSearchParams(cur); n.delete("new"); return n; }, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const dq = useDebounced(q);
   const { data, error, loading, pager } = usePagedApi("/field/visits", { status: status || undefined, q: dq || undefined });
   const today = new Date().toDateString();

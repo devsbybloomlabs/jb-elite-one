@@ -2,8 +2,8 @@
  * Tasks with the Squadzip-style Task Score Card (P11, KPI-06): completion rate, late / on hold / abandoned, average
  * response and resolution times, plus new tasks and the not started > in progress > on hold > completed statuses.
  */
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
@@ -109,6 +109,13 @@ export default function Tasks() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
+  const [sp, setSp] = useSearchParams();
+  // ?new=1 (phone Home shortcut) opens the new-task dialog straight away
+  useEffect(() => {
+    if (sp.get("new") !== "1") return;
+    if (can("comms", "create")) setOpen(true);
+    setSp((cur) => { const n = new URLSearchParams(cur); n.delete("new"); return n; }, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { data, loading, error, reload, pager } = usePagedApi("/comms/tasks", { mine, status: status || undefined, q: q || undefined });
   const [run] = useAction();
   const refresh = () => { reload(); setTick((t) => t + 1); };
