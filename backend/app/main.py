@@ -9,6 +9,7 @@ from app.core.headers import security_headers
 from app.modules import indexes as _module_indexes  # noqa: F401  (registers the module indexes)
 from app.modules.admin.router import router as admin_router
 from app.modules.admin.users import router as admin_users_router
+from app.modules.admin.integrations import router as admin_integrations_router
 from app.modules.ai.router import router as ai_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.auth.router import router as auth_router
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     api.include_router(meta_router)
     api.include_router(admin_router)
     api.include_router(admin_users_router)
+    api.include_router(admin_integrations_router)
     api.include_router(dashboard_router)
     api.include_router(fx_router)
     api.include_router(notifications_router)
