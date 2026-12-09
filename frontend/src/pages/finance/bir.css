@@ -1,0 +1,21 @@
+/* BIR forms on paper (P15D). The sheet is always black on white, whatever the app theme. */
+.bir-sheets { width: 100%; overflow-x: auto; }
+.bir-page { position: relative; margin: 0 auto 18px; background: #fff; color: #000; box-shadow: 0 1px 3px rgba(0, 0, 0, .35), 0 8px 28px rgba(0, 0, 0, .25); }
+.bir-page svg { display: block; }
+.bir-hit { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 1pt; }
+.bir-hit:hover, .bir-hit:focus-visible { outline: 1.5px solid #1F99DD; background: rgba(31, 153, 221, .1); }
+.bir-over { outline: 1.5px dashed #0a6aa5; background: rgba(31, 153, 221, .12); }
+.bir-reset { position: absolute; display: grid; place-items: center; width: 11pt; height: 11pt; border-radius: 50%; border: 0; background: #0a6aa5; color: #fff; cursor: pointer; z-index: 2; }
+.bir-edit { position: absolute; z-index: 3; box-sizing: border-box; border: 1.5px solid #1F99DD; background: #fff; color: #000; font: 8pt Helvetica, Arial, sans-serif; padding: 0 4pt; outline: none; }
+
+/* Printing: the app is hidden, a copy of the sheets mounted under <body> is the only thing printed, one form page per sheet of paper. */
+.bir-print-root { display: none; }
+@media print {
+  body > *:not(.bir-print-root) { display: none !important; }
+  .bir-print-root { display: block; }
+  .bir-print-root .bir-sheets { overflow: visible; }
+  .bir-print-root .bir-page { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .bir-print-root .bir-page:last-child { break-after: auto; page-break-after: auto; }
+  .bir-print-root svg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bir-print-root, .bir-print-root * { visibility: visible !important; }
+}
