@@ -74,6 +74,7 @@ async def backfill(db) -> int:
         u = await _user(db, users, a.get("user_id"))
         if u and await activity.post("clock", user=u, module="hr", company_id=a.get("company_id"), title="Clocked in",
                                      geo=a.get("clock_in_geo"), tags=[activity_tag("Attendance")],
+                                     attachments=[a["clock_in_photo"]] if (a.get("clock_in_photo") or {}).get("id") else [],
                                      key=f"clock:{a['_id']}:in", at=a["time_in"]):
             n += 1
     async for t in db.tasks.find({"status": "done", "done_at": {"$gte": since}, "done_by": {"$ne": None}}).limit(2000):
