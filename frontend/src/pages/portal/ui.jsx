@@ -125,7 +125,7 @@ export function Panel({ title, children, actions, className }) {
 }
 
 export function BackLink({ to, children }) {
-  return <Link to={to} className="mb-3 inline-block text-sm font-semibold text-jb-soft hover:text-white">{children}</Link>;
+  return <Link to={to} className="hit-44 mb-3 inline-block text-sm font-semibold text-jb-soft hover:text-white">{children}</Link>;
 }
 
 export function TextArea({ label, id, rows = 4, ...props }) {

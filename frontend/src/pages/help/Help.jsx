@@ -46,7 +46,7 @@ function AskBox() {
           <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="rounded-full bg-white/5 px-3 py-1 text-xs text-white/65 hover:bg-white/10 hover:text-white">{s}</button>
         ))}
       </div>
-      <p className="relative mt-2 text-xs text-white/50">This searches the guides. To look something up or get work done, <button type="button" onClick={() => openAce(q)} className="text-jb-soft hover:underline">ask JB AI</button>.</p>
+      <p className="relative mt-2 text-xs text-white/50">This searches the guides. To look something up or get work done, <button type="button" onClick={() => openAce(q)} className="hit-44 text-jb-soft hover:underline">ask JB AI</button>.</p>
       {res && (
         <div className="relative mt-3 space-y-3 rounded-xl bg-inset p-3" aria-live="polite">
           <div role="status" aria-label="Answer">
