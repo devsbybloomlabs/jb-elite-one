@@ -15,6 +15,7 @@ import { ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
 import { fmtMinutes, useClock } from "@/lib/clock";
 import { fmtDate } from "@/lib/format";
+import { offlineNote } from "@/lib/offline";
 import { fmtDay, fmtRange } from "@/pages/dayText";
 
 const MyKpis = lazy(() => import("@/pages/kpi/MyKpis"));
@@ -219,7 +220,7 @@ function Attendance() {
       </Figures>
       <DataTable rows={data.items} empty={`No time records in ${monthName(month)}.`}
         columns={[{ key: "date", label: "Date", className: "whitespace-nowrap", render: (r) => fmtDay(r.date) }, { key: "status", label: "Status", render: (r) => <ST v={r.status} /> },
-          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => timeOf(r.time_in) }, { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => timeOf(r.time_out) },
+          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.time_in)}{r.offline && <span className="block text-[11px] text-white/45" data-testid="offline-note">{offlineNote(r)}</span>}</> }, { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => timeOf(r.time_out) },
           { key: "proof", label: "Clock-in place", render: (r) => <ClockProof rec={r} name="You" /> },
           { key: "hours", label: "Hours", className: "whitespace-nowrap text-right tabular-nums", render: (r) => r.hours || "-" }]} />
     </>

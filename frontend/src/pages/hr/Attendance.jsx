@@ -8,6 +8,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, SectionTabs, useAction } from "@/components/biz";
 import { Route, Routes } from "react-router-dom";
+import { offlineNote } from "@/lib/offline";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
 import { fmtDay } from "../dayText";
 
@@ -93,7 +94,7 @@ function Board() {
         columns={[
           { key: "name", label: "Employee", render: (r) => <><span className="text-white">{r.name}</span><span className="block text-xs text-white/45">{r.department} · {r.company_id}</span></> },
           { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <ST v={r.status} /> },
-          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => timeOf(r.record?.time_in) },
+          { key: "in", label: "In", className: "whitespace-nowrap", render: (r) => <>{timeOf(r.record?.time_in)}{r.record?.offline && <span className="block text-[11px] text-white/45">{offlineNote(r.record)}</span>}</> },
           { key: "out", label: "Out", className: "whitespace-nowrap", render: (r) => timeOf(r.record?.time_out) },
           { key: "proof", label: "Clock-in photo and place", render: (r) => <ClockProof rec={r.record} name={r.name} /> },
           { key: "late", label: "Late", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (r.record?.late_minutes ? `${r.record.late_minutes} min` : "-") },
