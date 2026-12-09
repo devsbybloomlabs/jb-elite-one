@@ -9,6 +9,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Compass, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useScrollLock } from "@/lib/scrollLock";
 
 const TourCtx = createContext({ start: () => {}, running: false });
 export const useTour = () => useContext(TourCtx);
@@ -174,6 +175,7 @@ export function TourProvider({ children }) {
 
 function Welcome({ name, onStart, onLater }) {
   const first = (name || "").split(" ")[0];
+  useScrollLock(true);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onLater(); };
     window.addEventListener("keydown", onKey);
@@ -204,6 +206,7 @@ function Spotlight({ step, el, idx, total, onBack, onNext, onSkip }) {
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [cardH, setCardH] = useState(190);
   const cardRef = useRef(null);
+  useScrollLock(true, { soft: true });   // the tour scrolls the page to each target itself; the person's own scrolling is held
 
   // Follow the target through scroll, resize and layout shifts.
   useEffect(() => {

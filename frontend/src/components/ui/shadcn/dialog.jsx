@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { ScrollLock } from "@/lib/scrollLock"
 
 const Dialog = DialogPrimitive.Root
 
@@ -26,6 +27,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 const DialogContent = React.forwardRef(({ className, children, ...props }, ref) => (
   <DialogPortal>
+    <ScrollLock />
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}

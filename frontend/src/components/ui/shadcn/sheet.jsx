@@ -6,6 +6,7 @@ import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { mergeRefs, useSwipeDismiss } from "@/lib/useSwipeDismiss"
+import { ScrollLock } from "@/lib/scrollLock"
 
 // The sheet content reads the open state from the root so a swipe can close it (see lib/useSwipeDismiss).
 const SheetCtx = React.createContext(null)
@@ -57,6 +58,7 @@ const SheetContent = React.forwardRef(({ side = "right", className, overlayClass
   const swipe = useSwipeDismiss({ side, enabled: side !== "top", onDismiss: () => onOpenChange?.(false) })
   return (
     <SheetPortal>
+      <ScrollLock />
       <SheetOverlay ref={swipe.setOverlay} className={overlayClassName} />
       <SheetPrimitive.Content
         ref={mergeRefs(ref, swipe.setNode)}

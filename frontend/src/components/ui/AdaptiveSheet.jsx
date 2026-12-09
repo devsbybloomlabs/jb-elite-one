@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { usePhone } from "@/components/feed/phone";
 import { cn } from "@/lib/utils";
 import { useSwipeDismiss } from "@/lib/useSwipeDismiss";
+import { ScrollLock } from "@/lib/scrollLock";
 
 /** Pixels of the layout viewport the on-screen keyboard covers (0 when there is none). */
 function useKeyboardInset(active) {
@@ -38,6 +39,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={ask}>
       <DialogPrimitive.Portal>
+        <ScrollLock />
         <DialogPrimitive.Overlay ref={swipe.setOverlay} className="fixed inset-0 bg-black/70 data-[swiped=true]:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
           style={{ zIndex: z }} />
         <DialogPrimitive.Content ref={swipe.setNode} data-testid="adaptive-sheet"
