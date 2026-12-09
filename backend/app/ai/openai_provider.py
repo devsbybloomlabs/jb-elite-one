@@ -62,11 +62,21 @@ def _reason(e) -> str:
     return str(msg or getattr(e, "message", "") or "no detail")[:200]
 
 
+def _conversation_id(messages: list[dict]) -> str:
+    """Same id for every turn of one conversation: the system prompt plus the first user message."""
+    import hashlib
+    first = next((m for m in messages if m.get("role") == "user"), {})
+    sys_ = next((m for m in messages if m.get("role") == "system"), {})
+    seed = json.dumps([sys_.get("content"), first.get("content")], default=str)[:4000]
+    return "jbe-" + hashlib.sha256(seed.encode()).hexdigest()[:32]
+
+
 class OpenAICompatProvider:
     def __init__(self, *, name: str, api_key: str, base_url: str | None, model: str, model_fast: str,
                  native_schema: bool = True, token_param: str = "max_completion_tokens", client=None,
-                 default_headers: dict | None = None):
+                 default_headers: dict | None = None, session_header: str | None = None):
         self.name = name
+        self.session_header = session_header  # OpenCode Go: a stable id per conversation (routing, prompt caching)
         self.model = model
         self.model_fast = model_fast
         self.native_schema = native_schema
@@ -85,6 +95,8 @@ class OpenAICompatProvider:
         import openai
 
         try:
+            if self.session_header:
+                kw["extra_headers"] = {self.session_header: _conversation_id(kw.get("messages") or [])}
             res = await self.client.chat.completions.create(model=self._model(fast), **{self.token_param: 4000}, **kw)
         except openai.RateLimitError as e:
             raise ProviderError(f"{self.name} is rate limited; try again shortly") from e
@@ -155,12 +167,17 @@ def build_openai() -> OpenAICompatProvider | None:
                                 model_fast=get_setting("OPENAI_MODEL_FAST", "gpt-5-mini"))
 
 
-# OpenCode (pay-as-you-go credits, https://opencode.ai/docs/zen/): chat-completions models live at /inference/openai/v1.
-# Its free models only answer OpenCode's own apps, so the defaults are low-cost paid models with tool calling.
-OPENCODE_URL = "https://opencode.ai/inference/openai/v1"
+# OpenCode (https://opencode.ai/docs/go/): the Go plan is the default. It takes the subscriber's personal API key at
+# https://opencode.ai/inference/go and asks clients to name themselves in the User-Agent and send a stable
+# x-opencode-session per conversation. Pay-as-you-go credits use /inference/openai/v1 instead (OPENCODE_PLAN=credits).
+OPENCODE_GO_URL = "https://opencode.ai/inference/go/openai/v1"
+OPENCODE_CREDITS_URL = "https://opencode.ai/inference/openai/v1"
+OPENCODE_URL = OPENCODE_GO_URL
 OPENCODE_MODEL = "glm-5.3"
 OPENCODE_MODEL_FAST = "deepseek-v4.1-flash"
-_OPENCODE_OLD_URLS = {"https://opencode.ai/zen/v1", "https://opencode.ai/zen/v1/"}
+OPENCODE_USER_AGENT = "jb-elite-one/1.0"
+# addresses that are not a deliberate custom choice: older form defaults, moved to the address of the chosen plan
+_OPENCODE_STOCK_URLS = {"https://opencode.ai/zen/v1", OPENCODE_GO_URL, OPENCODE_CREDITS_URL, "https://opencode.ai/inference/go"}
 _OPENCODE_OLD_MODELS = {"qwen3-coder"}  # retired; a value saved from the old form default
 
 
@@ -171,15 +188,25 @@ def opencode_models() -> dict:
     return {"main": main, "fast": OPENCODE_MODEL_FAST if fast in _OPENCODE_OLD_MODELS else fast}
 
 
+def opencode_url() -> str:
+    url = (get_setting("OPENCODE_BASE_URL") or "").strip().rstrip("/")
+    plan = (get_setting("OPENCODE_PLAN") or "go").strip().lower()
+    if not url or url in {u.rstrip("/") for u in _OPENCODE_STOCK_URLS}:
+        return OPENCODE_CREDITS_URL if plan == "credits" else OPENCODE_GO_URL
+    return url
+
+
 def build_opencode() -> OpenAICompatProvider | None:
     key = get_setting("OPENCODE_API_KEY")
     if not key:
         return None
-    url = (get_setting("OPENCODE_BASE_URL") or OPENCODE_URL).strip()
+    url = opencode_url()
     m = opencode_models()
-    return OpenAICompatProvider(name="opencode", api_key=key.strip(),
-                                base_url=OPENCODE_URL if url in _OPENCODE_OLD_URLS else url,
-                                model=m["main"], model_fast=m["fast"], native_schema=False, token_param="max_tokens")
+    go = "/inference/go" in url
+    return OpenAICompatProvider(name="opencode", api_key=key.strip(), base_url=url, model=m["main"], model_fast=m["fast"],
+                                native_schema=False, token_param="max_tokens",
+                                default_headers={"User-Agent": OPENCODE_USER_AGENT},
+                                session_header="x-opencode-session" if go else None)
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"

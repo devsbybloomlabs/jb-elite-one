@@ -269,24 +269,25 @@ register("ai_openai", "OpenAI", "AI", mode_fn=_ai_mode("openai"), check=_ai_chec
                 _link("Models", "https://platform.openai.com/docs/models")])
 
 register("ai_opencode", "OpenCode", "AI", mode_fn=_ai_mode("opencode"), check=_ai_check("opencode"), icon="sparkles", optional=True,
-         blurb="Low-cost open models (GLM, DeepSeek, Kimi, Qwen, MiniMax) through OpenCode, used as a fallback and for cheap tasks.",
-         docs="Needs an OpenCode API key with pay-as-you-go credits. OpenAI-compatible at https://opencode.ai/inference/openai/v1. "
-              "Free models and the OpenCode Go plan only work inside OpenCode's own coding tools, not in other apps.",
+         blurb="Open models (GLM, DeepSeek, Kimi, Qwen, MiniMax) through an OpenCode Go plan or OpenCode credits.",
+         docs="Uses your OpenCode API key. Go plan: https://opencode.ai/inference/go, billed to the Go allowance (5-hour and weekly "
+              "limits apply). Credits: https://opencode.ai/inference/openai/v1, billed to the pay-as-you-go balance.",
          fields=[AI_SWITCH,
-                 field("OPENCODE_API_KEY", "API key", secret=True),
-                 field("OPENCODE_BASE_URL", "Base address", kind="url", default="https://opencode.ai/inference/openai/v1", optional=True,
-                       help="Leave as is. The older https://opencode.ai/zen/v1 address is moved here automatically."),
+                 field("OPENCODE_API_KEY", "API key", secret=True, help="Your personal OpenCode API key (a Go subscriber's key works)."),
+                 field("OPENCODE_PLAN", "Billing", choices=["go", "credits"], default="go", optional=True,
+                       help="go uses your Go subscription allowance; credits uses the pay-as-you-go balance."),
+                 field("OPENCODE_BASE_URL", "Base address", kind="url", optional=True,
+                       help="Leave empty. It follows the billing choice; only set it for a custom endpoint."),
                  field("OPENCODE_MODEL", "Main model", default="glm-5.3", optional=True,
-                       help="A paid chat model id from OpenCode's model list that supports tools, like glm-5.3 or kimi-k3."),
+                       help="A Go model id from https://opencode.ai/inference/go/v1/models, like glm-5.3 or kimi-k3."),
                  field("OPENCODE_MODEL_FAST", "Fast model", default="deepseek-v4.1-flash", optional=True,
                        help="Used for sorting and short answers.")],
-         steps=["Sign in at opencode.ai, open the console and add credits under Billing (pay as you go, not the Go plan).",
-                "Create an API key and copy it. It is shown once.",
-                "Paste it into the API key field. Keep the base address and the default models unless you want others.",
-                "Models must be paid ones that answer on chat completions; the free ones are for OpenCode's own apps only.",
+         steps=["Sign in at opencode.ai and open the console. Go, API: create an API key (or reuse the one you have).",
+                "Paste it into the API key field and keep Billing on go (choose credits only if you pay as you go).",
+                "Keep the default models unless you want others from the Go model list.",
                 ROUTING_STEP],
-         links=[_link("OpenCode console", "https://opencode.ai/auth"), _link("Docs", "https://opencode.ai/docs/zen/"),
-                _link("Model list", "https://opencode.ai/inference/v1/models")])
+         links=[_link("OpenCode console", "https://opencode.ai/console"), _link("Go API docs", "https://opencode.ai/docs/go/"),
+                _link("Go models", "https://opencode.ai/inference/go/v1/models")])
 
 register("ai_openrouter", "OpenRouter", "AI", mode_fn=_ai_mode("openrouter"), check=_ai_check("openrouter"), icon="sparkles", optional=True,
          blurb="One key for hundreds of models from many labs, with automatic routing and one invoice.",
