@@ -92,7 +92,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
       - Approvals waiting on me (`waiting_on`) and the department's issues (sections per department). Examples: late
         POs, late customer orders, past-SLA tickets, overdue invoices.
       - Wired into `lib/landing.js` and the phone tab.
-- [ ] **C HR overview at the top of People Hub** (`p21-hr-overview`): `/hr` opens on Overview, with the tab strip
+- [x] **C HR overview at the top of People Hub** (`p21-hr-overview`, built 2026-12-10: `today/sections/hr.py`, `pages/hr/Overview.jsx`): `/hr` opens on Overview, with the tab strip
       below.
       - Headcount: `/hr/departments`.
       - In and out today: `/hr/attendance/board`.
@@ -397,7 +397,7 @@ are always scoped to the caller (own items, or the departments they head). The a
 ## Testing
 
 - **API (pytest):**
-  - One test file per phase: `test_today.py`, `test_today_hr.py`, `test_quote_pdf.py`, `test_lead_studio.py`.
+  - One test file per phase: `test_today.py`, `test_hr_overview.py`, `test_quote_pdf.py`, `test_lead_studio.py`.
   - RBAC: every role's `/api/today` holds only modules it can view.
   - Isolation: a rep never sees another rep's visits or deals; a manager sees only their own department's workload;
     HR sees no sales numbers.
@@ -430,7 +430,7 @@ Small UI items found while testing offline, outside P20's scope. Fold them into 
 
 ## Status (documented 2026-12-10)
 Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`
-(not pushed): E, 21.0, A, B, F, I. Running: C, D, H1. Next: G, then H2.
+(not pushed): E, 21.0, A, B, C, F, I. Running: D, H1. Next: G, then H2.
 
 2026-12-10: second-round ask folded in (leave and overtime approver chain, H split into H1 and H2, glass, React
 Bits components, welcome, compact menu, admin background, Motion and effects setting). When H1 lands, CLAUDE.md gains
