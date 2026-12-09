@@ -135,3 +135,13 @@ def test_fin17_my_leave_gives_the_balance_of_the_year_asked_for():
     assert vac(ok(requests.get(f"{BASE}/hr/me/leave", headers=me, params={"year": d.year})))["pending"] == 1
     assert requests.get(f"{BASE}/hr/me/leave", headers=me, params={"year": 1}).status_code == 422
     ok(requests.post(f"{BASE}/hr/me/leave/{lv['id']}/cancel", headers=me))
+
+
+# ---------- FIN-19 ----------
+
+def test_fin19_hr_sees_the_whole_company_in_whos_in_today():
+    hr = ok(requests.get(f"{BASE}/activity/presence", headers=h("hr")))
+    assert hr["scope"] == "company" and hr["counts"]["people"] > 1
+    assert len({p["department"] for p in hr["items"]}) > 1
+    sales = ok(requests.get(f"{BASE}/activity/presence", headers=h("qa")))
+    assert sales["scope"] == "department" and {p["department"] for p in sales["items"] if p["id"] != "usr_qa"} <= {"Sales"}
