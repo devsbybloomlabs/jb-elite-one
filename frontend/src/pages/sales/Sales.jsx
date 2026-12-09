@@ -6,6 +6,7 @@ import CustomerDetail from "./CustomerDetail";
 import Quotations from "./Quotations";
 import QuoteBuilder from "./QuoteBuilder";
 import QuoteDetail from "./QuoteDetail";
+import QuotePrint from "./QuotePrint";
 import EquipmentDue from "./EquipmentDue";
 
 export default function Sales() {
@@ -24,6 +25,7 @@ export default function Sales() {
         <Route path="quotations" element={<Quotations />} />
         <Route path="quotations/new" element={<QuoteBuilder />} />
         <Route path="quotations/:id/edit" element={<QuoteBuilder />} />
+        <Route path="quotations/:id/print" element={<QuotePrint />} />
         <Route path="quotations/:id" element={<QuoteDetail />} />
         <Route path="equipment" element={<EquipmentDue />} />
         <Route path="*" element={<Navigate to="/sales" replace />} />
