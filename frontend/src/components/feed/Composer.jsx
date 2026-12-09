@@ -50,7 +50,7 @@ function CompanyPicker({ value, onChange }) {
       <input id="composer-company" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a company"
              className="w-full rounded-xl bg-white/[0.06] px-3 py-2 text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-jb" />
       {items.length > 0 && (
-        <ul role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
+        <ul role="listbox" className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
           {items.map((t) => (
             <li key={t.slug}>
               <button type="button" role="option" aria-selected="false" onClick={() => { onChange(t); setQ(""); }}
@@ -238,7 +238,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
             {templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </NativeSelect>
         </span>
-        {!fixedCustomer && (
+        {!fixedCustomer && !template?.fields.some((f) => f.type === "company") && (
           <button type="button" onClick={() => setShowCompany((s) => !s)} aria-pressed={showCompany || !!company}
                   className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] hover:text-white">
             <Building2 size={16} aria-hidden /> Company
