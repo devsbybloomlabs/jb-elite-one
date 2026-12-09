@@ -11,9 +11,13 @@
  * and Firefox cannot, and keep the frosted glass, never broken glass. The map builder is a lazy chunk.
  *
  * The tint keeps an opacity floor per theme so text on glass keeps 4.5:1 whatever scrolls underneath.
+ *
+ * Light theme bends the backdrop with one displacement for all three channels: the red/green/blue split that reads as
+ * a glass rim on dark showed as a blue band along the bars' edges on the light grey page.
  */
 import { forwardRef, useEffect, useId, useRef, useState } from "react";
 import { useEffects } from "@/lib/effects";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 let engine = null;
@@ -33,6 +37,7 @@ const GlassSurface = forwardRef(function GlassSurface(
   { as: Tag = "div", bar = false, refract = false, radius = 24, distortion = -150, className, style, children, ...props }, ref,
 ) {
   const { level } = useEffects();
+  const mono = useTheme()?.theme === "light";  // no colour split on light (see header)
   const live = refract && level === "full" && canRefract();
   const id = `jb-glass-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
   const box = useRef(null);
@@ -70,14 +75,20 @@ const GlassSurface = forwardRef(function GlassSurface(
           <defs>
             <filter id={id} colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
               <feImage href={map} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
-              <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion} xChannelSelector="R" yChannelSelector="G" result="dr" />
-              <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red" />
-              <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion + 10} xChannelSelector="R" yChannelSelector="G" result="dg" />
-              <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green" />
-              <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion + 20} xChannelSelector="R" yChannelSelector="G" result="db" />
-              <feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue" />
-              <feBlend in="red" in2="green" mode="screen" result="rg" />
-              <feBlend in="rg" in2="blue" mode="screen" result="out" />
+              {mono ? (
+                <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion} xChannelSelector="R" yChannelSelector="G" result="out" />
+              ) : (
+                <>
+                  <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion} xChannelSelector="R" yChannelSelector="G" result="dr" />
+                  <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red" />
+                  <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion + 10} xChannelSelector="R" yChannelSelector="G" result="dg" />
+                  <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green" />
+                  <feDisplacementMap in="SourceGraphic" in2="map" scale={distortion + 20} xChannelSelector="R" yChannelSelector="G" result="db" />
+                  <feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue" />
+                  <feBlend in="red" in2="green" mode="screen" result="rg" />
+                  <feBlend in="rg" in2="blue" mode="screen" result="out" />
+                </>
+              )}
               <feGaussianBlur in="out" stdDeviation="0.7" />
             </filter>
           </defs>
