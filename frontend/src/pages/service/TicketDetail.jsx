@@ -120,7 +120,8 @@ function DispatchCard({ t, reload, onAssigned }) {
                   {c.reasons?.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-white/55">{c.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
                 </div>
                 <div className="flex items-center gap-2">
-                  {!c.available && !current && <Badge tone={c.on_leave ? "blue" : "amber"}>{c.on_leave ? "on leave" : "unavailable"}</Badge>}
+                  {!c.available && !current && <Badge tone={c.on_leave ? "blue" : "amber"}>{c.on_leave ? "On leave" : "Absent today"}</Badge>}
+                  {c.available && c.at_limit && !current && <Badge tone="amber">Busy</Badge>}
                   {current ? <Badge tone="green">assigned</Badge> : (
                     <Button variant={top?.user_id === c.user_id ? "primary" : "ghost"} className="px-3 py-1.5 text-xs" busy={busy === `a-${c.user_id}`}
                       onClick={() => pick(c)} aria-label={`Assign ${c.name}`}><UserCheck size={14} /> Assign</Button>
@@ -148,9 +149,14 @@ export function ScheduleWo({ open, onOpenChange, ticket, onDone, defaultEngineer
   // SVC-09: the SLA deadline still open on this ticket (the response one until someone has responded)
   const dueIso = ticket && (ticket.first_response_at ? ticket.sla?.resolution_due_at : (ticket.sla?.response_due_at || ticket.sla?.resolution_due_at));
   const blank = () => {
-    // tomorrow 9:00, unless the SLA is due sooner: then the next full hour
+    // tomorrow 9:00, unless the SLA is due sooner: then the next full hour inside working hours (OPS-13: never 4:00 AM;
+    // before 8:00 it is 8:00 today, from 18:00 it is 8:00 tomorrow; the SLA warning below says if that is too late)
     const start = new Date(); start.setDate(start.getDate() + 1); start.setHours(9, 0, 0, 0);
-    if (dueIso && new Date(dueIso) < start && new Date(dueIso) > new Date()) { start.setTime(Date.now()); start.setHours(start.getHours() + 1, 0, 0, 0); }
+    if (dueIso && new Date(dueIso) < start && new Date(dueIso) > new Date()) {
+      start.setTime(Date.now()); start.setHours(start.getHours() + 1, 0, 0, 0);
+      if (start.getHours() < 8) start.setHours(8, 0, 0, 0);
+      else if (start.getHours() >= 18) { start.setDate(start.getDate() + 1); start.setHours(8, 0, 0, 0); }
+    }
     const end = new Date(start); end.setHours(start.getHours() + 3);
     return { type: ticket?.source === "pm" ? "pm" : "repair", engineer_id: defaultEngineer || ticket?.assigned_to?.id || "",
       scheduled_start: localInput(start), scheduled_end: localInput(end), notes: "" };

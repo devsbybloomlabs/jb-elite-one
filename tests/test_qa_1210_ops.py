@@ -70,3 +70,29 @@ def test_ops11_no_reorder_policy_means_no_alert():
     add_stock(sku, 1)  # a new row has reorder point 0
     alerts = ok(requests.get(f"{BASE}/inventory/alerts", headers=h("purchasing")))["items"]
     assert sku not in {a["sku"] for a in alerts}
+
+
+# OPS-12: a vacuum fault on a TH-5800 needs handler work, not thermal chuck repair
+def test_ops12_vacuum_fault_skill():
+    from app.modules.service.dispatch import required_skill
+    assert required_skill("Test handler TH-5800", "Vacuum error on pick head") == "Test handler calibration"
+    assert required_skill("Test handler TH-5800", "Chuck temperature drifts") == "Thermal chuck repair"
+    assert required_skill("Test handler TH-5800", "") == "Thermal chuck repair"
+
+
+# OPS-13: a full queue ranks an engineer lower and says Busy; only leave or absence makes them unavailable
+def test_ops13_busy_engineer_is_still_available():
+    from test_service import new_customer, new_ticket, status
+    code, serial = new_customer()
+    t = new_ticket(code, serial)
+    d = ok(requests.get(f"{BASE}/service/tickets/{t['id']}/dispatch", headers=h("service")))
+    for c in d["candidates"]:
+        assert c["available"] == (not c["on_leave"] and c["status"] != "absent"), c
+        if c["at_limit"]:
+            assert any(r.startswith("Busy:") for r in c["reasons"])
+    present = [c for c in d["candidates"] if c["available"]]
+    if present:  # the best present engineer is assigned without an override reason
+        top = present[0]
+        assert not top["at_limit"] or all(c["at_limit"] for c in present)
+        ok(requests.post(f"{BASE}/service/tickets/{t['id']}/assign", headers=h("service"), json={"engineer_id": top["user_id"]}))
+    status(t["id"], "cancelled")
