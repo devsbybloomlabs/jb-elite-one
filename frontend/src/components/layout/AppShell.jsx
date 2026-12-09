@@ -130,7 +130,7 @@ function Shell() {
           <span className="hidden lg:block"><AccountMenu onReportBug={reportBug} /></span>
           <span className="lg:hidden"><AccountSheet onReportBug={reportBug} /></span>
         </header>
-        <InstallCard />
+        {pathname === "/home" && <InstallCard />}
         <OfflineBar />
         <div ref={contentRef}>{outlet}</div>
       </main>

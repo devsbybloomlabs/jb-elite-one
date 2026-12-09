@@ -13,8 +13,9 @@ import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { useUnread } from "@/lib/unread";
 
-// What each role reaches for first, in order. The first one the person can open takes the second slot.
-const FIRST_PICKS = ["field", "sales", "dashboard", "service", "approvals", "comms", "hr", "finance"];
+// What each role reaches for first. A role's own place wins; otherwise the first of these the person can open.
+const ROLE_FIRST = [["ceo", "dashboard"], ["super_admin", "dashboard"], ["service_engineer", "service"], ["sales_rep", "field"], ["field_rep", "field"]];
+const FIRST_PICKS = ["sales", "field", "dashboard", "service", "approvals", "comms", "hr", "finance"];
 
 // Names that fit a tab; the full brand name shows everywhere else.
 const SHORT = { dashboard: "Command", approvals: "Sign-off", service: "Service", hr: "People", comms: "The Desk" };
@@ -23,8 +24,8 @@ function usePrimary(modules, user, can) {
   return useMemo(() => {
     const keys = new Set((modules || []).map((m) => m.key));
     const roles = user?.role_ids || [];
-    // engineers work from their jobs even when they can also see Field
-    if (roles.includes("service_engineer") && keys.has("service")) return "service";
+    const own = ROLE_FIRST.find(([r, k]) => roles.includes(r) && keys.has(k));
+    if (own) return own[1];
     return FIRST_PICKS.find((k) => keys.has(k) && can(k)) || (modules || []).find((m) => m.key !== "ai" && m.key !== "admin")?.key;
   }, [modules, user, can]);
 }
@@ -89,7 +90,7 @@ export default function BottomBar({ menuOpen, onMenu, lastPaths }) {
     <nav aria-label="Main" data-testid="bottom-bar" data-hidden={hidden}
          className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none lg:hidden ${
            hidden ? "translate-y-[calc(100%+1rem)]" : "translate-y-0"}`}>
-      <div className="pointer-events-auto flex w-full max-w-md items-stretch gap-0.5 rounded-[28px] bg-ink-800/80 p-1.5 shadow-[0_10px_36px_rgba(0,0,0,0.38)] ring-1 ring-white/[0.08] backdrop-blur-2xl backdrop-saturate-150 light:bg-white/85 light:shadow-[0_8px_28px_rgba(15,23,42,0.16)]">
+      <div className="pointer-events-auto flex w-full max-w-md items-stretch gap-0.5 rounded-[28px] bg-ink-800/80 p-1.5 shadow-[0_10px_36px_rgba(0,0,0,0.38)] ring-1 ring-white/[0.08] backdrop-blur-2xl backdrop-saturate-150 light:shadow-[0_8px_28px_rgba(15,23,42,0.16)]">
         <Tab to="/home" icon={House} label="Home" active={pathname === "/home" || pathname.startsWith("/home/")} />
         {primary && PrimaryIcon && (
           <Tab to={lastPaths?.[primary] || modulePath(primary)} icon={PrimaryIcon} label={primary === "service" && (user?.role_ids || []).includes("service_engineer") ? "My jobs" : SHORT[primary] || brandName(primary)} active={isModuleActive(primary, pathname)} data-tour={`tab-${primary}`} />
