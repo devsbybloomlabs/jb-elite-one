@@ -49,3 +49,20 @@ def test_sales13_score_card_never_shows_a_negative_average():
         sc = ok(requests.get(f"{BASE}/comms/tasks/scorecard", headers=h("rep.ph"), params={"days": days}))
         for k in ("avg_complete_hours", "avg_response_hours", "avg_resolution_hours", "avg_hold_hours"):
             assert sc[k] is None or sc[k] >= 0, (days, k, sc[k])
+
+
+def test_sales19_a_manual_task_opens_and_edits():
+    t = _task()
+    got = ok(requests.get(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph")))
+    assert got["can_edit"] and got["status_label"] == "Not started"
+    due = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    ed = ok(requests.patch(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph"),
+                           json={"title": t["title"] + " edited", "priority": "high", "due_at": due, "note": "call first"}))
+    assert ed["title"].endswith(" edited") and ed["priority"] == "high" and ed["note"] == "call first"
+    assert requests.patch(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph"),
+                          json={"start_at": (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()}).status_code == 422
+    # someone else's task: not theirs to edit
+    assert requests.patch(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.sg"), json={"title": "nope"}).status_code in (403, 404)
+    ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/done", headers=h("rep.ph")))
+    assert requests.patch(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph"), json={"title": "too late"}).status_code == 409
+    assert ok(requests.get(f"{BASE}/comms/tasks/{t['id']}", headers=h("rep.ph")))["can_edit"] is False
