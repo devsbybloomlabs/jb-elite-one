@@ -126,7 +126,7 @@ function ReportForm({ wo, reload }) {
           <div className="space-y-2">
             {parts.map((p, i) => (
               <div key={i} className="flex items-end gap-2">
-                <div className="min-w-0 flex-1"><SkuPicker label={`Part ${i + 1}`} value={p.sku} companyId={wo.company_id} onChange={(it) => setPart(i, { sku: it.sku })} /></div>
+                <div className="min-w-0 flex-1"><SkuPicker path="/inventory/parts" label={`Part ${i + 1}`} value={p.sku} companyId={wo.company_id} onChange={(it) => setPart(i, { sku: it.sku })} /></div>
                 <Input aria-label={`Quantity for part ${i + 1}`} type="number" min={1} className="w-20" value={p.qty} onChange={(e) => setPart(i, { qty: e.target.value })} />
                 <Button type="button" variant="ghost" aria-label={`Remove part ${i + 1}`} onClick={() => setParts(parts.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
               </div>

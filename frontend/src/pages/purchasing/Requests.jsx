@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -20,6 +21,8 @@ function NewRequest({ open, onOpenChange, onDone }) {
   const [note, setNote] = useState("");
   const [run, busy] = useAction();
   const submit = async () => {
+    if (!lines.some((l) => l.sku)) { toast.error("Pick at least one part to request."); return; }
+    if (lines.some((l) => l.sku && !(Number(l.qty) > 0))) { toast.error("Each part needs a quantity of 1 or more."); return; }
     const r = await run("s", () => api.post("/purchasing/requests", { company_id: company, lines: lines.filter((l) => l.sku), needed_by: neededBy || null, note: note || null }), "Request raised");
     if (r) { onOpenChange(false); onDone(r.data); }
   };
@@ -31,7 +34,7 @@ function NewRequest({ open, onOpenChange, onDone }) {
       </div>
       {lines.map((l, i) => (
         <div key={i} className="flex items-end gap-2">
-          <div className="flex-1"><SkuPicker value={l.sku} companyId={company} label={`Part ${i + 1}`} onChange={(it) => setLines(lines.map((x, j) => (j === i ? { ...x, sku: it.sku } : x)))} /></div>
+          <div className="flex-1"><SkuPicker path="/inventory/parts" value={l.sku} companyId={company} label={`Part ${i + 1}`} onChange={(it) => setLines(lines.map((x, j) => (j === i ? { ...x, sku: it.sku } : x)))} /></div>
           <Input aria-label="Quantity" className="w-24" type="number" min="1" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: +e.target.value } : x)))} />
           <Button type="button" variant="ghost" aria-label="Remove" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={14} /></Button>
         </div>

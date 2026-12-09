@@ -255,7 +255,8 @@ export function Card({ title, actions, children, className }) {
 export const Money = ({ minor, currency }) => <span className="tabular-nums">{fmtMoney(minor, currency)}</span>;
 
 /** Searchable SKU picker with live availability and list price (INV-02). */
-export function SkuPicker({ value, onChange, companyId, currency = "PHP", label: fieldLabel = "SKU" }) {
+export function SkuPicker({ value, onChange, companyId, currency = "PHP", label: fieldLabel = "SKU", path = "/catalog" }) {
+  // `path`: operations pages read /inventory/parts (inventory access, no sales list price) instead of the sales /catalog
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]);
@@ -263,11 +264,11 @@ export function SkuPicker({ value, onChange, companyId, currency = "PHP", label:
     if (!open) return undefined;
     let live = true; // a slower, older search must not overwrite the newer one's results
     const t = setTimeout(() => {
-      api.get("/catalog", { params: { q, company_id: companyId, currency } })
+      api.get(path, { params: { q, company_id: companyId, currency } })
         .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
     }, 180);
     return () => { live = false; clearTimeout(t); };
-  }, [q, open, companyId, currency]);
+  }, [q, open, companyId, currency, path]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
