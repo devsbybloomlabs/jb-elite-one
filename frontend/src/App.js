@@ -1,8 +1,9 @@
+import { NoAccess, NotFound } from "@/components/layout/RouteNotice";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
-import { AuthProvider, useAuth } from "@/lib/auth";
 import KpiEntry from "@/pages/kpi/KpiEntry";
+import { AuthProvider, useAuth } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
@@ -78,7 +79,7 @@ function Home() {
 function Guard({ module, children }) {
   const { can, modules } = useAuth();
   const on = module === "admin" || (modules || []).some((m) => m.key === module);
-  return can(module) && on ? children : <Navigate to="/" replace />;
+  return can(module) && on ? children : <NoAccess module={module} />;
 }
 
 export default function App() {
@@ -122,7 +123,7 @@ export default function App() {
               <Route path="account/*" element={<Account />} />
               <Route path="help/*" element={<Help />} />
               <Route path="admin/*" element={<Guard module="admin"><Admin /></Guard>} />
-              <Route path="*" element={<Home />} />
+              <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
         </Suspense>
