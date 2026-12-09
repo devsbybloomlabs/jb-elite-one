@@ -93,3 +93,9 @@ def test_sales18_inbox_chip_counts_match_the_list_they_open():
                 continue
             got = ok(requests.get(f"{BASE}/comms/messages", headers=h("rep.ph"), params={"category": cat, "mine": mine, "limit": 1}))
             assert got["total"] == n, (mine, cat, n, got["total"])
+
+
+def test_sales20_equipment_due_carries_customer_names():
+    rows = ok(requests.get(f"{BASE}/equipment/due", headers=h("rep.ph"), params={"within_days": 3650}))["items"]
+    assert rows, "seeded equipment is due within ten years"
+    assert all(r.get("customer_name") for r in rows if r.get("customer_code"))

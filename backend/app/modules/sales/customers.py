@@ -320,4 +320,9 @@ async def equipment_due(user: dict = Depends(require("sales")), within_days: int
     """SAL-02: installed units due for replacement or upgrade (sales opportunities)."""
     until = (local_today() + timedelta(days=within_days)).isoformat()
     f = {**scope_filter(user), "replacement_date": {"$ne": None, "$lte": until}}
-    return await page("installed_equipment", f, [("replacement_date", 1)], 500)
+    res = await page("installed_equipment", f, [("replacement_date", 1)], 500)
+    codes = {r.get("customer_code") for r in res["items"] if r.get("customer_code")}
+    names = {c["code"]: c.get("name") async for c in db.customers.find({"code": {"$in": list(codes)}}, {"code": 1, "name": 1})}
+    for r in res["items"]:  # SALES-20: the list shows customer names, not codes
+        r["customer_name"] = names.get(r.get("customer_code")) or r.get("customer_name")
+    return res
