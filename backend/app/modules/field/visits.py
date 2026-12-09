@@ -308,7 +308,8 @@ async def do_check_in(v: dict, user: dict, photo, lat: float, lng: float, accura
     await offline.review(occ, user, module="field", entity="visit", entity_id=vid,
                          summary=f"{user.get('name')}'s check-in at {v['customer_name']} was sent offline",
                          link=f"/field/visits/{vid}", company_id=v["company_id"])
-    return await _detail(await db.visits.find_one({"_id": vid}))
+    res = await _detail(await db.visits.find_one({"_id": vid}))
+    return {**res, "offline": occ.stamp()} if occ.stamp() else res
 
 
 @router.post("/{vid}/check-in")
@@ -540,7 +541,8 @@ async def do_check_out(v: dict, user: dict, occ) -> dict:
     await offline.review(occ, user, module="field", entity="visit", entity_id=vid,
                          summary=f"{user.get('name')}'s check-out on {v['number']} was sent offline",
                          link=f"/field/visits/{vid}", company_id=v["company_id"])
-    return await _detail(await db.visits.find_one({"_id": vid}))
+    res = await _detail(await db.visits.find_one({"_id": vid}))
+    return {**res, "offline": occ.stamp()} if occ.stamp() else res
 
 
 @router.post("/{vid}/check-out")
