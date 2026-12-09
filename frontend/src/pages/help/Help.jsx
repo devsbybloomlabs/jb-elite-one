@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { openAce } from "@/components/layout/AceLauncher";
 import { Link, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BookOpen, Compass, Search, Sparkles } from "lucide-react";
 import { api, errorText } from "@/lib/api";
@@ -30,7 +31,7 @@ function AskBox() {
     try { setRes((await api.post("/help/ask", { question })).data); } catch (e) { setRes({ answer: errorText(e), sources: [] }); } finally { setBusy(false); }
   };
   return (
-    <section className="card card-glow p-4" aria-label="Ask how to">
+    <section className="card card-glow p-4" aria-label="Ask the guides">
       <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="relative flex items-center gap-2">
         <Sparkles size={18} className="shrink-0 text-jb" aria-hidden />
         <label htmlFor="help-ask" className="sr-only">Ask how to do something</label>
@@ -45,6 +46,7 @@ function AskBox() {
           <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="rounded-full bg-white/5 px-3 py-1 text-xs text-white/65 hover:bg-white/10 hover:text-white">{s}</button>
         ))}
       </div>
+      <p className="relative mt-2 text-xs text-white/50">This searches the guides. To look something up or get work done, <button type="button" onClick={() => openAce(q)} className="text-jb-soft hover:underline">ask JB AI</button>.</p>
       {res && (
         <div className="relative mt-3 space-y-3 rounded-xl bg-inset p-3" aria-live="polite">
           <div role="status" aria-label="Answer">

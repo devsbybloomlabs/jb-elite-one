@@ -167,7 +167,10 @@ def humanize(key: str) -> str:
 def summarize(tool: Tool, data: Any) -> str:
     """Plain-language one-paragraph digest of a result, used by the mock planner and as the card summary."""
     rows, is_list = rows_of(data)
-    noun = tool.path.strip("/").split("/")[-1].replace("-", " ").replace("_", " ")
+    parts = [x for x in tool.path.strip("/").split("/") if not x.startswith("{")]
+    if parts and parts[-1] in ("summary", "list", "overview") and len(parts) > 1:
+        parts = parts[:-1]
+    noun = parts[-1].replace("-", " ").replace("_", " ") if parts else "items"
     if isinstance(data, dict) and isinstance(data.get("answer"), str):
         steps = [f"{i}. {x}" for i, x in enumerate(data.get("steps") or [], 1) if isinstance(x, str)]
         return (data["answer"] + ("\n" + "\n".join(steps) if steps else ""))[:1500]
@@ -179,7 +182,7 @@ def summarize(tool: Tool, data: Any) -> str:
             lines.insert(0, "Totals: " + ", ".join(_figure(k, v) for k, v in totals.items()
                                                     if isinstance(v, (int, float)) and k.endswith("_minor") and v)[:300])
         more = f"\n...and {total - 5} more." if total > 5 else ""
-        return f"Found {total} {noun}:\n" + "\n".join(lines) + more
+        return f"Found {total} item{'' if total == 1 else 's'} in {noun}:\n" + "\n".join(lines) + more
     if is_list:
         return f"No {noun} found."
     if isinstance(data, dict):

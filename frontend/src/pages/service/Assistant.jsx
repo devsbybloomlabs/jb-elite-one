@@ -3,6 +3,7 @@ import { ArrowRight, BookOpen, Bot } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { Alert, Input, PageHeader } from "@/components/ui";
 import { Card } from "@/components/biz";
+import { openAce } from "@/components/layout/AceLauncher";
 
 const EXAMPLES = ["Handler shows vacuum error on pick and place", "Contactor pins leave marks on the leads", "Test results drift after warm up"];
 
@@ -22,7 +23,7 @@ export default function Assistant() {
   };
   return (
     <>
-      <PageHeader title="Technical support assistant" sub="Ask about a fault. Answers draw on past repairs, the machine's history and the manuals." />
+      <PageHeader title="Technical support assistant" sub="Ask about a machine fault. Answers draw on past repairs, the machine's history and the manuals." />
       <section className="card card-glow mb-5 p-4" aria-label="Ask the assistant">
         <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="space-y-3">
           <div className="flex items-center gap-2">
@@ -41,6 +42,7 @@ export default function Assistant() {
             <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="rounded-full bg-white/5 px-3 py-1 text-xs text-white/60 hover:bg-white/10 hover:text-white">{s}</button>
           ))}
         </div>
+        <p className="mt-2 text-xs text-white/50">This answers machine faults from repair history and manuals. For anything else, <button type="button" onClick={() => openAce(q)} className="text-jb-soft hover:underline">ask JB AI</button>.</p>
       </section>
       <Alert>{err}</Alert>
       {busy && <p role="status" className="text-sm text-white/50">Thinking…</p>}

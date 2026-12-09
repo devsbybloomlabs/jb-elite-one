@@ -86,8 +86,9 @@ async def _save_turns(session: dict, new: list[dict]):
 def _label(tool: cat.Tool, args: dict) -> str:
     action = tool.description.split(" (")[0].rstrip(".")
     body = args.get("body") if isinstance(args.get("body"), dict) else {}
-    bits = [f"{k.replace('_', ' ')}: {v}" for k, v in {**{k: v for k, v in args.items() if k != "body"}, **body}.items()
-            if isinstance(v, (str, int, float, bool)) and v not in ("", None)][:4]
+    flat = {**{k: v for k, v in args.items() if k != "body"}, **body}
+    bits = [k.replace("_", " ") if v is True else f"{k.replace('_', ' ')}: {v}" for k, v in flat.items()
+            if isinstance(v, (str, int, float, bool)) and v not in ("", None, False)][:4]  # no "mine: False" noise
     return f"{action}" + (f" ({'; '.join(bits)})" if bits else "")
 
 

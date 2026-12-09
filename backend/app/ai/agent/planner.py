@@ -24,7 +24,7 @@ READS: list[tuple[str, str, callable]] = [
     (r"work orders?", "get_service_work_orders", lambda m, t: {}),
     (r"low stock|stock alerts?|reorder|running out|inventory alerts?", "get_inventory_alerts", lambda m, t: {}),
     (r"inventory|stock level|stock on hand", "get_inventory_summary", lambda m, t: {}),
-    (r"pipeline|opportunit|deals?\b", "get_opportunities_summary", lambda m, t: {"mine": False}),
+    (r"pipeline|opportunit|deals?\b", "get_opportunities_summary", lambda m, t: {"mine": bool(re.search(r"\b(my|mine|i have)\b", t.lower()))}),
     (r"quotations?|quotes?\b", "get_quotations", lambda m, t: {"limit": 20}),
     (r"shipments?|deliver(y|ies)", "get_logistics_shipments", lambda m, t: {"limit": 20}),
     (r"sales orders?|\borders?\b", "get_logistics_orders", lambda m, t: {"limit": 20}),

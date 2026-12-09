@@ -36,8 +36,15 @@ function StepCard({ step, onConfirm, onCancel, onNavigate }) {
         <Icon size={15} className={`mt-0.5 shrink-0 ${step.write ? "text-amber-300" : "text-jb"}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-white/90">{step.write ? "Wants to do" : "Looked at"}: {step.label}</p>
-          <p className="text-xs text-white/50">{step.module} {step.write ? "change" : "data"} · {step.method} {step.path}</p>
-          {!proposed && step.summary && <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-white/70">{step.summary}</p>}
+          {step.write && <p className="text-xs text-white/50">{step.module} change</p>}
+          {!proposed && !step.write && (step.summary || step.path) && (
+            <details className="group mt-1 text-xs text-white/50">
+              <summary className="cursor-pointer select-none list-none text-white/55 hover:text-white/80">How I got this</summary>
+              <p className="mt-1">{step.module} data · {step.method} {step.path}</p>
+              {step.summary && <p className="mt-1 whitespace-pre-wrap leading-relaxed text-white/60">{step.summary}</p>}
+            </details>
+          )}
+          {!proposed && step.write && step.summary && <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-white/70">{step.summary}</p>}
           {step.error && <p className="mt-1.5 text-xs text-red-300">{step.error}</p>}
           {proposed && state === "proposed" && (
             <div className="mt-2.5 flex gap-2">
@@ -233,7 +240,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
   }
 
   return (
-    <div className={`flex min-h-0 flex-col ${compact ? "h-full" : "h-[calc(100dvh-18rem)] min-h-[420px]"}`}>
+    <div className={`flex min-h-0 flex-col ${compact ? "h-full" : "h-[calc(100dvh-13rem-var(--bottom-bar-h,0px))] min-h-[300px] lg:h-[calc(100dvh-18rem)] lg:min-h-[420px]"}`}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite" data-testid="ace-thread">
         {turns.length === 0 && !busy && (
           <div className="grid h-full place-items-center">

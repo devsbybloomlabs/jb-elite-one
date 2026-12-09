@@ -22,8 +22,10 @@ export default function Ace() {
   };
   return (
     <>
-      <PageHeader title={<AceTitle />} sub="Ask in plain words. JB AI looks things up as you and prepares changes for you to confirm."
-        actions={can("ai") && <Link to="/ai/reviews" className="rounded-full bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">AI review queue</Link>} />
+      <div className="hidden lg:block">{/* on a phone the chat starts at the top; the bottom bar already names JB AI */}
+        <PageHeader title={<AceTitle />} sub="Ask in plain words. JB AI looks things up as you and prepares changes for you to confirm."
+          actions={can("ai") && <Link to="/ai/reviews" className="rounded-full bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">AI review queue</Link>} />
+      </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <Card className="min-w-0"><AceChat sessionId={sid} onSession={(id) => { setSid(id); reload?.(); }} /></Card>
         <Card title="Earlier chats" className="max-h-[60vh] overflow-y-auto lg:sticky lg:top-4 lg:max-h-[calc(100dvh-12rem)]">
