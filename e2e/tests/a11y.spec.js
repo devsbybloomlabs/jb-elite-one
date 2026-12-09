@@ -6,6 +6,8 @@ const blocking = (r) => r.violations.filter((v) => ["serious", "critical"].inclu
 const describe = (vs) => vs.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target}`).join("\n");
 
 test.describe("Accessibility (axe, serious/critical)", () => {
+  // contrast is judged on settled text: with motion on, axe can catch a word mid-fade (JB AI and brief text generate in)
+  test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "reduce" }); });
   test("login page", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
