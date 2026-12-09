@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeftRight, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
@@ -119,7 +119,7 @@ function ItemSheet({ sku, onClose, onAction, canEdit }) {
                 {data.movements.map((m) => (
                   <li key={m.id} className="flex justify-between gap-2">
                     <span>{label(m.kind)} at {m.location}{m.note ? ` · ${m.note}` : ""}</span>
-                    <span className="shrink-0 tabular-nums">{m.qty > 0 ? "+" : ""}{m.qty} · {fmtDateTime(m.at)}</span>
+                    <span className="shrink-0 tabular-nums">{signedQty(m) > 0 ? "+" : ""}{signedQty(m)} · {fmtDateTime(m.at)}</span>
                   </li>
                 ))}
               </ul>
@@ -134,7 +134,7 @@ function ItemSheet({ sku, onClose, onAction, canEdit }) {
 function Stock() {
   const { can } = useAuth();
   const [params] = useSearchParams();
-  const [f, setF] = useState({ q: "", location: "", country: "", low: params.get("low") === "1" });
+  const [f, setF] = useState({ q: params.get("q") || "", location: "", country: "", low: params.get("low") === "1" });
   const dq = useDebounced(f.q);
   const { data, loading, error, reload } = useApi("/inventory/items", { q: dq || undefined, location: f.location || undefined, country: f.country || undefined, low: f.low || undefined });
   const { data: locs } = useApi("/inventory/locations");
@@ -153,10 +153,10 @@ function Stock() {
           <Button variant="ghost" onClick={() => openDlg("transfer")}><ArrowLeftRight size={15} /> Transfer</Button>
           <Button onClick={() => openDlg("adjust")}><SlidersHorizontal size={15} /> Adjust</Button>
         </>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-4 flex snap-x gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4">
         {(allLocs || (sum?.locations.length || 0) <= 8 ? sum?.locations : sum?.locations.slice(0, 8))?.map((l) => (
           <button key={l.location} type="button" onClick={() => setF({ ...f, location: f.location === l.location ? "" : l.location })}
-            className={`card p-4 text-left transition ${f.location === l.location ? "ring-1 ring-jb" : ""}`}>
+            className={`card min-w-[13rem] shrink-0 snap-start p-4 text-left transition sm:min-w-0 ${f.location === l.location ? "ring-1 ring-jb" : ""}`}>
             <p className="truncate text-sm font-semibold" title={l.location}>{l.location} <span className="text-white/40">{l.country}</span></p>
             <p className="mt-1 text-xs text-white/50">{l.skus} {l.skus === 1 ? "SKU" : "SKUs"} · {l.units} units · {l.reserved} reserved</p>
             {l.low > 0 && <div className="mt-2"><Badge tone="amber">{l.low} low</Badge></div>}
@@ -194,6 +194,9 @@ function Stock() {
   );
 }
 
+/** Stock leaving a location (issues, transfers out) reads as a minus even where the log stores the units unsigned. */
+const signedQty = (m) => (["issue", "transfer_out"].includes(m.kind) ? -Math.abs(m.qty) : m.qty);
+
 function Movements() {
   const [kind, setKind] = useState("");
   const [sku, setSku] = useState("");
@@ -202,7 +205,7 @@ function Movements() {
     <>
       <PageHeader title="Stock movements" sub="Every unit in, out, between locations, reserved and released." />
       <div className="mb-4 flex flex-wrap gap-3">
-        <Input aria-label="SKU" placeholder="Exact SKU" value={sku} onChange={(e) => setSku(e.target.value)} className="w-52" />
+        <Input aria-label="SKU" placeholder="Search SKU" value={sku} onChange={(e) => setSku(e.target.value)} className="w-52" />
         <Select aria-label="Type" className="w-48" value={kind} onChange={(e) => setKind(e.target.value)}
           options={[{ value: "", label: "All types" }, ...["receipt", "issue", "transfer_in", "transfer_out", "adjustment", "reserve", "release"].map((k) => ({ value: k, label: label(k) }))]} />
       </div>
@@ -211,8 +214,8 @@ function Movements() {
         { key: "kind", label: "Type", render: (m) => label(m.kind) },
         { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
         { key: "location", label: "Location" },
-        { key: "qty", label: "Qty", className: "whitespace-nowrap text-right tabular-nums", render: (m) => `${m.qty > 0 ? "+" : ""}${m.qty}` },
-        { key: "ref", label: "Reference", render: (m) => (m.ref_type ? label(m.ref_type) : m.note || "") },
+        { key: "qty", label: "Qty", className: "whitespace-nowrap text-right tabular-nums", render: (m) => <span className={signedQty(m) < 0 ? "text-red-300" : ""}>{signedQty(m) > 0 ? "+" : ""}{signedQty(m)}</span> },
+        { key: "ref", label: "Reference", render: (m) => (m.ref_link ? <Link className="text-jb-soft hover:underline" to={m.ref_link} onClick={(e) => e.stopPropagation()}>{m.ref_number}</Link> : m.ref_type ? label(m.ref_type) : m.note || "") },
         { key: "by", label: "By", render: (m) => m.by?.name },
       ]} />
     </>
@@ -220,11 +223,20 @@ function Movements() {
 }
 
 function Alerts() {
-  const { data, loading, error } = useApi("/inventory/alerts");
+  const { can } = useAuth();
+  const nav = useNavigate();
+  const { data, loading, error, reload } = useApi("/inventory/alerts");
+  const [run, busy] = useAction();
+  const raise = async (r) => {
+    const qty = Math.max(1, (r.reorder_point || 0) * 2 - r.available, (r.safety_stock || 0) + 1 - r.available);
+    const pr = await run(r.id, () => api.post("/purchasing/requests", { company_id: r.company_id, lines: [{ sku: r.sku, qty, description: r.description, location: r.location }], note: "Raised from a reorder alert" }),
+      (res) => `Purchase request ${res.data.number} raised for ${qty} x ${r.sku}`);
+    if (pr) reload();
+  };
   return (
     <>
-      <PageHeader title="Reorder alerts" sub={data ? `${data.urgent} urgent, ${data.standard} standard. Purchase requests are raised automatically twice a day.` : ""} />
-      <DataTable rows={data?.items} loading={loading} error={error} empty="Nothing is low." columns={[
+      <PageHeader title="Reorder alerts" sub={data ? `${data.urgent} urgent, ${data.standard} standard. Purchase requests are raised automatically twice a day; the Request column shows what already covers an alert.` : ""} />
+      <DataTable rows={data?.items} loading={loading} error={error} empty="Nothing is low." onRowClick={(r) => nav(`/inventory?q=${encodeURIComponent(r.sku)}`)} columns={[
         { key: "alert", label: "Tier", render: (r) => <Status value={r.alert} /> },
         { key: "sku", label: "SKU", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
         { key: "description", label: "Description" },
@@ -232,6 +244,9 @@ function Alerts() {
         { key: "available", label: "Free", className: "whitespace-nowrap text-right tabular-nums" },
         { key: "reorder_point", label: "Reorder at", className: "whitespace-nowrap text-right tabular-nums" },
         { key: "safety_stock", label: "Safety", className: "whitespace-nowrap text-right tabular-nums" },
+        { key: "covered_by", label: "Request", className: "whitespace-nowrap", render: (r) => (r.covered_by
+          ? <Link className="text-jb-soft hover:underline" to={r.covered_by.link} onClick={(e) => e.stopPropagation()}>{r.covered_by.number}</Link>
+          : can("purchasing", "create") ? <Button variant="ghost" className="px-2.5 py-1 text-xs" busy={busy === r.id} onClick={(e) => { e.stopPropagation(); raise(r); }}>Raise request</Button> : <span className="text-white/40">none</span>) },
       ]} />
     </>
   );

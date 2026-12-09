@@ -64,7 +64,7 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
         loc = rl.location or ln["location"]
         await stock.move("receipt", rl.sku, loc, rl.qty, by=by, ref_type="goods_receipt", ref_id=gr["_id"],
                          defaults={"description": ln["description"], "category": "part", "unit_cost": ln["unit_price_minor"],
-                                   "currency": po["currency"]})
+                                   "currency": po["currency"]}, cost=(ln["unit_price_minor"], po["currency"]))
         ln["received_qty"] += rl.qty
         ln["actual_date"] = received_on
         ln["days_late"] = (date.fromisoformat(received_on) - date.fromisoformat(ln["committed_date"])).days

@@ -96,10 +96,30 @@ async def item(sku: str, user: dict = Depends(require("inventory"))):
 async def movements(user: dict = Depends(require("inventory")), sku: str | None = None, location: str | None = None,
                     kind: str | None = None, limit: int = Query(200, le=1000)):
     f = {**scope_filter(user)}
-    for k, v in (("sku", sku), ("location", location), ("kind", kind)):
+    for k, v in (("location", location), ("kind", kind)):
         if v:
             f[k] = v
-    return await page("stock_movements", f, [("at", -1)], limit)
+    f.update(search(sku, "sku"))
+    res = await page("stock_movements", f, [("at", -1)], limit)
+    await _name_refs(res["items"])
+    return res
+
+
+async def _name_refs(items: list[dict]):
+    """OPS-6: give each movement its document number and an app link, so a receipt jumps to its PO and an issue to its order."""
+    def ids(t):
+        return list({m["ref_id"] for m in items if m.get("ref_type") == t and m.get("ref_id")})
+    gr = {d["_id"]: d async for d in db.goods_receipts.find({"_id": {"$in": ids("goods_receipt")}}, {"number": 1, "po_id": 1})}
+    sh = {d["_id"]: d async for d in db.shipments.find({"_id": {"$in": ids("shipment")}}, {"number": 1, "so_id": 1})}
+    qt = {d["_id"]: d async for d in db.quotations.find({"_id": {"$in": ids("quotation")}}, {"number": 1})}
+    for m in items:
+        t, i = m.get("ref_type"), m.get("ref_id")
+        if t == "goods_receipt" and i in gr:
+            m["ref_number"], m["ref_link"] = gr[i]["number"], f"/purchasing/orders/{gr[i]['po_id']}"
+        elif t == "shipment" and i in sh:
+            m["ref_number"], m["ref_link"] = sh[i]["number"], f"/logistics/orders/{sh[i]['so_id']}"
+        elif t == "quotation" and i in qt:
+            m["ref_number"], m["ref_link"] = qt[i]["number"], f"/sales/quotations/{i}"
 
 
 class AdjustIn(BaseModel):
@@ -157,11 +177,28 @@ async def transfer(body: TransferIn, user: dict = Depends(require("inventory", "
     return {"from": _row(await db.inventory_items.find_one({"_id": src["_id"]})), "to": _row(dst)}
 
 
+async def _covering_requests(rows: list[dict]):
+    """OPS-8: the open purchase request or order that already covers each alert (same company and SKU)."""
+    skus = list({r["sku"] for r in rows})
+    cover: dict[tuple, dict] = {}
+    async for po in db.purchase_orders.find({"status": {"$in": ["draft", "pending_approval", "approved", "sent", "partially_received"]},
+                                             "lines.sku": {"$in": skus}}, {"number": 1, "company_id": 1, "lines.sku": 1}):
+        for ln in po["lines"]:
+            cover[(po["company_id"], ln["sku"])] = {"number": po["number"], "link": f"/purchasing/orders/{po['_id']}"}
+    async for pr in db.purchase_requests.find({"status": {"$in": ["submitted", "approved", "rfq"]}, "lines.sku": {"$in": skus}},
+                                              {"number": 1, "company_id": 1, "lines.sku": 1}):
+        for ln in pr["lines"]:
+            cover.setdefault((pr["company_id"], ln["sku"]), {"number": pr["number"], "link": f"/purchasing/requests/{pr['_id']}"})
+    for r in rows:
+        r["covered_by"] = cover.get((r.get("company_id"), r["sku"]))
+
+
 @router.get("/alerts")
 async def alerts(user: dict = Depends(require("inventory"))):
     """INV-05: low stock sorted into urgent and standard."""
     rows = [_row(r) async for r in db.inventory_items.find(scope_filter(user))]
     rows = [r for r in rows if r["alert"]]
     rows.sort(key=lambda r: (r["alert"] != "urgent", r["available"]))
+    await _covering_requests(rows)
     return {"items": rows, "urgent": sum(r["alert"] == "urgent" for r in rows),
             "standard": sum(r["alert"] == "standard" for r in rows)}

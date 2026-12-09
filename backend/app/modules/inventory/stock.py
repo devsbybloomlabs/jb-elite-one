@@ -149,8 +149,11 @@ async def consume(ref_id: str, sku: str, qty: int, *, by: dict | None, ref_type:
 
 
 async def move(kind: str, sku: str, location: str, qty: int, *, by: dict | None, ref_type: str | None = None,
-               ref_id: str | None = None, note: str | None = None, defaults: dict | None = None) -> dict:
-    """receipt / adjustment (+/-) / issue. Issues and negative adjustments can't touch reserved units."""
+               ref_id: str | None = None, note: str | None = None, defaults: dict | None = None,
+               cost: tuple[int, str] | None = None) -> dict:
+    """receipt / adjustment (+/-) / issue. Issues and negative adjustments can't touch reserved units.
+    `cost` = (unit price in minor units, currency) of a receipt: the row's unit cost becomes the moving average,
+    kept in the row's own currency (the price is converted at today's rate when the currencies differ)."""
     if kind not in ("receipt", "issue", "adjustment", "transfer_in", "transfer_out"):
         raise HTTPException(400, f"Unknown movement {kind}")
     row = await db.inventory_items.find_one({"sku": sku, "location": location})
@@ -172,8 +175,28 @@ async def move(kind: str, sku: str, location: str, qty: int, *, by: dict | None,
             raise HTTPException(409, f"Only {row.get('qty_on_hand', 0) - row.get('qty_reserved', 0)} of {sku} free at {location}")
     else:
         await db.inventory_items.update_one({"_id": row["_id"]}, {"$inc": {"qty_on_hand": delta}})
+        if cost and kind == "receipt":
+            await _average_cost(row, delta, *cost)
     await log_movement(kind, row, delta, by=by, ref_type=ref_type, ref_id=ref_id, note=note)
     return await db.inventory_items.find_one({"_id": row["_id"]})
+
+
+async def _average_cost(row: dict, qty_in: int, price_minor: int, price_cur: str):
+    """Moving-average unit cost after a receipt (OPS-7: a new receipt used to leave the seeded USD cost untouched)."""
+    from app.core import fx
+    have = max(row.get("qty_on_hand", 0), 0)
+    row_cur = row.get("currency") or price_cur
+    old = row.get("unit_cost") or 0
+    new = price_minor
+    if row_cur != price_cur:
+        try:
+            new = (await fx.convert(price_minor, price_cur, row_cur))["amount_minor"]
+        except LookupError:  # no rate on file: restate the row in the price's currency only if nothing was on hand
+            if have > 0 and old:
+                return
+            row_cur, new = price_cur, price_minor
+    avg = round((have * old + qty_in * new) / (have + qty_in)) if have and old else new
+    await db.inventory_items.update_one({"_id": row["_id"]}, {"$set": {"unit_cost": avg, "currency": row_cur}})
 
 
 async def expire_reservations() -> dict:
