@@ -1,17 +1,22 @@
-"""Admin > Integrations API (P14D): status, test now, history. Super admin / admin RBAC (`admin` module)."""
+"""Admin > Integrations API (P14D, P16B): status, saved settings, test now, history. Super admin / admin RBAC (`admin` module).
+
+Settings are saved through `core/settings_store.py`: secrets are encrypted at rest and only ever returned masked.
+Saving needs `admin:edit`. The audit log records which settings changed, never their values."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
-from app.core import audit, integrations
+from app.core import audit, integrations, settings_store
 from app.core.rbac import require
 from app.integrations import registrations as _registrations  # noqa: F401  registers every adapter
 
 router = APIRouter(prefix="/admin/integrations", tags=["admin"])
 
 
-def _spec(key: str):
+def _spec(key: str) -> dict:
     if key not in integrations.REGISTRY:
         raise HTTPException(404, "Unknown integration")
+    return integrations.REGISTRY[key]
 
 
 @router.get("")
@@ -23,6 +28,48 @@ async def list_integrations(user: dict = Depends(require("admin", "view"))):
 async def one(key: str, user: dict = Depends(require("admin", "view"))):
     _spec(key)
     return await integrations.status(key)
+
+
+class SettingsBody(BaseModel):
+    values: dict[str, str] = Field(default_factory=dict, max_length=30)  # NAME -> new value (blank secret = keep it)
+    clear: list[str] = Field(default_factory=list, max_length=30)  # NAMEs to remove (falls back to the server environment)
+
+
+@router.put("/{key}/settings")
+async def save_settings(key: str, body: SettingsBody, user: dict = Depends(require("admin", "edit"))):
+    spec = _spec(key)
+    editable = {f["name"]: f for f in spec["fields"] if not f["readonly"]}
+    for name in [*body.values, *body.clear]:
+        if name not in editable:
+            raise HTTPException(400, f"{name} cannot be changed here")
+    saved, cleared = [], []
+    for name, value in body.values.items():
+        f = editable[name]
+        value = value.strip()
+        if f["secret"] and not value:
+            continue  # an empty secret box means "keep the saved one"; clearing is explicit
+        if value and f["kind"] == "url" and not value.startswith(("http://", "https://")):
+            raise HTTPException(400, f"{f['label']} must start with http:// or https://")
+        if value and f["kind"] == "choice" and value not in f["choices"]:
+            raise HTTPException(400, f"{f['label']} must be one of: {', '.join(f['choices'])}")
+        if value and f["kind"] == "number" and not value.isdigit():
+            raise HTTPException(400, f"{f['label']} must be a whole number")
+        try:
+            if value:
+                await settings_store.save(name, value, user)
+                saved.append(name)
+            elif settings_store.source_of(name) == "saved":
+                await settings_store.clear(name, user)
+                cleared.append(name)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    for name in body.clear:
+        if name not in cleared and settings_store.source_of(name) == "saved":
+            await settings_store.clear(name, user)
+            cleared.append(name)
+    if saved or cleared:
+        await audit.log(user, "integration.settings", "integration", key, meta={"saved": saved, "cleared": cleared})
+    return {"saved": saved, "cleared": cleared, "status": await integrations.status(key)}
 
 
 @router.post("/{key}/test")
