@@ -35,6 +35,7 @@ from app.modules.activity.sync import router as sync_router
 from app.modules.geo.router import router as geofence_router
 from app.modules.admin.custom import router as custom_router
 from app.modules.devices import reminders as _visit_reminders  # noqa: F401  registers the job
+from app.modules.hr import clockin_reminder as _clockin_reminder  # noqa: F401  registers the job
 from app.modules.purchasing.supplier_intel import router as supplier_intel_router
 from app.modules.logistics.tracking import router as tracking_router
 from app.modules.meta.router import router as meta_router
