@@ -5,9 +5,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Circle } from "lucide-react";
-import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
-import { api, errorText, presencePhotoUrl } from "@/lib/api";
+import { presencePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
@@ -16,6 +15,7 @@ import { fmtMinutes, useClock } from "@/lib/clock";
 import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import { recall, remember } from "@/lib/offline";
+import { useTaskTicks } from "@/components/feed/ItineraryRows";
 import PhoneHome from "@/pages/home/PhoneHome";
 import DayCards from "@/pages/home/DayCards";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
@@ -95,14 +95,14 @@ function ClockCard({ lastTimeOut }) {
 
 const ITINERARY_SHOWN = 8;
 
-function Itinerary({ items, done, onDone, canDone }) {
+function Itinerary({ items: rawItems, done: rawDone, onDone, canDone }) {
   const [all, setAll] = useState(false);
+  const { ticked, complete } = useTaskTicks(onDone);
+  const items = rawItems.map((i) => (ticked.has(i.id) && i.type === "task" ? { ...i, done: true, waiting: true } : i));
+  const done = rawDone + items.filter((i) => i.waiting).length;
   // open items first, so a long day still shows what is left to do
   const ordered = [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
   const shown = all ? ordered : ordered.slice(0, ITINERARY_SHOWN);
-  const complete = async (it) => {
-    try { await api.post(`/comms/tasks/${it.id}/done`); onDone(); } catch (e) { toast.error(errorText(e)); }
-  };
   return (
     <section data-tour="today" aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
       <h2 className="text-[17px] font-semibold text-white">Today <InfoTip label="Today" /> <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span></h2>
@@ -118,7 +118,7 @@ function Itinerary({ items, done, onDone, canDone }) {
             ) : <Circle size={18} className="mt-0.5 text-white/30" aria-hidden />}
             <Link to={it.link} className="min-w-0 flex-1">
               <span className={`block text-[15px] leading-snug ${it.done ? "text-white/50 line-through" : "text-white"}`}>{it.title}</span>
-              <span className="text-[13px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}</span>
+              <span className="text-[13px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>
             </Link>
           </li>
         ))}
