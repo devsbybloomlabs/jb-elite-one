@@ -179,7 +179,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer }) {
                     onSelect={(e) => setCaret(e.target.selectionStart)}
                     onKeyDown={(e) => { if (e.key === "Escape" && hashQ !== null) { e.preventDefault(); setCaret(-1); } }}
                     placeholder={template ? "Add a note (optional)" : "What did you do? Posting is optional. Type # to add a tag"}
-                    className="w-full resize-none bg-transparent pt-2 text-[16px] leading-relaxed text-white placeholder:text-white/40 focus:outline-none" />
+                    className="max-h-56 min-h-[44px] w-full resize-none bg-transparent pt-2 text-[16px] [field-sizing:content] leading-relaxed text-white placeholder:text-white/40 focus:outline-none" />
           {hashQ !== null && suggestions.length > 0 && (
             <ul role="listbox" aria-label="Ziptags" className="absolute z-20 mt-1 w-64 rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
               {suggestions.map((t) => (
