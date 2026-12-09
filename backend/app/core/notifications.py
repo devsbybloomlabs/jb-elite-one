@@ -35,7 +35,7 @@ async def resolve(user_ids: list[str] | None = None, roles: list[str] | None = N
     if not ors:
         return []
     q["$or"] = ors
-    return await db.users.find(q, {"_id": 1, "email": 1, "name": 1}).to_list(1000)
+    return await db.users.find(q, {"_id": 1, "email": 1, "name": 1, "prefs.notify": 1}).to_list(1000)
 
 
 async def notify(
@@ -57,13 +57,14 @@ async def notify(
     if "push" not in chans and entity and entity in await _push_entities():  # MOB-04: these always reach the phone
         chans.append("push")
     for r in recipients:
+        mine = [c for c in chans if ((((r.get("prefs") or {}).get("notify") or {}).get(tier) or {}).get(c, True))]  # P15: their own choices
         await db.notifications.insert_one({
             "_id": new_id("ntf"), "user_id": r["_id"], "tier": tier, "title": title, "body": body, "link": link,
-            "entity": entity, "entity_id": entity_id, "channels": chans, "read": False, "created_at": now(),
+            "entity": entity, "entity_id": entity_id, "channels": mine, "read": False, "created_at": now(),
         })
-        if "email" in chans and r.get("email"):
+        if "email" in mine and r.get("email"):
             await send_email(r["email"], f"[{tier.upper()}] {title}" if tier != "standard" else title, body,
                              {"link": link})
-        if "push" in chans:
+        if "push" in mine:
             await send_push(r["_id"], title, body, {"link": link})
     return len(recipients)

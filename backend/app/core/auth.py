@@ -1,6 +1,6 @@
 """Request authentication. `current_user` is the dependency every protected route uses."""
 
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 import jwt
 from fastapi import Depends, HTTPException, Request
@@ -44,7 +44,15 @@ async def _load(request: Request) -> dict:
         raise HTTPException(401, "Session revoked")
     if user.get("kind") == "customer":  # customer portal users never reach staff routes (CSX-01)
         raise HTTPException(403, "Customer accounts sign in at the customer portal")
+    sid = data.get("sid")
+    if sid:  # a signed-in device: removing it from Account and security ends that token (older tokens carry no sid)
+        sess = await db.auth_sessions.find_one({"_id": sid, "user_id": user["_id"]}, {"last_seen": 1})
+        if not sess:
+            raise HTTPException(401, "Session revoked")
+        if (now() - sess["last_seen"].replace(tzinfo=timezone.utc)).total_seconds() > 300:
+            await db.auth_sessions.update_one({"_id": sid}, {"$set": {"last_seen": now()}})
     request.state.user = user
+    request.state.sid = sid
     return user
 
 

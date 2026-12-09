@@ -3,13 +3,13 @@ from datetime import timedelta
 import jwt
 import pyotp
 import segno
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core import audit, config
 from app.core.auth import check_login_lock, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
 from app.core.db import db
-from app.core.ids import now
+from app.core.ids import new_id, now
 from app.core.security import decrypt, encrypt, hash_password, make_token, read_token, verify_password
 from app.seed.org import DEMO_ACCOUNTS
 
@@ -36,14 +36,43 @@ class PasswordIn(BaseModel):
     new_password: str
 
 
-def _access(user: dict, mfa: bool) -> str:
-    return make_token(user["_id"], "access", config.ACCESS_TOKEN_HOURS * 60, mfa=mfa, tv=user.get("token_version", 0))
+def _access(user: dict, mfa: bool, sid: str | None = None) -> str:
+    extra = {"sid": sid} if sid else {}
+    return make_token(user["_id"], "access", config.ACCESS_TOKEN_HOURS * 60, mfa=mfa, tv=user.get("token_version", 0), **extra)
 
 
-async def _session(user: dict, mfa: bool) -> dict:
+def _device_label(ua: str) -> str:
+    """A short, human name for a browser: 'Safari on iPhone'."""
+    u = ua or ""
+    os_ = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+                               ("Macintosh", "Mac"), ("Mac OS", "Mac"), ("CrOS", "Chromebook"), ("Linux", "Linux")) if k in u), "")
+    br = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("CriOS", "Chrome"), ("FxiOS", "Firefox"), ("Firefox", "Firefox"),
+                              ("Chrome", "Chrome"), ("Safari", "Safari")) if k in u), "")
+    if br and os_:
+        return f"{br} on {os_}"
+    return br or os_ or "Unknown device"
+
+
+async def _open_session(user: dict, request: Request | None, sid: str | None = None) -> str:
+    """Record this sign-in so the person can see it under Account and security and end it from another device."""
+    sid = sid or new_id("ses")
+    ua = (request.headers.get("user-agent", "") if request else "")[:300]
+    ip = (request.client.host if request and request.client else None)
+    t = now()
+    await db.auth_sessions.update_one(
+        {"_id": sid}, {"$set": {"user_id": user["_id"], "device": _device_label(ua), "ua": ua, "ip": ip, "last_seen": t},
+                       "$setOnInsert": {"created_at": t}}, upsert=True)
+    old = [s["_id"] async for s in db.auth_sessions.find({"user_id": user["_id"]}, {"_id": 1}).sort("last_seen", -1).skip(20)]
+    if old:
+        await db.auth_sessions.delete_many({"_id": {"$in": old}})
+    return sid
+
+
+async def _session(user: dict, mfa: bool, request: Request | None = None) -> dict:
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_login_at": now()}})
+    sid = await _open_session(user, request)
     return {
-        "access_token": _access(user, mfa),
+        "access_token": _access(user, mfa, sid),
         "user": public_user(user),
         "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
     }
@@ -60,7 +89,7 @@ def _totp_ok(secret_enc: str | None, code: str) -> bool:
 
 
 @router.post("/login")
-async def login(body: LoginIn):
+async def login(body: LoginIn, request: Request):
     email = body.email.strip().lower()
     await check_login_lock(email)
     user = await db.users.find_one({"email": email, "kind": {"$ne": "customer"}})  # customers use /portal/login
@@ -72,11 +101,11 @@ async def login(body: LoginIn):
         return {"mfa_required": True, "mfa_token": make_token(user["_id"], "mfa_pending", 5)}
     await record_login_attempt(email, True)
     await audit.log(user, "auth.login", "user", user["_id"])
-    return await _session(user, mfa=False)
+    return await _session(user, mfa=False, request=request)
 
 
 @router.post("/mfa/verify")
-async def mfa_verify(body: MfaVerifyIn):
+async def mfa_verify(body: MfaVerifyIn, request: Request):
     try:
         data = read_token(body.mfa_token, "mfa_pending")
     except jwt.PyJWTError:
@@ -91,7 +120,7 @@ async def mfa_verify(body: MfaVerifyIn):
         raise HTTPException(401, "Wrong code")
     await record_login_attempt(user["email"], True)
     await audit.log(user, "auth.login", "user", user["_id"], meta={"mfa": True})
-    return await _session(user, mfa=True)
+    return await _session(user, mfa=True, request=request)
 
 
 @router.get("/me")
@@ -103,15 +132,20 @@ class PrefsIn(BaseModel):
     theme: str | None = Field(None, pattern="^(system|light|dark)$")
     ceo_view: str | None = Field(None, pattern="^(simplified|full)$")  # P14B: the CEO dashboard's Simplified or Full view
     tour_done: str | None = Field(None, max_length=8)  # P14F: set once the guided tour was taken or dismissed
+    notify: dict[str, dict[str, bool]] | None = None  # P15: {tier: {email: bool, push: bool}}; in-app is always on
 
 
 @router.patch("/me/prefs")
 async def set_prefs(body: PrefsIn, user: dict = Depends(current_user_allow_setup)):
     """Personal display choices that follow the person across devices (P11.1: light or dark theme)."""
-    changes = {f"prefs.{k}": v for k, v in body.model_dump(exclude_none=True).items()}
+    given = body.model_dump(exclude_none=True)
+    if "notify" in given:
+        given["notify"] = {t: {c: bool(v) for c, v in ch.items() if c in ("email", "push")}
+                           for t, ch in given["notify"].items() if t in ("admin", "urgent", "standard")}
+    changes = {f"prefs.{k}": v for k, v in given.items()}
     if changes:
         await db.users.update_one({"_id": user["_id"]}, {"$set": changes})
-    return {"prefs": {**(user.get("prefs") or {}), **body.model_dump(exclude_none=True)}}
+    return {"prefs": {**(user.get("prefs") or {}), **given}}
 
 
 @router.post("/mfa/setup")
@@ -130,7 +164,7 @@ async def mfa_setup(user: dict = Depends(current_user_allow_setup)):
 
 
 @router.post("/mfa/enable")
-async def mfa_enable(body: CodeIn, user: dict = Depends(current_user_allow_setup)):
+async def mfa_enable(body: CodeIn, request: Request, user: dict = Depends(current_user_allow_setup)):
     if not _totp_ok(user.get("mfa_pending_secret_enc"), body.code):
         raise HTTPException(400, "Wrong code. Check the time on your phone and try again.")
     await db.users.update_one(
@@ -139,7 +173,7 @@ async def mfa_enable(body: CodeIn, user: dict = Depends(current_user_allow_setup
     )
     user = await db.users.find_one({"_id": user["_id"]})
     await audit.log(user, "auth.mfa_enabled", "user", user["_id"])
-    return await _session(user, mfa=True)
+    return await _session(user, mfa=True, request=request)
 
 
 @router.post("/mfa/disable")
@@ -153,8 +187,15 @@ async def mfa_disable(body: CodeIn, user: dict = Depends(current_user_allow_setu
     return {"ok": True}
 
 
+async def _keep_only_this_device(user: dict, request: Request) -> str:
+    """After a token_version bump every older token is dead; keep (or start) a record for the device that asked."""
+    keep = getattr(request.state, "sid", None) or None
+    await db.auth_sessions.delete_many({"user_id": user["_id"], "_id": {"$ne": keep}})
+    return await _open_session(user, request, keep)
+
+
 @router.post("/password")
-async def change_password(body: PasswordIn, user: dict = Depends(current_user_allow_setup)):
+async def change_password(body: PasswordIn, request: Request, user: dict = Depends(current_user_allow_setup)):
     if not verify_password(body.current_password, user.get("password_hash")):
         raise HTTPException(400, "Current password is wrong")
     if len(body.new_password) < 10:
@@ -165,7 +206,8 @@ async def change_password(body: PasswordIn, user: dict = Depends(current_user_al
     )
     user = await db.users.find_one({"_id": user["_id"]})
     await audit.log(user, "auth.password_changed", "user", user["_id"])
-    return {"access_token": _access(user, mfa=bool(user.get("mfa_enabled")))}
+    sid = await _keep_only_this_device(user, request)
+    return {"access_token": _access(user, mfa=bool(user.get("mfa_enabled")), sid=sid)}
 
 
 class DemoIn(BaseModel):
@@ -193,7 +235,7 @@ async def demo_users():
 
 
 @router.post("/demo-login")
-async def demo_login(body: DemoIn):
+async def demo_login(body: DemoIn, request: Request):
     _demo_enabled()
     if body.user_id not in DEMO_ACCOUNTS:
         raise HTTPException(403, "Not a demo account")
@@ -201,4 +243,69 @@ async def demo_login(body: DemoIn):
     if not user:
         raise HTTPException(404, "Demo account not found")
     await audit.log(user, "auth.demo_login", "user", user["_id"])
-    return await _session(user, mfa=bool(user.get("mfa_enabled")))
+    return await _session(user, mfa=bool(user.get("mfa_enabled")), request=request)
+
+
+# ---------- Account and security (P15): profile, sessions, notification choices ----------
+
+PHOTO_MAX = 180_000  # characters of a data URL; the page shrinks the picture to 256 px first
+
+
+class ProfileIn(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    phone: str | None = Field(None, max_length=40)
+    photo: str | None = Field(None, max_length=PHOTO_MAX)  # a small image as a data URL; "" removes it
+
+
+@router.patch("/me/profile")
+async def set_profile(body: ProfileIn, user: dict = Depends(current_user_allow_setup)):
+    sets: dict = {}
+    if body.name is not None:
+        sets["name"] = body.name.strip()
+    if body.phone is not None:
+        sets["phone"] = body.phone.strip()
+    if body.photo is not None:
+        if body.photo and not body.photo.startswith("data:image/"):
+            raise HTTPException(422, "That file is not a picture")
+        sets["photo"] = body.photo
+    if sets:
+        await db.users.update_one({"_id": user["_id"]}, {"$set": sets})
+        await audit.log(user, "auth.profile_changed", "user", user["_id"], meta={"fields": sorted(sets)})
+    return {"user": public_user(await db.users.find_one({"_id": user["_id"]}))}
+
+
+@router.get("/sessions")
+async def my_sessions(request: Request, user: dict = Depends(current_user_allow_setup)):
+    cur = getattr(request.state, "sid", None)
+    items = [{"id": s["_id"], "device": s.get("device") or "Unknown device", "ip": s.get("ip"),
+              "created_at": s.get("created_at"), "last_seen": s.get("last_seen"), "current": s["_id"] == cur}
+             async for s in db.auth_sessions.find({"user_id": user["_id"]}).sort("last_seen", -1)]
+    return {"items": items}
+
+
+@router.delete("/sessions/{sid}")
+async def end_session(sid: str, user: dict = Depends(current_user_allow_setup)):
+    r = await db.auth_sessions.delete_one({"_id": sid, "user_id": user["_id"]})
+    if not r.deleted_count:
+        raise HTTPException(404, "That sign-in is already gone")
+    await audit.log(user, "auth.session_ended", "user", user["_id"])
+    return {"ok": True}
+
+
+@router.post("/sessions/end-others")
+async def end_other_sessions(request: Request, user: dict = Depends(current_user_allow_setup)):
+    """Sign out everywhere except this device: older tokens (with or without a device record) stop working."""
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"token_version": 1}})
+    user = await db.users.find_one({"_id": user["_id"]})
+    sid = await _keep_only_this_device(user, request)
+    await audit.log(user, "auth.sessions_ended", "user", user["_id"], meta={"scope": "others"})
+    return {"access_token": _access(user, mfa=bool(user.get("mfa_enabled")), sid=sid)}
+
+
+@router.post("/sessions/end-all")
+async def end_all_sessions(user: dict = Depends(current_user_allow_setup)):
+    """Sign out everywhere, this device included."""
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"token_version": 1}})
+    await db.auth_sessions.delete_many({"user_id": user["_id"]})
+    await audit.log(user, "auth.sessions_ended", "user", user["_id"], meta={"scope": "all"})
+    return {"ok": True}
