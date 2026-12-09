@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/
 import { activityFileUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
+import { offlineNote } from "@/lib/offline";
 import { Attachments, Avatar, Comments, Reactions, Report, TagText, WhereMap, tagHref, useLiveCount, whenShort } from "@/components/feed/StoryCard";
 import ItineraryRows, { useItinerary } from "@/components/feed/ItineraryRows";
 import PlaceButton, { LocationDialog } from "@/components/PlaceButton";
@@ -88,6 +89,7 @@ export default function PhonePost({ post }) {
             <span aria-hidden>·</span>
             <span title={seeLabel} className="inline-flex shrink-0"><SeeIcon size={13} aria-label={seeLabel} /></span>
           </p>
+        {post.offline && <p data-testid="offline-note" className="mt-0.5 text-[12.5px] text-white/45">{offlineNote(post)}</p>}
         </div>
         <Menu post={post} onMap={() => setMap(true)} />
       </header>

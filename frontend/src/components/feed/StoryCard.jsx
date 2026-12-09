@@ -10,6 +10,7 @@ import { fmtDateTime, timeAgo } from "@/lib/format";
 import PlaceButton, { PlacePreview } from "@/components/PlaceButton";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
 import { useAuth } from "@/lib/auth";
+import { isNetworkError, offlineNote, removeItem, retryItem, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import { useLive } from "@/lib/live";
 import { useAvatarUrl } from "@/lib/avatars";
 
@@ -117,6 +118,13 @@ export function Comments({ post, onCount }) {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const { user } = useAuth();
+  const queued = usePending("comment").filter((it) => it.local?.post_id === post.id);
+  // P20: a delivered comment replaces its waiting copy
+  useSentRefresh("comment", (e) => {
+    const c = e.data;
+    if (e.item.local?.post_id === post.id && c?.id) setItems((xs) => [...(xs || []).filter((x) => x.id !== c.id), c]);
+  });
   useEffect(() => {
     let live = true;
     api.get(`/activity/posts/${post.id}/comments`)
@@ -124,7 +132,7 @@ export function Comments({ post, onCount }) {
         const fresh = r.data.items;  // keep a comment just sent if the list answered before it was saved
         return [...fresh, ...(xs || []).filter((x) => !fresh.some((f) => f.id === x.id))];
       }))
-      .catch((e) => live && setError(errorText(e)));
+      .catch((e) => live && setError(isNetworkError(e) ? "You are offline. Earlier comments load when you are back online." : errorText(e)));
     return () => { live = false; };
   }, [post.id]);
   const send = async (e, quicktag) => {
@@ -132,10 +140,12 @@ export function Comments({ post, onCount }) {
     if (!body.trim() && !quicktag) return;
     setBusy(true);
     try {
-      const c = (await api.post(`/activity/posts/${post.id}/comments`, { body, quicktag })).data;
-      setItems((xs) => [...(xs || []).filter((x) => x.id !== c.id), c]);
+      const r = await sendOrQueue({ label: "Comment", path: `/activity/posts/${post.id}/comments`, form: { body, quicktag }, kind: "comment",
+        local: { post_id: post.id, body, quicktag, author: { id: user?.id, name: user?.name } } });
+      if (r.conflict) setError(r.conflict);
+      else if (r.data?.id) setItems((xs) => [...(xs || []).filter((x) => x.id !== r.data.id), r.data]);
       setBody("");
-      onCount(1);
+      if (!r.conflict) onCount(1);
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
   return (
@@ -146,8 +156,25 @@ export function Comments({ post, onCount }) {
           <Avatar name={c.author?.name} size={28} userId={c.author?.id} />
           <div className="min-w-0">
             <p className="text-[13px]"><span className="font-semibold text-white">{c.author?.name}</span> <span className="text-white/45">{timeAgo(c.at)}</span></p>
+            {c.offline && <p className="text-[12px] text-white/40">{offlineNote(c)}</p>}
             {c.quicktag && <span className="mr-2 inline-block rounded-full bg-jb/15 px-2.5 py-0.5 text-[13px] font-semibold text-jb-soft">{c.quicktag}</span>}
             <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={c.body} /></p>
+          </div>
+        </div>
+      ))}
+      {queued.map((it) => (
+        <div key={it.id} data-testid="pending-comment" className="flex gap-2.5 opacity-80">
+          <Avatar name={it.local.author?.name} size={28} userId={it.local.author?.id} />
+          <div className="min-w-0">
+            <p className="text-[13px]"><span className="font-semibold text-white">{it.local.author?.name}</span>{" "}
+              <span className={it.status === "failed" ? "text-red-300" : "text-amber-300"}>{it.status === "failed" ? "Not accepted" : "Waiting to send"}</span></p>
+            {it.local.quicktag && <span className="mr-2 inline-block rounded-full bg-jb/15 px-2.5 py-0.5 text-[13px] font-semibold text-jb-soft">{it.local.quicktag}</span>}
+            <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={it.local.body} /></p>
+            {it.status === "failed" && (
+              <p className="mt-1 text-[13px] text-red-300">{it.reason}{" "}
+                <button type="button" onClick={() => retryItem(it.id)} className="min-h-11 font-semibold underline">Retry</button>{" "}
+                <button type="button" onClick={() => removeItem(it.id)} className="min-h-11 font-semibold underline">Remove</button></p>
+            )}
           </div>
         </div>
       ))}
@@ -177,14 +204,18 @@ export function Reactions({ post, large = false }) {
   const [counts, setCounts] = useState(post.reactions || {});
   const [mine, setMine] = useState(post.my_reactions || []);
   useLive("reaction", (e) => { if (e.post_id === post.id && e.reactions) setCounts(e.reactions); });  // P18A: others' reactions show at once
+  useSentRefresh("reaction", (e) => { if (e.item.local?.post_id === post.id && e.data?.reactions) setCounts(e.data.reactions); });
   const toggle = async (type) => {
     const on = !mine.includes(type);
     setMine((m) => (on ? [...m, type] : m.filter((t) => t !== type)));
     setCounts((c) => ({ ...c, [type]: Math.max(0, (c[type] || 0) + (on ? 1 : -1)) }));
     try {
-      const r = (await api.post(`/activity/posts/${post.id}/reactions`, { type })).data;
-      setCounts(r.reactions);
-      setMine((m) => (r.on ? [...new Set([...m, type])] : m.filter((t) => t !== type)));
+      // offline it stays as tapped (and sends later, in order); online the server's count and state win
+      const r = (await sendOrQueue({ label: "Reaction", path: `/activity/posts/${post.id}/reactions`, form: { type }, kind: "reaction", local: { post_id: post.id, type } })).data;
+      if (r?.reactions) {
+        setCounts(r.reactions);
+        setMine((m) => (r.on ? [...new Set([...m, type])] : m.filter((t) => t !== type)));
+      }
     } catch { setMine((m) => (on ? m.filter((t) => t !== type) : [...m, type])); }
   };
   return (
@@ -250,6 +281,7 @@ export default function StoryCard({ post }) {
             <span aria-hidden>·</span>
             <span title={seeLabel} className="inline-flex items-center"><SeeIcon size={13} aria-label={seeLabel} /></span>
           </p>
+        {post.offline && <p data-testid="offline-note" className="mt-0.5 text-[12.5px] text-white/45">{offlineNote(post)}</p>}
         </div>
       </header>
 
