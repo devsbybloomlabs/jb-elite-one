@@ -81,7 +81,8 @@ test.describe("P6 service", () => {
       await dlg.getByLabel("Reason").fill("Customer asked for this engineer");
       await dlg.getByRole("button", { name: "Assign anyway" }).click();
     }
-    await expect(page.getByText(`Assigned to ${pick.name}`)).toBeVisible();
+    // the ticket's own line (the toast says the same words, so match the line that stays)
+    await expect(page.getByText(/Pick someone else below to reassign/)).toContainText(`Assigned to ${pick.name}`);
     await expect(page.getByText("assigned", { exact: true }).first()).toBeVisible();
     expect((await mgr.get(`/service/tickets/${t.id}`)).body.assigned_to.id).toBe(pick.user_id);
   });

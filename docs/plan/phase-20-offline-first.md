@@ -23,3 +23,15 @@ Server (one helper, `backend/app/core/offline.py`):
 Client display:
 - A record with `offline` shows "Sent offline, delivered <time>" under its time.
 - Pending items (still in the outbox) show in place at once with a "Waiting to send" chip; failed or conflicted ones show the reason and Retry / Remove.
+
+## Status (2026-12-10)
+
+Built and tested end to end on the web: see [the test write-up](../qa/p20-offline-test-2026-12-10.md). Two PRs: `p20-offline-backend` (merge first) and `p20-offline-web`.
+
+- [x] Contract: `captured_at`, `core/offline.py` `when()`, rule `offline_sync`, `offline_review` queue item
+- [x] Clock in and out, posts and reports, comments, reactions, tasks and itinerary items, visit check-in and check-out, work order check-in and after-work report, expense claim with receipt photo
+- [x] `/api/sync/batch` kinds `reaction`, `task_done`, `visit_check_in`, `visit_check_out`, `wo_check_in`
+- [x] Web: shown at once with "Waiting to send", "Sent offline, delivered" once it arrives, outbox sheet, refusals in plain words
+- [ ] Mobile (Expo) outbox follows the same contract (next mobile release)
+
+Change from the contract above, for pay safety: attendance does not "still land" in two cases. An offline clock-in earlier than the recorded one never replaces it, and a clock-in or clock-out for an earlier day is never written. Both are kept as a conflict for HR, who adds the time by hand if it is right. A clock-in that is only on time because of its offline time is written but flagged `offline_on_time` for HR.
