@@ -66,7 +66,7 @@ async def post(kind: str, *, user: dict, module: str, company_id: str | None, bo
                title: str | None = None, customer: dict | None = None, geo: dict | None = None,
                refs: list[dict] | None = None, tags: list[dict] | None = None, mentions: list[dict] | None = None,
                visibility: str | None = None, attachments: list[dict] | None = None, report: dict | None = None,
-               via: str = "web", key: str | None = None, at=None) -> dict | None:
+               via: str = "web", key: str | None = None, at=None, offline: dict | None = None) -> dict | None:
     """Write one post. `key` makes it idempotent (a hook or backfill run twice posts once). Never raises."""
     try:
         if kind not in KINDS:
@@ -88,6 +88,8 @@ async def post(kind: str, *, user: dict, module: str, company_id: str | None, bo
                "report": report, "via": via if via in {"web", "android", "ios"} else "web", "comment_count": 0}
         if key:
             doc["key"] = key
+        if offline:  # P20: done offline; the feed says "Sent offline, delivered ..."
+            doc["offline"] = offline
         await db.activity.insert_one(doc)
         announce("post", doc["_id"], actor_id=doc["actor"]["id"], kind=kind)
         return doc

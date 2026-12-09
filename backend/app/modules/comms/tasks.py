@@ -131,7 +131,7 @@ async def complete(task: dict, user: dict, occ) -> dict:
     await audit.log(user, "task.done", "task", tid, company_id=task.get("company_id"))
     cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
     await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
-                        title=f"Completed: {task['title']}", customer=cust, at=t,
+                        title=f"Completed: {task['title']}", customer=cust, at=t, offline=occ.stamp(),
                         refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
                         key=f"task_done:{tid}")
     await offline.review(occ, user, module="comms", entity="task", entity_id=tid,

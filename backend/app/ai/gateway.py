@@ -27,6 +27,9 @@ ALWAYS_HUMAN = {
 MODES = ("auto", "human_required")
 DEFAULT_THRESHOLD = 0.8
 
+# queue items a person raises for another person to check (no AI involved): worded as a check, not an AI proposal
+PERSON_CHECKS = {"offline_review"}
+
 DEFAULT_MATRIX = {
     # AI-08 routine work the AI may do alone when confident
     "send_reminder": {"label": "Routine reminders", "mode": "auto", "route_to_role": "sales_manager"},
@@ -72,7 +75,7 @@ DEFAULT_MATRIX = {
     "clockin_face_check": {"label": "Clock-in photo does not match the profile photo", "mode": "human_required",
                            "route_to_role": "hr_officer"},
     # P20 offline first: a field action sent very late, or that no longer fit, is kept and shown to a reviewer
-    "offline_review": {"label": "Field action sent late or in conflict (done offline)", "mode": "human_required",
+    "offline_review": {"label": "Something done offline", "mode": "human_required",
                        "route_to_role": "sales_manager"},
     # AI-07 locked
     **{k: {"label": v, "mode": "human_required", "route_to_role": "ceo" if k != "journal_adjustment" else "finance_manager",
@@ -176,7 +179,8 @@ async def decide(action: str, *, confidence: float | None, proposed: Any, contex
             "created_at": now(),
         }
         await db.ai_reviews.insert_one(item)
-        await notify(title=f"AI needs your review: {cfg.get('label', action)}", body=f"{summary}\n{reason}".strip(),
+        head = "Needs a look" if action in PERSON_CHECKS else "AI needs your review"
+        await notify(title=f"{head}: {cfg.get('label', action)}", body=f"{summary}\n{reason}".strip(),
                      tier="urgent" if action in ALWAYS_HUMAN else "standard",
                      user_ids=[person] if person else None, roles=None if person else [role],
                      link=f"/ai/reviews/{item['_id']}", entity="ai_review", entity_id=item["_id"])

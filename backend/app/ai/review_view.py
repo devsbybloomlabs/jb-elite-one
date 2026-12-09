@@ -461,16 +461,37 @@ async def _p_clockin_face_check(r, p, ctx):
     }
 
 
+OFFLINE_WHAT = {"attendance": "Clock-in or clock-out", "activity": "Post", "story": "Post", "comment": "Comment",
+                "reaction": "Reaction", "task": "Task ticked done", "visit": "Customer visit", "work_order": "Work order check-in",
+                "service_report": "After-work report", "expense_claim": "Expense claim"}
+
+
+def _local(t) -> str | None:
+    """A stored UTC time in Manila time with its day ("Wed 9 Dec, 1:09 AM")."""
+    if not t:
+        return None
+    from datetime import datetime, timezone
+    from app.core.dates import TZ
+    d = t if isinstance(t, datetime) else datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+    d = (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).astimezone(TZ)
+    return d.strftime("%a %-d %b, %-I:%M %p")
+
+
 async def _p_offline_review(r, p, ctx):
-    """P20: a field action done offline that arrived very late or no longer fit. It is already kept; this is a look."""
-    rows = _clean([_row("Who", ctx.get("user_name")), _row("What", (ctx.get("entity") or "").replace("_", " ")),
-                   _row("Done at", str(ctx["captured_at"])[:16] if ctx.get("captured_at") else None),
-                   _row("Reached the server", str(ctx["received_at"])[:16] if ctx.get("received_at") else None),
-                   _row("Why it is here", "; ".join(r.get("reasons") or []) or None),
-                   _row("Conflict", ctx.get("conflict"))])
-    return {"title": r.get("summary") or "A field action sent late", "proposal": {"kind": "fields", "label": "What happened", "rows": rows},
-            "editable": None, "sources": [], "on_approve": "Marked as checked. The record stays as it is.",
-            "on_reject": "Marked as not accepted. Correct the record by hand if it is wrong."}
+    """P20: something done offline that arrived very late, no longer fit, or changes pay. It is already kept (or held
+    as a note); this is a person's check, not an AI proposal."""
+    entity = ctx.get("entity") or ""
+    rows = _clean([_row("Who", ctx.get("user_name")), _row("What", OFFLINE_WHAT.get(entity, entity.replace("_", " ").capitalize() or None)),
+                   _row("Done at", _local(ctx.get("captured_at"))),
+                   _row("Reached the server", _local(ctx.get("received_at")))])
+    link = ctx.get("link")
+    src = [{"type": entity or "record", "id": ctx.get("entity_id"), "kind": OFFLINE_WHAT.get(entity, "Record"),
+            "label": "Open the record", "detail": ctx.get("user_name") or "", "link": link}] if link else []
+    return {"title": r.get("summary") or "Something done offline needs a look", "framing": "check",
+            "proposal": {"kind": "fields", "label": "What happened", "rows": rows},
+            "editable": None, "sources": src,
+            "on_approve": "Marked as checked. The record stays as it is.",
+            "on_reject": "Marked as not right. Correct the record by hand from the link above."}
 
 
 async def _p_always_human(r, p, ctx):
@@ -563,6 +584,7 @@ async def present(item: dict) -> dict:
         "confidence": item.get("confidence"),
         "threshold": item.get("threshold"),
         "editable": v.get("editable") if "editable" in v else ({"field": "json", "label": "Edit the proposal"} if p is not None else None),
+        "framing": v.get("framing") or "ai",  # "check": a person's check (P20 offline items), not an AI proposal
         "on_approve": v.get("on_approve") or "The AI's proposal goes ahead as shown.",
         "on_reject": v.get("on_reject") or "Nothing happens. Your decision is logged.",
     }

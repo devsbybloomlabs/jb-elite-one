@@ -125,6 +125,19 @@ async def _run(item: Item, user: dict) -> dict:
     raise HTTPException(422, f"Unknown kind {item.kind}")
 
 
+def _say(detail) -> str:
+    """A refusal in words for the phone's outbox (never a raw validation report)."""
+    if isinstance(detail, str):
+        return detail
+    if isinstance(detail, dict) and isinstance(detail.get("message"), str):
+        return detail["message"]
+    if isinstance(detail, list):
+        fields = sorted({str(x.get("loc", [""])[-1]).replace("_", " ") for x in detail if isinstance(x, dict) and x.get("loc")})
+        if fields:
+            return f"Some details were missing or not valid: {', '.join(fields)}."
+    return "It could not be sent as it was. Check it and try again."
+
+
 def _result(server_id, res: dict) -> dict:
     """What the batch answers per item: the new record's id plus, when it applies, `conflict` (plain reason, the write
     was kept but did not fit) and `offline` ({captured_at, received_at, age_s, flags})."""
@@ -161,7 +174,7 @@ async def batch(body: BatchIn, user: dict = Depends(current_user)):
             out.append({"client_uuid": it.client_uuid, "status": "sent", **res})
         except HTTPException as e:  # refused: free the uuid so a corrected retry can go through
             await db.outbox_receipts.delete_one({"client_uuid": it.client_uuid})
-            out.append({"client_uuid": it.client_uuid, "status": "failed", "error": e.detail if isinstance(e.detail, str) else str(e.detail)})
+            out.append({"client_uuid": it.client_uuid, "status": "failed", "error": _say(e.detail)})
     return {"items": out, "sent": sum(o["status"] == "sent" for o in out)}
 
 

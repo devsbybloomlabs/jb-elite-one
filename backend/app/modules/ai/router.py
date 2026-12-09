@@ -21,10 +21,13 @@ def _covers(user: dict, item: dict) -> bool:
 
 @router.get("/reviews")
 async def reviews(user: dict = Depends(current_user), status: str = "open", mine: bool = True,
-                  limit: int = Query(50, ge=1, le=500)):
+                  limit: int = Query(50, ge=1, le=500), action: str | None = Query(None, pattern=r"^[a-z_]{2,60}$")):
     """Super admins may list everything; everyone else sees only reviews for them or their roles, within their
-    companies, because review context carries customer email and Teams text."""
+    companies, because review context carries customer email and Teams text. `action` narrows to one kind (e.g.
+    `offline_review`, linked from People Hub > Attendance)."""
     q: dict = {"status": status}
+    if action:
+        q["action"] = action
     if "super_admin" not in user.get("role_ids", []):
         q["$or"] = [{"assigned_to": user["_id"]}, {"assigned_to": None, "route_to_role": {"$in": user.get("role_ids", [])}},
                     {"route_to_role": {"$in": user.get("role_ids", [])}}] if not mine else \
