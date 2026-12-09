@@ -7,7 +7,11 @@ from p1_helpers import h, ok
 
 GUIDES = ["getting-started", "home-feed", "sales-crm", "field-sales", "inventory", "purchasing", "logistics", "inbox-and-tasks",
           "client-support", "finance", "expenses", "hr-payroll", "kpi-commissions", "service", "intelligence",
+<<<<<<< HEAD
           "ceo-dashboard", "marketing", "customer-portal", "mobile-app", "bir-forms", "integrations"]
+=======
+          "ceo-dashboard", "marketing", "customer-portal", "mobile-app", "ai-assistant", "integrations"]
+>>>>>>> 0856325 (test(ai): P14E e2e for Intelligence, assistants and Ace; add the Ace help guide)
 
 
 def test_list_has_every_guide_in_order():

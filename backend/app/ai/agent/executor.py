@@ -169,7 +169,8 @@ def summarize(tool: Tool, data: Any) -> str:
     rows, is_list = rows_of(data)
     noun = tool.path.strip("/").split("/")[-1].replace("-", " ").replace("_", " ")
     if isinstance(data, dict) and isinstance(data.get("answer"), str):
-        return data["answer"][:1200]
+        steps = [f"{i}. {x}" for i, x in enumerate(data.get("steps") or [], 1) if isinstance(x, str)]
+        return (data["answer"] + ("\n" + "\n".join(steps) if steps else ""))[:1500]
     if rows:
         total = data.get("total") if isinstance(data, dict) and isinstance(data.get("total"), int) else len(rows)
         lines = [f"- {row_label(r)}" for r in rows[:5]]
