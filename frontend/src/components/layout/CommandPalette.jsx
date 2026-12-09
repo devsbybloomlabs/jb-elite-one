@@ -172,7 +172,8 @@ export default function CommandPalette({ lastPaths = {} }) {
       if (ai) sections.push(["JB AI", [ai]]);
     } else {
       const acts = rank(doActions, q).slice(0, 3);
-      const pages = rank(entries, q, recent).slice(0, 14);
+      const actTo = new Set(acts.map((a) => a.to));  // a page already offered as an action is not listed twice
+      const pages = rank(entries, q, recent).filter((e) => !actTo.has(e.to)).slice(0, 14);
       if (acts.length) sections.push(["Do something", acts.map((e) => toItem(e))]);
       if (pages.length) sections.push(["Pages", pages.map((e) => toItem(e, e.group === "Modules" ? { to: lastPaths[e.module] || e.to } : {}))]);
       if (customers.length) sections.push(["Customers", customers.map((c) => ({ key: `c-${c.code}`, title: c.name, sub: c.code, to: `/sales/customers/${c.code}`, Icon: Users }))]);
