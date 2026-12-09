@@ -163,6 +163,15 @@ const M = {
   ],
 };
 
+/** The title a module's section tab goes by ("/expenses/approvals" -> "Approvals and team"), for the breadcrumb. */
+export function pageTitle(path) {
+  for (const items of Object.values(M)) {
+    const hit = items.find(([to]) => to === path);
+    if (hit) return hit[1];
+  }
+  return "";
+}
+
 // Pages that belong to nobody's module: always available.
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
