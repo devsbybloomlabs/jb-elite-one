@@ -506,3 +506,12 @@ Decisions that shaped JB Elite One, oldest first. Dates come from the git histor
 - Decision: Freeze feature merges from Dec 19. After go-live, weekly reconciliation per department until JB Elite confirms Full Transition in writing, no later than Jun 21, 2027.
 - Consequences: Demo logins must be off and real users created before opening access.
 - Source: docs/runbook.md sections 6 and 8
+
+### D-051 React Bits components adapted in the app, with a Motion and effects setting
+
+- Status: Accepted
+- Context: The P21 review asked for richer motion and glass across the staff app without making it slower on older phones or harder to use with reduced motion.
+- Decision: Port 17 React Bits components into `frontend/src/components/ui/motion/` (each keeps an "after React Bits' X" header, uses lucide icons, theme classes and the JB blue accent, and has native roles and a full keyboard path). React Bits is licensed MIT with the Commons Clause: we may use and adapt the components inside JB Elite One, but may not sell the components themselves as a product. Add one Motion and effects setting (Auto, Full, Light, Off) that every animation and the glass follow.
+- Consequences: The `motion` library stays out of the main bundle; canvases load lazily and only at Full. Backgrounds are limited by the PLACEHOLDER rule `appearance_backgrounds` until the client says who should get them.
+- Source: docs/plan/P21-role-first-screens.md (H1); docs/handbook/developer/frontend.md "Motion and effects"
+

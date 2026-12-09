@@ -84,9 +84,9 @@ Stack: React 19, react-router-dom 7, Tailwind 3.4, CRA built with craco (`yarn s
 
 ## Motion components
 
-Animated pieces live in `components/ui/motion/` (adapted from Aceternity UI and React Bits to the JB theme: `white`/`ink-*` classes, one accent in JB blue). Every one renders its end state under `prefers-reduced-motion`, keeps existing test ids and accessible names, and stays under about 600 ms unless it is ambient. Their CSS is in `index.css` (look for the component name). Only `MultiStepLoader` uses the `motion` library, so it loads as its own chunk on the pages that run long jobs; everything else is CSS and a few lines of JS.
+Animated pieces live in `components/ui/motion/` (adapted from Aceternity UI and React Bits to the JB theme: `white`/`ink-*` classes, one accent in JB blue). Every one reads `useEffects()` (`lib/effects.js`, see "Motion and effects" below) and renders its end state at Light and Off (Auto turns Light when the OS asks for reduced motion), keeps existing test ids and accessible names, and stays under about 600 ms unless it is ambient. Their CSS is in `index.css` (look for the component name). Only `MultiStepLoader` uses the `motion` library, so it loads as its own chunk on the pages that run long jobs; everything else is CSS and a few lines of JS.
 
-| Component | What it does | Where | Reduced motion |
+| Component | What it does | Where | Light and Off |
 |---|---|---|---|
 | `TabRow` (`useTabSlide`, `TabPill`) | One pill slides to the open tab; fades the edge that still has tabs past it; scrolls the open tab into view | Every tab row: `SectionTabs`, Radix `TabsList`, Control Room, Treasury, Tax forms, statements, ledger, AI reviews, tag pages, portal | Pill jumps, no slide |
 | `Button` `state` + `StatefulButton`, `useTick` | Busy spinner in place of the label, then a drawn tick (`StateTick`) | Approve and Reject on the Sign-off Desk, Submit claim, File report, clock card and row after a clock change, JB AI "Done" | Tick shows without drawing |
@@ -108,6 +108,35 @@ Animated pieces live in `components/ui/motion/` (adapted from Aceternity UI and 
 | `useEdgeFade` | Mask fade at the scroll edge that has more under it | Phone bottom sheet (`AdaptiveSheet`) | Same |
 | `AuroraBackdrop` | Slow JB blue aurora, CSS only; still on phones, reduced motion and Save-Data | Sign-in page | Still |
 | `Box spring` (`feed/ItineraryRows.jsx`) | A ticked task box springs and the tick draws | Home itinerary rows | No spring |
+| `RubberSegment` (after React Bits) | 2 to 4 option radio group whose thumb stretches as it moves | Settings > Appearance (Theme, Motion and effects, Menu, Background) | Thumb jumps |
+| `SquishSwitch` (after React Bits) | Switch whose knob squashes on toggle; `role="switch"`, `data-state` | Every shadcn `Switch` (`shadcn/switch.jsx` re-exports it) | No squash |
+| `GlideSelect` (after React Bits) | Listbox select in a glass menu with a gliding highlight; typeahead, Home/End | `NativeSelect` on desktop (hover + fine pointer) for 12 options or fewer; phones keep the native picker | Menu appears, no pop |
+| `StatusMark` | Pending / running / done / failed ring with a drawn tick or cross | Ready for P21 H2 (not on a page yet) | No spin, tick already drawn |
+| `LatticeLoader` | 3x3 dot loader with a running clock, then "Done in 2.4 s" | Ready for P21 H2 (not on a page yet) | Cells still |
+| `FuseButton` | Commit with a 6 s burning edge to Undo; commits on time-out or tab close | Ready for P21 H2 (not on a page yet) | "Undo (6)" countdown in words |
+| `SlideCommit` (upgraded) | Slide knob to commit; spinner while the promise runs, Done pill only when it resolves `true` | Clock card (`ClockFeedCard`), My claims, Tasks | Plain button |
+| `ThoughtLine` | JB AI "thinking" line with a ticking clock; folds into "Looked at N things, X s" | Ready for P21 H2 (not on a page yet) | Folded, no breathe |
+| `SpecularButton` | Glass primary button with a rim light that follows the pointer | Ready for P21 H2 (not on a page yet) | Solid JB blue button |
+| `SpotlightCard` | Card with a pointer-following glow | Ready for P21 H2 (not on a page yet) | No glow |
+| `StarBorder` (`MovingBorder` now renders it) | A star of light runs round the border | Wherever `MovingBorder` was (My claims empty state) | Still border |
+| `AnimatedList` | Listbox whose new rows pop in with a stagger; edge fade | Ready for P21 H2 (not on a page yet) | Rows just there |
+| `Stepper` (`Step`) | Numbered steps with slide between them, Back / Continue / Complete | Ready for P21 H2 (not on a page yet) | Swap in place |
+| `MagicBento` (`BentoCard`) | Bento grid of figure cards with glow and lazy particles on hover | Ready for P21 H2 (not on a page yet) | Plain cards |
+| `BranchedMenu` | Sections as a trunk, items as branches, a JB blue line to the open page | Sidebar Compact menu (`layout/BranchedNav.jsx`) | No grow or draw |
+| `DotGrid`, `GhostFibers` (lazy canvases, `useCanvasLoop`) | Admin backgrounds: dot grid that leans from the pointer; drifting fibers | `layout/AppBackground.jsx` behind every staff page | Not mounted below Full |
+| `GlassSurface` (`ui/glass/`) | Liquid glass: SVG displacement refraction on Chromium at Full, frosted CSS elsewhere | TopBar, BottomBar | Frosted (Light), solid (Off) |
+
+## Motion and effects (P21 H1)
+
+One reader decides how much moves: `lib/effects.js` (`useEffects()`, `effectsLevel()`, `reducedMotion()`, `motionOff()`). A person picks **Auto**, **Full**, **Light** or **Off** in Account > Settings > Appearance; it applies at once, is saved in `users.prefs.effects` and mirrored in `localStorage.jb_effects`. Auto is Light when the OS asks for reduced motion, on low-end devices (Save-Data, deviceMemory <= 2, 4 cores or fewer) or when a 2 s frame probe after load has a median frame over 24 ms (remembered in `jb_effects_probe`; skipped in automated browsers unless `jb_force_probe` is set); otherwise Full.
+
+- The level lands on `html[data-effects="full|light|off"]` before the first paint (inline script in `public/index.html`). CSS follows it: `frontend/scripts/postcss-effects.js` (wired in `craco.config.js`) copies every `@media (prefers-reduced-motion: reduce)` block under `html[data-effects=light|off]` and scopes `no-preference` blocks (so Tailwind `motion-reduce:` / `motion-safe:` follow the setting too). At Off a backstop in `index.css` sets `animation`, `transition` and `backdrop-filter` to none on everything; `document.getAnimations()` is empty (`p21-effects.spec.js` checks five modules).
+- Code never calls `matchMedia("(prefers-reduced-motion)")` itself (haptics read `osReducedMotion` because sounds and haptics are their own pref). GSAP tweens use `dur()`/`travel()` from `lib/motion.js` (0 at Off); charts pass `isAnimationActive={!reducedMotion()}`; `MultiStepLoader` wraps its tree in `MotionConfig`.
+- Glass: the `.glass` (sheets, dialogs, menus, popovers, selects, toasts, sidebar, drawer, Me, Search, JB AI) and `.glass-bar` (TopBar, BottomBar) classes read the `--glass-*` tokens in `index.css`. Full: blur (and refraction on the two bars in Chromium); Light: frosted bars only, everything else solid; Off: solid. `lib/theme.js` `syncThemeColor()` keeps `<meta name="theme-color">` matched to the bar.
+- Compact menu: `prefs.nav` (`normal|compact`), Settings > Appearance > Menu or the toggle at the sidebar foot; `layout/BranchedNav.jsx` keeps the link text, hrefs and `data-tour` ids.
+- Background: `prefs.background` (`none|dots|fibers`), offered only to roles in the PLACEHOLDER rule `appearance_backgrounds` (default `{"roles": ["super_admin"]}`; the API answers 403 otherwise and `/auth/me` returns `appearance.backgrounds`). Large screens and Full only.
+- E2E: pick from a select with `pick(page, target, value)` in `e2e/support/helpers.js`; it handles both the native select and `GlideSelect`.
+- Glass spike (headless Chrome for Testing, CDP CPU throttling): 60 fps on desktop, tablet and phone bars at 1x; 59.3 fps for the phone bars at 4x. Not yet measured on a real iPhone or Android device.
 
 ## Tests and motion notes
 
