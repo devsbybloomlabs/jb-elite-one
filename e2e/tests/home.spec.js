@@ -144,10 +144,12 @@ test.describe("P11 Home feed", () => {
     await expect(card).toBeVisible({ timeout: 20000 });
     const drag = async (stage) => {
       await settle(page);
-      await card.scrollIntoViewIfNeeded();
-      const box = await card.boundingBox();
+      // scroll both into view first, then measure: scrolling the column after measuring the card left its
+      // coordinates stale, so the drag started on empty space
       const region = page.getByRole("region", { name: stage, exact: true });
       await region.scrollIntoViewIfNeeded();
+      await card.scrollIntoViewIfNeeded();
+      const box = await card.boundingBox();
       const target = await region.boundingBox();
       await page.mouse.move(box.x + 20, box.y + 20);
       await page.mouse.down();
