@@ -52,7 +52,7 @@ export default function Breadcrumb() {
             {c.to && !last
               ? <Link to={c.to} title={c.plain || undefined} className="truncate text-white/50 transition-colors hover:text-white">{c.label}</Link>
               : <span aria-current={last ? "page" : undefined} title={c.plain || undefined} className={`truncate ${last ? "font-semibold text-white" : "text-white/50"}`}>{c.label}</span>}
-            {c.plain && <span className="hidden truncate text-[11px] text-white/35 md:inline">{c.plain}</span>}
+            {c.plain && <span className="hidden truncate text-[11px] text-white/35 md:inline">({c.plain})</span>}
           </span>
         );
       })}
