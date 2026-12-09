@@ -7,11 +7,23 @@ import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog } from "@/components/biz";
+import { FileLink, FormDialog } from "@/components/biz";
+import { fileUrl } from "@/lib/api";
+import { fmtDay, fmtRange } from "./dayText";
+import { AiVerdict, BudgetPanel, settleLabel, useCategories } from "./expenses/common";
 import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
+const STATUS_TEXT = { pending: "Pending", approved: "Approved", rejected: "Rejected", skipped: "Skipped" };
+const statusText = (s) => STATUS_TEXT[s] || (s ? s[0].toUpperCase() + s.slice(1).replace(/_/g, " ") : "");
+// FIN-24 / PLAT-35: document types in words, not the stored keys
+const TYPE_TEXT = {
+  expense: "Expense", purchase: "Purchase", payment: "Payment", discount: "Discount", journal: "Journal",
+  cash_advance: "Cash advance", leave: "Leave", overtime: "Overtime", payroll: "Payroll", commission: "Commission",
+  admin_request: "Admin request", pm_parts_quote: "PM parts quote",
+};
+export const typeText = (t) => TYPE_TEXT[t] || statusText(t);
 const NO_AMOUNT = ["leave", "overtime", "admin_request"];
 const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : NO_AMOUNT.includes(a.doc_type) ? "" : fmtMoney(a.amount_minor, a.currency));
 
@@ -20,13 +32,73 @@ function Steps({ a }) {
     <ol className="space-y-2">
       {a.steps.map((s, i) => (
         <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{s.status}</Badge>
+          <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{statusText(s.status)}</Badge>
           <span className="font-medium">{roleLabel(s.role)}</span>
           {s.decided_by && <span className="text-white/50">by {s.decided_by.name} · {fmtDateTime(s.decided_at)}</span>}
           {s.comment && <span className="text-white/60">“{s.comment}”</span>}
         </li>
       ))}
     </ol>
+  );
+}
+
+/** FIN-6/FIN-22: the request itself (leave dates and balance, overtime, admin requests), so the approver can decide
+ * from the card without opening a page their role may not reach. */
+function Facts({ doc }) {
+  const value = (f) => (f.kind === "date_range" ? fmtRange(f.start, f.end) : f.kind === "date" ? fmtDay(f.value) : f.value);
+  return (
+    <div className="rounded-xl bg-ink-900 p-3 text-sm" data-testid="approval-document">
+      <p className="font-medium">{doc.label}</p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+        {doc.facts.map((f) => (
+          <div key={f.label} className="contents">
+            <dt className="text-white/50">{f.label}</dt>
+            <dd className={f.tone === "red" ? "text-red-300" : "text-white/80"}>{value(f)}</dd>
+          </div>
+        ))}
+      </dl>
+      {doc.history && (
+        <div className="mt-3 border-t border-white/[0.06] pt-2">
+          <p className="text-xs font-medium text-white/50">{doc.history_title}</p>
+          {doc.history.length ? (
+            <ul className="mt-1 space-y-0.5 text-white/70">
+              {doc.history.map((h, i) => <li key={i}>{h.label}, {fmtRange(h.start, h.end)} ({h.days} day{h.days === 1 ? "" : "s"}, {statusText(h.status).toLowerCase()})</li>)}
+            </ul>
+          ) : <p className="mt-1 text-white/50">None</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** FIN-22: the claim behind an expense approval: receipt photo, merchant, date, AI check and budget position. */
+function ExpenseFacts({ id }) {
+  const { data: c } = useApi(`/expenses/claims/${id}`);
+  const cats = useCategories();
+  if (!c) return null;
+  const file = c.receipt?.file;
+  const image = file && /^image\//.test(file.content_type || "");
+  return (
+    <div className="space-y-3" data-testid="approval-claim">
+      <div className="flex flex-col gap-3 rounded-xl bg-ink-900 p-3 text-sm sm:flex-row">
+        {image && (
+          <a href={fileUrl(file.id)} target="_blank" rel="noreferrer" className="shrink-0">
+            <img src={fileUrl(file.id)} alt={`Receipt for ${c.number}`} className="h-40 w-full rounded-lg object-cover sm:w-32" />
+          </a>
+        )}
+        <dl className="grid flex-1 grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1.5">
+          <dt className="text-white/50">Merchant</dt><dd className="text-white/80">{c.merchant || "Not given"}</dd>
+          <dt className="text-white/50">Receipt date</dt><dd className="text-white/80">{fmtDay(c.date)}</dd>
+          <dt className="text-white/50">Category</dt><dd className="text-white/80">{cats.label(c.category)}</dd>
+          <dt className="text-white/50">Amount</dt><dd className="text-white/80">{fmtMoney(c.original?.amount_minor ?? c.amount_minor, c.original?.currency || c.currency)}</dd>
+          <dt className="text-white/50">Paid with</dt><dd className="text-white/80">{settleLabel(c.settle_via)}</dd>
+          {c.description && <><dt className="text-white/50">What for</dt><dd className="text-white/80">{c.description}</dd></>}
+          <dt className="text-white/50">Receipt</dt><dd className="text-white/80">{file ? <FileLink file={file} /> : "None attached"}</dd>
+        </dl>
+      </div>
+      <AiVerdict ai={c.ai} categoryLabel={cats.label} />
+      <BudgetPanel budget={c.budget} />
+    </div>
   );
 }
 
@@ -45,8 +117,8 @@ function Detail({ id, onDecide }) {
   return (
     <div className="card space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge>
-        <Badge>{a.doc_type.replace(/_/g, " ")}</Badge>
+        <Badge tone={STATUS_TONE[a.status]}>{statusText(a.status)}</Badge>
+        <Badge>{typeText(a.doc_type)}</Badge>
         <h2 className="text-lg font-semibold">{a.title}</h2>
         <span className="ml-auto text-lg font-bold">{amount(a)}</span>
       </div>
@@ -55,7 +127,7 @@ function Detail({ id, onDecide }) {
         <p className="text-xs text-white/40">Checked against limits as {fmtMoney(a.basis.php_amount_minor, "PHP")} at the BSP rate of {a.basis.rate_date}</p>
       )}
       <Steps a={a} />
-      {a.document && (
+      {a.document && !a.document.facts && (
         <div className="rounded-xl bg-ink-900 p-3 text-sm" data-testid="approval-document">
           <p className="font-medium">{a.document.label}</p>
           <p className="mt-1 text-white/70">
@@ -75,6 +147,8 @@ function Detail({ id, onDecide }) {
           )}
         </div>
       )}
+      {a.document?.facts && <Facts doc={a.document} />}
+      {a.doc_type === "expense" && <ExpenseFacts id={a.doc_id} />}
       {a.link && <Link className="text-sm text-jb-soft underline" to={a.link}>Open the document</Link>}
       {a.status === "pending" && a.can_decide === false && (
         <p className="border-t border-white/[0.06] pt-4 text-sm text-white/60">Waiting for {roleLabel(a.steps[a.current]?.role || "")} to decide this step.</p>
@@ -113,7 +187,7 @@ export default function Approvals() {
   const [gone, setGone] = useState(() => new Set());  // decided here and waiting out the Undo time: out of the list at once
   useEffect(() => { if (id) window.scrollTo({ top: 0, behavior: "smooth" }); }, [id]);
   const needle = q.trim().toLowerCase();
-  const rows = data?.items?.filter((x) => !gone.has(x.id) && (!needle || `${x.title} ${x.doc_type} ${x.requester?.name || ""}`.toLowerCase().includes(needle)));
+  const rows = data?.items?.filter((x) => !gone.has(x.id) && (!needle || `${x.title} ${typeText(x.doc_type)} ${x.requester?.name || ""}`.toLowerCase().includes(needle)));
   const setHidden = (aid, on) => setGone((s) => { const n = new Set(s); if (on) n.add(aid); else n.delete(aid); return n; });
   const onDecide = (a, approve, comment) => {
     const i = (rows || []).findIndex((x) => x.id === a.id);
@@ -158,8 +232,8 @@ export default function Approvals() {
           : tab === "all" ? "Nothing is pending anywhere." : "You haven't requested anything."}
         onRowClick={(a) => nav(`/approvals/${a.id}`)} swipeActions={swipeActions}
         columns={[
-          { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
-          { key: "doc_type", label: "Type", render: (a) => a.doc_type.replace(/_/g, " ") },
+          { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{statusText(a.status)}</Badge> },
+          { key: "doc_type", label: "Type", render: (a) => typeText(a.doc_type) },
           { key: "title", label: "Title" },
           { key: "amount", label: "Amount", className: "text-right", render: amount },
           { key: "step", label: "Waiting on", render: (a) => (a.status === "pending" ? roleLabel(a.steps[a.current].role) : "") },

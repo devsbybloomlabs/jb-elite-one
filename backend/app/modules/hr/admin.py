@@ -9,7 +9,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.notifications import notify
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.modules.common import ensure_company, out
 from app.modules.hr.common import emp_ref, get_employee
 from app.modules.hr.rules import DEFAULT_ADMIN_REQUEST_TYPES
@@ -149,6 +149,24 @@ async def _decided(apr: dict):
     if apr["status"] == "approved":
         await notify(title=f"To fulfil: {req['type_label']} for {req['employee_name']}", body=req["details"],
                      roles=["hr_officer"], link="/hr/assets", entity="admin_request", entity_id=req["_id"])
+
+
+@approvals.describe("admin_request")
+async def _card(apr: dict, user: dict) -> dict:
+    req = await db.admin_requests.find_one({"_id": apr["doc_id"]})
+    if not req:
+        return {}
+    facts = [{"label": "Request", "value": req.get("type_label") or req["type"]},
+             {"label": "Details", "value": req.get("details")}]
+    if req.get("needed_by"):
+        facts.append({"label": "Needed by", "kind": "date", "value": req["needed_by"]})
+    if await can(user, "hr", "view"):
+        link = f"/hr/assets?req={req['_id']}"
+    elif req.get("user_id") == user["_id"]:
+        link = "/account/work/requests"
+    else:
+        link = None
+    return {"document": {"label": f"{req['number']}: {req['employee_name']}", "facts": facts}, "link": link}
 
 
 @router.get("/admin-requests")

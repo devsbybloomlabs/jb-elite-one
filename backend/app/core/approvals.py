@@ -28,6 +28,20 @@ def on_decided(doc_type: str):
     return wrap
 
 
+# FIN-6/FIN-22: what the approver needs to decide, shown on the Sign-off Desk card. A module registers
+# `async fn(approval, viewer) -> dict` returning any of {"document": {...}, "link": str | None}; "link" replaces the
+# stored link for this viewer (a page they can open, or None when the card itself is the whole document).
+DESCRIBE: dict[str, Callable[[dict, dict], Awaitable[dict]]] = {}
+
+
+def describe(doc_type: str):
+    def wrap(fn):
+        DESCRIBE[doc_type] = fn
+        return fn
+
+    return wrap
+
+
 async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,
                   currency: str = "PHP", pct: float | None = None, company_id: str | None = None,
                   reason: str | None = None, link: str | None = None, extra_roles: list[str] | None = None,
