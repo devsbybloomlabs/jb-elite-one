@@ -20,6 +20,8 @@ import PhoneHome from "@/pages/home/PhoneHome";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
 import { useQuickActions } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
+import { usePullToRefresh } from "@/lib/pullToRefresh";
+import { useLive } from "@/lib/live";
 
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
@@ -168,6 +170,8 @@ export default function Home() {
   useEffect(() => { if (live.data && user?.id) remember(user.id, "home", live.data); }, [live.data, user?.id]);
   const data = live.data || (live.error && user?.id ? recall(user.id, "home") : null);
   const feed = useRef(null);
+  usePullToRefresh(() => Promise.all([reload(), feed.current?.reload?.()]));  // P18A: pull down on a phone
+  useLive(["approval", "resync"], reload);  // the Approvals tile follows the desk at once
   const [scope, setScope] = useState(() => localStorage.getItem("jb_home_scope") || "all");
   useEffect(() => { localStorage.setItem("jb_home_scope", scope); }, [scope]);
   const first = (user?.name || "").split(" ")[0];

@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 
+const mounted = new Set();
+/** Reload every resource the page on screen has loaded (what pulling down on a list page refreshes, P18A). */
+export const reloadAllApis = () => Promise.all([...mounted].map((fn) => fn()));
+
 /** GET a resource; returns { data, error, loading, reload }. A null path skips the request.
  * Only the latest request may set state: a slow response for an older path or filter is dropped, so switching tabs
  * or filters quickly never shows the previous selection's data. */
@@ -21,6 +25,7 @@ export function useApi(path, params) {
     }
   }, [path, key]);
   useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { if (!path) return undefined; mounted.add(reload); return () => mounted.delete(reload); }, [reload, path]);
   return { ...state, reload };
 }
 

@@ -4,6 +4,9 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { useLive } from "@/lib/live";
+import { refreshUnread } from "@/lib/unread";
+import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Alert, Badge, Button, Empty, PageHeader } from "@/components/ui";
 
 const TONE = { admin: "blue", urgent: "red" };
@@ -16,6 +19,8 @@ export default function Notifications() {
   const [shown, setShown] = useState(STEP);
   const { data, loading, error, reload } = useApi("/notifications", { tier: tier || undefined, limit: 200 });
   const nav = useNavigate();
+  usePullToRefresh(() => Promise.all([reload(), refreshUnread()]));
+  useLive(["notification", "resync"], reload);  // a new alert slides in without a refresh (P18A)
   const items = data?.items || [];
   const unread = items.filter((n) => !n.read).length;
   const open = async (n) => {
