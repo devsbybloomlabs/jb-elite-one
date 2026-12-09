@@ -58,16 +58,17 @@ def test_offline_clock_in_keeps_capture_time_and_flags_late_or_skewed():
     assert "clock_skew" in att["clock_in_flags"] and att["clock_in_status"] == "flagged"
     assert abs((datetime.fromisoformat(att["time_in"]) - datetime.now(timezone.utc)).total_seconds()) < 120
     _, me = new_person(roles=("sales_rep",))
-    old = datetime.now(timezone.utc) - timedelta(hours=100)  # older than 72 h: kept with its time, flagged, never refused
+    old = datetime.now(timezone.utc) - timedelta(hours=100)  # an earlier day: never written by self-service, kept for HR
     att = ok(clock(me, captured_at=old.isoformat(), **GEO))
-    assert abs((datetime.fromisoformat(att["time_in"]) - old).total_seconds()) < 5
-    assert "offline_late" in att["clock_in_flags"] and "offline_late" in att["offline"]["flags"]
+    assert "earlier day" in att["conflict"] and not att.get("time_in")
+    assert {"offline_late", "conflict"} <= set(att["offline"]["flags"])
     _, me = new_person(roles=("sales_rep",))
     cap = datetime.now(timezone.utc) - timedelta(minutes=20)
     att = ok(clock(me, captured_at=cap.isoformat(), **GEO))
     t_in = datetime.fromisoformat(att["time_in"])
     assert abs((t_in - cap).total_seconds()) < 5 and att["clock_in_queued"]["age_s"] >= 1100
-    assert att["offline"]["age_s"] >= 1100 and att["offline"]["flags"] == []
+    # on time only thanks to the offline time (near shift start) is flagged for HR; otherwise no flags
+    assert att["offline"]["age_s"] >= 1100 and set(att["offline"]["flags"]) <= {"offline_on_time"}
 
 
 def test_presence_states_and_who_sees_details():
