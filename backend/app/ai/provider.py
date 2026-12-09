@@ -12,18 +12,39 @@ Every provider exposes three calls:
 
 import json
 import logging
-import os
 from typing import Protocol
 
 from app.ai import mock_rules
+from app.core.settings_store import get_setting, on_change
 
 log = logging.getLogger(__name__)
 
-AI_PROVIDER = os.environ.get("AI_PROVIDER", "mock")  # mock | claude | auto (route across providers, see router.py)
-AI_MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5")
-AI_MODEL_FAST = os.environ.get("AI_MODEL_FAST", "claude-haiku-5-5")
-# Server-side refusal fallback on the main model ("default" routes by refusal category; "off" disables).
-AI_FALLBACKS = os.environ.get("AI_FALLBACKS", "default")
+
+def ai_provider() -> str:
+    """mock | claude | auto (route across providers, see router.py). Read at call time (Integrations page)."""
+    return get_setting("AI_PROVIDER", "mock")
+
+
+def ai_model() -> str:
+    return get_setting("AI_MODEL", "claude-opus-5-5")
+
+
+def ai_model_fast() -> str:
+    return get_setting("AI_MODEL_FAST", "claude-haiku-5-5")
+
+
+def ai_fallbacks() -> str:
+    """Server-side refusal fallback on the main model ("default" routes by refusal category; "off" disables)."""
+    return get_setting("AI_FALLBACKS", "default")
+
+
+_LEGACY = {"AI_PROVIDER": ai_provider, "AI_MODEL": ai_model, "AI_MODEL_FAST": ai_model_fast, "AI_FALLBACKS": ai_fallbacks}
+
+
+def __getattr__(name):  # the old module constants stay readable
+    if name in _LEGACY:
+        return _LEGACY[name]()
+    raise AttributeError(name)
 
 
 class ProviderError(Exception):
@@ -72,10 +93,11 @@ class ClaudeProvider:
     def __init__(self):
         from anthropic import AsyncAnthropic
 
-        self.client = AsyncAnthropic(timeout=90.0, max_retries=2)
+        key = get_setting("ANTHROPIC_API_KEY")
+        self.client = AsyncAnthropic(api_key=key, timeout=90.0, max_retries=2) if key else AsyncAnthropic(timeout=90.0, max_retries=2)
 
     def _model(self, fast: bool) -> str:
-        return AI_MODEL_FAST if fast else AI_MODEL
+        return ai_model_fast() if fast else ai_model()
 
     async def _create(self, *, fast: bool, **kw):
         import anthropic
@@ -83,9 +105,9 @@ class ClaudeProvider:
         model = self._model(fast)
         effort = "low" if fast else "medium"
         try:
-            if not fast and AI_FALLBACKS != "off" and model != AI_MODEL_FAST:
+            if not fast and ai_fallbacks() != "off" and model != ai_model_fast():
                 msg = await self.client.beta.messages.create(
-                    model=model, betas=["server-side-fallback-2026-07-01"], fallbacks=AI_FALLBACKS,
+                    model=model, betas=["server-side-fallback-2026-07-01"], fallbacks=ai_fallbacks(),
                     output_config={**kw.pop("output_config", {}), "effort": effort}, **kw)
             else:
                 msg = await self.client.messages.create(
@@ -152,8 +174,7 @@ _provider: Provider | None = None
 
 
 def has_credentials() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
-                or os.environ.get("ANTHROPIC_PROFILE"))
+    return bool(get_setting("ANTHROPIC_API_KEY") or get_setting("ANTHROPIC_AUTH_TOKEN") or get_setting("ANTHROPIC_PROFILE"))
 
 
 def get_provider() -> Provider:
@@ -161,12 +182,13 @@ def get_provider() -> Provider:
     if _provider is None:
         from app.ai import router
 
-        if AI_PROVIDER == "auto" or (AI_PROVIDER == "claude" and router.others_configured()):
+        mode = ai_provider()
+        if mode == "auto" or (mode == "claude" and router.others_configured()):
             _provider = router.build_routed()  # per-task routing with fallback; mock when nothing is configured
-        elif AI_PROVIDER == "claude" and has_credentials():
+        elif mode == "claude" and has_credentials():
             _provider = ClaudeProvider()
         else:
-            if AI_PROVIDER == "claude":
+            if mode == "claude":
                 log.warning("AI_PROVIDER=claude but no Anthropic credential is set; using the mock provider")
             _provider = MockProvider()
     return _provider
@@ -176,3 +198,17 @@ def set_provider(p: Provider | None):
     """Swap the provider (tests, or a super-admin toggle later)."""
     global _provider
     _provider = p
+
+
+_AI_NAMES = {"AI_PROVIDER", "AI_MODEL", "AI_MODEL_FAST", "AI_FALLBACKS", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+             "ANTHROPIC_PROFILE"}
+
+
+@on_change
+def _rebuild_on_change(changed: set):
+    """A key or mode saved in Integrations: build the provider again on the next call."""
+    global _provider
+    if changed & _AI_NAMES or any(n.startswith(("OPENAI_", "OPENCODE_", "OPENROUTER_")) for n in changed):
+        _provider = None
+        from app.ai import router
+        router.reset_built()

@@ -1,7 +1,7 @@
 """Multi-provider routing (P14E).
 
 The `ai_routing` rule (PLACEHOLDER, editable in Super Admin > Rules) lists, per task category, the providers to try
-in order. An entry is a provider key (`claude`, `openai`, `opencode`, `mock`), optionally `:fast` to use that
+in order. An entry is a provider key (`claude`, `openai`, `opencode`, `openrouter`, `mock`), optionally `:fast` to use that
 provider's fast model (`"openai:fast"`). Providers without a credential are skipped. When one fails (ProviderError,
 timeout, anything unexpected) the next one answers; every failed hop is kept on the result so `llm._record` can log it
 on the usage row. When nothing is configured the mock answers, so a fresh checkout and CI never call the network.
@@ -14,29 +14,29 @@ The integrations hub imports `provider_status()` and `test_provider(key)` from h
 
 import asyncio
 import logging
-import os
 import time
 from typing import Any
 
 from app.ai import provider as base
 from app.ai.provider import MockProvider, ProviderError
+from app.core.settings_store import get_setting
 
 log = logging.getLogger(__name__)
 
 RULE = "ai_routing"
-KEYS = ("claude", "openai", "opencode", "mock")
+KEYS = ("claude", "openai", "opencode", "openrouter", "mock")
 ALIASES = {"anthropic": "claude"}
 CATEGORIES = ("chat", "classify", "extract", "reasoning", "forecast", "code", "vision")
 
 DEFAULT_ROUTING: dict[str, Any] = {
     "routes": {
-        "chat": ["claude", "openai", "opencode"],
-        "classify": ["openai:fast", "claude:fast", "opencode"],
-        "extract": ["openai:fast", "claude:fast", "opencode"],
-        "reasoning": ["claude", "openai", "opencode"],
-        "forecast": ["claude", "openai"],
-        "code": ["opencode", "claude", "openai"],
-        "vision": ["claude", "openai"],
+        "chat": ["claude", "openai", "opencode", "openrouter"],
+        "classify": ["openai:fast", "claude:fast", "opencode", "openrouter:fast"],
+        "extract": ["openai:fast", "claude:fast", "opencode", "openrouter:fast"],
+        "reasoning": ["claude", "openai", "opencode", "openrouter"],
+        "forecast": ["claude", "openai", "openrouter"],
+        "code": ["opencode", "claude", "openai", "openrouter"],
+        "vision": ["claude", "openai", "openrouter"],
     },
     "default_category": "chat",
     "timeout_seconds": 90,
@@ -57,6 +57,7 @@ META = {
     "claude": {"name": "Anthropic Claude"},
     "openai": {"name": "OpenAI"},
     "opencode": {"name": "OpenCode"},
+    "openrouter": {"name": "OpenRouter"},
     "mock": {"name": "Mock (built-in demo rules)"},
 }
 
@@ -98,9 +99,11 @@ def configured(key: str) -> bool:
     if key == "claude":
         return base.has_credentials()
     if key == "openai":
-        return bool(os.environ.get("OPENAI_API_KEY"))
+        return bool(get_setting("OPENAI_API_KEY"))
     if key == "opencode":
-        return bool(os.environ.get("OPENCODE_API_KEY"))
+        return bool(get_setting("OPENCODE_API_KEY"))
+    if key == "openrouter":
+        return bool(get_setting("OPENROUTER_API_KEY"))
     return False
 
 
@@ -118,11 +121,19 @@ def provider_for(key: str):
         elif key == "opencode":
             from app.ai.openai_provider import build_opencode
             _built[key] = build_opencode()
+        elif key == "openrouter":
+            from app.ai.openai_provider import build_openrouter
+            _built[key] = build_openrouter()
     return _built.get(key)
 
 
+def reset_built():
+    """Credentials or models changed (Integrations page): rebuild the provider clients on next use."""
+    _built.clear()
+
+
 def others_configured() -> bool:
-    return configured("openai") or configured("opencode")
+    return configured("openai") or configured("opencode") or configured("openrouter")
 
 
 class RouteFailed(ProviderError):
@@ -208,12 +219,15 @@ def build_routed() -> RoutedProvider:
 
 def _models(key: str) -> dict:
     if key == "claude":
-        return {"main": base.AI_MODEL, "fast": base.AI_MODEL_FAST}
+        return {"main": base.ai_model(), "fast": base.ai_model_fast()}
     if key == "openai":
-        return {"main": os.environ.get("OPENAI_MODEL", "gpt-5"), "fast": os.environ.get("OPENAI_MODEL_FAST", "gpt-5-mini")}
+        return {"main": get_setting("OPENAI_MODEL", "gpt-5"), "fast": get_setting("OPENAI_MODEL_FAST", "gpt-5-mini")}
     if key == "opencode":
-        m = os.environ.get("OPENCODE_MODEL", "qwen3-coder")
-        return {"main": m, "fast": os.environ.get("OPENCODE_MODEL_FAST", m)}
+        m = get_setting("OPENCODE_MODEL", "qwen3-coder")
+        return {"main": m, "fast": get_setting("OPENCODE_MODEL_FAST", m)}
+    if key == "openrouter":
+        return {"main": get_setting("OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5"),
+                "fast": get_setting("OPENROUTER_MODEL_FAST", "anthropic/claude-haiku-4.5")}
     return {"main": "mock", "fast": "mock"}
 
 
@@ -229,10 +243,10 @@ async def chat_is_mock() -> bool:
 
 async def provider_status() -> list[dict]:
     """[{key, name, configured, mode: live|mock|off, models}] for the integrations page (keys: anthropic, openai,
-    opencode, mock).
+    opencode, openrouter, mock).
     live: a credential is set and AI_PROVIDER lets the router use it; off: not configured (or AI_PROVIDER=mock
     switches the real ones off); mock: the built-in demo rules."""
-    routing_on = base.AI_PROVIDER != "mock"
+    routing_on = base.ai_provider() != "mock"
     out = []
     for key in KEYS:
         shown = "anthropic" if key == "claude" else key  # the integrations hub calls Claude "anthropic"
@@ -250,7 +264,7 @@ async def test_provider(key: str) -> dict:
     key = ALIASES.get(key, key)
     if key not in KEYS:
         return {"ok": False, "detail": f"Unknown provider '{key}'", "latency_ms": 0}
-    real = key != "mock" and configured(key) and base.AI_PROVIDER != "mock"
+    real = key != "mock" and configured(key) and base.ai_provider() != "mock"
     prov = provider_for(key) if real else MockProvider()
     start = time.monotonic()
     try:
@@ -261,6 +275,6 @@ async def test_provider(key: str) -> dict:
         return {"ok": False, "detail": str(e) or type(e).__name__, "latency_ms": int((time.monotonic() - start) * 1000)}
     ms = int((time.monotonic() - start) * 1000)
     if not real:
-        why = "no credential is set" if key != "mock" and not configured(key) else "AI_PROVIDER=mock"
+        why = "no credential is set" if key != "mock" and not configured(key) else "AI_PROVIDER is mock"
         return {"ok": True, "detail": f"Mock answered ({why}); no live call was made", "latency_ms": ms}
     return {"ok": True, "detail": f"{res.get('model') or key} answered", "latency_ms": ms}
