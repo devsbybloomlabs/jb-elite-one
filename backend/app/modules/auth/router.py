@@ -101,6 +101,7 @@ async def me(user: dict = Depends(current_user_allow_setup)):
 
 class PrefsIn(BaseModel):
     theme: str | None = Field(None, pattern="^(system|light|dark)$")
+    ceo_view: str | None = Field(None, pattern="^(simplified|full)$")  # P14B: the CEO dashboard's Simplified or Full view
 
 
 @router.patch("/me/prefs")

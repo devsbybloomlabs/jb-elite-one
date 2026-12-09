@@ -53,6 +53,27 @@ async def my_attendance(user: dict = Depends(current_user), month: str | None = 
     return {"month": m, "today": today, "date": local_today().isoformat(), "items": items, "summary": summary}
 
 
+@router.get("/clock")
+async def my_clock_state(user: dict = Depends(current_user)):
+    """Light state for the top-bar clock button and the Home card: today's times, what the capture rule asks of this
+    role, and the privacy notice (P14B). `has_employee` is false for users with no employee record."""
+    emp = await db.employees.find_one({"user_id": user["_id"]}, {"_id": 1})
+    cfg = await capture_rule()
+    field_role = bool(set(user.get("role_ids") or []) & set(cfg["photo_required_roles"]))
+    n = await privacy.notice()
+    d = {"has_employee": bool(emp), "time_in": None, "time_out": None, "status": None, "geo": None,
+         "photo_required": field_role, "location_required": field_role and bool(cfg.get("location_required")),
+         "fence_reason_required": bool(cfg.get("fence_reason_required")),
+         "privacy": {"version": n["version"], "text": n["text"], "accepted": await privacy.accepted(user["_id"])}}
+    if emp:
+        att = await db.attendance.find_one({"employee_id": emp["_id"], "date": local_today().isoformat()})
+        if att:
+            a = tm.att_out(att)
+            d.update(time_in=a.get("time_in"), time_out=a.get("time_out"), status=a.get("status"), geo=a.get("clock_geo"),
+                     photo=bool((a.get("clock_in_photo") or {}).get("id")))
+    return d
+
+
 class ClockIn(BaseModel):
     action: str
     lat: float | None = Field(None, ge=-90, le=90)
@@ -134,6 +155,9 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if geo or approx:  # Home shows where the clock-in happened, with its accuracy (Squadzip-style)
         geo = {**(geo or approx), "at": (at or now()), "exact": bool(geo), "approx": approx, "permission": body.permission,
                "source": body.source, "low_accuracy": (geo or approx).get("accuracy_m") is not None and (geo or approx)["accuracy_m"] > LOW_ACCURACY_M}
+        place = await geofence.describe(user, company_id, geo["lat"], geo["lng"], geo.get("accuracy_m"))
+        if place:  # a readable place line and the outline for the in-app map (P14B)
+            geo.update(near=place["name"], near_inside=place["inside"], near_m=place["distance_m"], fence=place["fence"])
         sets.update({f"clock_{body.action}_geo": geo, "clock_geo": geo})
     flags = [f for f, on in (("low_accuracy", bool(geo and geo.get("low_accuracy"))), ("mocked_location", body.mocked),
                              ("clock_skew", skew is not None and abs(skew) > cfg["max_clock_skew_min"] * 60 and at is None),

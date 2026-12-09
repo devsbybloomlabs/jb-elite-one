@@ -3,8 +3,10 @@ import { useRiseSelf } from "@/lib/motion";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
+import Simple from "./dashboard/Simple";
 import { Badge } from "@/components/ui";
 import { Status } from "@/components/biz";
 import AskPanel from "./dashboard/AskPanel";
@@ -82,7 +84,48 @@ function Tip({ active, payload }) {
   return <div className="rounded-full bg-ink-600 px-3 py-1 text-xs font-semibold shadow-lg">{fmtMoney(payload[0].value, "PHP")}</div>;
 }
 
+/** The Simplified or Full choice: kept in this browser and on the user's saved preferences (P14B). */
+function useCeoView() {
+  const { user } = useAuth();
+  const [view, setViewState] = useState(() => {
+    try { return localStorage.getItem(`jb_ceo_view:${user?.id}`) || user?.prefs?.ceo_view || "full"; } catch { return user?.prefs?.ceo_view || "full"; }
+  });
+  const setView = (v) => {
+    setViewState(v);
+    try { localStorage.setItem(`jb_ceo_view:${user?.id}`, v); } catch { /* private mode */ }
+    api.patch("/auth/me/prefs", { ceo_view: v }).catch(() => {});
+  };
+  return [view, setView];
+}
+
+function ViewToggle({ view, setView }) {
+  const opts = [{ value: "simplified", label: "Simplified" }, { value: "full", label: "Full" }];
+  return (
+    <div role="group" aria-label="Dashboard view" className="flex rounded-full bg-white/[0.06] p-1">
+      {opts.map((o) => (
+        <button key={o.value} type="button" aria-pressed={view === o.value} onClick={() => setView(o.value)} data-testid={`ceo-view-${o.value}`}
+          className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition active:scale-[0.97] ${view === o.value ? "bg-jb text-black" : "text-white/65 hover:text-white"}`}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Dashboard() {
+  const [view, setView] = useCeoView();
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">CEO dashboard</h1>
+        <ViewToggle view={view} setView={setView} />
+      </div>
+      {view === "simplified" ? <Simple onShowFull={() => setView("full")} /> : <FullView />}
+    </div>
+  );
+}
+
+function FullView() {
   const cc = useChartColors();
   const { data: d, error } = useApi("/dashboard");
   const { can } = useAuth();
@@ -91,11 +134,8 @@ export default function Dashboard() {
   if (!d) return <div className="grid animate-pulse gap-4 md:grid-cols-5" aria-busy="true">{[...Array(5)].map((_, i) => <div key={i} className="h-28 rounded-card bg-ink-800" />)}</div>;
   const cur = d.sales_by_month.at(-1)?.month;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-2xl font-bold tracking-tight">CEO dashboard</h1>
-        <p className="text-xs text-white/40">Live figures in PHP at the latest BSP rate · {fmtDateTime(d.as_of)}</p>
-      </div>
+    <>
+      <p className="text-xs text-white/40">Live figures in PHP at the latest BSP rate · {fmtDateTime(d.as_of)}</p>
       <AskPanel />
       <FilterBar filters={filters} setFilters={setFilters} />
       <CeoView filters={filters} />
@@ -163,6 +203,6 @@ export default function Dashboard() {
       <Digest />
       <ServiceToday d={d} />
       <Reports filters={filters} />
-    </div>
+    </>
   );
 }

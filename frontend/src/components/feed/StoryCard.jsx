@@ -4,12 +4,12 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCheck, FileText, Lock, MapPin, PartyPopper, ThumbsUp, Users } from "lucide-react";
+import { CheckCheck, FileText, Lock, PartyPopper, ThumbsUp, Users } from "lucide-react";
 import { api, activityFileUrl, errorText } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
+import PlaceButton from "@/components/PlaceButton";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
 
-const LOW_ACCURACY_M = 150;
 
 const DOT = { online: "bg-emerald-400", clocked_in: "bg-jb", away: "bg-amber-300" };
 
@@ -46,18 +46,13 @@ const VERB = {
   task_assigned: "assigned a task",
 };
 
-function Where({ geo }) {
+function Where({ post }) {
+  const geo = post.geo;
   if (!geo) return null;
-  const acc = geo.accuracy_m != null ? Math.round(geo.accuracy_m) : null;
-  const vague = acc != null && acc > LOW_ACCURACY_M;
-  const place = geo.near || `${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}`;
+  const photo = (post.attachments || []).find((f) => (f.content_type || "").startsWith("image/"));
   return (
-    <a href={`https://www.openstreetmap.org/?mlat=${geo.lat}&mlon=${geo.lng}#map=17/${geo.lat}/${geo.lng}`} target="_blank" rel="noreferrer"
-       className="mt-1 inline-flex max-w-full items-center gap-1 text-[13px] text-white/55 hover:text-white">
-      <MapPin size={13} className="shrink-0" />
-      <span className="truncate">Near {place}</span>
-      {acc != null && <span className={vague ? "shrink-0 text-amber-300" : "shrink-0"}>· {acc} m{vague ? ", vague fix" : ""}</span>}
-    </a>
+    <PlaceButton geo={geo} who={post.actor?.name} when={fmtDateTime(post.at)} photoUrl={photo ? activityFileUrl(post.id, photo.id) : null}
+      title={post.kind === "clock" ? "Where this clock-in happened" : "Where this was posted"} className="mt-1" />
   );
 }
 
@@ -209,7 +204,7 @@ export default function StoryCard({ post }) {
             {[post.actor?.role, post.actor?.department].filter(Boolean).join(", ")}
             {post.via && post.via !== "web" ? ` · via ${post.via === "ios" ? "iOS" : "Android"}` : ""}
           </p>
-          <Where geo={post.geo} />
+          <Where post={post} />
         </div>
         <p className="flex shrink-0 items-center gap-1.5 text-[13px] text-white/55" title={fmtDateTime(post.at)}>
           {post.visibility !== "everyone" && (

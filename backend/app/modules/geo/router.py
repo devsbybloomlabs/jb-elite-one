@@ -60,6 +60,34 @@ async def check(user: dict, company_id: str | None, lat: float | None, lng: floa
     return {"fenced": True, "inside": bool(hit), "fence": {"id": hit["_id"], "name": hit["name"]} if hit else None}
 
 
+def _centre(fence: dict) -> tuple[float, float]:
+    if fence.get("polygon"):
+        pts = fence["polygon"]  # [lng, lat]
+        return sum(p[1] for p in pts) / len(pts), sum(p[0] for p in pts) / len(pts)
+    return fence["lat"], fence["lng"]
+
+
+def shape(fence: dict) -> dict:
+    """The part of a fence a map needs (name and outline), for posts and attendance rows."""
+    return {"id": fence["_id"], "name": fence["name"], "type": fence.get("type"), "lat": fence.get("lat"), "lng": fence.get("lng"),
+            "radius_m": fence.get("radius_m"), "polygon": fence.get("polygon")}
+
+
+async def describe(user: dict, company_id: str | None, lat: float | None, lng: float | None,
+                   accuracy_m: float | None = None) -> dict | None:
+    """The fence nearest a point: {name, inside, distance_m, fence}. None when no fence applies (P14B place line)."""
+    if lat is None or lng is None:
+        return None
+    best = None
+    for f in await fences_for(user, company_id):
+        inside = contains(f, lat, lng, accuracy_m)
+        c = _centre(f)
+        d = 0.0 if inside else max(0.0, distance_m(lat, lng, *c) - (f.get("radius_m") or 0))
+        if best is None or (inside, -d) > (best["inside"], -best["distance_m"]):
+            best = {"name": f["name"], "inside": inside, "distance_m": round(d), "fence": shape(f)}
+    return best
+
+
 class FenceIn(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     type: str = Field("office", pattern="^(office|warehouse|customer_site)$")

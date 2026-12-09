@@ -128,3 +128,7 @@ portalApi.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+/** A clock-in or clock-out photo on an attendance row, for HR and managers (P14B). */
+export const attendancePhotoUrl = (attendanceId, which = "in") =>
+  `${API}/hr/attendance/${attendanceId}/photo/${which}?token=${encodeURIComponent(getToken() || "")}`;

@@ -1,5 +1,5 @@
 /** HR-08 self-service at /me, for every signed-in user: profile, clock, leave, overtime, payslips, requests, KPIs. */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import { LogIn, LogOut } from "lucide-react";
 import { api } from "@/lib/api";
@@ -9,9 +9,8 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, useAction } from "@/components/biz";
 import { Figure, Figures, LEVEL_TONE, cycleLabel, money, thisMonth, timeOf, todayIso } from "./common";
 import { PayslipDialog } from "./Payroll";
-import { ST } from "./Attendance";
-import ClockDialog from "@/components/attendance/ClockDialog";
-import { useAuth } from "@/lib/auth";
+import { ClockProof, ST } from "./Attendance";
+import { useClock } from "@/lib/clock";
 
 const MyKpis = lazy(() => import("@/pages/kpi/MyKpis"));
 
@@ -48,13 +47,12 @@ function Profile({ me }) {
 function Clock() {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi("/hr/me/attendance", { month });
-  const [dialog, setDialog] = useState(null);
-  const { user } = useAuth();
-  const home = useApi("/activity/home");
+  const { begin, busy, version } = useClock();
+  useEffect(() => { if (version) reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
   const t = data.today;
-  const clock = (action) => setDialog(action);
+  const clock = begin;
   const s = data.summary;
   return (
     <>
@@ -65,12 +63,10 @@ function Clock() {
           <p className="mt-1 text-sm text-white/60">{t ? <><ST v={t.status} />{t.late_minutes ? ` ${t.late_minutes} min late` : ""}{t.hours ? ` · ${t.hours} h` : ""}</> : "Not clocked in yet"}</p>
         </div>
         <div className="flex gap-2">
-          {!t?.time_in && t?.status !== "leave" && <Button onClick={() => clock("in")}><LogIn size={16} /> Clock in</Button>}
-          {t?.time_in && !t?.time_out && <Button onClick={() => clock("out")}><LogOut size={16} /> Clock out</Button>}
+          {!t?.time_in && t?.status !== "leave" && <Button busy={busy} onClick={() => clock("in")}><LogIn size={16} /> Clock in</Button>}
+          {t?.time_in && !t?.time_out && <Button busy={busy} onClick={() => clock("out")}><LogOut size={16} /> Clock out</Button>}
         </div>
       </section>
-      <ClockDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} action={dialog || "in"} user={user}
-                   photoRequired={dialog === "in" && !!home.data?.clock?.photo_required} onDone={reload} privacy={home.data?.clock?.privacy} />
       <div className="mb-4"><Input label="Month" type="month" className="w-44" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <Figures label="This month">
         <Figure label="Days present" value={s.present + s.late} note={`${s.late} late, ${s.late_minutes} min`} />
@@ -81,6 +77,7 @@ function Clock() {
       <DataTable rows={data.items} empty="No time records this month."
         columns={[{ key: "date", label: "Date" }, { key: "status", label: "Status", render: (r) => <ST v={r.status} /> },
           { key: "in", label: "In", render: (r) => timeOf(r.time_in) }, { key: "out", label: "Out", render: (r) => timeOf(r.time_out) },
+          { key: "proof", label: "Clock-in place", render: (r) => <ClockProof rec={r} name="You" /> },
           { key: "hours", label: "Hours", className: "text-right", render: (r) => r.hours || "-" }]} />
     </>
   );

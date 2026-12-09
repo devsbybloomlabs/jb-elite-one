@@ -428,7 +428,8 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
         if details or p["_id"] == user["_id"]:
             geo = a.get("clock_in_geo") or {}
             row.update(time_in=a.get("time_in"), time_out=a.get("time_out"), last_seen_at=seen, via=p.get("last_seen_via"),
-                       accuracy_m=geo.get("accuracy_m"), photo=(a.get("clock_in_photo") or {}).get("id"))
+                       accuracy_m=geo.get("accuracy_m"), photo=(a.get("clock_in_photo") or {}).get("id"),
+                       geo={k: geo.get(k) for k in ("lat", "lng", "accuracy_m", "near", "near_inside", "near_m", "fence")} if geo.get("lat") is not None else None)
         items.append(row)
     order = {"online": 0, "clocked_in": 1, "away": 2, "offline": 3}
     items.sort(key=lambda r: (r["id"] != user["_id"], order[r["state"]], (r["name"] or "").lower()))  # me first

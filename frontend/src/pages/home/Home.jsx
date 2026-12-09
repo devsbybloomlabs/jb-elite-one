@@ -7,11 +7,12 @@ import { Link } from "react-router-dom";
 import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
-import { api, errorText } from "@/lib/api";
+import { api, errorText, presencePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
-import ClockDialog from "@/components/attendance/ClockDialog";
+import PlaceButton from "@/components/PlaceButton";
+import { fmtMinutes, useClock } from "@/lib/clock";
 import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import { recall, remember } from "@/lib/offline";
@@ -55,46 +56,43 @@ function Tiles({ tiles, can }) {
   );
 }
 
-function ClockCard({ clock, onChange, user }) {
-  const [dialog, setDialog] = useState(null);
+function ClockCard({ lastTimeOut }) {
+  const { state: clock, busy, begin, minutesIn } = useClock();
+  const { user } = useAuth();
+  if (!clock?.has_employee) return null;
   const inNow = clock.time_in && !clock.time_out;
-  if (!clock.has_employee) return null;
   const geo = clock.geo;
   return (
     <section aria-label="Attendance" className="rounded-[20px] bg-ink-800 p-5">
       <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Attendance <InfoTip label="Attendance" text="Clock in when you start work and clock out when you finish. Late means after the shift start plus the grace minutes." /></h2>
-      <p className="mt-3 text-[34px] font-bold leading-none tracking-tight tabular-nums text-white">
-        {clock.time_in ? hhmm(clock.time_out || clock.time_in) : "Not clocked in"}
+      <p className="mt-3 text-[34px] font-bold leading-none tracking-tight tabular-nums text-white" data-testid="home-clock-main">
+        {inNow ? `Clocked in ${fmtMinutes(minutesIn)}` : clock.time_in ? hhmm(clock.time_out) : "Not clocked in"}
       </p>
       <p className="mt-2 text-[14px] text-white/65">
         {clock.status === "leave" ? "You are on leave today"
-          : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}`
-            : clock.time_in ? "Clocked in" : clock.last_time_out ? `Last clock-out ${new Date(clock.last_time_out).toLocaleDateString("en-PH", { weekday: "short" })} ${hhmm(clock.last_time_out)}` : "Your first clock-in"}
+          : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}, ${fmtMinutes(minutesIn)} today`
+            : clock.time_in ? `Since ${hhmm(clock.time_in)}` : lastTimeOut ? `Last clock-out ${new Date(lastTimeOut).toLocaleDateString("en-PH", { weekday: "short" })} ${hhmm(lastTimeOut)}` : "Your first clock-in"}
       </p>
       {geo && (
-        <p className="mt-1 text-[13px] text-white/55">
-          Location {geo.lat.toFixed(4)}, {geo.lng.toFixed(4)}
-          {geo.accuracy_m != null && <span className={geo.accuracy_m > 150 ? "text-amber-300" : ""}> · accuracy {Math.round(geo.accuracy_m)} m</span>}
-        </p>
+        <PlaceButton geo={geo} who={user?.name} when={hhmm(clock.time_in)} className="mt-1" title="Where you clocked in"
+          photoUrl={clock.photo ? presencePhotoUrl(user?.id) : null} />
       )}
       <p className="mt-2 text-[13px] text-white/55">Your location is saved with each clock-in. You, HR and management can see it; your colleagues cannot.</p>
       <div className="mt-4 flex items-center gap-4">
         {!clock.time_in && clock.status !== "leave" && (
-          <button type="button" onClick={() => setDialog("in")}
+          <button type="button" disabled={busy} onClick={() => begin("in")} data-testid="home-clock-in"
                   className="flex-1 rounded-full bg-jb px-5 py-2.5 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-50">
-            {clock.photo_required ? "Clock in with photo" : "Clock in"}
+            {busy ? "Working" : clock.photo_required ? "Clock in with photo" : "Clock in"}
           </button>
         )}
         {inNow && (
-          <button type="button" onClick={() => setDialog("out")}
+          <button type="button" disabled={busy} onClick={() => begin("out")} data-testid="home-clock-out"
                   className="flex-1 rounded-full bg-white/[0.08] px-5 py-2.5 text-[15px] font-semibold text-white transition hover:bg-white/[0.12] active:scale-[0.97] disabled:opacity-50">
-            Clock out
+            {busy ? "Working" : "Clock out"}
           </button>
         )}
         <Link to="/me/attendance" className="text-[14px] text-white/65 hover:text-white">Attendance log</Link>
       </div>
-      <ClockDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} action={dialog || "in"} user={user}
-                   photoRequired={dialog === "in" && clock.photo_required} onDone={onChange} privacy={clock.privacy} />
     </section>
   );
 }
@@ -159,6 +157,8 @@ export default function Home() {
   const { user, can } = useAuth();
   const live = useApi("/activity/home");
   const reload = live.reload;
+  const clockVersion = useClock().version;  // a clock-in from the top bar refreshes the tiles and feed too
+  useEffect(() => { if (clockVersion) { reload(); feed.current?.reload?.(); } }, [clockVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (live.data && user?.id) remember(user.id, "home", live.data); }, [live.data, user?.id]);
   const data = live.data || (live.error && user?.id ? recall(user.id, "home") : null);
   const feed = useRef(null);
@@ -176,7 +176,7 @@ export default function Home() {
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
         <aside className="grid content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
-          {data && <ClockCard clock={data.clock} onChange={reload} user={user} />}
+          {data && <ClockCard lastTimeOut={data.clock.last_time_out} />}
           {data && <WhosIn refreshKey={`${data.clock.time_in}|${data.clock.time_out}`} />}
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
         </aside>
