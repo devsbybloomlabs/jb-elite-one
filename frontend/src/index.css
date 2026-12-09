@@ -48,6 +48,10 @@
   :root { --bottom-bar-h: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 
+/* sheets and drawers share one spring-like curve (lib/useSwipeDismiss uses the same one for the release) */
+.sheet-ease { animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .sheet-ease { animation-duration: 1ms !important; } }
+
 /* Light theme: dark ink on a pale ground, white cards one tone step up, a deeper JB blue for small link text. */
 html.light {
   --background: 220 20% 97%;
