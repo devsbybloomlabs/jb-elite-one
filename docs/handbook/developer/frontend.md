@@ -91,40 +91,41 @@ Animated pieces live in `components/ui/motion/` (adapted from Aceternity UI and 
 | `TabRow` (`useTabSlide`, `TabPill`) | One pill slides to the open tab; fades the edge that still has tabs past it; scrolls the open tab into view | Every tab row: `SectionTabs`, Radix `TabsList`, Control Room, Treasury, Tax forms, statements, ledger, AI reviews, tag pages, portal | Pill jumps, no slide |
 | `Button` `state` + `StatefulButton`, `useTick` | Busy spinner in place of the label, then a drawn tick (`StateTick`) | Approve and Reject on the Sign-off Desk, Submit claim, File report, clock card and row after a clock change, JB AI "Done" | Tick shows without drawing |
 | `SlideCommit` | Slide knob on the clock-in button (touch only; a tap still clocks in) | Home clock card | Knob jumps back |
-| `CountUp` | The one number in a formatted value counts up on first view | `Figure`, `Tile`, Command Deck headline cards and simplified tiles | Value shows at once |
+| `CountUp` | The one number in a formatted value counts up on first view | `Figure`, `Tile`, `TodayFigure` (every first-screen figure: /today, People Hub Overview, Command Deck Simplified tiles and slide tiles), Command Deck headline cards | Value shows at once |
 | `TextGenerate` | Words fade up out of a light blur (all text in the DOM from the start) | JB AI answers, the morning brief | Plain text |
-| `ShinyText` | A light sweep on a status line | "JB AI is working" | Plain text |
 | `CyclingPlaceholder`, `Vanish` (`VanishInput.jsx`) | Rotating example placeholders; sent words break up on a canvas over the cleared input | JB AI input (modal and page), Search input (placeholders only) | First placeholder stays, no vanish |
-| `MultiStepLoader` + `useSteps` | Floating step card while a long request runs (shows after 350 ms, never blocks) | Payroll compute and new run, depreciation run, BIR recalculate, import check and import | No slide |
+| `MultiStepLoader` + `useSteps` | Floating step card while a long request runs (shows after 350 ms, never blocks); the step being worked on is a quiet `LatticeLoader` | Payroll compute and new run, depreciation run, BIR recalculate, import check and import | No slide, lattice still |
 | `FileDrop`, `useFileDrop` | Drop zone around a real file input (label, picker, camera and `setInputFiles` unchanged) | Machine data upload, Control Room imports, receipt buttons on New claim | No lift |
 | `AvatarStack` | Overlapping faces with a springy name card that leans with the pointer (CSS only) | Home "Who's in today" | No spring or lean |
 | `Timeline` | Rail draws down, dots pop in turn, the waiting step pulses | Sign-off Desk approval trail, expense claim approvals, ticket machine history | Static |
-| `useSpotlight` (`Spotlight.js`, class `jb-spotlight`) | JB blue light under the pointer, dark mode and mouse only | Command Deck headline cards and simplified tiles | Light without fade |
+| `useSpotlight` (`Spotlight.js`, class `jb-spotlight`) | JB blue light under the pointer, dark mode and mouse only; the one hook behind `SpotlightCard` and `MagicBento` | Command Deck headline cards | No light (Full only since P21 H2) |
 | `WorldMap` (`worldDots.js`) | Dotted map (pre-generated from dotted-map, no runtime library), arcs from head office | Command Deck "Our offices" (lazy chunk) | Arcs drawn, no pulse |
-| `MovingBorder` | A light runs round one call to action | New claim (no claims yet), New task (no tasks) | Still ring |
 | `useArrivals` | Rows that arrive at the top slide in | Alerts page, Home feed | They just appear |
 | `HoldButton` | Hold to confirm on touch screens (Enter or Space held works too); an ordinary click with a mouse | Phone sheets for Mark payroll paid and Mark a BIR form filed (`FormDialog hold`), JB AI Confirm card | Fill still shows |
 | `CodeSlots` | Six boxes over one real one-time-code input | MFA on sign-in, MFA setup, Account security | No pop or blink |
 | `useEdgeFade` | Mask fade at the scroll edge that has more under it | Phone bottom sheet (`AdaptiveSheet`) | Same |
 | `AuroraBackdrop` | Slow JB blue aurora, CSS only; still on phones, reduced motion and Save-Data | Sign-in page | Still |
 | `Box spring` (`feed/ItineraryRows.jsx`) | A ticked task box springs and the tick draws | Home itinerary rows | No spring |
-| `RubberSegment` (after React Bits) | 2 to 4 option radio group whose thumb stretches as it moves | Settings > Appearance (Theme, Motion and effects, Menu, Background) | Thumb jumps |
+| `RubberSegment` (after React Bits) | 2 to 4 option radio group whose thumb stretches as it moves; `pressed` makes it a group of `aria-pressed` buttons (every one a tab stop, arrows still move), `fit` sizes options to their words | Radio: Settings > Appearance (Theme, Motion and effects, Menu, Background), Your summary period (/today, lead studio). Pressed: Command Deck Simplified/Full (`ceo-view-*`), Home feed filter (desktop and phone, 5 options, scrolls), Team activity 7/30/90 days, Deal Room All/My deals, AI review queue Assigned to me/Everyone's | Thumb jumps |
 | `SquishSwitch` (after React Bits) | Switch whose knob squashes on toggle; `role="switch"`, `data-state` | Every shadcn `Switch` (`shadcn/switch.jsx` re-exports it) | No squash |
 | `GlideSelect` (after React Bits) | Listbox select in a glass menu with a gliding highlight; typeahead, Home/End | `NativeSelect` on desktop (hover + fine pointer) for 12 options or fewer; phones keep the native picker | Menu appears, no pop |
-| `StatusMark` | Pending / running / done / failed ring with a drawn tick or cross | Ready for P21 H2 (not on a page yet) | No spin, tick already drawn |
-| `LatticeLoader` | 3x3 dot loader with a running clock, then "Done in 2.4 s" | Ready for P21 H2 (not on a page yet) | Cells still |
+| `StatusMark` | Pending / running / done / failed ring with a drawn tick or cross | Control Room > Integrations health chip (tick connected, cross failing, dashed ring not tested or not set up; mock and optional keep their icon); JB AI and lead studio steps inside `ThoughtLine` | No spin, tick already drawn |
+| `LatticeLoader` | 3x3 dot loader with a running clock, then "Done in 2.4 s"; `quiet` drops its status role | JB AI working row (`ace-working`, page, popup and drawer), the current step in `MultiStepLoader` | Cells still, clock counts |
+| `PageLoad` (`useSlow`) | A `LatticeLoader` that shows only once a load passes 600 ms; same size before and after (row, or `overlay` over a skeleton) | `DataTable` while it has no rows (every big list), first-screen skeletons (`TodaySkeleton`: /today, People Hub Overview; Command Deck Simplified and slides), Your summary, lead studio preview | Cells still |
 | `FuseButton` | Commit with a 6 s burning edge to Undo; commits on time-out or tab close | Ready for P21 H2 (not on a page yet) | "Undo (6)" countdown in words |
 | `SlideCommit` (upgraded) | Slide knob to commit; spinner while the promise runs, Done pill only when it resolves `true` | Clock card (`ClockFeedCard`), My claims, Tasks | Plain button |
-| `ThoughtLine` | JB AI "thinking" line with a ticking clock; folds into "Looked at N things, X s" | Ready for P21 H2 (not on a page yet) | Folded, no breathe |
+| `ThoughtLine` | "Thinking" line with a ticking clock; folds into "Looked at N things, X s" and opens to its steps or `children`; `doneLabel` may be a function | JB AI answers (`ace-thought`: successful reads fold in, their read cards open from it; Confirm cards and failed reads stay in view), lead studio planner (`studio-thought`, "Picked 3 sections, 0.4 s") | Folded, no breathe, no tick |
 | `SpecularButton` | Glass primary button with a rim light that follows the pointer | Ready for P21 H2 (not on a page yet) | Solid JB blue button |
-| `SpotlightCard` | Card with a pointer-following glow | Ready for P21 H2 (not on a page yet) | No glow |
-| `StarBorder` (`MovingBorder` now renders it) | A star of light runs round the border | Wherever `MovingBorder` was (My claims empty state) | Still border |
+| `SpotlightCard` | Card with a pointer-following glow (wraps `useSpotlight`) | First-screen cards (`NeedsYou`, `TodayList`, Your summary, Command Deck "What is going on"), Control Room > Integrations cards, Command Deck Management reports | No glow |
+| `StarBorder` (`on` to switch it; the one ring, `MovingBorder` removed in P21 H2) | A star of light runs round the border of the one call to action | New claim (no claims yet), New task (no tasks), Install app card's Install button | Still border |
 | `AnimatedList` | Listbox whose new rows pop in with a stagger; edge fade | Ready for P21 H2 (not on a page yet) | Rows just there |
 | `Stepper` (`Step`) | Numbered steps with slide between them, Back / Continue / Complete | Ready for P21 H2 (not on a page yet) | Swap in place |
-| `MagicBento` (`BentoCard`) | Bento grid of figure cards with glow and lazy particles on hover | Ready for P21 H2 (not on a page yet) | Plain cards |
+| `MagicBento` (`BentoCard`; `plain` keeps the caller's look, `as` picks the element) | Bento grid of figure cards with glow and lazy particles on hover (desktop mouse, Full) | `FigureRow` and `TodayFigure`: /today, People Hub Overview, Command Deck Simplified tiles, Command Deck slide tiles, lead studio preview | Plain cards |
 | `BranchedMenu` | Sections as a trunk, items as branches, a JB blue line to the open page | Sidebar Compact menu (`layout/BranchedNav.jsx`) | No grow or draw |
 | `DotGrid`, `GhostFibers` (lazy canvases, `useCanvasLoop`) | Admin backgrounds: dot grid that leans from the pointer; drifting fibers | `layout/AppBackground.jsx` behind every staff page | Not mounted below Full |
 | `GlassSurface` (`ui/glass/`) | Liquid glass: SVG displacement refraction on Chromium at Full, frosted CSS elsewhere | TopBar, BottomBar | Frosted (Light), solid (Off) |
+
+First screens (P21 H2): `TodayScreen` (/today, People Hub Overview), Command Deck Simplified and the first view of a Command Deck slide rise in block by block with `useRiseIn({ selector: ":scope > *", deps: [!!data] })`, once when the data lands (a live reload does not replay it).
 
 ## Motion and effects (P21 H1)
 
