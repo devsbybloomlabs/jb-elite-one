@@ -146,7 +146,7 @@ as A to C), then 21.0, A, B, C, D, F, then G, H, I.
         5. Hand off to the existing spotlight tour (`lib/tour.jsx`), trimmed to the role's steps.
       - Progress is saved in a new `prefs.onboarding` (step, done_at) so it resumes on any device. It is skipped under
         `navigator.webdriver`. Replay from the Me sheet and Help.
-- [ ] **H2 Finish: rollout and polish** (`p21-finish`):
+- [x] **H2 Finish: rollout and polish** (built 2026-12-10 in three branches: `p21-finish-actions`, `p21-finish-screens`, `p21-finish-polish`):
       - The component placements in the table below, page by page.
       - Motion lives in `lib/motion.js`, which already wraps GSAP; `@gsap/react` is installed but unused.
       - Additions: a shared `Skeleton`, number count-up on figures, staggered rise-in on first screens
@@ -432,7 +432,7 @@ Small UI items found while testing offline, outside P20's scope. Fold them into 
 
 ## Status (documented 2026-12-10)
 Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`
-(not pushed): E, 21.0, A, B, C, D, F, G, H1, I. Running: H2 in three parts (actions, screens, polish).
+(not pushed): every phase, E, 21.0, A to I, H1 and H2. Not built: archive a post and a commission payout slide (neither feature exists in the app; commissions are paid through payroll).
 
 2026-12-10: second-round ask folded in (leave and overtime approver chain, H split into H1 and H2, glass, React
 Bits components, welcome, compact menu, admin background, Motion and effects setting). When H1 lands, CLAUDE.md gains
