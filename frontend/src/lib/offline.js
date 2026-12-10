@@ -220,6 +220,13 @@ export function usePending(kinds) {
   return useMemo(() => items.filter((it) => it.status !== "conflict" && k.split("|").includes(it.kind)), [items, k]);
 }
 
+/** Run `fn({item, data})` each time any item has been delivered; returns the unsubscribe. The outbox sheet uses it to
+ *  show a delivered tick for a moment before the row goes (P21 H2). */
+export function onSent(fn) {
+  sentListeners.add(fn);
+  return () => sentListeners.delete(fn);
+}
+
 /** Run `fn({item, data})` each time an item of these kinds has been delivered, so the screen can reload. */
 export function useSentRefresh(kinds, fn) {
   const k = [].concat(kinds).join("|");

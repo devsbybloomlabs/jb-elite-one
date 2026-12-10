@@ -395,7 +395,7 @@ async def home(user: dict = Depends(current_user)):
     async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end},
                                   "status": {"$ne": "abandoned"}}).sort("due_at", 1).limit(100):
         itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
-                          "done": t["status"] == "done", "link": "/comms/tasks"})
+                          "done": t["status"] == "done", "status": t["status"], "link": "/comms/tasks"})
 
     from app.modules.comms.tasks import ACTIVE  # late imports: P21 one definition of an open task and an open deal
     from app.modules.sales.pipeline import OPEN_STAGES

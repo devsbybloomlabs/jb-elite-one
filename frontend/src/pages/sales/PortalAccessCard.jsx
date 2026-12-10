@@ -6,7 +6,7 @@ import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
-import { Card, FormDialog, useAction } from "@/components/biz";
+import { Card, FormDialog, useAction, useConfirm } from "@/components/biz";
 
 export default function PortalAccessCard({ customer }) {
   const { can } = useAuth();
@@ -16,6 +16,7 @@ export default function PortalAccessCard({ customer }) {
   const [domain, setDomain] = useState("");
   const [roleFor, setRoleFor] = useState({});
   const [invite, setInvite] = useState(null);
+  const [confirmUi, ask] = useConfirm();
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return null;
@@ -46,8 +47,9 @@ export default function PortalAccessCard({ customer }) {
             <li key={d} className="inline-flex items-center gap-1.5 rounded-full bg-jb/15 px-3 py-1 text-sm text-jb-soft">
               {d}
               {edit && (
-                <button type="button" aria-label={`Remove ${d}`} disabled={!!busy} className="rounded-full hover:text-white"
-                        onClick={() => saveDomains(data.domains.filter((x) => x !== d))}><X size={14} aria-hidden="true" /></button>
+                <button type="button" aria-label={`Remove ${d}`} disabled={!!busy} className="rounded-full hover:text-white [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-mr-2 [@media(pointer:coarse)]:p-3"
+                        onClick={() => ask({ title: `Remove ${d}?`, text: "Its portal users are signed out at once and nobody at this domain can request access. This can't be undone; add the domain again to reopen requests.", action: "Remove domain", keep: "Keep it", hold: true },
+                          () => saveDomains(data.domains.filter((x) => x !== d)))}><X size={14} aria-hidden="true" /></button>
               )}
             </li>
           ))}
@@ -143,6 +145,7 @@ export default function PortalAccessCard({ customer }) {
           <Alert>{invite.err}</Alert>
         </FormDialog>
       )}
+      {confirmUi}
     </div>
   );
 }

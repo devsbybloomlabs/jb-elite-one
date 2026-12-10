@@ -12,6 +12,7 @@ import { Figure as BizFigure } from "@/components/biz";
 import { fmtDay } from "../dayText";
 import { useCompanyName } from "../hr/common";
 import Timeline from "@/components/ui/motion/Timeline";
+import StatusMark from "@/components/ui/motion/StatusMark";
 
 export const money = (m, c) => fmtMoney(m, c);
 export const today = () => localToday();
@@ -147,12 +148,14 @@ export function ApprovalChain({ approval }) {
   if (!approval) return null;
   return (
     <Card title="Approvals">
-      {/* a timeline: the rail draws in, each step's dot pops in turn, the waiting step pulses */}
+      {/* a timeline: the rail draws in, each step is a Status Mark (P21 H2): tick, cross, the waiting step's turning arc */}
       <Timeline items={approval.steps.map((s, i) => {
         const current = approval.status === "pending" && i === approval.current;
+        const mark = s.status === "approved" ? "done" : s.status === "rejected" ? "failed" : current ? "running" : "pending";
         return {
           key: `${s.role}-${i}`, now: current,
           tone: s.status === "approved" ? "green" : s.status === "rejected" ? "red" : current ? "blue" : "muted",
+          mark: <StatusMark status={mark} size={16} label={mark === "done" ? "Approved" : mark === "failed" ? "Rejected" : current ? "Waiting" : "To come"} />,
           content: (
             <div className="min-w-0 text-sm">
               <p className={cn("font-semibold", current ? "text-white" : "text-white/80")}>

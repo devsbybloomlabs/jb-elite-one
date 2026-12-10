@@ -17,6 +17,9 @@ import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
 import MovingBorder from "@/components/ui/motion/MovingBorder";
+import FuseButton from "@/components/ui/motion/FuseButton";
+import StatusMark from "@/components/ui/motion/StatusMark";
+import { taskMark } from "@/lib/taskMark";
 
 const STATUS_OPTS = [
   { value: "open", label: "Not started" }, { value: "in_progress", label: "In progress" }, { value: "on_hold", label: "On hold" },
@@ -220,7 +223,8 @@ export default function Tasks() {
       <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="tasks" empty="No tasks."
         onRowClick={(t) => (t.message_id ? nav(`/comms/${t.message_id}`) : t.visit_id && can("field") ? nav(`/field/visits/${t.visit_id}`) : setOpenId(t.id))}
         columns={[
-          { key: "title", label: "Task" },
+          // P21 H2: the status as a Status Mark in front of the title (ring, arc, check)
+          { key: "title", label: "Task", render: (t) => <span className="inline-flex items-center gap-2.5"><StatusMark {...taskMark(t.status)} size={18} />{t.title}</span> },
           { key: "department", label: "Department", render: (t) => words(t.department) },
           { key: "assigned", label: "Owner", render: (t) => t.assigned_to?.name || "-" },
           { key: "priority", label: "Priority", render: (t) => <Status value={t.priority} /> },
@@ -230,8 +234,12 @@ export default function Tasks() {
               <Select aria-label={`Status of ${t.title}`} className="w-40" value={t.status} onChange={(e) => change(t, e.target.value)} options={STATUS_OPTS} />
             </span>
           ) : <Status value={STATUS_OPTS.find((o) => o.value === t.status)?.label || t.status} />) },
+          // P21 H2: Done is a Fuse Button: the fuse burns for the Undo time, then the task is marked done
           { key: "act", label: "", render: (t) => ACTIVE.includes(t.status) && can("comms", "edit") && (
-            <Button variant="ghost" onClick={(e) => { e.stopPropagation(); run(`d-${t.id}`, () => api.post(`/comms/tasks/${t.id}/done`), "Marked done").then((r) => r && refresh()); }}>Done</Button>) },
+            <span onClick={(e) => e.stopPropagation()} role="presentation">
+              <FuseButton label="Done" tone="ghost" cue="sent"
+                onCommit={() => run(`d-${t.id}`, () => api.post(`/comms/tasks/${t.id}/done`), "Marked done").then((r) => r && refresh())} />
+            </span>) },
         ]} />
       <NewTask open={open} onOpenChange={setOpen} onDone={refresh} />
       <TaskSheet id={openId} onClose={() => setOpenId(null)} onChanged={refresh} />

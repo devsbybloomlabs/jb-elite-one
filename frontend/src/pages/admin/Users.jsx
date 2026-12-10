@@ -105,7 +105,7 @@ function UserForm({ user, roles, companies, departments, onDone }) {
           <Button type="button" variant="ghost" onClick={() => ask({ title: `Reset ${user.name}'s password?`, text: "Their current password stops working at once. You get a temporary one to share with them.", action: "Reset password", keep: "Keep it" }, () => action("reset-password"))}>Reset password</Button>
           <Button type="button" variant="ghost" onClick={() => ask({ title: `Reset ${user.name}'s MFA?`, text: "They sign in with their password only, then set up multi-factor sign-in again.", action: "Reset MFA", keep: "Keep it" }, () => action("reset-mfa", "mfa"))}>Reset MFA</Button>
           <Button type="button" variant={user.active ? "danger" : "ghost"} onClick={() => (user.active
-            ? ask({ title: `Deactivate ${user.name}?`, text: "They are signed out and cannot sign in until you reactivate them. Their work and history stay.", action: "Deactivate", keep: "Keep active" }, toggleActive)
+            ? ask({ title: `Deactivate ${user.name}?`, text: "They are signed out and cannot sign in until you reactivate them. Their work and history stay.", action: "Deactivate", keep: "Keep active", hold: true }, toggleActive)
             : toggleActive())}>{user.active ? "Deactivate" : "Reactivate"}</Button>
         </>}
       </div>

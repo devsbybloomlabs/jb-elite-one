@@ -102,6 +102,8 @@ test.describe("Finance: receivables and payables", () => {
     await approve(request, p.body.payments[0].id);
     await page.reload();
     await page.getByRole("button", { name: "Mark paid" }).click();
+    // P21 H2: releasing an approved payment is a Slide Commit in a short confirm; Enter on it pays (a click only nudges)
+    await page.getByRole("dialog", { name: "Release this payment" }).getByRole("button", { name: "Mark paid" }).press("Enter");
     await expect(page.getByText(/^paid$/i).first()).toBeVisible();
     await expect(page.getByText(/Still to pay of PHP\s6,000\.00/)).toBeVisible();
     await expect(page.getByText(/^PHP\s0\.00$/).first()).toBeVisible();

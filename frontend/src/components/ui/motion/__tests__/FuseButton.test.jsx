@@ -37,3 +37,31 @@ test("at Off the fuse is a countdown in words, no burning edge", () => {
   expect(screen.getByRole("button")).toHaveTextContent("Undo (6)");
   expect(container.querySelector(".jb-fuse")).toBeNull();
 });
+
+/* P21 H2 */
+test("a guard that says no keeps the fuse unlit", () => {
+  const onCommit = jest.fn();
+  render(<FuseButton label="Reject" guard={() => false} onCommit={onCommit} />);
+  fireEvent.click(screen.getByRole("button"));
+  expect(screen.getByRole("button")).toHaveAttribute("data-phase", "idle");
+});
+
+test("leaving the screen while the fuse burns still sends it", () => {
+  jest.useFakeTimers();
+  const onCommit = jest.fn();
+  const onPhaseChange = jest.fn();
+  const { unmount } = render(<FuseButton label="Done" onCommit={onCommit} onPhaseChange={onPhaseChange} />);
+  fireEvent.click(screen.getByRole("button"));
+  expect(onPhaseChange).toHaveBeenLastCalledWith("fused");
+  unmount();
+  expect(onCommit).toHaveBeenCalledTimes(1);
+});
+
+test("when the fuse ends the label becomes the done label", () => {
+  jest.useFakeTimers();
+  render(<FuseButton label="Approve" doneLabel="Approved" undoWindow={1000} />);
+  fireEvent.click(screen.getByRole("button"));
+  act(() => { jest.advanceTimersByTime(1100); });
+  expect(screen.getByRole("button")).toHaveTextContent("Approved");
+  expect(screen.getByRole("button")).toHaveAttribute("data-phase", "done");
+});

@@ -8,7 +8,7 @@ import { useLive } from "@/lib/live";
 import { refreshUnread } from "@/lib/unread";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Alert, Badge, Button, Empty, PageHeader } from "@/components/ui";
-import useArrivals from "@/components/ui/motion/useArrivals";
+import AnimatedList from "@/components/ui/motion/AnimatedList";
 
 const TONE = { admin: "blue", urgent: "red" };
 const TIERS = [["", "All"], ["admin", "Admin"], ["urgent", "Urgent"], ["standard", "Standard"]];
@@ -34,7 +34,6 @@ export default function Notifications() {
     const rank = (n) => (!n.read && n.tier === "urgent" ? 0 : 1);
     return [...seen.values()].sort((a, b) => rank(a) - rank(b));
   }, [data]);
-  const arrived = useArrivals(items.map((n) => n.id));  // an alert that comes in live slides in (Animated List)
   const unread = items.filter((n) => !n.read).length;
   const open = async (n) => {
     if (!n.read) await api.post(`/notifications/${n.id}/read`).catch(() => {});
@@ -54,9 +53,11 @@ export default function Notifications() {
       {loading && !data && <p className="text-sm text-white/55">Loading…</p>}
       {data && !items.length && <Empty>{tier ? "Nothing in this group." : "You are all caught up. New alerts show up here and in the bell."}</Empty>}
       {items.length > 0 && (
-        <ul className="card divide-y divide-white/[0.06]" aria-label="Notifications">
-          {items.slice(0, shown).map((n) => (
-            <li key={n.id} className={arrived.has(n.id) ? "jb-arrive" : undefined}>
+        // P21 H2: Animated List: the rows pop in, staggered, when the page opens, and an alert that comes in live pops
+        // in at the top (this replaces useArrivals here)
+        <AnimatedList kind="list" aria-label="Notifications" maxHeight="none" items={items.slice(0, shown)} getKey={(n) => n.id}
+          className="card gap-0 divide-y divide-white/[0.06]"
+          renderItem={(n) => (
               <button type="button" onClick={() => open(n)}
                 className="flex w-full items-start gap-3 px-4 py-3.5 text-left transition hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none active:bg-white/[0.05]">
                 <span aria-hidden className={`mt-2 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-jb"}`} />
@@ -70,9 +71,7 @@ export default function Notifications() {
                 </span>
                 <time dateTime={n.created_at} title={fmtDateTime(n.created_at)} className="shrink-0 pt-0.5 text-xs text-white/45">{timeAgo(n.created_at)}</time>
               </button>
-            </li>
-          ))}
-        </ul>
+          )} />
       )}
       {items.length > shown && <div className="mt-3 text-center"><Button variant="ghost" onClick={() => setShown((s) => s + STEP)}>Show {Math.min(STEP, items.length - shown)} more</Button></div>}
     </>

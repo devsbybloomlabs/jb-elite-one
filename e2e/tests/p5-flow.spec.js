@@ -102,8 +102,9 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
     await loginAs(page, request, who, "/expenses/approvals");
     const item = page.getByTestId("approval-item").filter({ hasText: number });
     await item.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByTestId("approval-item").filter({ hasText: number })).toHaveCount(0);
-    // approving runs behind a ~6 s Undo toast: wait until the server has moved the chain on
+    // P21 H2: Approve is a Fuse Button: the item leaves once the ~6 s fuse ends and the decision is sent
+    await expect(page.getByTestId("approval-item").filter({ hasText: number })).toHaveCount(0, { timeout: 15_000 });
+    // approving waits out a ~6 s fuse: wait until the server has moved the chain on
     const step = `${c.approval.status}:${c.approval.current}`;
     await expect.poll(async () => { const a = (await fin.get(`/expenses/claims/${claimId}`)).body.approval; return `${a.status}:${a.current}`; }, { timeout: 20000 }).not.toBe(step);
   }
@@ -148,7 +149,7 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
     await expect(page.getByRole("heading", { name: new RegExp(`Payroll ${run.number}`) })).toBeVisible();
     await page.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(page.getByText(/^Approved: /)).toBeVisible();
-    await page.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
+    await page.waitForTimeout(7000);  // the decision is sent when the Approve button's fuse (P21 H2) burns out
   }
 
   // approved: the payroll journal is posted and balances; then HR marks it paid and the payment posts
@@ -158,7 +159,8 @@ test("P5 EXP-01 EXP-02 EXP-04 EXP-06 HR-03 HR-04 HR-08 expense to approval to pa
   const books = page.locator("section", { has: page.getByRole("heading", { name: "General ledger" }) });
   await expect(books.getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: "Mark paid" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Mark paid" }).click();
+  // P21 H2: Mark paid is a Slide Commit (slide the knob, or Enter on it); a click only nudges it
+  await page.getByRole("dialog").getByRole("button", { name: "Mark paid" }).press("Enter");
   await expect(page.getByText(/^paid$/i).first()).toBeVisible();
   await expect(books.getByRole("listitem")).toHaveCount(2);
   const posted = (await fin.get(`/hr/payroll/runs/${run.id}`)).body;
@@ -239,7 +241,7 @@ test("P5 KPI-04 SAL-12 commissions computed from the rules engine and posted", a
     await loginAs(page, request, APPROVER[role], `/approvals/${r.approval.id}`);
     await page.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(page.getByText(/^Approved: /)).toBeVisible();
-    await page.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
+    await page.waitForTimeout(7000);  // the decision is sent when the Approve button's fuse (P21 H2) burns out
   }
 
   // posted Dr 6120 sales commissions / Cr 2340 commissions payable, and queued for payroll

@@ -5,8 +5,10 @@
  *
  *   <Timeline items={steps.map((s) => ({ key: s.id, tone: "green" | "red" | "blue" | "amber" | "muted", content: <...> }))} />
  *
- * `tone: "blue"` with `now` marks the current step (a soft pulse ring). Used on the Sign-off Desk approval chain, the
- * expense claim approvals and a ticket's machine history. Reduced motion: the rail and dots are simply there.
+ * `tone: "blue"` with `now` marks the current step (a soft pulse ring). `mark` (P21 H2): a node drawn in place of the
+ * dot, a `StatusMark` for approval steps (done tick, rejected cross, the waiting step's turning arc, a dashed ring for
+ * the steps to come). Used on the Sign-off Desk approval chain, the expense claim approvals and a ticket's machine
+ * history. Reduced motion: the rail and dots are simply there.
  */
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -30,8 +32,12 @@ export default function Timeline({ items = [], className, dense }) {
       <span aria-hidden className="jb-timeline-rail absolute bottom-2 left-[7px] top-2 w-px origin-top bg-gradient-to-b from-jb/70 via-white/15 to-white/5" />
       {items.map((it, i) => (
         <li key={it.key ?? i} className="relative pl-7">
-          <span aria-hidden style={{ animationDelay: `${120 + i * 70}ms` }}
-            className={cn("jb-timeline-dot absolute left-[3px] top-[0.4rem] h-[9px] w-[9px] rounded-full ring-4 ring-ink-800", DOT[it.tone] || DOT.muted, it.now && "jb-timeline-now")} />
+          {it.mark ? (
+            <span className="absolute -left-[1px] top-[0.1rem] z-[1] grid place-items-center rounded-full bg-ink-800">{it.mark}</span>
+          ) : (
+            <span aria-hidden style={{ animationDelay: `${120 + i * 70}ms` }}
+              className={cn("jb-timeline-dot absolute left-[3px] top-[0.4rem] h-[9px] w-[9px] rounded-full ring-4 ring-ink-800", DOT[it.tone] || DOT.muted, it.now && "jb-timeline-now")} />
+          )}
           {it.content}
         </li>
       ))}

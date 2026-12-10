@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, X } from "lucide-react";
-import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
 import { deferWithUndo } from "@/lib/undo";
 import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import StatefulButton from "@/components/ui/motion/StatefulButton";
+import FuseButton from "@/components/ui/motion/FuseButton";
+import StatusMark from "@/components/ui/motion/StatusMark";
 import { FileLink, FormDialog } from "@/components/biz";
 import { fileUrl } from "@/lib/api";
 import { fmtDay, fmtRange } from "./dayText";
@@ -29,14 +31,17 @@ export const typeText = (t) => TYPE_TEXT[t] || statusText(t);
 const NO_AMOUNT = ["leave", "overtime", "admin_request", "purchase_request"];
 const amount = (a) => (a.doc_type === "discount" ? `${a.pct}%` : NO_AMOUNT.includes(a.doc_type) ? "" : fmtMoney(a.amount_minor, a.currency));
 
-// the approval trail as a timeline: a rail that draws in, a dot per step, the waiting step pulsing
+// the approval trail as a timeline: a rail that draws in, a Status Mark per step (done tick, rejected cross, the waiting
+// step's turning arc, a dashed ring for the steps still to come)
 const DOT_TONE = { approved: "green", rejected: "red" };
+const stepMark = (s, now) => (s.status === "approved" ? "done" : s.status === "rejected" ? "failed" : now ? "running" : "pending");
 function Steps({ a }) {
   return (
     <Timeline dense items={a.steps.map((s, i) => {
       const now = a.status === "pending" && i === a.current;
       return {
         key: i, now, tone: DOT_TONE[s.status] || (now ? "blue" : "muted"),
+        mark: <StatusMark status={stepMark(s, now)} size={16} label={`${roleLabel(s.role)}: ${now ? "waiting" : statusText(s.status).toLowerCase() || "to come"}`} />,
         content: (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge tone={STATUS_TONE[s.status] || (i === a.current ? "blue" : "neutral")}>{statusText(s.status)}</Badge>
@@ -116,16 +121,26 @@ function Detail({ id, onDecide }) {
   const { data: a, error } = useApi(`/approvals/${id}`);
   const [comment, setComment] = useState("");
   const [err, setErr] = useState("");
+  const [fused, setFused] = useState(null);   // "approve" | "reject" while its fuse burns
+  const pressed = useRef(null);                // the comment as it was when the button was pressed
   const box = useRef(null);
-  // the button shows its tick first (StatefulButton), then the decision goes behind the Undo toast
+  // P21 H2: Approve and Reject are Fuse Buttons. The press makes the decision (with its cue) and the fuse burns inside
+  // the button for the deferWithUndo time; Undo stops it, and the request is sent when it ends (or the tab closes).
   const check = (approve) => {
     if (!approve && comment.trim().length < 3) { setErr("Say why you are rejecting it, so the requester knows what to change."); box.current?.focus(); return false; }
     setErr("");
+    pressed.current = comment.trim() || null;
     return true;
   };
-  const decide = (approve) => onDecide(a, approve, comment.trim() || null);
   if (error) return <Alert>{error}</Alert>;
   if (!a) return null;
+  const after = a.status === "pending" ? a.steps?.[a.current + 1] : null;  // SALES-09: the chain goes on
+  const decision = fused === "approve" ? `Approved: ${a.title}${after ? `. Next: ${roleLabel(after.role)}` : ""}` : fused === "reject" ? `Rejected: ${a.title}` : "";
+  const fuse = (approve) => ({
+    guard: () => check(approve),
+    onPhaseChange: (p) => setFused((f) => (p === "fused" ? (approve ? "approve" : "reject") : p === "idle" ? null : f)),
+    onCommit: () => onDecide(a, approve, pressed.current),
+  });
   return (
     <div className="card space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -167,11 +182,12 @@ function Detail({ id, onDecide }) {
       )}
       {a.status === "pending" && a.can_decide !== false && (
         <div className="space-y-3 border-t border-white/[0.06] pt-4">
-          <Input ref={box} label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Input ref={box} label="Comment (required to reject)" value={comment} disabled={!!fused} onChange={(e) => setComment(e.target.value)} />
           <Alert kind="warning">{err}</Alert>
-          <div className="flex flex-wrap gap-2">
-            <StatefulButton info="Approve" onClick={() => check(true)} onSuccess={() => decide(true)}>Approve</StatefulButton>
-            <StatefulButton info="Reject" variant="danger" onClick={() => check(false)} onSuccess={() => decide(false)}>Reject</StatefulButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <FuseButton label="Approve" doneLabel="Approved" cue="approve" disabled={fused === "reject"} {...fuse(true)} data-testid="approve-fuse" />
+            <FuseButton label="Reject" doneLabel="Rejected" cue="reject" tone="danger" disabled={fused === "approve"} {...fuse(false)} data-testid="reject-fuse" />
+            {decision && <p role="status" className="text-sm text-white/70">{decision}</p>}
           </div>
         </div>
       )}
@@ -201,6 +217,29 @@ export default function Approvals() {
   const needle = q.trim().toLowerCase();
   const rows = data?.items?.filter((x) => !gone.has(x.id) && (!needle || `${x.title} ${typeText(x.doc_type)} ${x.requester?.name || ""}`.toLowerCase().includes(needle)));
   const setHidden = (aid, on) => setGone((s) => { const n = new Set(s); if (on) n.add(aid); else n.delete(aid); return n; });
+  const here = useRef({ id, rows });
+  here.current = { id, rows };
+  const alive = useRef(true);  // a fuse that ends as the person leaves must not pull them back
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // the item that slides into this one's place once it is decided
+  const nextAfter = (a) => {
+    const list = here.current.rows || [];
+    const i = list.findIndex((x) => x.id === a.id);
+    return list.filter((x) => x.id !== a.id)[Math.max(0, i)];
+  };
+  // P21 H2: decided on its own page with the Fuse Button; the fuse has burnt, so the decision goes out now. The check
+  // shows for a moment, then the page moves to the next item (only if the person is still looking at this one).
+  const sendDecision = (a, approve, comment) => {
+    api.post(`/approvals/${a.id}/decide`, { approve, comment })
+      .then(() => reload(), (e) => { toast.error(errorText(e)); setHidden(a.id, false); });
+    setTimeout(() => {
+      if (!alive.current || here.current.id !== a.id) return;
+      const next = nextAfter(a);
+      setHidden(a.id, true);
+      nav(next ? `/approvals/${next.id}` : "/approvals", { replace: true });
+    }, 600);
+  };
+  // a phone swipe on a row has no button to burn a fuse in, so it keeps the Undo toast
   const onDecide = (a, approve, comment) => {
     const i = (rows || []).findIndex((x) => x.id === a.id);
     const next = (rows || []).filter((x) => x.id !== a.id)[Math.max(0, i)];
@@ -237,12 +276,12 @@ export default function Approvals() {
           <Button variant={tab === "mine" ? "primary" : "ghost"} onClick={() => setTab("mine")}>My requests</Button>
           <Button variant={tab === "all" ? "primary" : "ghost"} onClick={() => setTab("all")}>Everyone's pending{allPending ? ` (${allPending.items.length})` : ""}</Button>
         </>} />
-      {id && !gone.has(id) && <div className="mb-4"><Detail id={id} key={id} onDecide={onDecide} /></div>}
+      {id && !gone.has(id) && <div className="mb-4"><Detail id={id} key={id} onDecide={sendDecision} /></div>}
       <div className="mb-4"><Input aria-label="Search approvals" className="w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, type or requester" /></div>
       <DataTable loading={loading} error={error} rows={rows} exportDataset={rows?.length ? "approvals" : undefined}
         empty={tab === "inbox" ? <>Nothing is waiting on you.{allPending?.items.length > 0 && <> <button type="button" className="text-jb-soft underline" onClick={() => setTab("all")}>See everyone's pending ({allPending.items.length})</button></>}</>
           : tab === "all" ? "Nothing is pending anywhere." : "You haven't requested anything."}
-        onRowClick={(a) => nav(`/approvals/${a.id}`)} swipeActions={swipeActions}
+        onRowClick={(a) => nav(`/approvals/${a.id}`)} swipeActions={swipeActions} animateRows
         columns={[
           { key: "status", label: "Status", render: (a) => <Badge tone={STATUS_TONE[a.status]}>{statusText(a.status)}</Badge> },
           { key: "doc_type", label: "Type", render: (a) => typeText(a.doc_type) },

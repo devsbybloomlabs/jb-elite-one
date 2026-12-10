@@ -179,7 +179,7 @@ export function OrderDetail() {
         onSubmit={async () => { if (await post("var", `invoices/${variance.id}/accept-variance`, { reason }, "Variance accepted")) setVariance(null); }}>
         <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Freight surcharge agreed by email" />
       </FormDialog>
-      <FormDialog open={dlg === "cancel"} onOpenChange={(o) => setDlg(o ? "cancel" : null)} title="Cancel PO" submitLabel="Cancel PO" busy={busy === "cancel"}
+      <FormDialog open={dlg === "cancel"} onOpenChange={(o) => setDlg(o ? "cancel" : null)} title="Cancel PO" submitLabel="Cancel PO" busy={busy === "cancel"} hold
         onSubmit={() => post("cancel", `orders/${id}/cancel`, { approve: false, comment: reason }, "PO cancelled")}>
         <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormDialog>

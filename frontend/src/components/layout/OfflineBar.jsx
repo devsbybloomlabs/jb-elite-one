@@ -4,12 +4,15 @@
  * themselves, in the order they were done, when the connection is back. A refused one ("Not accepted") has Retry and
  * Remove; a conflict ("Needs a look") is already on the server, kept for a manager or HR to check, so it only has Got it.
  * The same phrases are used in the banner, the count, the sheet and every "pending" chip (`OutboxChip`).
+ * P21 H2: each row in the sheet leads with a Status Mark (queued: dashed ring, sending: turning arc, delivered: drawn
+ * check, refused: cross); a delivered row stays for a moment with its check before it leaves the list.
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ChevronRight } from "lucide-react";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
-import { flush, removeItem, retryItem, setOutboxUser, useOnline, useOutbox } from "@/lib/offline";
+import { flush, onSent, removeItem, retryItem, setOutboxUser, useOnline, useOutbox } from "@/lib/offline";
+import StatusMark from "@/components/ui/motion/StatusMark";
 import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 
@@ -18,11 +21,16 @@ const bad = (it) => it.status === "failed" || it.status === "conflict";
 
 /** Plain words for where an item stands, with the chip's tone. "Sending..." only while it is really on its way. */
 export const statusOf = (it) => {
+  if (it.status === "delivered") return { text: "Delivered", tone: "bg-emerald-400/15 text-emerald-300" };
   if (it.status === "conflict") return { text: "Needs a look", tone: "bg-amber-400/15 text-amber-300" };
   if (it.status === "failed") return { text: "Not accepted", tone: "bg-red-400/15 text-red-300" };
   if (it.status === "sending") return { text: "Sending...", tone: "bg-jb/15 text-jb-soft" };
   return { text: "Waiting to send", tone: "bg-white/[0.08] text-white/70" };
 };
+
+/** The Status Mark for an outbox item: waiting is queued, sending turns, delivered is a check, refused or a conflict a cross. */
+const markOf = (it) => (it.status === "delivered" ? "done" : it.status === "sending" ? "running" : bad(it) ? "failed" : "pending");
+const DELIVERED_MS = 2500;
 
 /** The one status chip for anything still in the outbox (sheet, feed, comments, claims). */
 export function OutboxChip({ item, className = "" }) {
@@ -31,16 +39,30 @@ export function OutboxChip({ item, className = "" }) {
 }
 
 export function OutboxSheet({ open, onOpenChange }) {
-  const items = useOutbox();
+  const queued = useOutbox();
   const online = useOnline();
+  // items delivered while the sheet is open stay a moment with a drawn check, then leave
+  const [sent, setSent] = useState([]);
+  useEffect(() => {
+    if (!open) { setSent([]); return undefined; }
+    const timers = [];
+    const off = onSent(({ item }) => {
+      setSent((s) => [...s.filter((x) => x.id !== item.id), { ...item, status: "delivered" }]);
+      timers.push(setTimeout(() => setSent((s) => s.filter((x) => x.id !== item.id)), DELIVERED_MS));
+    });
+    return () => { off(); timers.forEach(clearTimeout); };
+  }, [open]);
+  const items = [...queued.filter((q) => !sent.some((x) => x.id === q.id)), ...sent]
+    .sort((a, b) => String(a.captured_at || a.created || "").localeCompare(String(b.captured_at || b.created || "")));
   return (
     <AdaptiveSheet open={open} onOpenChange={onOpenChange} title="Waiting to send"
       description="Saved on this device with the time you did them. They send in that order when you are online.">
-      {!items.length && <p className="py-6 text-center text-[14px] text-white/60">Nothing is waiting. Everything has been sent.</p>}
+      {!queued.length && !sent.length && <p className="py-6 text-center text-[14px] text-white/60">Nothing is waiting. Everything has been sent.</p>}
       <ul className="grid grid-cols-1 gap-2 pb-2" data-testid="outbox-list">
         {items.map((it) => (
           <li key={it.id} className="min-w-0 rounded-2xl bg-ink-700 px-3.5 py-3 light:border light:border-black/10">
             <div className="flex items-start gap-2">
+              <StatusMark status={markOf(it)} size={18} label={statusOf(it).text} className="mt-0.5 shrink-0" />
               <p className="line-clamp-2 min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-white" title={it.label}>{it.label}</p>
               <OutboxChip item={it} />
             </div>

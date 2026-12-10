@@ -69,7 +69,8 @@ test.describe("Expenses", () => {
     const item = page.getByTestId("approval-item").filter({ hasText: c.number });
     await expect(item).toContainText(/budget/);
     await item.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByTestId("approval-item").filter({ hasText: c.number }).getByRole("button", { name: "Approve" })).toHaveCount(0);
+    // P21 H2: Approve is a Fuse Button: the item leaves once the ~6 s fuse ends and the decision is sent
+    await expect(page.getByTestId("approval-item").filter({ hasText: c.number }).getByRole("button", { name: "Approve" })).toHaveCount(0, { timeout: 15_000 });
     const fin = await apiAs(request, "usr_fin");
     // approving runs behind a ~6 s Undo toast, so the server hears about it a moment later
     await expect.poll(async () => (await fin.get(`/expenses/claims/${c.id}`)).body.approval.steps[0].status, { timeout: 20000 }).toBe("approved");

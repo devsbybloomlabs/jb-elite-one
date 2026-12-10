@@ -7,6 +7,7 @@ import { reloadAllApis } from "@/lib/useApi";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Empty } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
+import { useListPop } from "@/components/ui/motion/AnimatedList";
 
 /** Short values (money, counts, dates, codes) never wrap in a cell; long text still does. */
 const SHORT = /^[\w$₱€£+\-–.,:/#%() ]{1,26}$/;
@@ -34,7 +35,7 @@ function usePhone() {
 
 /** One row as a card: the first column is the title, the labelled columns are label and value pairs, and a column
  * without a label (the row's actions) sits at the bottom. */
-function RowCard({ r, columns, onRowClick, swipe }) {
+function RowCard({ r, columns, onRowClick, swipe, pop }) {
   const [head, ...rest] = columns;
   const fields = rest.filter((c) => typeof c.label === "string" && c.label.trim());
   const actions = rest.filter((c) => !(typeof c.label === "string" && c.label.trim()));
@@ -64,9 +65,9 @@ function RowCard({ r, columns, onRowClick, swipe }) {
   };
   const tap = onRowClick ? "cursor-pointer active:bg-white/[0.04] focus-visible:bg-white/[0.05] focus-visible:outline-none" : "";
   if (swipe) {  // P18A: right and left swipes with their own actions (approvals)
-    return <SwipeRow {...li} right={swipe.right} left={swipe.left} hint={swipe.hint} className={tap} innerClassName="px-4 py-3.5">{body}</SwipeRow>;
+    return <SwipeRow {...li} right={swipe.right} left={swipe.left} hint={swipe.hint} className={`${tap} ${pop?.className || ""}`} style={pop?.style} innerClassName="px-4 py-3.5">{body}</SwipeRow>;
   }
-  return <li {...li} className={`px-4 py-3.5 ${tap}`}>{body}</li>;
+  return <li {...li} className={`px-4 py-3.5 ${tap} ${pop?.className || ""}`} style={pop?.style}>{body}</li>;
 }
 
 /**
@@ -76,11 +77,13 @@ function RowCard({ r, columns, onRowClick, swipe }) {
  * hidden: optional Set of column keys to leave out (the Finance lists' Columns menu).
  * toolbar: optional node shown left of the export buttons.
  * swipeActions: optional `(row, index) => ({ right, left, hint }) | null`, phone only: the row can be swiped (see SwipeRow).
+ * animateRows: rows pop in, staggered, the first time they show and when they arrive later (Animated List's
+ *   `useListPop`; the Sign-off Desk queue). Light and Off: they just appear.
  * pager: server paging from usePagedApi ({ page, size, total, setPage, setSize }). Without it, long lists are paged in
  *   the browser (100 rows to a page by default), so no page renders hundreds of rows at once.
  */
 export default function DataTable({ columns: allColumns, rows, loading, error, empty = "Nothing here yet.", exportDataset, onRowClick, rowKey = "id",
-  totals, totalsLabel = "Total", hidden, toolbar, pager, swipeActions }) {
+  totals, totalsLabel = "Total", hidden, toolbar, pager, swipeActions, animateRows }) {
   const columns = hidden ? allColumns.filter((c) => !hidden.has(c.key)) : allColumns;
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(PAGE_SIZES[PAGE_SIZES.length - 1]);  // lists paged in the browser show 100 rows a page
@@ -88,6 +91,8 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
   useEffect(() => { if ((page - 1) * size >= count && page > 1) setPage(1); }, [count, page, size]);
   const shown = pager || !rows ? rows : rows.slice((page - 1) * size, page * size);
   const phone = usePhone();
+  const pop = useListPop(animateRows && shown ? shown.map((r) => r[rowKey]) : []);
+  const popOf = (r) => (animateRows ? pop(r[rowKey]) : undefined);
   usePullToRefresh(reloadAllApis, { priority: 0 });  // P18A: pull down on a phone reloads the page's lists (a page's own handler wins)
   return (
     <div className="card">
@@ -105,7 +110,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       {/* focusable so keyboard users can scroll wide tables (axe scrollable-region-focusable) */}
       {phone && shown?.length > 0 && (
         <ul aria-label="Rows" className="divide-y divide-white/[0.06]">
-          {shown.map((r, i) => <RowCard key={r[rowKey]} r={r} columns={columns} onRowClick={onRowClick} swipe={swipeActions?.(r, i)} />)}
+          {shown.map((r, i) => <RowCard key={r[rowKey]} r={r} columns={columns} onRowClick={onRowClick} swipe={swipeActions?.(r, i)} pop={popOf(r)} />)}
           {totals && (
             <li className="bg-white/[0.03] px-4 py-3.5 text-[14px] font-semibold text-white">
               {totalsLabel}: {columns.slice(1).filter((c) => totals[c.key] != null).map((c) => <span key={c.key} className="ml-3 whitespace-nowrap">{c.label} {totals[c.key]}</span>)}
@@ -128,10 +133,10 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           </thead>
           <tbody>
             {shown?.map((r) => (
-              <tr key={r[rowKey]} onClick={onRowClick ? () => onRowClick(r) : undefined}
+              <tr key={r[rowKey]} onClick={onRowClick ? () => onRowClick(r) : undefined} style={popOf(r)?.style}
                   tabIndex={onRowClick ? 0 : undefined}
                   onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
-                  className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""}`}>
+                  className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""} ${popOf(r)?.className || ""}`}>
                 {columns.map((c) => (
                   <td key={c.key} className={`px-4 py-3 align-middle tabular-nums text-white/80 ${cellClass(c, r)} ${c.className || ""}`}>
                     {c.render ? c.render(r) : String(r[c.key] ?? "")}

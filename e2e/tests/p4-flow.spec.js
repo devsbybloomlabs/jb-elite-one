@@ -45,7 +45,8 @@ test("P4 FIN-01 FIN-02 FIN-03 FIN-04 FIN-05 FIN-06 FIN-09 INT-05 invoice to ledg
 
   // FIN-03: a reminder for the balance
   await page.getByRole("button", { name: "Send reminder" }).click();
-  await expect(page.getByText(`Payment reminder: invoice ${number}`)).toBeVisible();
+  // P21 H2: Send reminder is a Fuse Button: it goes out when the ~6 s fuse ends
+  await expect(page.getByText(`Payment reminder: invoice ${number}`)).toBeVisible({ timeout: 15_000 });
 
   // FIN-04 / INT-05: the bank statement shows the customer paying the rest
   const acct = await apiAs(request, "usr_acct");

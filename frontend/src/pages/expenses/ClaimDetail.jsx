@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { api, errorText } from "@/lib/api";
 import { deferWithUndo } from "@/lib/undo";
+import FuseButton from "@/components/ui/motion/FuseButton";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FileLink, FormDialog, KeyVals, Status, useAction, LoadError } from "@/components/biz";
+import { Card, FileLink, FormDialog, KeyVals, Status, useAction, useConfirm, LoadError } from "@/components/biz";
 import { AiVerdict, ApprovalChain, BudgetPanel, money, settleLabel, useCategories, useRoles } from "./common";
 import { fmtDay } from "../dayText";
 import { useCompanyName } from "../hr/common";
@@ -14,7 +16,9 @@ import { rateText } from "../finance/common";
 
 /**
  * Approve or reject the step this person holds (the approval engine checks the role). Deciding is irreversible on the
- * server, so it waits behind a short Undo toast (lib/undo): `onPending(true)` hides the item at once, `onPending(false)`
+ * server, so it waits a few seconds before it is sent. Approve is a Fuse Button (P21 H2): the fuse burns inside it for
+ * the Undo time and `send` goes out when it ends. Reject (a reason first) and the phone's swipe have no button left to
+ * burn in, so they wait behind the Undo toast (`decide`, lib/undo): `onPending(true)` hides the item, `onPending(false)`
  * brings it back on Undo or failure, `onDone` reloads once the decision is sent.
  */
 /** The decision itself, shared by the buttons and the phone's swipe (P18A): `can` says whether this person holds the step. */
@@ -34,24 +38,31 @@ export function useDecision(approval, { onDone, onPending, label = "claim" } = {
       onDone: () => onDone?.(),
     });
   };
-  return { can, decide };
+  // the fuse has already given the Undo time: send now, and hide the item once it is on its way
+  const send = (approve, comment = null) => {
+    setSent(true); onPending?.(true);
+    return api.post(`/approvals/${approval.id}/decide`, { approve, comment })
+      .then(() => onDone?.(), (e) => { toast.error(errorText(e)); setSent(false); onPending?.(false); });
+  };
+  return { can, decide, send };
 }
 
 export function DecideButtons({ approval, onDone, onPending, label = "claim" }) {
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState("");
-  const { can, decide: send } = useDecision(approval, { onDone, onPending, label });
+  const [fused, setFused] = useState(false);
+  const { can, decide: later, send } = useDecision(approval, { onDone, onPending, label });
   if (!can) return null;
-  const decide = (approve) => {
-    const comment = approve ? null : why;
+  const reject = () => {
+    const comment = why;
     setOpen(false); setWhy("");
-    send(approve, comment);
+    later(false, comment);
   };
   return (
     <>
-      <Button onClick={() => decide(true)}>Approve</Button>
-      <Button variant="danger" onClick={() => setOpen(true)}>Reject</Button>
-      <FormDialog open={open} onOpenChange={setOpen} title="Reject" submitLabel="Reject" onSubmit={() => decide(false)}
+      <FuseButton label="Approve" doneLabel="Approved" cue="approve" onPhaseChange={(p) => setFused(p !== "idle")} onCommit={() => send(true)} />
+      <Button variant="danger" disabled={fused} onClick={() => setOpen(true)}>Reject</Button>
+      <FormDialog open={open} onOpenChange={setOpen} title="Reject" submitLabel="Reject" onSubmit={reject}
         description="The person sees your reason.">
         <Input label="Reason" required value={why} onChange={(e) => setWhy(e.target.value)} />
       </FormDialog>
@@ -97,6 +108,7 @@ export default function ClaimDetail() {
   const [run, busy] = useAction();
   const [vOpen, setVOpen] = useState(false);
   const [v, setV] = useState({});
+  const [confirmUi, ask] = useConfirm();
   if (error) return <LoadError error={error} to="/expenses" back="My claims" />;
   if (!c) return null;
   const mine = c.employee?.id === user?.id;
@@ -108,7 +120,8 @@ export default function ClaimDetail() {
       <PageHeader title={<>{c.merchant || "Claim"} · <span className="whitespace-nowrap">{c.number}</span></>} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${coName(c.company_id)}`}
         actions={<>
           {mine && c.status === "draft" && <Button busy={busy === "submit"} onClick={() => act("submit", () => api.post(`/expenses/claims/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
-          {mine && c.status === "draft" && <Button variant="ghost" busy={busy === "del"} onClick={async () => { if (await run("del", () => api.delete(`/expenses/claims/${id}`), "Draft deleted")) nav("/expenses"); }}>Delete draft</Button>}
+          {mine && c.status === "draft" && <Button variant="ghost" busy={busy === "del"} onClick={() => ask({ title: "Delete this draft?", text: "The draft and its receipt are removed. This can't be undone.", action: "Delete draft", keep: "Keep it", hold: true },
+            async () => { if (await run("del", () => api.delete(`/expenses/claims/${id}`), "Draft deleted")) nav("/expenses"); })}>Delete draft</Button>}
           {finance && c.status === "submitted" && c.ai?.status === "unsure" && !c.ai?.verified_by &&
             <Button variant="ghost" onClick={() => { setV({ category: c.category, note: "" }); setVOpen(true); }}>Mark receipt checked</Button>}
           <DecideButtons approval={c.approval} onDone={reload} />
@@ -135,6 +148,7 @@ export default function ClaimDetail() {
         <ApprovalChain approval={c.approval} />
         {c.journal && <LedgerEntry journal={c.journal} />}
       </div>
+      {confirmUi}
       <FormDialog open={vOpen} onOpenChange={setVOpen} title="Mark receipt checked" busy={busy === "v"} submitLabel="Confirm"
         description="You looked at the receipt and it is genuine. Correct the category if needed."
         onSubmit={async () => { if (await run("v", () => api.post(`/expenses/claims/${id}/verify`, v), "Receipt marked checked")) { setVOpen(false); reload(); } }}>

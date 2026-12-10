@@ -7,6 +7,7 @@ import { timeAgo } from "@/lib/format";
 import { refreshUnread, useUnread } from "@/lib/unread";
 import { Badge } from "@/components/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
+import AnimatedList from "@/components/ui/motion/AnimatedList";
 
 const TIER_TONE = { admin: "blue", urgent: "red", standard: "neutral" };
 
@@ -51,10 +52,12 @@ export default function NotificationBell() {
             Mark all read
           </button>
         </div>
-        <ul className="max-h-96 overflow-y-auto">
-          {items.length === 0 && <li className="px-4 py-8 text-center text-sm text-white/40">You're all caught up.</li>}
-          {items.map((n) => (
-            <li key={n.id}>
+        {/* P21 H2: Animated List: the latest alerts pop in, staggered, each time the menu opens */}
+        {items.length === 0 && <p className="px-4 py-8 text-center text-sm text-white/40">You're all caught up.</p>}
+        {items.length > 0 && (
+          <AnimatedList kind="list" aria-label="Latest notifications" maxHeight={384} items={items} getKey={(n) => n.id}
+            className="gap-0"
+            renderItem={(n) => (
               <button onClick={() => openItem(n)} className={`block w-full px-4 py-3 text-left transition hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline-none ${n.read ? "opacity-60" : ""}`}>
                 <div className="flex items-center gap-2">
                   <Badge tone={TIER_TONE[n.tier]}>{n.tier}</Badge>
@@ -63,9 +66,8 @@ export default function NotificationBell() {
                 <p className="mt-1 text-sm font-medium">{n.title}</p>
                 {n.body && <p className="mt-0.5 line-clamp-2 text-xs text-white/50">{n.body}</p>}
               </button>
-            </li>
-          ))}
-        </ul>
+            )} />
+        )}
         <Link to="/notifications" onClick={() => setOpen(false)} className="block border-t border-white/[0.06] px-4 py-2.5 text-center text-xs font-semibold text-jb-soft hover:text-jb">
           See all
         </Link>
