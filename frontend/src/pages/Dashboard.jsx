@@ -15,6 +15,7 @@ import Deck from "./dashboard/Deck";
 import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";
 import InfoTip from "@/components/ui/InfoTip";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
 
 /** The Simplified or Full choice: kept in this browser and on the user's saved preferences (P14B). */
 function useCeoView() {
@@ -30,18 +31,10 @@ function useCeoView() {
   return [view, setView];
 }
 
+/** Simplified or Full as a Rubber Segment (P21 H2): two pressed buttons (`aria-pressed`, test ids kept), arrows move. */
 function ViewToggle({ view, setView }) {
-  const opts = [{ value: "simplified", label: "Simplified" }, { value: "full", label: "Full" }];
-  return (
-    <div role="group" data-tour="ceo-view" aria-label="Dashboard view" className="flex rounded-full bg-white/[0.06] p-1">
-      {opts.map((o) => (
-        <button key={o.value} type="button" aria-pressed={view === o.value} onClick={() => setView(o.value)} data-testid={`ceo-view-${o.value}`}
-          className={`hit-44 min-h-9 rounded-full px-4 py-1.5 text-[13px] font-semibold transition active:scale-[0.97] ${view === o.value ? "bg-jb text-black" : "text-white/65 hover:text-white"}`}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  const opts = [{ value: "simplified", label: "Simplified", testid: "ceo-view-simplified" }, { value: "full", label: "Full", testid: "ceo-view-full" }];
+  return <RubberSegment pressed fit size="sm" data-tour="ceo-view" aria-label="Dashboard view" items={opts} value={view} onChange={setView} />;
 }
 
 export default function Dashboard() {

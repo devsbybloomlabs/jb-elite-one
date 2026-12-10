@@ -1,7 +1,7 @@
 /**
  * Magic Bento's particles (after React Bits' MagicBento particle field): a lazy chunk. A handful of JB blue motes rise
  * and fade inside the hovered card. Mounted only while a card is hovered on a desktop at Full; stops when the tab is
- * hidden; device pixel ratio capped at 1.5.
+ * hidden; device pixel ratio capped at 1.5. Drawn under the card's content (the card isolates, so -z-[1] stays inside it).
  */
 import { useEffect, useRef } from "react";
 
@@ -40,5 +40,5 @@ export default function MagicBentoParticles() {
     document.addEventListener("visibilitychange", wake);
     return () => { cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", wake); };
   }, []);
-  return <canvas ref={ref} aria-hidden data-bento-particles="" className="pointer-events-none absolute inset-0 h-full w-full rounded-[inherit]" />;
+  return <canvas ref={ref} aria-hidden data-bento-particles="" className="pointer-events-none absolute inset-0 -z-[1] h-full w-full rounded-[inherit]" />;
 }

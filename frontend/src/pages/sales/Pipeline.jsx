@@ -10,6 +10,7 @@ import { useMyCompanies } from "@/lib/companies";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
 import Board from "./pipeline/Board";
 import BloomLaunchers from "@/components/bloom/BloomLaunchers";
 
@@ -127,17 +128,11 @@ function Summary({ mine, refresh }) {
   );
 }
 
+/** All deals or My deals as a Rubber Segment of pressed buttons (P21 H2). */
 function Segmented({ value, onChange, options }) {
-  return (
-    <div role="group" aria-label="Whose deals" className="inline-flex rounded-full bg-white/[0.07] p-0.5">
-      {options.map((o) => (
-        <button key={String(o.value)} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${value === o.value ? "bg-jb text-black shadow-sm" : "text-white/65 hover:text-white"}`}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  const items = options.map((o) => ({ value: String(o.value), label: o.label }));
+  const pick = (v) => onChange(options.find((o) => String(o.value) === v).value);
+  return <RubberSegment pressed fit size="sm" aria-label="Whose deals" items={items} value={String(value)} onChange={pick} />;
 }
 
 export default function Pipeline() {

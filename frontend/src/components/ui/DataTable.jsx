@@ -6,6 +6,7 @@ import SwipeRow from "@/components/ui/SwipeRow";
 import { reloadAllApis } from "@/lib/useApi";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Empty } from "@/components/ui";
+import PageLoad from "@/components/ui/motion/PageLoad";
 import InfoTip from "@/components/ui/InfoTip";
 
 /** Short values (money, counts, dates, codes) never wrap in a cell; long text still does. */
@@ -156,7 +157,8 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       {pager ? <Pager label={exportDataset || "List"} page={pager.page} size={pager.size} total={pager.total}
                       onPage={pager.setPage} onSize={pager.setSize} />
         : <Pager label={exportDataset || "List"} page={page} size={size} total={count} onPage={setPage} onSize={(s) => { setSize(s); setPage(1); }} />}
-      {loading && !rows && <Empty>Loading…</Empty>}
+      {/* P21 H2: nothing for a quick load, a Lattice Loader with a clock once it passes 600 ms; same height either way */}
+      {loading && !rows && <PageLoad />}
       {error && <p role="alert" className="px-4 py-6 text-sm text-red-300">{error}</p>}
       {!loading && !error && rows?.length === 0 && <Empty>{empty}</Empty>}
     </div>

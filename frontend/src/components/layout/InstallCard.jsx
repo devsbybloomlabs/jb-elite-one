@@ -1,6 +1,8 @@
-/** Phone only: offers to put JB Elite One on the home screen (P15, BugSmash #2 and #9). See lib/install.js for the rules. */
+/** Phone only: offers to put JB Elite One on the home screen (P15, BugSmash #2 and #9). See lib/install.js for the rules.
+ *  P21 H2: the Install button, the card's one call to action, wears the Star Border (a still ring at Light and Off). */
 import { Plus, Share, SquarePlus, X } from "lucide-react";
 import { dismissInstall, promptInstall, useInstall } from "@/lib/install";
+import StarBorder from "@/components/ui/motion/StarBorder";
 
 const STEPS = [
   { id: "share", icon: Share, text: <>Tap <b>Share</b> at the bottom of Safari</> },
@@ -25,10 +27,12 @@ export default function InstallCard() {
         </button>
       </div>
       {canPrompt && (
-        <button type="button" onClick={() => promptInstall()}
-                className="mt-3.5 w-full rounded-2xl bg-jb py-3 text-[15px] font-bold text-black transition active:scale-[0.98]">
-          Install
-        </button>
+        <StarBorder radius="calc(1rem + 2px)" className="mt-3.5 flex w-full">
+          <button type="button" onClick={() => promptInstall()}
+                  className="w-full rounded-2xl bg-jb py-3 text-[15px] font-bold text-black transition active:scale-[0.98]">
+            Install
+          </button>
+        </StarBorder>
       )}
       {!canPrompt && ios && (
         <ul className="mt-3.5 flex flex-col gap-1 rounded-2xl bg-white/[0.045] p-1.5">

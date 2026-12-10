@@ -29,3 +29,18 @@ test("at Off a working line does not breathe or tick", () => {
   expect(container.querySelector(".jb-breathe")).toBeNull();
   expect(container.querySelector(".jb-shiny")).toBeNull();
 });
+
+// P21 H2: JB AI folds its read cards into the line; an earlier chat shows no made-up time
+test("the fold opens to its children, and a line that never ran here shows no time", () => {
+  render(<ThoughtLine working={false} steps={steps}><p>Read card</p></ThoughtLine>);
+  const toggle = screen.getByRole("button", { name: "Looked at 2 things" });
+  expect(screen.queryByText("Read card")).toBeNull();
+  userEvent.click(toggle);
+  expect(screen.getByText("Read card")).toBeInTheDocument();
+  expect(screen.queryByText("Checked stock")).toBeNull();
+});
+
+test("doneLabel may be a function of the count and the time", () => {
+  render(<ThoughtLine working={false} steps={steps} elapsed={0.4} doneLabel={(n, t) => `Picked ${n} sections, ${t.toFixed(1)} s`} />);
+  expect(screen.getByRole("button", { name: "Picked 2 sections, 0.4 s" })).toBeInTheDocument();
+});

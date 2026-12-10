@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
+import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 import { filterParams } from "./util";
 
-/** CEO-08: standard management reports for the current filters, as Excel or CSV. */
+/** CEO-08: standard management reports for the current filters, as Excel or CSV. A Spotlight Card (P21 H2, Full only). */
 export default function Reports({ filters }) {
   const { data } = useApi("/dashboard/reports");
   const { can } = useAuth();
@@ -32,7 +33,7 @@ export default function Reports({ filters }) {
     }
   };
   return (
-    <section className="card p-5" aria-label="Management reports">
+    <SpotlightCard as="section" className="card p-5" aria-label="Management reports">
       <h2 className="card-title">Management reports</h2>
       <p className="card-sub">Standard reports for the filters above, ready for Excel</p>
       <ul className="mt-3 divide-y divide-white/[0.05] text-sm">
@@ -53,6 +54,6 @@ export default function Reports({ filters }) {
           </li>
         ))}
       </ul>
-    </section>
+    </SpotlightCard>
   );
 }

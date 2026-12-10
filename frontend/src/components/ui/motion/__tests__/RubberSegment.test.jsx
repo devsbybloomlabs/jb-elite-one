@@ -30,3 +30,17 @@ test("at Off the thumb jumps (no transition)", () => {
   expect(container.querySelector("[data-rubber-thumb]").style.transition).toBe("none");
   expect(screen.getByRole("radio", { name: "Gamma" })).toHaveAttribute("aria-checked", "true");
 });
+
+// P21 H2: rows that were pressed-button groups stay buttons (specs and people find them as buttons)
+test("pressed: a group of toggle buttons; arrows still move", () => {
+  const onChange = jest.fn();
+  render(<RubberSegment pressed aria-label="View" items={[{ value: "s", label: "Simplified", testid: "v-s" }, { value: "f", label: "Full", testid: "v-f" }]} value="s" onChange={onChange} />);
+  expect(screen.getByRole("group", { name: "View" })).toBeInTheDocument();
+  const simplified = screen.getByRole("button", { name: "Simplified" });
+  expect(simplified).toHaveAttribute("aria-pressed", "true");
+  expect(simplified).toHaveAttribute("data-testid", "v-s");
+  expect(screen.getByRole("button", { name: "Full" })).not.toHaveAttribute("tabindex", "-1");
+  fireEvent.keyDown(simplified, { key: "ArrowRight" });
+  expect(onChange).toHaveBeenCalledWith("f", 1);
+  expect(screen.queryByRole("radio")).toBeNull();
+});

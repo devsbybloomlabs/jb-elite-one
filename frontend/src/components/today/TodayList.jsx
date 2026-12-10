@@ -1,17 +1,18 @@
 /**
  * A titled card of rows on a first screen (P21 "list" sections): today's visits, deals waiting on a next step, the
- * team's workload. Each row links to the one record; a badge marks what is late or blocked.
+ * team's workload. Each row links to the one record; a badge marks what is late or blocked. A Spotlight Card (Full only).
  */
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import InfoTip from "@/components/ui/InfoTip";
+import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 
 const BADGE = { red: "bg-rose-500/15 text-rose-300", amber: "bg-amber-500/15 text-amber-300", green: "bg-emerald-500/15 text-emerald-300", blue: "bg-jb/15 text-jb-soft" };
 
 export function TodayList({ s }) {
   const items = s.items || [];
   return (
-    <section aria-label={s.label} className="card p-5" data-testid={`today-list-${s.key}`}>
+    <SpotlightCard as="section" aria-label={s.label} className="card p-5" data-testid={`today-list-${s.key}`}>
       <div className="flex items-center gap-1.5">
         <h2 className="card-title">{s.label}</h2>
         <InfoTip label={s.label} size={12} />
@@ -43,7 +44,7 @@ export function TodayList({ s }) {
         </ul>
       )}
       {s.more_link && <Link to={s.more_link} className="mt-2 inline-flex min-h-11 items-center text-[14px] font-semibold text-jb-soft hover:underline">{s.more_label || "See all"}</Link>}
-    </section>
+    </SpotlightCard>
   );
 }
 

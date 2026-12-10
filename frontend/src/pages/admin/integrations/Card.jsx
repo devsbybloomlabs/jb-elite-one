@@ -1,5 +1,6 @@
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
+import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 import Fields from "./Fields";
 import Monitoring from "./Monitoring";
 import { Chip, NOTE_TONE, statusOf } from "./status";
@@ -30,13 +31,14 @@ function Steps({ it }) {
   );
 }
 
-/** One integration: a summary row that opens into the setup steps, the fields and the monitoring. */
+/** One integration: a summary row that opens into the setup steps, the fields and the monitoring. A Spotlight Card (P21
+ *  H2: at Full a soft light follows the mouse); its health chip draws a Status Mark. */
 export default function Card({ it, open, onToggle, onStatus, monitoring, testBusy, onTest, result, setResult, refreshKey }) {
   const st = statusOf(it);
   const note = st.key === "fail" && it.last_check?.detail ? null : st.note;
   const panel = `integration-panel-${it.key}`;
   return (
-    <article data-testid={`integration-${it.key}`} className="overflow-hidden rounded-2xl border border-white/[0.05] bg-ink-800">
+    <SpotlightCard as="article" data-testid={`integration-${it.key}`} className="overflow-hidden rounded-2xl border border-white/[0.05] bg-ink-800">
       <button type="button" aria-expanded={open} aria-controls={panel} onClick={onToggle}
               className="flex w-full items-center gap-3.5 px-4 py-4 text-left transition hover:bg-white/[0.03] focus-visible:bg-white/[0.04] focus-visible:outline-none sm:gap-4 sm:px-5">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ink-700 text-base font-semibold text-white" aria-hidden>
@@ -69,6 +71,6 @@ export default function Card({ it, open, onToggle, onStatus, monitoring, testBus
           <div className="mt-7"><Monitoring it={it} monitoring={monitoring} refreshKey={refreshKey} /></div>
         </div>
       )}
-    </article>
+    </SpotlightCard>
   );
 }
