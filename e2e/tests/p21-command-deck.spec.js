@@ -143,7 +143,9 @@ test.describe("P21 D Command Deck slides", () => {
     const company = new URL(href, "http://x").searchParams.get("company");
     await part.click();
     await expect(page).toHaveURL(/\/finance\/sales-invoices\?company=/);
-    await expect(page.locator('select[aria-label="Business"]')).toHaveValue(company);
+    // the picker is a GlideSelect on desktop since H1 (a native select on phones): read whichever it is
+    const biz = page.getByLabel("Business", { exact: true });
+    await expect.poll(() => biz.evaluate((el) => (el.tagName === "SELECT" ? el.value : el.getAttribute("data-value")))).toBe(company);
     await expect(page.getByRole("combobox", { name: "Show" })).toHaveText("Unpaid");
   });
 });

@@ -138,6 +138,18 @@ One reader decides how much moves: `lib/effects.js` (`useEffects()`, `effectsLev
 - E2E: pick from a select with `pick(page, target, value)` in `e2e/support/helpers.js`; it handles both the native select and `GlideSelect`.
 - Glass spike (headless Chrome for Testing, CDP CPU throttling): 60 fps on desktop, tablet and phone bars at 1x; 59.3 fps for the phone bars at 4x. Not yet measured on a real iPhone or Android device.
 
+## Polish (P21 H2)
+
+- **Route transitions:** `App.js` uses `TransitionRouter` (`lib/routeTransition.jsx`) instead of `BrowserRouter`. A move to another module (first path segment changes) runs a View Transition: the old page fades out (120 ms) and the new one rises in (240 ms) on the `[data-route-content]` box in `AppShell`, while `html[data-route-transition]` is set. Skipped at Off, on Back/Forward, when the tab is hidden, while a scroll lock is held (`body[data-jb-lock]`) and in browsers without `startViewTransition`; Light is a plain 120 ms fade. The snapshot means the DOM never holds two pages, so there is no layout shift. `useRouteEnter` steps aside while a transition runs.
+- **One spring:** `SPRING`, `SPRING_SHEET` and `SPRING_DIALOG` in `lib/motion.js` are the open/close curve and timing for Dialog, Sheet, AdaptiveSheet and swipe-dismiss. A new overlay uses one of these classes; do not add its own duration or curve.
+- **Skeletons:** `components/ui/Skeleton.jsx` (`Skeleton`, `SkeletonRows`, `SkeletonCards`; `role=status`, static below Full). `DataTable` shows rows while `loading` and empty; the feed, notifications, the Today screen and the Command Deck use it too.
+- **Press state:** the shared Button scales to 0.97 while pressed (`active:`); links do not.
+- **Bars and focused fields:** `lib/keepInView.js` (installed once in `AppShell`) scrolls a focused field clear of the phone top bar, the bottom bar and anything marked `data-sticky-top` / `data-sticky-bottom`, using `visualViewport` so the keyboard counts. Mark a new sticky bar with one of those attributes; add `data-follow-bar` when it sits on top of the bottom bar and should slide down with it.
+- **One clock prompt:** a page's own clock prompt attaches `useClockPromptRef()` (`lib/clock.jsx`); while one is in view the top-bar Clock in button hides (`useClockPromptShown()`). `ClockFeedCard` and the Today clock shortcut use it. `/home?clock=in` (manifest shortcut) opens the clock-in flow once.
+- **404 and no access:** module routers end with `<Route path="*" element={<NotFound />} />` from `components/layout/RouteNotice.jsx`, never a redirect to the module's first tab; `NoAccess` names the module by its brand name. Both link to the person's landing (`lib/landing.js`).
+- **Glass edge:** `.glass` and `.glass-bar` carry a 1 px specular top edge (`--glass-shine`) and rim (`--glass-rim`) in both themes.
+- **Light-mode contrast:** muted text below `text-white/65` is lifted at token level in `index.css` (`:where(html.light)` block after the light tokens) so it passes 4.5:1 on white, the grey page and `ink-600`. Use the usual `text-white/40`..`/60` classes; do not add per-page light overrides. `a11y.spec.js` scans the main pages in the light theme.
+
 ## Tests and motion notes
 
 - E2E lives in `e2e/` ([testing.md](testing.md)); there is a Playwright axe contrast check (`a11y.spec.js`).
