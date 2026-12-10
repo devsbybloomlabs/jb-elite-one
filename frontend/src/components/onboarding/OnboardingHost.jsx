@@ -5,7 +5,7 @@
  * replays it from chapter 1 (the Me sheet, Help Desk). Mounted once in the shell, inside the tour provider.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { CHAPTERS, onboardingDue, useWelcomeShowing } from "@/lib/arrival";
+import { CHAPTERS, onboardingDue, takeOnboardingReplay, useWelcomeShowing } from "@/lib/arrival";
 import { useAuth } from "@/lib/auth";
 
 const Onboarding = lazy(() => import("./Onboarding"));
@@ -30,7 +30,8 @@ export default function OnboardingHost() {
   }, [status, user, welcome, open]);
 
   useEffect(() => {
-    const replay = () => setOpen({ step: 1, replay: true });
+    const replay = () => { takeOnboardingReplay(); setOpen({ step: 1, replay: true }); };
+    if (takeOnboardingReplay()) setOpen({ step: 1, replay: true });
     window.addEventListener("jb:onboarding", replay);
     return () => window.removeEventListener("jb:onboarding", replay);
   }, []);

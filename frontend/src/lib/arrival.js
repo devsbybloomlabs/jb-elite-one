@@ -92,4 +92,8 @@ export function onboardingDue(user) {
 }
 
 /** Open onboarding from anywhere (the Me sheet, Help Desk): a replay starts at chapter 1. */
-export const openOnboarding = () => window.dispatchEvent(new Event("jb:onboarding"));
+// A replay asked for before the host is listening (a cold load of /help?welcome=1: the page's effect runs before the
+// shell's) waits here and the host takes it when it mounts.
+let pendingReplay = false;
+export const openOnboarding = () => { pendingReplay = true; window.dispatchEvent(new Event("jb:onboarding")); };
+export const takeOnboardingReplay = () => { const p = pendingReplay; pendingReplay = false; return p; };

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui";
 import { FormDialog } from "@/components/biz";
 import DealSheet from "./DealSheet";
 import "./pipeline.css";
+import { initialsOf } from "@/components/layout/Avatar";
 
 const LABEL = { lead: "Lead", rfq: "RFQ received", quoted: "Quoted", won: "PO received", lost: "Lost" };
 const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
@@ -49,7 +50,7 @@ function merge(prev, columns, pending) {
   return next;
 }
 
-const initials = (name) => (name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+const initials = (name) => (name ? initialsOf(name) : "");
 
 function Money({ byCurrency }) {
   const entries = Object.entries(byCurrency).filter(([, v]) => v > 0);

@@ -71,6 +71,11 @@ def test_summary_compares_periods_and_cites_records():
             assert m["delta"] == m["value"] - m["prev"] and m["link"].startswith("/")
         for src in s["sources"]:
             assert src["id"] and src["link"].startswith("/")
+    # each record is cited once even when it backs two facts (the CEO sees service facts too)
+    for period in ("day", "week"):
+        s = ok(requests.get(f"{BASE}/today/summary", headers=h("ceo"), params={"period": period}))
+        keys = [(x["type"], x["id"]) for x in s["sources"]]
+        assert len(keys) == len(set(keys))
     assert requests.get(f"{BASE}/today/summary?period=year", headers=h("salesmgr")).status_code == 422
 
 

@@ -15,13 +15,14 @@ import { useLive } from "@/lib/live";
 import { useAvatarUrl } from "@/lib/avatars";
 import { OutboxChip } from "@/components/layout/OfflineBar";
 import { refText } from "./refLabel";
+import { initialsOf } from "@/components/layout/Avatar";
 
 
 const DOT = { online: "bg-emerald-400", clocked_in: "bg-jb", away: "bg-amber-300" };
 
 /** Initials avatar; with `userId` it shows a presence dot (green online, blue clocked in, amber away). */
 export function Avatar({ name, size = 40, userId }) {
-  const initials = (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const initials = initialsOf(name);  // first and last name, the same letters as the top bar and Me sheet
   const p = usePresenceOf(userId);
   const dot = p && DOT[p.state];
   const photo = useAvatarUrl(userId);

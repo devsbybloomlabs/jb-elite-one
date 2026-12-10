@@ -282,7 +282,13 @@ async def summary(period: str = Query("week", pattern="^(day|week|month)$"), use
                                   ref=f"summary:{user['_id']}:{period}")
         if text and text.strip():
             out["headline"], used_ai = text.strip().replace("—", ","), True
-    sources = [s for f in fs for s in f["sources"]]
+    # one record can back two facts (a ticket both opened and past its SLA); cite it once
+    seen, sources = set(), []
+    for src in (x for f in fs for x in f["sources"]):
+        key = (src.get("type"), src.get("id"))
+        if key not in seen:
+            seen.add(key)
+            sources.append(src)
     return {"period": period, **out, "needs": today["needs"], "sources": sources, "ai": used_ai, "generated_at": now()}
 
 

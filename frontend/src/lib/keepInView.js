@@ -1,5 +1,5 @@
 /**
- * Bars never cover the field you are typing in (P21 H2: PLAT-10, SALES-21). The browser scrolls a focused field into
+ * Bars never cover the field you are typing in, or a control reached by keyboard (P21 H2: PLAT-10, SALES-21). The browser scrolls a focused field into
  * the visual viewport, but it does not know about our own bars: the phone top bar, the floating tab bar, and the sticky
  * footers pages pin to the bottom (the quotation total, a role editor's Save row). After a field gets focus, and again
  * when the on-screen keyboard changes the visual viewport, this measures what is left between those bars and scrolls the
@@ -18,6 +18,10 @@ const TOP_BARS = '[data-testid="phone-topbar"], [data-sticky-top]';
 const BOTTOM_BARS = '[data-testid="bottom-bar"]:not([data-hidden="true"]) > *, [data-sticky-bottom]';
 
 const typingIn = (el) => !!el && (FIELD.test(el.tagName) || el.isContentEditable) && el.type !== "checkbox" && el.type !== "radio";
+// a button or link reached by keyboard (Tab, or a phone's keyboard Next) is kept clear of the bars too; a tap leaves it
+// where the finger found it
+const keyboardFocus = (el) => { try { return !!el?.matches?.(":focus-visible"); } catch { return false; } };
+const watched = (el) => typingIn(el) || keyboardFocus(el);
 
 /** The band of the visual viewport no bar covers, in the same coordinates as getBoundingClientRect. */
 export function clearBand(doc = document, win = window) {
@@ -63,9 +67,9 @@ export function useKeepFieldsInView() {
     const later = () => {
       timers.splice(0).forEach(clearTimeout);
       // once at once-ish, and again after the keyboard and the tab bar have finished moving
-      [60, 450].forEach((ms) => timers.push(setTimeout(() => { const el = document.activeElement; if (typingIn(el)) keepInView(el); }, ms)));
+      [60, 450].forEach((ms) => timers.push(setTimeout(() => { const el = document.activeElement; if (watched(el)) keepInView(el); }, ms)));
     };
-    const onFocus = (e) => { if (typingIn(e.target)) later(); };
+    const onFocus = (e) => { if (watched(e.target)) later(); };
     const vv = window.visualViewport;
     document.addEventListener("focusin", onFocus);
     vv?.addEventListener("resize", later);

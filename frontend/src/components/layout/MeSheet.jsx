@@ -274,7 +274,7 @@ export function MeButton() {
             className="flex items-center gap-2.5 rounded-full py-1 pl-3 pr-1 transition-colors hover:bg-white/[0.08] active:scale-[0.98]">
       <span className="hidden text-right sm:block">
         <span className="block text-sm font-semibold leading-none">{user?.name}</span>
-        <span className="mt-1 block text-[11px] text-white/40">{rolesOf(user)}</span>
+        <span className="mt-1 block text-[11px] text-white/55">{rolesOf(user)}</span>
       </span>
       <Avatar user={user} size={36} />
     </button>
@@ -293,7 +293,7 @@ export function ProfileRow({ rail, onNavigate }) {
         <>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold leading-tight">{user?.name}</span>
-            <span className="mt-0.5 block truncate text-[11px] text-white/45">{rolesOf(user)}</span>
+            <span className="mt-0.5 block truncate text-[11px] text-white/55">{rolesOf(user)}</span>
           </span>
           <ChevronsUpDown size={15} className="shrink-0 text-white/30" aria-hidden />
         </>

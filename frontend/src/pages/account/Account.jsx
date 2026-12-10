@@ -5,6 +5,7 @@
  */
 import { lazy, Suspense } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 
 const MyWork = lazy(() => import("@/pages/account/MyWork"));
 const Settings = lazy(() => import("@/pages/account/Settings"));
@@ -38,7 +39,7 @@ export default function Account() {
           <Route index element={<Navigate to="work" replace />} />
           <Route path="work/*" element={<MyWork />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="work" replace />} />
+          <Route path="*" element={<NotFound />} />{/* PLAT-6; a relative Navigate here looped (/account/x/work/work/...) */}
         </Routes>
       </Suspense>
     </div>

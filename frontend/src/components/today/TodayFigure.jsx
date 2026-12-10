@@ -32,7 +32,7 @@ export default function TodayFigure({ n }) {
   );
   const cls = "block h-full min-w-0 rounded-2xl bg-ink-800 p-3.5";
   return n.link
-    ? <BentoCard plain href={n.link} data-testid={`today-figure-${n.key}`} className={`${cls} transition hover:bg-ink-700 active:scale-[0.98]`}>{body}</BentoCard>
+    ? <BentoCard plain href={n.link} data-testid={`today-figure-${n.key}`} className={`${cls} transition hover:bg-ink-700 light:hover:bg-panel light:hover:shadow-[0_6px_18px_rgba(15,23,42,0.10)] active:scale-[0.98]`}>{body}</BentoCard>
     : <BentoCard plain as="div" data-testid={`today-figure-${n.key}`} className={cls}>{body}</BentoCard>;
 }
 

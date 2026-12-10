@@ -113,6 +113,8 @@ html.light {
 :where(html.light) :is(.text-white\/50, .text-white\/55) { color: rgb(var(--fg) / 0.66); }
 :where(html.light) .text-white\/60 { color: rgb(var(--fg) / 0.69); }
 :where(html.light) .text-white\/65 { color: rgb(var(--fg) / 0.72); }
+/* the important variant (a utility forced over a component's own colour) needs the lift forced too */
+:where(html.light) .\!text-white\/55 { color: rgb(var(--fg) / 0.66) !important; }
 
 /* P14A light-mode depth, like Facebook: a grey page, white cards with a hairline outline and a soft resting shadow, inputs and
    buttons with visible borders, rows separated, a distinct sidebar and top bar. This overrides the P11 "no outlines or

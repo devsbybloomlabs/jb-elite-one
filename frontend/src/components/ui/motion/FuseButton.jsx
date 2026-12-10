@@ -83,6 +83,7 @@ export default function FuseButton({
   const fused = phase === "fused";
   const done = phase === "done";
   return (
+    <>
     <button type="button" onClick={press} disabled={disabled || done} data-phase={phase} {...rest}
             className={cn("relative isolate inline-flex min-h-[40px] items-center justify-center gap-2 overflow-hidden rounded-xl px-4 py-2 text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb disabled:opacity-60 active:scale-[0.97] [@media(pointer:coarse)]:min-h-11",
               fused ? "bg-white/[0.08] text-white light:border light:border-[#ced0d4]" : done ? cn(TONE[tone], "disabled:opacity-100") : TONE[tone], className)}>
@@ -94,8 +95,11 @@ export default function FuseButton({
         </svg>
       )}
       {fused ? <Undo2 size={15} aria-hidden /> : done ? <Check size={16} strokeWidth={3} aria-hidden className={cn(!reduced && "jb-fuse-check")} /> : icon}
-      <span>{fused ? (reduced ? `${undoLabel} (${left})` : undoLabel) : done ? doneLabel || label : label}</span>
-      <span className="sr-only" aria-live="polite">{fused ? `${undoLabel} for ${Math.ceil(undoWindow / 1000)} seconds.` : ""}</span>
+      {/* the seconds left are seen, not part of the name, so the name stays "Undo" while it counts down */}
+      <span>{fused ? <>{undoLabel}{reduced && <span aria-hidden> ({left})</span>}</> : done ? doneLabel || label : label}</span>
     </button>
+    {/* outside the button, or it becomes part of the button's name ("Undo Undo for 6 seconds") */}
+    <span className="sr-only" aria-live="polite">{fused ? `${undoLabel} for ${Math.ceil(undoWindow / 1000)} seconds.` : ""}</span>
+    </>
   );
 }

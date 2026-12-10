@@ -2,6 +2,7 @@
  *  leave, overtime, payslips, expenses, requests and KPIs. Accounts with no employee record (super admin, CEO) get a plain state instead of a dead page. */
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { ChevronLeft, ChevronRight, Clock, FileText, LogIn, LogOut, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -502,7 +503,11 @@ export default function Me() {
           {has && can("expenses") && <Route path="expenses" element={<MyExpenses />} />}
           {has && <Route path="requests" element={<MyRequests />} />}
           <Route path="kpis" element={<MyKpis />} />
-          <Route path="*" element={me ? <Navigate to="/account/work" replace /> : null} />
+          {/* a section this person has no record for goes back to My work; an unknown address says so (PLAT-6) */}
+          {["attendance", "leave", "overtime", "payslips", "expenses", "requests"].filter((p) => !has || (p === "expenses" && !can("expenses"))).map((p) => (
+            <Route key={p} path={p} element={me ? <Navigate to="/account/work" replace /> : null} />
+          ))}
+          <Route path="*" element={me ? <NotFound /> : null} />
         </Routes>
       </Suspense>
     </>

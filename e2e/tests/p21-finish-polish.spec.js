@@ -42,7 +42,7 @@ test.describe("P21 H2 404 and no-access pages", () => {
   });
 
   test("P21 H2 PLAT-6 an unknown address inside a module shows Page not found, not the module's first tab", async ({ page, request }) => {
-    for (const path of ["/sales/no-such-tab", "/finance/no-such-tab", "/admin/no-such-tab"]) {
+    for (const path of ["/sales/no-such-tab", "/finance/no-such-tab", "/admin/no-such-tab", "/account/no-such-tab", "/account/work/no-such-tab"]) {
       await loginAs(page, request, "usr_admin", path);
       await expect(page.getByTestId("route-notice"), path).toHaveAttribute("data-kind", "not-found");
       expect(new URL(page.url()).pathname, path).toBe(path);

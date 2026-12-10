@@ -167,6 +167,24 @@ test.describe("P21 G onboarding", () => {
     expect((await u.prefs()).done_at).toBeTruthy();   // closing a replay keeps the finish
   });
 
+  test("P21 G onboarding keeps Tab inside it, and a cold load of /help?welcome=1 replays it", async ({ page, request }) => {
+    const u = await newcomer(request);
+    await u.setPrefs({ step: 5 });
+    await openAs(page, u.token, { jb_force_onboarding: "1" });
+    const ob = page.getByTestId("onboarding");
+    await expect(ob).toHaveAttribute("data-step", "5");
+    const inside = () => page.evaluate(() => !!document.activeElement?.closest("[data-testid=onboarding]"));
+    await expect.poll(inside).toBe(true);                 // focus moved in when it opened
+    for (let i = 0; i < 12; i += 1) { await page.keyboard.press("Tab"); expect(await inside(), `Tab ${i + 1}`).toBe(true); }
+    for (let i = 0; i < 6; i += 1) { await page.keyboard.press("Shift+Tab"); expect(await inside(), `Shift+Tab ${i + 1}`).toBe(true); }
+    await ob.getByTestId("onboarding-skip").click();
+    await expect(ob).toHaveCount(0);
+    await page.goto("/help?welcome=1");                  // a fresh page load, not a click inside the app
+    await expect(ob).toBeVisible();
+    await expect(ob).toHaveAttribute("data-step", "1");
+    await expect(page).toHaveURL(/\/help$/);
+  });
+
   test("P21 G onboarding 2FA chapter reaches set-up", async ({ page, request }) => {
     const u = await newcomer(request);
     await u.setPrefs({ step: 4 });

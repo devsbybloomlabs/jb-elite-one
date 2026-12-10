@@ -22,6 +22,7 @@ const HoldButton = forwardRef(function HoldButton({ onConfirm, onClick, children
   const btn = useRef(null);
   const fill = useRef(null);
   const timer = useRef(0);
+  const raf = useRef(0);
   const holding = useRef(false);
   const fired = useRef(false);
 
@@ -35,17 +36,27 @@ const HoldButton = forwardRef(function HoldButton({ onConfirm, onClick, children
     if (disabled || holding.current) return;
     holding.current = true;
     fired.current = false;
+    // the fill is drawn frame by frame, not by a CSS transition: Motion and effects Off turns every transition off
+    // (index.css), which would show it full the moment you press while the hold still has 900 ms to go
     const f = fill.current;
-    if (f) { f.style.transition = `transform ${HOLD_MS}ms linear`; f.style.transform = "scaleX(1)"; }
-    timer.current = setTimeout(() => { holding.current = false; fire(); }, HOLD_MS);
+    const t0 = performance.now();
+    const step = (t) => {
+      if (!holding.current || !f) return;
+      f.style.transition = "none";
+      f.style.transform = `scaleX(${Math.min(1, (t - t0) / HOLD_MS)})`;
+      raf.current = requestAnimationFrame(step);
+    };
+    raf.current = requestAnimationFrame(step);
+    timer.current = setTimeout(() => { holding.current = false; if (f) f.style.transform = "scaleX(1)"; fire(); }, HOLD_MS);
   };
   const stop = () => {
     clearTimeout(timer.current);
+    cancelAnimationFrame(raf.current);
     holding.current = false;
     const f = fill.current;
     if (f) { f.style.transition = "transform 260ms cubic-bezier(0.32, 0.72, 0, 1)"; f.style.transform = "scaleX(0)"; }
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); cancelAnimationFrame(raf.current); }, []);
 
   if (!touch) {
     return <button ref={ref} type={type} disabled={disabled} onClick={onClick || (onConfirm ? () => onConfirm() : undefined)} className={className} {...props}>{children}</button>;

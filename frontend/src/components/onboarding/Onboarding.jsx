@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { CHAPTERS } from "@/lib/arrival";
 import { useAuth } from "@/lib/auth";
 import { useScrollLock } from "@/lib/scrollLock";
+import { useFocusTrap } from "@/lib/focusTrap";
 import { useTour } from "@/lib/tour";
 import { ChapterDay, ChapterPermissions, ChapterTour, ChapterWelcome, ChapterYours } from "./chapters";
 
@@ -37,6 +38,7 @@ export default function Onboarding({ initialStep = 1, replay = false, onClose })
   useEffect(() => { save({ step: initialStep }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const layer = useRef(null);
+  useFocusTrap(layer, true, { initial: "root" });  // aria-modal: Tab stays in the chapters, "Skip for now" included
   const go = (n) => {
     setStep(n);
     save({ step: n });
@@ -68,7 +70,7 @@ export default function Onboarding({ initialStep = 1, replay = false, onClose })
 
   return (
     <div ref={layer} role="dialog" aria-modal="true" aria-labelledby="onboarding-title" data-testid="onboarding" data-step={step}
-         className="board-glow fixed inset-0 z-[290] overflow-y-auto overscroll-contain text-white">
+         className="board-glow fixed inset-0 z-[290] outline-none overflow-y-auto overscroll-contain text-white">
       <AuroraBackdrop />
       <div className="relative mx-auto flex min-h-full w-full max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:py-10">
         <header className="mb-4 flex items-center gap-3">

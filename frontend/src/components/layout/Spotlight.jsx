@@ -16,6 +16,7 @@ import { useLayoutEffect } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useScrollLock } from "@/lib/scrollLock";
 import { mergeRefs, useSwipeDismiss } from "@/lib/useSwipeDismiss";
+import { SPRING_CLASS } from "@/lib/motion";
 
 const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 639.98px)").matches;
 
@@ -62,8 +63,8 @@ export default function Spotlight({ open, onOpenChange, title, description, chil
           className={`data-[swiped=true]:!animate-none overscroll-contain fixed inset-x-0 z-[61] flex flex-col overflow-hidden glass text-white outline-none
             max-sm:top-[calc(var(--vvt,0px)+var(--sgap))] max-sm:h-[calc(var(--vvh,100dvh)-var(--sgap))] max-sm:rounded-t-[28px] max-sm:border-t max-sm:border-white/[0.06]
             max-sm:pb-[calc(env(safe-area-inset-bottom,0px)*(1-var(--kb,0)))] max-sm:[transition:top_260ms_cubic-bezier(0.32,0.72,0,1),height_260ms_cubic-bezier(0.32,0.72,0,1)]
-            data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-200 max-sm:data-[state=open]:slide-in-from-bottom-6 max-sm:data-[state=closed]:slide-out-to-bottom-6
-            sm:inset-x-auto sm:left-1/2 sm:top-[10vh] ${tall ? "sm:h-[min(640px,80vh)]" : "sm:h-auto sm:max-h-[min(640px,80vh)]"} sm:w-[min(720px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:rounded-[28px] sm:shadow-[0_28px_90px_rgba(0,0,0,0.55)] sm:ring-1 sm:ring-white/10 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:zoom-out-95`}>
+            data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 ${SPRING_CLASS} max-sm:data-[state=open]:slide-in-from-bottom-6 max-sm:data-[state=closed]:slide-out-to-bottom-6 motion-reduce:[--tw-enter-translate-y:0] motion-reduce:[--tw-exit-translate-y:0]
+            sm:inset-x-auto sm:left-1/2 sm:top-[10vh] ${tall ? "sm:h-[min(640px,80vh)]" : "sm:h-auto sm:max-h-[min(640px,80vh)]"} sm:w-[min(720px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:![--tw-enter-translate-x:-50%] sm:![--tw-exit-translate-x:-50%] sm:rounded-[28px] sm:shadow-[0_28px_90px_rgba(0,0,0,0.55)] sm:ring-1 sm:ring-white/10 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:zoom-out-95`}>
           <div className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-2 sm:px-3 ${actions ? "h-9" : "h-7 sm:hidden"}`}>
             <span aria-hidden />
             <div {...swipe.handleProps} aria-hidden className="grid h-9 w-24 cursor-grab touch-none place-items-center sm:hidden"><span className="h-1 w-9 rounded-full bg-white/25" /></div>

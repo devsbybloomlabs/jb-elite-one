@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CalendarCheck, ChevronDown, GitBranch, House, LifeBuoy, List, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { CalendarCheck, Check, ChevronDown, GitBranch, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -291,9 +291,12 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
           <ProfileRow rail={rail} onNavigate={onNavigate} />
           {!rail && (
             <button type="button" data-testid="nav-mode-toggle" onClick={() => setNav(compact ? "normal" : "compact")} aria-pressed={compact}
-                    className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-medium text-white/45 transition-colors hover:bg-white/[0.04] hover:text-white">
-              {compact ? <List size={14} aria-hidden /> : <GitBranch size={14} aria-hidden />}
-              {compact ? "Normal menu" : "Compact menu"}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-medium transition-colors hover:bg-white/[0.04] hover:text-white ${
+                      compact ? "bg-white/[0.06] text-white/80" : "text-white/55"}`}>
+              {/* one name, the state in aria-pressed: "Compact menu, pressed" reads right in both modes */}
+              <GitBranch size={14} aria-hidden />
+              Compact menu
+              {compact && <Check size={13} aria-hidden className="ml-auto text-jb-soft" />}
             </button>
           )}
         </div>

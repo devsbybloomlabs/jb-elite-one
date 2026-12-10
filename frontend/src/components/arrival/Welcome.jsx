@@ -20,6 +20,7 @@ import { landingPath } from "@/lib/landing";
 import { prime, preloadRoute } from "@/lib/prefetch";
 import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { useScrollLock } from "@/lib/scrollLock";
+import { useFocusTrap } from "@/lib/focusTrap";
 
 const MIN_MS = 900;
 const CAP_MS = 2500;
@@ -103,6 +104,10 @@ export default function Welcome() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [w, leave]);
 
+  // focus moves onto the greeting so a screen reader announces it (aria-modal); nothing behind it takes Tab
+  const rootRef = useRef(null);
+  useFocusTrap(rootRef, !!w, { initial: "root" });
+
   if (!w) return null;
   const tz = timezone || w.tz;
   const now = new Date();
@@ -111,8 +116,8 @@ export default function Welcome() {
   const full = level === "full";
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="welcome-title" data-testid="welcome" data-leaving={leaving || undefined}
-         onClick={leave} className="jb-welcome jb-welcome-in board-glow fixed inset-0 z-[400] cursor-pointer select-none">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-labelledby="welcome-title" data-testid="welcome" data-leaving={leaving || undefined}
+         onClick={leave} className="outline-none jb-welcome jb-welcome-in board-glow fixed inset-0 z-[400] cursor-pointer select-none">
       <AuroraBackdrop />
       <div aria-hidden className="glass glass-flat absolute inset-0" />
       <div className="relative grid h-full place-items-center px-6 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
