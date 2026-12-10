@@ -13,6 +13,7 @@ import PlaceButton from "@/components/PlaceButton";
 import { fmtMinutes, useClock } from "@/lib/clock";
 import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { recall, remember } from "@/lib/offline";
 import { Box, useTaskTicks } from "@/components/feed/ItineraryRows";
 import PhoneHome from "@/pages/home/PhoneHome";
@@ -136,15 +137,12 @@ const SCOPES = [{ value: "all", label: "All posts" }, { value: "people", label: 
   { value: "department", label: "My department" }, { value: "mine", label: "Mine and tagging me" }];
 const feedParams = (scope) => (scope === "all" ? undefined : ["people", "system"].includes(scope) ? { group: scope } : { scope });
 
+/** The feed filter as a Rubber Segment (P21 H2): pressed buttons in one row, the thumb stretches to the choice; the row
+ *  scrolls sideways when the column is narrow. */
 function FeedFilter({ value, onChange }) {
   return (
-    <div role="group" aria-label="Show posts" className="flex flex-wrap gap-1">
-      {SCOPES.map((s) => (
-        <button key={s.value} type="button" aria-pressed={value === s.value} onClick={() => onChange(s.value)}
-                className={`rounded-full px-3.5 py-1.5 text-[14px] font-semibold transition active:scale-[0.97] ${value === s.value ? "bg-white/[0.1] text-white" : "text-white/60 hover:text-white"}`}>
-          {s.label}
-        </button>
-      ))}
+    <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <RubberSegment pressed fit size="sm" aria-label="Show posts" items={SCOPES} value={value} onChange={onChange} className="w-max" />
     </div>
   );
 }

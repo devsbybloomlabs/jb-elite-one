@@ -8,7 +8,13 @@
  *
  * React Bits drives the edges with `motion/react` springs; here they are two CSS transitions (left and right) with
  * different timings, so `motion` stays out of the main bundle. Keyboard: arrows (and Home, End) move and choose, like
- * native radios; one tab stop. Light and Off: the thumb jumps.
+ * native radios; one tab stop. Light and Off: the thumb jumps. In the light theme the thumb is the white panel colour
+ * (`bg-panel`; `bg-white` is the foreground there, which drew a black thumb over dark text before P21 H2).
+ *
+ * `pressed`: a row of toggle buttons instead (`role="group"`, each a button with `aria-pressed`), for rows that were
+ * pressed-button groups before and that people and specs find as buttons (Command Deck Simplified/Full, the feed
+ * filter). The arrows still move; every button is a tab stop. `fit`: each option as wide as its words (long labels, a
+ * row that scrolls on phones) instead of equal widths.
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useEffects } from "@/lib/effects";
@@ -18,7 +24,7 @@ const EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
 const LEAD_MS = 260;
 const TRAIL_MS = 420;
 
-export default function RubberSegment({ items, value, onChange, className, size = "md", disabled = false, "aria-label": label, name, ...rest }) {
+export default function RubberSegment({ items, value, onChange, className, size = "md", disabled = false, pressed = false, fit = false, "aria-label": label, name, ...rest }) {
   const list = items.map((it) => (typeof it === "string" ? { value: it, label: it } : it));
   const index = Math.max(0, list.findIndex((it) => it.value === value));
   const { reduced } = useEffects();
@@ -70,19 +76,19 @@ export default function RubberSegment({ items, value, onChange, className, size 
 
   const h = size === "sm" ? "py-1.5 text-[12px]" : size === "lg" ? "py-3 text-[14px]" : "py-2.5 text-[13px]";
   return (
-    <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} onKeyDown={onKey}
-         className={cn("relative grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-white/[0.045] p-1", disabled && "opacity-50", className)} {...rest}>
+    <div ref={track} role={pressed ? "group" : "radiogroup"} aria-label={label} aria-disabled={disabled || undefined} onKeyDown={onKey}
+         className={cn("relative grid grid-flow-col gap-1 rounded-2xl bg-white/[0.045] p-1", fit ? "auto-cols-max" : "auto-cols-fr", disabled && "opacity-50", className)} {...rest}>
       <span ref={thumb} aria-hidden data-rubber-thumb
-            className={cn("pointer-events-none absolute inset-y-1 rounded-xl bg-white/[0.14] light:bg-ink-950 light:shadow-[0_1px_3px_rgba(15,23,42,0.18)]", !ready && "opacity-0")} />
+            className={cn("pointer-events-none absolute inset-y-1 rounded-xl bg-white/[0.14] light:bg-panel light:shadow-[0_1px_3px_rgba(15,23,42,0.18)]", !ready && "opacity-0")} />
       {list.map((it, i) => {
         const on = i === index;
         const Icon = it.icon;
         return (
-          <button key={it.value} ref={(el) => { buttons.current[i] = el; }} type="button" role="radio" aria-checked={on}
-                  tabIndex={on ? 0 : -1} disabled={disabled || it.disabled} name={name} data-value={it.value} data-testid={it.testid}
+          <button key={it.value} ref={(el) => { buttons.current[i] = el; }} type="button"
+                  {...(pressed ? { "aria-pressed": on } : { role: "radio", "aria-checked": on, tabIndex: on ? 0 : -1 })} disabled={disabled || it.disabled} name={name} data-value={it.value} data-testid={it.testid}
                   onClick={() => choose(i)}
-                  className={cn("relative z-[1] flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb",
-                    h, on ? "text-white" : "text-white/55 hover:text-white")}>
+                  className={cn("relative z-[1] flex min-w-0 items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb",
+                    fit ? "px-3.5" : "px-2", h, on ? "text-white" : "text-white/55 hover:text-white")}>
             {Icon && <Icon size={15} aria-hidden />}<span className="truncate">{it.label}</span>
           </button>
         );

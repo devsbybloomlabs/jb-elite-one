@@ -33,7 +33,7 @@ test.describe("P21 I lead studio", () => {
     await loginAs(page, request, "usr_salesmgr", "/today");
     const card = page.getByTestId("today-summary");
     await expect(card.getByTestId("summary-headline")).toBeVisible({ timeout: 20000 });
-    await card.getByRole("tab", { name: "Month" }).click();
+    await card.getByRole("radio", { name: "Month" }).click();  // P21 H2: the period is a Rubber Segment (radio group)
     await expect(card).toContainText("the last 30 days", { ignoreCase: true });
     await expect(card.getByRole("link", { name: /Deals won/ })).toBeVisible();
   });

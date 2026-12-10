@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
@@ -341,12 +342,10 @@ export default function AiReviews() {
             className={tabClass(status === t.key)}>{t.label}</button>
         ))}
       </TabRow>
-      {team && <TabRow as="div" plain role="group" aria-label="Whose reviews">
-        {[[true, "Assigned to me"], [false, "Everyone's"]].map(([v, label]) => (
-          <button key={label} type="button" aria-pressed={mine === v} onClick={() => { picked.current = true; setMine(v); setOpenId(null); }}
-            className={tabClass(mine === v)}>{label}</button>
-        ))}
-      </TabRow>}
+      {/* P21 H2: a Rubber Segment of pressed buttons */}
+      {team && <RubberSegment pressed fit size="sm" aria-label="Whose reviews" value={mine ? "mine" : "all"}
+        items={[{ value: "mine", label: "Assigned to me" }, { value: "all", label: "Everyone's" }]}
+        onChange={(v) => { picked.current = true; setMine(v === "mine"); setOpenId(null); }} />}
       </div>
       <Alert>{error}</Alert>
       {!data && !error && <div className="h-24 animate-pulse rounded-[20px] bg-white/[0.04]" aria-busy="true" />}

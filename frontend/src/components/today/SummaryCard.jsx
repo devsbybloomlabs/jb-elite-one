@@ -2,16 +2,20 @@
  * The lead's intelligent summary (P21 I): this period against the one before, from GET /api/today/summary. A headline,
  * what moved (each a link to the list it counts), what to watch, and the records it is based on. Built from registry
  * facts by a template; a model may only reword the headline.
+ *
+ * P21 H2: the period is a Rubber Segment (a radio group, arrows move); the card is a Spotlight Card. `period` and
+ * `onPeriod` make it controlled (the lead studio drives it from its own period).
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { useApi } from "@/lib/useApi";
-import { tabClass } from "@/lib/tabs";
-import TabRow from "@/components/ui/motion/TabRow";
 import InfoTip from "@/components/ui/InfoTip";
+import PageLoad from "@/components/ui/motion/PageLoad";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
+import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 
-const PERIODS = [["day", "Today"], ["week", "Week"], ["month", "Month"]];
+export const PERIODS = [{ value: "day", label: "Today" }, { value: "week", label: "Week" }, { value: "month", label: "Month" }];
 
 function Move({ m }) {
   const Icon = m.delta > 0 ? ArrowUpRight : m.delta < 0 ? ArrowDownRight : Minus;
@@ -29,21 +33,19 @@ function Move({ m }) {
   );
 }
 
-export default function SummaryCard({ initial = "week" }) {
-  const [period, setPeriod] = useState(initial);
+export default function SummaryCard({ initial = "week", period: controlled, onPeriod }) {
+  const [own, setOwn] = useState(initial);
+  const period = controlled ?? own;
+  const setPeriod = (p) => { setOwn(p); onPeriod?.(p); };
   const { data: d, error } = useApi("/today/summary", { period });
   if (error) return null;  // not a lead, or the summary could not be built: the first screen stands without it
   return (
-    <section aria-label="Your summary" className="card p-5" data-testid="today-summary">
+    <SpotlightCard as="section" aria-label="Your summary" className="card p-5" data-testid="today-summary">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5"><h2 className="card-title">Your summary</h2><InfoTip label="Your summary" size={12} /></div>
-        <TabRow as="div" plain role="tablist" aria-label="Summary period">
-          {PERIODS.map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={period === k} onClick={() => setPeriod(k)} className={tabClass(period === k)}>{label}</button>
-          ))}
-        </TabRow>
+        <RubberSegment aria-label="Summary period" size="sm" items={PERIODS} value={period} onChange={setPeriod} className="w-full sm:w-auto sm:min-w-[260px]" />
       </div>
-      {!d ? <div className="mt-4 h-28 animate-pulse rounded-2xl bg-ink-800" aria-busy="true" /> : (
+      {!d ? <div className="relative mt-4 h-28 rounded-2xl"><div className="h-full animate-pulse rounded-2xl bg-ink-800" aria-busy="true" /><PageLoad overlay /></div> : (
         <>
           <p className="mt-3 text-[17px] font-semibold leading-snug text-white" data-testid="summary-headline">{d.headline}</p>
           <p className="mt-1 text-[13px] text-white/50">{d.now_label[0].toUpperCase() + d.now_label.slice(1)} against {d.prev_label}{d.ai ? ". Worded by JB AI from these numbers." : "."}</p>
@@ -67,6 +69,6 @@ export default function SummaryCard({ initial = "week" }) {
           </div>
         </>
       )}
-    </section>
+    </SpotlightCard>
   );
 }

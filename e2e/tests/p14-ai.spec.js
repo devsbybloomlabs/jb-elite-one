@@ -55,6 +55,8 @@ test.describe("P14E JB AI", () => {
     await expect(page).toHaveURL(/\/assistant$/);
     await page.getByLabel("Message JB AI").fill("show overdue invoices");
     await page.getByRole("button", { name: "Send" }).click();
+    // P21 H2: what it read folds into one Thought Line ("Looked at 1 thing, 0.4 s"); it opens to the read cards
+    await page.getByTestId("ace-thought").getByRole("button", { name: /^Looked at/ }).click();
     const step = page.getByTestId("ace-step").first();
     await expect(step).toContainText("Looked at");
     await expect(step).toContainText("Overdue customer invoices");  // what it read, in words (no raw API path)

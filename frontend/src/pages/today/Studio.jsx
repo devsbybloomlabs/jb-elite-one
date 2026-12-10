@@ -2,18 +2,26 @@
  * Lead studio (P21 I): a lead says what they need to see, or taps suggestion chips, and gets a dashboard made of the
  * sections they may view. Only the layout is generated; every number comes from the section registry and renders in
  * the same components as the first screens. Views can be saved, renamed, pinned, deleted and set as the first screen.
+ *
+ * P21 H2: the planner shows its work as a Thought Line (a breathing line with a clock while it reads the request, then
+ * one folded line such as "Picked 3 sections, 0.4 s" that opens to the list). The summary under the preview follows the
+ * view's period; its Rubber Segment changes the period that is saved with the view.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Pin, PinOff, Sparkles, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
-import { FigureRow, NeedsYou, TodayList } from "@/components/today";
+import { FigureRow, NeedsYou, SummaryCard, TodayList } from "@/components/today";
+import PageLoad from "@/components/ui/motion/PageLoad";
+import ThoughtLine from "@/components/ui/motion/ThoughtLine";
+
+const sectionsWord = (n) => `${n} ${n === 1 ? "section" : "sections"}`;
 
 function Rendered({ sections }) {
-  if (!sections) return <div className="h-40 animate-pulse rounded-card bg-ink-800" aria-busy="true" />;
+  if (!sections) return <div className="relative h-40"><div className="h-full animate-pulse rounded-card bg-ink-800" aria-busy="true" /><PageLoad overlay /></div>;
   if (!sections.length) return <p className="card p-5 text-[15px] text-white/60">None of these sections are open to you any more.</p>;
   const figures = sections.filter((s) => s.kind === "figure");
   const rest = sections.filter((s) => s.kind !== "figure");
@@ -40,6 +48,8 @@ export default function Studio() {
   const [rendered, setRendered] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [thought, setThought] = useState(null);  // the planner's last run: { steps, took, planner }
+  const t0 = useRef(0);
   const openId = sp.get("view");
 
   const render = async (keys) => {
@@ -59,10 +69,12 @@ export default function Studio() {
   const plan = async (e) => {
     e?.preventDefault();
     if (prompt.trim().length < 2) return;
-    setBusy(true); setNote("");
+    setBusy(true); setNote(""); setThought(null);
+    t0.current = performance.now();
     try {
       const r = (await api.post("/today/studio/plan", { prompt })).data;
       const keys = r.sections.map((s) => s.key);
+      setThought({ took: (performance.now() - t0.current) / 1000, planner: r.planner, steps: r.sections.map((x) => ({ label: x.label || x.key, status: "done" })) });
       setPicked(keys); setTitle(r.title); setPeriod(r.period);
       setNote(r.matched ? "" : "Nothing matched those words, so here are your own numbers. Tap the chips to add more.");
       setSp({}, { replace: true });
@@ -103,6 +115,11 @@ export default function Studio() {
                  placeholder="For example: deals going quiet, quotations to send and my sign-offs" />
           <Button type="submit" state={busy ? "loading" : undefined} disabled={busy || prompt.trim().length < 2}><Sparkles size={15} /> Make my view</Button>
         </div>
+        {(busy || thought) && (
+          <ThoughtLine working={busy} label="Reading what you asked for" steps={thought?.steps || []} elapsed={thought?.took}
+                       data-testid="studio-thought"
+                       doneLabel={(n, t) => `Picked ${sectionsWord(n)}${thought?.planner === "ai" ? " with JB AI" : ""}${t != null ? `, ${t.toFixed(1)} s` : ""}`} />
+        )}
         <div>
           <p className="mb-2 text-[13px] text-white/50">Or pick what to show</p>
           <ul className="flex flex-wrap gap-2" aria-label="Sections you can show">
@@ -126,6 +143,7 @@ export default function Studio() {
             <Button onClick={save} disabled={!picked.length}>{openId ? "Save changes" : "Save view"}</Button>
           </div>
           <Rendered sections={rendered} />
+          {rendered?.length > 0 && <SummaryCard period={period} onPeriod={setPeriod} />}
         </section>
       )}
 

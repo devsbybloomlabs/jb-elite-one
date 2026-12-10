@@ -16,7 +16,7 @@ import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
-import MovingBorder from "@/components/ui/motion/MovingBorder";
+import StarBorder from "@/components/ui/motion/StarBorder";
 import FuseButton from "@/components/ui/motion/FuseButton";
 import StatusMark from "@/components/ui/motion/StatusMark";
 import { taskMark } from "@/lib/taskMark";
@@ -210,7 +210,7 @@ export default function Tasks() {
   return (
     <>
       <PageHeader title="Tasks" sub="Your tasks from email, messages, visits and colleagues."
-        actions={can("comms", "create") && <MovingBorder on={data && !q && !data.items?.length}><Button onClick={() => setOpen(true)}><Plus size={15} /> New task</Button></MovingBorder>} />
+        actions={can("comms", "create") && <StarBorder on={data && !q && !data.items?.length}><Button onClick={() => setOpen(true)}><Plus size={15} /> New task</Button></StarBorder>} />
       <ScoreCard mine={mine} key={tick} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input aria-label="Search tasks" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" />

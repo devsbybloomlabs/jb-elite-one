@@ -23,3 +23,10 @@ test("at Off the star stands still", () => {
   expect(container.firstChild).toHaveAttribute("data-star-border", "still");
   expect(container.firstChild).toHaveClass("jb-star-still");
 });
+
+// P21 H2: StarBorder took over MovingBorder's `on`
+test("on false renders the child alone", () => {
+  const { container } = render(<StarBorder on={false}><button type="button">New task</button></StarBorder>);
+  expect(container.querySelector("[data-star-border]")).toBeNull();
+  expect(container.querySelector("button")).toHaveTextContent("New task");
+});

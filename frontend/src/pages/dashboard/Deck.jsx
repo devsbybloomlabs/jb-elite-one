@@ -6,6 +6,9 @@
  * Moving between slides: the tab row, a swipe on phones, the left and right arrow keys on a keyboard (not while typing).
  * The last slide is remembered per person, in this browser and on their saved preferences, like the Simplified or Full
  * choice. Reduced motion: the slide changes without the slide-in.
+ *
+ * P21 H2: on the first view the slide's blocks rise in one after another (useRiseIn); the tiles are Magic Bento cards
+ * (TodayFigure) that count up; a load over 600 ms shows a Lattice Loader over the skeleton.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -16,11 +19,12 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { useCompanies } from "@/lib/companies";
 import { fmtMoney, plural } from "@/lib/format";
-import { CHART_RESIZE_MS, prefersReducedMotion } from "@/lib/motion";
+import { CHART_RESIZE_MS, prefersReducedMotion, useRiseIn } from "@/lib/motion";
 import { useChartColors } from "@/lib/theme";
 import { tabClass } from "@/lib/tabs";
 import useSwipeNav from "@/lib/useSwipeNav";
 import TabRow from "@/components/ui/motion/TabRow";
+import PageLoad from "@/components/ui/motion/PageLoad";
 import { TodayFigure } from "@/components/today";
 import { Badge } from "@/components/ui";
 import { Big, HeadCard, Offices, SeeAll, moduleOf, periodWords } from "./CeoView";
@@ -268,6 +272,7 @@ export default function Deck({ filters }) {
   const [slide, setSlide] = useSlide(keys.length ? keys : SLIDE_KEYS);
   const dir = useRef(0);
   const panel = useRef(null);
+  const riseRef = useRiseIn({ selector: ":scope > * > *", deps: [!!data] });  // the first view only
   const go = useCallback((step) => {
     const i = keys.indexOf(slide);
     const next = keys[Math.min(keys.length - 1, Math.max(0, i + step))];
@@ -303,7 +308,14 @@ export default function Deck({ filters }) {
   }, [slide]);
 
   if (error) return <div role="alert" className="card p-4 text-sm text-white/70">{error}</div>;
-  if (!data) return <div className="grid animate-pulse gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">{[...Array(4)].map((_, i) => <div key={i} className="h-32 rounded-card bg-ink-800" />)}</div>;
+  if (!data) {
+    return (
+      <div className="relative" aria-busy="true">
+        <div className="grid animate-pulse gap-3 sm:grid-cols-2 lg:grid-cols-4">{[...Array(4)].map((_, i) => <div key={i} className="h-32 rounded-card bg-ink-800" />)}</div>
+        <PageLoad overlay />
+      </div>
+    );
+  }
   const fa = data.filters_applied;
   const s = slides.find((x) => x.key === slide) || slides[0];
   const View = SLIDE_VIEW[s.key];
@@ -334,7 +346,7 @@ export default function Deck({ filters }) {
       <div ref={swipeRef}>
         <div ref={panel} id="deck-panel" role="tabpanel" aria-labelledby={`deck-tab-${s.key}`} aria-roledescription="slide"
           aria-label={s.label} data-testid={`deck-slide-${s.key}`} className="touch-pan-y">
-          <View data={data} tiles={s.tiles} months={live?.sales_by_month} />
+          <div ref={riseRef} className="contents"><View data={data} tiles={s.tiles} months={live?.sales_by_month} /></div>
         </div>
       </div>
       <p className="mt-2 text-center text-xs text-white/40 sm:hidden">Swipe for {keys[i + 1] ? slides[i + 1].label : slides[i - 1]?.label}</p>

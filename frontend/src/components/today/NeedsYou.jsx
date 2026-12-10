@@ -1,13 +1,14 @@
 /**
  * "What needs you" (P21): at most three items, each a link to the one record or a list filtered to exactly it.
- * Shared by every first screen and the CEO's Simplified view.
+ * Shared by every first screen and the CEO's Simplified view. A Spotlight Card: at Full a soft light follows the mouse.
  */
 import { Link } from "react-router-dom";
 import { ArrowRight, CircleCheck } from "lucide-react";
+import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 
 export default function NeedsYou({ items, title = "What needs you", empty = "Nothing is waiting on you right now.", more = 0, moreLink }) {
   return (
-    <section aria-label={title} className="card p-5" data-testid="needs-you">
+    <SpotlightCard as="section" aria-label={title} className="card p-5" data-testid="needs-you">
       <h2 className="card-title">{title}</h2>
       {!items?.length ? (
         <p className="mt-3 flex items-center gap-2 text-[15px] text-white/80"><CircleCheck size={18} className="text-emerald-400" aria-hidden /> {empty}</p>
@@ -28,6 +29,6 @@ export default function NeedsYou({ items, title = "What needs you", empty = "Not
         </ol>
       )}
       {more > 0 && moreLink && <Link to={moreLink} className="mt-2 inline-flex min-h-11 items-center text-[14px] font-semibold text-jb-soft hover:underline">{more} more</Link>}
-    </section>
+    </SpotlightCard>
   );
 }

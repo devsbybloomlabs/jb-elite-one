@@ -19,3 +19,10 @@ test("at Off the cells stand still", () => {
   expect(container.querySelector("[data-lattice]")).toHaveAttribute("data-lattice", "still");
   expect(container.querySelector(".jb-lattice-cell")).toBeNull();
 });
+
+// P21 H2: inside MultiStepLoader an outer status already speaks, so the lattice can be quiet
+test("quiet drops the status role", () => {
+  render(<LatticeLoader quiet label="Computing pay" />);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByText("Computing pay")).toBeInTheDocument();
+});

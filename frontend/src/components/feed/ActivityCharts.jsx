@@ -9,6 +9,7 @@ import { useApi } from "@/lib/useApi";
 import { tagHref } from "@/components/feed/StoryCard";
 import { useChartColors } from "@/lib/theme";
 import InfoTip from "@/components/ui/InfoTip";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
 
 const SERIES = [{ key: "posts", label: "Posts", color: "#1F99DD" }, { key: "comments", label: "Comments", color: "#D18A2A" }];
 const AXIS = "rgba(255,255,255,0.45)";
@@ -49,13 +50,10 @@ export default function ActivityCharts({ days: initial = 30 }) {
     <section aria-label="Team activity" className="rounded-[20px] bg-ink-800 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Team activity <InfoTip label="Team activity" /></h2>
-        <div className="flex items-center gap-1" role="group" aria-label="Period">
-          {[7, 30, 90].map((d) => (
-            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}
-                    className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition ${days === d ? "bg-white/[0.1] text-white" : "text-white/60 hover:text-white"}`}>
-              {d} days
-            </button>
-          ))}
+        <div className="flex items-center gap-1">
+          {/* P21 H2: the period is a Rubber Segment of pressed buttons */}
+          <RubberSegment pressed fit size="sm" aria-label="Period" items={[7, 30, 90].map((d) => ({ value: String(d), label: `${d} days` }))}
+                         value={String(days)} onChange={(v) => setDays(Number(v))} />
           <button type="button" onClick={() => setTable((t) => !t)} aria-pressed={table}
                   className="ml-2 rounded-full px-3 py-1.5 text-[13px] font-semibold text-white/60 hover:text-white">{table ? "Show chart" : "Show table"}</button>
         </div>

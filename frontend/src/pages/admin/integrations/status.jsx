@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleAlert, CircleDashed, FlaskConical, Info, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import StatusMark from "@/components/ui/motion/StatusMark";
 
 const TONE = {
   green: "bg-emerald-500/15 text-emerald-300",
@@ -33,11 +34,19 @@ export function statusOf(it) {
   }
 }
 
+// P21 H2: health as a Status Mark (a drawn tick when connected, a cross when failing, a dashed ring when not tested or
+// not set up); mock and optional keep their own icon, since they are neither good nor bad. The chip's words carry the
+// meaning, so the mark itself is hidden from screen readers.
+const MARK = { ok: "done", on: "done", fail: "failed", untested: "pending", setup: "pending" };
+
 export function Chip({ status, className }) {
-  const { label, tone, Icon } = status;
+  const { label, tone, Icon, key } = status;
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full py-0.5 pl-1.5 pr-2.5 text-xs font-semibold", TONE[tone], className)}>
-      <Icon size={13} aria-hidden strokeWidth={2.25} />{label}
+    <span data-health={key} className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full py-0.5 pl-1.5 pr-2.5 text-xs font-semibold", TONE[tone], className)}>
+      {MARK[key]
+        ? <StatusMark status={MARK[key]} size={14} strokeWidth={2.4} aria-hidden className="text-current" />
+        : <Icon size={13} aria-hidden strokeWidth={2.25} />}
+      {label}
     </span>
   );
 }

@@ -15,6 +15,7 @@ import { useQuickActions } from "@/pages/home/QuickActions";
 import { useApi } from "@/lib/useApi";
 import DayCards from "@/pages/home/DayCards";
 import { useClock } from "@/lib/clock";
+import RubberSegment from "@/components/ui/motion/RubberSegment";
 
 const SCOPES = [{ value: "all", label: "All" }, { value: "people", label: "People" }, { value: "system", label: "System" },
   { value: "department", label: "My department" }, { value: "mine", label: "Mine" }];
@@ -81,14 +82,10 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
           </ul>
         )}
 
-        <div role="group" aria-label="Show posts" style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)" }}
-             className="-mx-4 mt-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
-          {SCOPES.map((s) => (
-            <button key={s.value} type="button" aria-pressed={scope === s.value} onClick={() => setScope(s.value)}
-                    className={`shrink-0 rounded-full px-3.5 py-2 text-[14px] font-semibold transition active:scale-[0.97] ${scope === s.value ? "bg-jb text-black" : "bg-ink-800 text-white/70"}`}>
-              {s.label}
-            </button>
-          ))}
+        {/* P21 H2: a Rubber Segment of pressed buttons that scrolls sideways */}
+        <div style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)" }}
+             className="-mx-4 mt-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
+          <RubberSegment pressed fit aria-label="Show posts" items={SCOPES} value={scope} onChange={setScope} className="w-max" />
         </div>
 
         <div className="mt-3">

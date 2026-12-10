@@ -9,13 +9,15 @@
  *   await track(["Reading attendance", "Computing pay", "Posting"], () => api.post(...));
  *   <MultiStepLoader {...steps} />
  *
- * Reduced motion: the list changes without sliding.
+ * The step being worked on is a Lattice Loader (cells turning, its own clock; P21 H2). Reduced motion: the list changes
+ * without sliding and the lattice stands still.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffects } from "@/lib/effects";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
+import LatticeLoader from "@/components/ui/motion/LatticeLoader";
 import { cn } from "@/lib/utils";
 
 const DELAY_MS = 350;   // quicker than this: no card at all
@@ -75,10 +77,14 @@ export default function MultiStepLoader({ open, steps = [], at = 0, done, title 
                     animate={{ y: (i - Math.min(at, steps.length - 1)) * 36 + 42, opacity: Math.max(0, 1 - Math.abs(d) * 0.35) }}
                     transition={still ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute inset-x-0 top-0 flex h-9 items-center gap-2.5 text-[14px]">
-                    <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full", state === "next" ? "bg-white/10" : "bg-jb text-black")}>
-                      {state === "done" ? <Check size={12} strokeWidth={3} /> : state === "now" ? <Loader2 size={12} className="animate-spin" /> : null}
-                    </span>
-                    <span className={cn("truncate", state === "now" ? "font-semibold text-white" : state === "done" ? "text-white/70" : "text-white/45")}>{s}</span>
+                    {state === "now" ? <LatticeLoader quiet label={s} className="min-w-0 font-semibold text-white" /> : (
+                      <>
+                        <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full", state === "next" ? "bg-white/10" : "bg-jb text-black")}>
+                          {state === "done" ? <Check size={12} strokeWidth={3} /> : null}
+                        </span>
+                        <span className={cn("truncate", state === "done" ? "text-white/70" : "text-white/45")}>{s}</span>
+                      </>
+                    )}
                   </motion.li>
                 );
               })}

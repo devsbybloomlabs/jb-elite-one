@@ -6,7 +6,8 @@ import { useAuth } from "@/lib/auth";
 import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 import TextGenerate from "@/components/ui/motion/TextGenerate";
-import ShinyText from "@/components/ui/motion/ShinyText";
+import LatticeLoader from "@/components/ui/motion/LatticeLoader";
+import ThoughtLine from "@/components/ui/motion/ThoughtLine";
 import { CyclingPlaceholder, Vanish } from "@/components/ui/motion/VanishInput";
 import { StateTick } from "@/components/ui";
 import HoldButton from "@/components/ui/motion/HoldButton";
@@ -70,6 +71,9 @@ function StepCard({ step, answer, onConfirm, onCancel, onNavigate }) {
   );
 }
 
+/** A read that went through: folded into the Thought Line. Changes (Confirm cards) and failed reads stay in view. */
+const quietRead = (s) => !s.say && !s.write && !s.proposed && !s.action_id && s.ok !== false && s.status !== "failed";
+
 function Turn({ turn, onSettled, ...handlers }) {
   const [shown, setShown] = useState(!turn.fresh);
   const settled = useRef(onSettled);
@@ -79,15 +83,24 @@ function Turn({ turn, onSettled, ...handlers }) {
   if (turn.role === "user") {
     return <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-jb/15 px-4 py-2.5 text-[15px] text-white">{turn.text}</div>;
   }
+  const steps = (turn.steps || []).filter((s) => !s.say);
+  const reads = steps.filter(quietRead);
+  const rest = steps.filter((s) => !quietRead(s));
   return (
     <div className="mr-auto w-full max-w-[94%] space-y-2">
+      {/* P21 H2: what JB AI looked at folds into one line ("Looked at 2 things, 1.4 s"); it opens to the read cards */}
+      {reads.length > 0 && (
+        <ThoughtLine working={false} steps={reads.map((s) => ({ label: s.label, status: "done" }))} elapsed={turn.took} data-testid="ace-thought" className="px-1">
+          <div className="space-y-2">{reads.map((s, i) => <StepCard key={`${s.tool}-${i}`} step={s} answer={turn.text} {...handlers} />)}</div>
+        </ThoughtLine>
+      )}
       {turn.text && (
         <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-ink-900 px-4 py-3 text-[15px] leading-relaxed text-white/90">
           {/* a fresh answer comes in word by word (Text Generate Effect), then the step cards and sources follow */}
           {turn.fresh ? <TextGenerate text={turn.text} onDone={() => setShown(true)} /> : turn.text}
         </div>
       )}
-      {(shown || !turn.text) && (turn.steps || []).filter((s) => !s.say).map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} answer={turn.text} {...handlers} />)}
+      {(shown || !turn.text) && rest.map((s, i) => <StepCard key={s.action_id || `${s.tool}-${i}`} step={s} answer={turn.text} {...handlers} />)}
       {shown && turn.notice && <p className="text-xs text-amber-300">{turn.notice}</p>}
       {shown && turn.sources?.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-white/50">
@@ -152,11 +165,13 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
     if (inputRef.current?.value.trim() === m) vanish.current?.go(inputRef.current);
     setErr(""); setText(""); setBusy(true); asking.current = true;
     setTurns((ts) => [...ts, { role: "user", text: m }]);
+    const t0 = performance.now();
     try {
       const { data } = await api.post("/ai/agent/chat", { message: m, session_id: sid });
       own.current = data.session_id;
       setSid(data.session_id); onSession?.(data.session_id); setMock(!!data.mock);
-      setTurns((ts) => [...ts, { role: "assistant", fresh: true, text: data.answer, steps: data.steps, sources: data.sources, notice: data.notice }]);
+      const took = (performance.now() - t0) / 1000;
+      setTurns((ts) => [...ts, { role: "assistant", fresh: true, took, text: data.answer, steps: data.steps, sources: data.sources, notice: data.notice }]);
     } catch (e) {
       setErr(errorText(e));
     } finally { setBusy(false); asking.current = false; }
@@ -190,12 +205,8 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
   const thread = (
     <>
       {turns.map((t, i) => <Turn key={i} turn={t} {...handlers} />)}
-      {busy && (
-        <p role="status" className="flex items-center gap-2 text-sm text-white/55">
-          <span className="flex gap-1" aria-hidden>{[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-jb" style={{ animationDelay: `${d * 160}ms` }} />)}</span>
-          <ShinyText>JB AI is working</ShinyText>
-        </p>
-      )}
+      {/* P21 H2: the working row is a Lattice Loader with a clock (cells still at Light and Off) */}
+      {busy && <LatticeLoader label="JB AI is working" data-testid="ace-working" className="px-1 text-sm text-white/55" />}
       <div ref={endRef} />
     </>
   );

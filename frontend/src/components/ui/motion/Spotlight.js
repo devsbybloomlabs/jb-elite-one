@@ -6,12 +6,14 @@
  *   const spot = useSpotlight();
  *   <div className="card jb-spotlight ..." {...spot}>
  *
- * Used on the Command Deck headline cards (full view) and the simplified view's number tiles. Reduced motion: the light
- * still sits under the pointer, it just does not fade.
+ * Used through SpotlightCard and Magic Bento (first-screen cards and figures, Command Deck headline cards, integration
+ * and report cards). P21 H2: only at Motion and effects Full; at Light and Off the card never lights.
  */
+import { effectsLevel } from "@/lib/effects";
+
 export function useSpotlight() {
   const move = (e) => {
-    if (e.pointerType === "touch") return;
+    if (e.pointerType === "touch" || effectsLevel() !== "full") return;
     const el = e.currentTarget;
     const r = el.getBoundingClientRect();
     el.style.setProperty("--mx", `${e.clientX - r.left}px`);
