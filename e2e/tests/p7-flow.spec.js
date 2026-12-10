@@ -2,7 +2,7 @@
 // export is uploaded and diagnosed remotely -> the CEO sees the forecast on the dashboard, the daily digest, and an
 // Ask the AI answer whose citation opens the record behind it.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, loginFullDashboard, uid } = require("../support/helpers");
 
 const farYear = () => String(2040 + Math.floor(Math.random() * 40));
 
@@ -67,8 +67,10 @@ test("P7 flow FCT-05 FCT-07 MAI-01 MAI-03 MAI-06 CEO-02 CEO-06 CEO-07: forecast 
   await expect(diag.getByRole("link", { name: new RegExp(`${machine.serial_no} \\(`) })).toBeVisible();
 
   // 4. CEO-02 CEO-06 CEO-07: the CEO sees headline numbers with forecasts, today's digest, and a cited answer
-  await loginAs(page, request, "usr_ceo", "/dashboard");
-  await expect(page.getByText("Bookings", { exact: true }).first()).toBeVisible();
+  // P21 D: the Full view is four slides; Bookings is on the Sales slide
+  await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
+  await page.getByRole("tablist", { name: "Slides" }).getByRole("tab", { name: "Sales", exact: true }).click();
+  await expect(page.getByRole("tabpanel", { name: "Sales" }).getByText("Bookings", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Daily digest" })).toBeVisible();
   await page.getByLabel("Ask a question").fill("Why are sales below target?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();

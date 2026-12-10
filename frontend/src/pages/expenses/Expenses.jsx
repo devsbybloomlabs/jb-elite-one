@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { NotFound } from "@/components/layout/RouteNotice";
+import { Moved, NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import { useRoles } from "./common";
 import MyClaims from "./MyClaims";
@@ -29,6 +29,8 @@ export default function Expenses() {
         <Route path="advances/:id" element={<AdvanceDetail />} />
         <Route path="review" element={seesAll ? <Review /> : <Navigate to="/expenses" replace />} />
         <Route path="liquidation" element={seesAll ? <Liquidation /> : <Navigate to="/expenses" replace />} />
+        {/* old addresses with saved links */}
+        <Route path="claims" element={<Moved to="/expenses" />} />
         <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>

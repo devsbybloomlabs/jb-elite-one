@@ -1,7 +1,7 @@
 // P6 exit flow through the UI: ticket -> AI suggestions -> dispatch -> work order -> GPS check-in -> after-work
 // report -> ticket resolved, next PM date set, CEO dashboard digest and repair KPIs.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, loginAs, loginFullDashboard, uid } = require("../support/helpers");
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
 const CUSTOMER = { code: "CUS-0002", name: "Laguna Microdevices", serial: "TH-5800-0100979" };
@@ -76,8 +76,9 @@ test("P6 flow SVC-01 SVC-02 SVC-03 SVC-05 SVC-06 SVC-07 SVC-09: ticket to dispat
   expect(pm.next_due > pm.last_done).toBeTruthy();
 
   // 7. the CEO dashboard lists the report, and the engineer's KPIs count the repair
-  await loginAs(page, request, "usr_ceo", "/dashboard");
-  const digest = page.getByRole("region", { name: /After-work reports/ });
+  // P21 D folded the separate "After-work reports" block into the daily digest's engineer reports (newest first)
+  await loginFullDashboard(page, request, "usr_ceo", "/dashboard");
+  const digest = page.getByRole("region", { name: "Daily digest" });
   await expect(digest.getByText(report.number)).toBeVisible();
   const m = (await mgr.get("/service/metrics")).body;
   expect(m.by_engineer.find((e) => e.user_id === ENGINEER.id)?.resolved).toBeGreaterThan(0);

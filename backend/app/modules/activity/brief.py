@@ -72,7 +72,7 @@ async def _facts(user: dict, home: dict, stale_days: int) -> dict:
                                                      "updated_at": {"$lt": t - timedelta(days=stale_days)}}).sort("updated_at", 1).limit(3)]
     for o in quiet:
         label = o.get("title") or o.get("customer_name") or "Deal"
-        add("deal", f"Deal going quiet: {label} ({o.get('customer_name')})", f"/sales/customers/{o.get('customer_code')}" if o.get("customer_code") else "/sales/pipeline",
+        add("deal", f"Deal going quiet: {label} ({o.get('customer_name')})", f"/sales/customers/{o.get('customer_code')}" if o.get("customer_code") else "/sales?mine=1",
             "opportunity", o["_id"], label)
     biz = await _business(user, add) if await can(user, "dashboard", "view") else []
     return {"lines": lines, "visits": len(visits), "jobs": len(jobs), "late": len(late), "due": len(due),

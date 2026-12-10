@@ -271,7 +271,8 @@ test.describe("P6 service", () => {
     const mgr = await apiAs(request, "usr_svcmgr");
     const pms = (await mgr.get("/service/pm")).body.items;
     const quoted = pms.find((p) => p.quote?.number);
-    const target = pms.find((p) => !p.quote && p.status !== "paused");
+    // the table shows 100 rows a page and test runs pile up PM schedules, so pick one on the first page
+    const target = pms.slice(0, 100).find((p) => !p.quote && p.status !== "paused");
     await loginAs(page, request, "usr_svcmgr", "/service/pm?within=all");
     await expect(page.getByLabel("Due within")).toHaveText(/All machines/);
     if (target) {

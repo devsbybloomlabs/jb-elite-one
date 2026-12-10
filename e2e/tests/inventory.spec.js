@@ -52,7 +52,7 @@ test.describe("Inventory", () => {
   test("INV-06 reorder sweep raises a purchase request", async ({ request }) => {
     const admin = await apiAs(request, "usr_admin");
     expect((await admin.post("/admin/jobs/reorder_sweep/run")).body.status).toBe("ok");
-    const prs = (await admin.get("/purchasing/requests?status=submitted,approved,rfq,ordered")).body.items;
+    const prs = (await admin.get("/purchasing/requests?status=submitted,approved,rfq,ordered&limit=1000")).body.items;
     expect(prs.some((p) => p.source === "reorder")).toBeTruthy();
   });
 });

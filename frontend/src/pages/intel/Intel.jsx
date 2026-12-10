@@ -1,5 +1,5 @@
 import { Route, Routes } from "react-router-dom";
-import { NotFound } from "@/components/layout/RouteNotice";
+import { Moved, NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import Forecast from "./Forecast";
 import ForecastDeals from "./ForecastDeals";
@@ -38,6 +38,11 @@ export default function Intel() {
         <Route path="markets" element={<Markets />} />
         <Route path="targets" element={<Targets />} />
         <Route path="briefs" element={<Briefs />} />
+        {/* old addresses with saved links */}
+        <Route path="forecast" element={<Moved to="/intel" />} />
+        <Route path="forecast/shortfalls" element={<Moved to="/intel/shortfalls" />} />
+        <Route path="market" element={<Moved to="/intel/markets" />} />
+        <Route path="scorecards" element={<Moved to="/intel" />} />
         <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>

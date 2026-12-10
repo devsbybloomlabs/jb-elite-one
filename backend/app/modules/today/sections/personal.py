@@ -55,7 +55,7 @@ async def my_open_deals(user: dict, day: date):
     n = await db.opportunities.count_documents(q)
     quiet = await db.opportunities.count_documents({**q, "updated_at": {"$lt": now() - timedelta(days=stale_days)}})
     return {"count": n, "sub": f"{quiet} gone quiet" if quiet else "all moving", "tone": "amber" if quiet else None,
-            "link": "/sales/pipeline?mine=1"}
+            "link": "/sales?mine=1"}
 
 
 @section("my_open_quotes", "My open quotations", "figure", "sales", help="Quotations you prepared that a customer can still accept",

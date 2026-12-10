@@ -4,7 +4,7 @@
  * keep the URL, so a saved or shared link makes sense, and offer the way out: back to the person's own first screen
  * (lib/landing.js, so a rep goes back to their day and the CEO to Command Deck) and the search box.
  */
-import { Link } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { Search } from "lucide-react";
 import { openSearch } from "@/components/layout/CommandPalette";
 import { brandName } from "@/lib/brand";
@@ -44,4 +44,10 @@ export function NoAccess({ module }) {
 
 export function NotFound() {
   return <Notice kind="not-found" title="Page not found">This address does not match a page. Check the link, or search for what you need.</Notice>;
+}
+
+/** An old address that still has saved links (notifications, the AI agent, bookmarks): send it on, keeping the query. */
+export function Moved({ to }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
 }

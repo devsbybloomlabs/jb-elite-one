@@ -203,7 +203,7 @@ async def file_report(wid: str, body: ReportIn, user: dict = Depends(require("se
         await pm.after_service(wo, user, done_on=local_day(end))
     await offline.review(occ, user, module="service", entity="service_report", entity_id=rid,
                          summary=f"{user.get('name')}'s report {rpt['number']} on {wo['number']} was sent offline",
-                         link="/service/reports", company_id=wo["company_id"])
+                         link=f"/service/work-orders/{wo['_id']}", company_id=wo["company_id"])
     return out(await db.service_reports.find_one({"_id": rid}))
 
 

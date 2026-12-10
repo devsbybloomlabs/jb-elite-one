@@ -49,6 +49,15 @@ test.describe("P21 H2 404 and no-access pages", () => {
     }
   });
 
+  test("P21 H2 PLAT-6 old addresses that saved links still use go to their page, keeping the query", async ({ page, request }) => {
+    for (const [from, to] of [["/intel/forecast", "/intel"], ["/sales/pipeline?mine=1", "/sales?mine=1"],
+                              ["/service/reports", "/service/work-orders"], ["/logistics/orders", "/logistics"]]) {
+      await loginAs(page, request, "usr_admin", from);
+      await expect(page, from).toHaveURL(new RegExp(`^[^?#]*//[^/]+${to.replace(/[?.]/g, "\\$&")}$`));
+      await expect(page.getByTestId("route-notice"), from).toHaveCount(0);
+    }
+  });
+
   test("P21 H2 PLAT-6 a module the person cannot open says so with its brand name and links to their own landing", async ({ page, request }) => {
     await loginAs(page, request, "usr_rep_ph", "/finance");
     const notice = page.getByTestId("route-notice");
