@@ -9,7 +9,7 @@
   ],
   "never_clean": [],
   "install": [
-    "cd /app && /root/.venv/bin/python -m pip install -r backend/requirements.txt",
+    "cd /app && pip install -r backend/requirements.txt",
     "cd /app/frontend && yarn install"
   ],
   "restart": "sudo supervisorctl restart backend frontend",
