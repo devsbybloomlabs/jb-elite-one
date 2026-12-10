@@ -5,9 +5,8 @@
  */
 import { createContext, useContext, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check } from "lucide-react";
-import { StateTick } from "@/components/ui";
 import { toast } from "sonner";
+import StatusMark from "@/components/ui/motion/StatusMark";
 import { errorText } from "@/lib/api";
 import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 
@@ -36,15 +35,24 @@ export function useTaskTicks(onDone) {
   return { ticked, complete };
 }
 
-/** The tick box. `spring`: it was just ticked here, so the box springs and the tick draws in (SpringCheck). */
-export function Box({ done, busy, onClick, label, spring }) {
-  const cls = `grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md transition active:scale-90 ${done ? "bg-jb text-black" : "bg-white/[0.08] text-transparent"} ${spring && done ? "jb-spring" : ""}`;
-  if (spring && done) return <span role="img" aria-label="Done" className={cls}><StateTick size={14} /></span>;
-  return onClick ? (
-    <button type="button" onClick={onClick} disabled={busy} aria-label={label} aria-pressed={done} className={cls}><Check size={14} strokeWidth={3} /></button>
-  ) : (
-    <span role="img" aria-label={done ? "Done" : "Not done"} className={cls}><Check size={14} strokeWidth={3} /></span>
+/**
+ * The tick box, a Status Mark (P21 H2): a dashed ring for not started, a turning arc for a task in progress, and a
+ * check that draws in when it is done (`spring`: it was just ticked here, so the ring closes and the check draws).
+ * A 44 px target round a 22 px mark.
+ */
+export function Box({ done, busy, onClick, label, spring, status }) {
+  const mark = done ? "done" : status === "in_progress" || status === "on_hold" ? "running" : "pending";
+  const glyph = (
+    <StatusMark status={mark} size={24} strokeWidth={2.2} progress={status === "on_hold" ? 0.35 : undefined}
+      label={done ? "Done" : status === "in_progress" ? "In progress" : status === "on_hold" ? "On hold" : "Not done"}
+      className={`${done ? "text-jb" : ""} ${spring && done ? "jb-spring" : ""}`} />
   );
+  return onClick ? (
+    <button type="button" onClick={onClick} disabled={busy} aria-label={label} aria-pressed={done}
+            className="-m-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-full transition active:scale-90 disabled:opacity-50">
+      <span aria-hidden className="pointer-events-none">{glyph}</span>
+    </button>
+  ) : <span className="-m-2.5 grid h-11 w-11 shrink-0 place-items-center">{glyph}</span>;
 }
 
 export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onDone, canDone, heading = "today", limit = 6 }) {
@@ -74,8 +82,8 @@ export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onD
         {shown.map((it) => (
           <li key={`${it.type}-${it.id}`} className="flex items-center gap-3 rounded-2xl bg-ink-700 px-3.5 py-3">
             {it.type === "task" && !it.done && canDone
-              ? <Box done={false} onClick={() => tick(it)} label={`Mark "${it.title}" done`} />
-              : <Box done={it.done} spring={fresh.has(it.id)} />}
+              ? <Box done={false} status={it.status} onClick={() => tick(it)} label={`Mark "${it.title}" done`} />
+              : <Box done={it.done} status={it.status} spring={fresh.has(it.id)} />}
             <Link to={it.link} className="min-w-0 flex-1">
               <span className={`block truncate text-[15px] font-semibold leading-snug ${it.done ? "text-white/45 line-through" : "text-white"}`}>{it.title}</span>
               <span className="block text-[12.5px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>

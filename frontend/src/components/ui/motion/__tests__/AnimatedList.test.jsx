@@ -27,3 +27,15 @@ test("at Off rows are there without the pop", () => {
   expect(screen.getAllByRole("option")).toHaveLength(3);
   expect(container.querySelector(".jb-list-pop")).toBeNull();
 });
+
+/* P21 H2: kind="list" for rows with their own buttons; the pop still applies at Full. */
+test("kind list is a plain list of items that keep their own buttons", () => {
+  const onClick = jest.fn();
+  const { container } = render(<AnimatedList kind="list" aria-label="Alerts" items={items} renderItem={(it) => <button type="button" onClick={onClick}>{it.name}</button>} />);
+  expect(screen.getByRole("list", { name: "Alerts" })).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  expect(screen.queryByRole("option")).toBeNull();
+  expect(container.querySelectorAll(".jb-list-pop")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Two" }));
+  expect(onClick).toHaveBeenCalled();
+});

@@ -4,7 +4,6 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Circle } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { presencePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -15,7 +14,7 @@ import { fmtMinutes, useClock } from "@/lib/clock";
 import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import { recall, remember } from "@/lib/offline";
-import { useTaskTicks } from "@/components/feed/ItineraryRows";
+import { Box, useTaskTicks } from "@/components/feed/ItineraryRows";
 import PhoneHome from "@/pages/home/PhoneHome";
 import DayCards from "@/pages/home/DayCards";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
@@ -111,12 +110,12 @@ function Itinerary({ items: rawItems, done: rawDone, onDone, canDone }) {
       <ul className="mt-3 grid gap-1">
         {shown.map((it) => (
           <li key={`${it.type}-${it.id}`} className="flex items-start gap-3 rounded-xl px-1 py-2">
-            {it.type === "task" && !it.done && canDone ? (
-              <button type="button" onClick={() => complete(it)} aria-label={`Mark "${it.title}" done`}
-                      className="mt-0.5 text-white/45 transition hover:text-jb-soft active:scale-90"><Circle size={18} /></button>
-            ) : it.done ? (
-              <span className="mt-0.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-jb text-black" aria-label="Done"><Check size={12} strokeWidth={3} /></span>
-            ) : <Circle size={18} className="mt-0.5 text-white/30" aria-hidden />}
+            {/* P21 H2: the same Status Mark tick as the phone itinerary (ring, arc, check that draws in) */}
+            <span className="mt-0.5">
+              {it.type === "task" && !it.done && canDone
+                ? <Box done={false} status={it.status} onClick={() => complete(it)} label={`Mark "${it.title}" done`} />
+                : <Box done={it.done} status={it.status} />}
+            </span>
             <Link to={it.link} className="min-w-0 flex-1">
               <span className={`block text-[15px] leading-snug ${it.done ? "text-white/50 line-through" : "text-white"}`}>{it.title}</span>
               <span className="text-[13px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>

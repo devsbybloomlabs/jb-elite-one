@@ -41,7 +41,7 @@ test.describe("EXP-08 authority matrix and PLT-07 audit", () => {
     await page.getByLabel("Search approvals").fill(title);  // the dev DB piles up hundreds of approvals
     await page.getByRole("cell", { name: title }).click();
     await page.getByRole("button", { name: "Approve" }).click();
-    // a decision waits a few seconds behind an Undo toast before it is sent
+    // a decision waits a few seconds while the Approve button's fuse burns (P21 H2) before it is sent
     await expect(page.getByText(`Approved: ${title}`)).toBeVisible();
     await expect.poll(async () => (await qa.get(`/approvals/${created.body.id}`)).body.steps[0].status, { timeout: 20_000 }).toBe("approved");
 

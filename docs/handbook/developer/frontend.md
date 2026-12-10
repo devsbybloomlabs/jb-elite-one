@@ -89,8 +89,7 @@ Animated pieces live in `components/ui/motion/` (adapted from Aceternity UI and 
 | Component | What it does | Where | Light and Off |
 |---|---|---|---|
 | `TabRow` (`useTabSlide`, `TabPill`) | One pill slides to the open tab; fades the edge that still has tabs past it; scrolls the open tab into view | Every tab row: `SectionTabs`, Radix `TabsList`, Control Room, Treasury, Tax forms, statements, ledger, AI reviews, tag pages, portal | Pill jumps, no slide |
-| `Button` `state` + `StatefulButton`, `useTick` | Busy spinner in place of the label, then a drawn tick (`StateTick`) | Approve and Reject on the Sign-off Desk, Submit claim, File report, clock card and row after a clock change, JB AI "Done" | Tick shows without drawing |
-| `SlideCommit` | Slide knob on the clock-in button (touch only; a tap still clocks in) | Home clock card | Knob jumps back |
+| `Button` `state` + `StatefulButton`, `useTick` | Busy spinner in place of the label, then a drawn tick (`StateTick`) | Submit claim, File report, clock card and row after a clock change, JB AI "Done" | Tick shows without drawing |
 | `CountUp` | The one number in a formatted value counts up on first view | `Figure`, `Tile`, Command Deck headline cards and simplified tiles | Value shows at once |
 | `TextGenerate` | Words fade up out of a light blur (all text in the DOM from the start) | JB AI answers, the morning brief | Plain text |
 | `ShinyText` | A light sweep on a status line | "JB AI is working" | Plain text |
@@ -98,28 +97,28 @@ Animated pieces live in `components/ui/motion/` (adapted from Aceternity UI and 
 | `MultiStepLoader` + `useSteps` | Floating step card while a long request runs (shows after 350 ms, never blocks) | Payroll compute and new run, depreciation run, BIR recalculate, import check and import | No slide |
 | `FileDrop`, `useFileDrop` | Drop zone around a real file input (label, picker, camera and `setInputFiles` unchanged) | Machine data upload, Control Room imports, receipt buttons on New claim | No lift |
 | `AvatarStack` | Overlapping faces with a springy name card that leans with the pointer (CSS only) | Home "Who's in today" | No spring or lean |
-| `Timeline` | Rail draws down, dots pop in turn, the waiting step pulses | Sign-off Desk approval trail, expense claim approvals, ticket machine history | Static |
+| `Timeline` | Rail draws down, dots pop in turn, the waiting step pulses; an item's `mark` (a `StatusMark`) replaces its dot | Sign-off Desk approval trail and expense claim approvals (with Status Marks), ticket machine history (dots) | Static |
 | `useSpotlight` (`Spotlight.js`, class `jb-spotlight`) | JB blue light under the pointer, dark mode and mouse only | Command Deck headline cards and simplified tiles | Light without fade |
 | `WorldMap` (`worldDots.js`) | Dotted map (pre-generated from dotted-map, no runtime library), arcs from head office | Command Deck "Our offices" (lazy chunk) | Arcs drawn, no pulse |
 | `MovingBorder` | A light runs round one call to action | New claim (no claims yet), New task (no tasks) | Still ring |
-| `useArrivals` | Rows that arrive at the top slide in | Alerts page, Home feed | They just appear |
-| `HoldButton` | Hold to confirm on touch screens (Enter or Space held works too); an ordinary click with a mouse | Phone sheets for Mark payroll paid and Mark a BIR form filed (`FormDialog hold`), JB AI Confirm card | Fill still shows |
+| `useArrivals` | Rows that arrive at the top slide in | Home feed (the Alerts page moved to `AnimatedList`) | They just appear |
+| `HoldButton` | Hold to confirm on touch screens (Enter or Space held works too); an ordinary click with a mouse | Irreversible deletes (P21 H2): Void invoice and Cancel PO (`FormDialog hold`, phone sheets), Delete draft claim, Remove a portal domain and Deactivate a user (`useConfirm` `hold: true`); Mark a BIR form filed; JB AI Confirm card | Fill still shows |
 | `CodeSlots` | Six boxes over one real one-time-code input | MFA on sign-in, MFA setup, Account security | No pop or blink |
 | `useEdgeFade` | Mask fade at the scroll edge that has more under it | Phone bottom sheet (`AdaptiveSheet`) | Same |
 | `AuroraBackdrop` | Slow JB blue aurora, CSS only; still on phones, reduced motion and Save-Data | Sign-in page | Still |
-| `Box spring` (`feed/ItineraryRows.jsx`) | A ticked task box springs and the tick draws | Home itinerary rows | No spring |
+| `Box` (`feed/ItineraryRows.jsx`) | The itinerary tick as a `StatusMark` (44 px target): ring, arc for a task in progress, a check that draws and springs when ticked | Home itinerary rows (phone and desktop "Today") | No spring, check already drawn |
 | `RubberSegment` (after React Bits) | 2 to 4 option radio group whose thumb stretches as it moves | Settings > Appearance (Theme, Motion and effects, Menu, Background) | Thumb jumps |
 | `SquishSwitch` (after React Bits) | Switch whose knob squashes on toggle; `role="switch"`, `data-state` | Every shadcn `Switch` (`shadcn/switch.jsx` re-exports it) | No squash |
 | `GlideSelect` (after React Bits) | Listbox select in a glass menu with a gliding highlight; typeahead, Home/End | `NativeSelect` on desktop (hover + fine pointer) for 12 options or fewer; phones keep the native picker | Menu appears, no pop |
-| `StatusMark` | Pending / running / done / failed ring with a drawn tick or cross | Ready for P21 H2 (not on a page yet) | No spin, tick already drawn |
+| `StatusMark` | Pending / running / done / failed ring with a drawn tick or cross | Task status in the Tasks list (`lib/taskMark.js`) and the Home itinerary tick (`feed/ItineraryRows.jsx` `Box`, desktop and phone); approval steps in `Timeline` (Sign-off Desk, expense approvals); outbox items in the offline sheet (waiting, sending, delivered for a moment, refused); JB AI steps (`ThoughtLine`) | No spin, tick already drawn |
 | `LatticeLoader` | 3x3 dot loader with a running clock, then "Done in 2.4 s" | Ready for P21 H2 (not on a page yet) | Cells still |
-| `FuseButton` | Commit with a 6 s burning edge to Undo; commits on time-out or tab close | Ready for P21 H2 (not on a page yet) | "Undo (6)" countdown in words |
-| `SlideCommit` (upgraded) | Slide knob to commit; spinner while the promise runs, Done pill only when it resolves `true` | Clock card (`ClockFeedCard`), My claims, Tasks | Plain button |
+| `FuseButton` | Commit with a 6 s burning edge to Undo (the `deferWithUndo` time); commits on time-out, tab close or when it leaves the screen; `guard` stops a press, `cue` plays on the press, the end morphs into a check | Approve and Reject on the Sign-off Desk, Approve on expense approvals (claims, advances), task Done (Tasks list), Send reminder (sales invoice). A phone swipe on the Sign-off Desk and Reject with a reason on expense approvals keep the `deferWithUndo` toast (no button left to burn in) | "Undo (6)" countdown in words |
+| `SlideCommit` (upgraded) | Slide knob to commit; spinner while the promise runs, Done pill only when it resolves `true`. `requireSlide` (payouts): a click only nudges the knob; a drag (mouse or finger) or Enter/Space commits | Clock card (`ClockFeedCard`); payouts through `FormDialog slide`: Mark payroll paid, Release cash advance (bank or petty cash), Replenish petty cash, Release an approved payment (`finance/ReleasePayment.jsx` on Payments and a purchase invoice) | Plain button; the dialog is the confirm |
 | `ThoughtLine` | JB AI "thinking" line with a ticking clock; folds into "Looked at N things, X s" | Ready for P21 H2 (not on a page yet) | Folded, no breathe |
 | `SpecularButton` | Glass primary button with a rim light that follows the pointer | Ready for P21 H2 (not on a page yet) | Solid JB blue button |
 | `SpotlightCard` | Card with a pointer-following glow | Ready for P21 H2 (not on a page yet) | No glow |
 | `StarBorder` (`MovingBorder` now renders it) | A star of light runs round the border | Wherever `MovingBorder` was (My claims empty state) | Still border |
-| `AnimatedList` | Listbox whose new rows pop in with a stagger; edge fade | Ready for P21 H2 (not on a page yet) | Rows just there |
+| `AnimatedList` (`useListPop`) | Rows pop in with a stagger the first time they show or when they arrive; edge fade. `kind="listbox"` (default, options) or `kind="list"` (rows keep their own buttons) | Alerts page and the Notifications popover (`kind="list"`), morning brief highlights, the Sign-off Desk queue (`DataTable animateRows` uses `useListPop`) | Rows just there |
 | `Stepper` (`Step`) | Numbered steps with slide between them, Back / Continue / Complete | Ready for P21 H2 (not on a page yet) | Swap in place |
 | `MagicBento` (`BentoCard`) | Bento grid of figure cards with glow and lazy particles on hover | Ready for P21 H2 (not on a page yet) | Plain cards |
 | `BranchedMenu` | Sections as a trunk, items as branches, a JB blue line to the open page | Sidebar Compact menu (`layout/BranchedNav.jsx`) | No grow or draw |

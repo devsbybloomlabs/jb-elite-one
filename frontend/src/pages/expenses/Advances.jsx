@@ -83,7 +83,9 @@ function Funds() {
           </div>
         ))}
       </div>
+      {/* P21 H2: a replenishment draws cash from the bank into the fund, so it is slid */}
       <FormDialog open={!!dlg} onOpenChange={() => setDlg(null)} busy={busy === "f"} onSubmit={submit}
+        slide={dlg?.kind === "replenish"} submitLabel={dlg?.kind === "replenish" ? "Replenish" : undefined}
         title={dlg?.kind === "new" ? "Open a petty cash fund" : dlg?.kind === "count" ? `Count ${dlg?.fund?.name}` : `Replenish ${dlg?.fund?.name}`}
         description={dlg?.kind === "count" ? "Count the cash on hand. A difference from the book balance is sent to the finance manager." : dlg?.kind === "replenish" ? "Tops the fund up from the bank and posts the journal." : "The float is drawn from the bank."}>
         {dlg?.kind === "new" && <>
@@ -196,7 +198,8 @@ export function AdvanceDetail() {
         </Card>
         <ApprovalChain approval={a.approval} />
       </div>
-      <FormDialog open={!!dlg} onOpenChange={() => setDlg(null)} busy={busy === "d"} onSubmit={submit}
+      {/* P21 H2: releasing the cash is a payout (from the bank or a petty cash fund), so it is slid */}
+      <FormDialog open={!!dlg} onOpenChange={() => setDlg(null)} busy={busy === "d"} onSubmit={submit} slide={dlg === "release"}
         title={dlg === "release" ? "Release cash advance" : "Record cash returned"} submitLabel={dlg === "release" ? "Release" : "Record"}
         description={dlg === "release" ? "Posts Dr employee advances, Cr bank or petty cash." : "Unspent cash handed back. Posts Dr bank or petty cash, Cr employee advances."}>
         {dlg === "release" ? <>

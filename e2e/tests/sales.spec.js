@@ -67,7 +67,7 @@ test.describe("Sales & CRM", () => {
     await mgr.getByRole("cell", { name: /3% below list/ }).first().click();
     await mgr.getByRole("button", { name: "Approve" }).click();
     await expect(mgr.getByText(/^Approved: /)).toBeVisible();
-    await mgr.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
+    await mgr.waitForTimeout(7000);  // the decision is sent when the Approve button's fuse (P21 H2) burns out
     await ctx.close();
 
     await page.goto(quoteUrl);

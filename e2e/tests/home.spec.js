@@ -73,7 +73,8 @@ test.describe("P11 Home feed", () => {
     await page.getByRole("option", { name: "In progress" }).click();
     await expect(page.getByText("Task updated")).toBeVisible();
     await row.getByRole("button", { name: "Done" }).click();
-    await expect(page.getByRole("row", { name: new RegExp(title) })).toHaveCount(0);
+    // P21 H2: Done is a Fuse Button: the task is marked done when the ~6 s fuse ends
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toHaveCount(0, { timeout: 15_000 });
   });
 
   test("P11 SAL-03 pipeline shows Won, Lost, Active and the pass-through rate", async ({ page, request }) => {

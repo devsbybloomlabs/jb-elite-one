@@ -82,7 +82,8 @@ test.describe("AI comms inbox", () => {
     const row = page.getByRole("row", { name: new RegExp(subject) });
     await expect(row).toBeVisible();
     await row.getByRole("button", { name: "Done" }).click();
-    await expect(page.getByText("Marked done")).toBeVisible();
+    // P21 H2: Done is a Fuse Button: the task is marked done when the ~6 s fuse ends
+    await expect(page.getByText("Marked done")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("row", { name: new RegExp(subject) })).toHaveCount(0);
   });
 

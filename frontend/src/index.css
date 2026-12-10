@@ -439,6 +439,11 @@ html[data-effects="off"] [data-sonner-toaster] [data-sonner-toast].glass { backg
 .jb-fuse { stroke-dasharray: 100; animation: jb-fuse linear both; }
 @keyframes jb-done-pill { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
 .jb-done-pill { animation: jb-done-pill 0.28s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+/* P21 H2: the Fuse Button's press morphs into a check once the action has gone out */
+.jb-fuse-check { animation: jb-done-pill 0.28s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+/* P21 H2: a payout's Slide Commit nudges its knob when it is clicked instead of slid */
+@keyframes jb-slide-nudge { 0%, 100% { transform: translateX(0); } 35% { transform: translateX(14px); } 70% { transform: translateX(-3px); } }
+.jb-slide-nudge { animation: jb-slide-nudge 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
 @keyframes jb-breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.88); } }
 .jb-breathe { animation: jb-breathe 1.6s ease-in-out infinite; }
 .jb-specular::after {
@@ -470,7 +475,7 @@ html[data-effects="off"] [data-sonner-toaster] [data-sonner-toast].glass { backg
 @keyframes jb-branch-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .jb-branch-line { stroke-dasharray: 1; animation: jb-branch-line 0.4s cubic-bezier(0.65, 0, 0.35, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .jb-squish, .jb-mark-spin, .jb-lattice-cell, .jb-done-pill, .jb-breathe, .jb-list-pop, .jb-step-in-right, .jb-step-in-left,
+  .jb-squish, .jb-mark-spin, .jb-lattice-cell, .jb-done-pill, .jb-fuse-check, .jb-slide-nudge, .jb-breathe, .jb-list-pop, .jb-step-in-right, .jb-step-in-left,
   .jb-glide-pop, .jb-branch-grow, .jb-branch-trunk { animation: none; }
   .jb-mark-draw, .jb-branch-line { animation: none; stroke-dashoffset: 0; }
   .jb-fuse { animation: none; }

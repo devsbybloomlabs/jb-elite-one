@@ -60,7 +60,7 @@ test("P1 flow: PUR-01 PUR-02 PUR-03 PUR-05 PUR-06 LOG-02 LOG-04 LOG-06 LOG-07 LO
   await boss.getByText(poNumber).first().click();
   await boss.getByRole("button", { name: "Approve" }).click();
   await expect(boss.getByText(/^Approved: /)).toBeVisible();
-  await boss.waitForTimeout(7000);  // the decision is sent after the Undo toast times out
+  await boss.waitForTimeout(7000);  // the decision is sent when the Approve button's fuse (P21 H2) burns out
   await ctx.close();
 
   // Buyer: send, log supplier update, receive, invoice with three-way match (PUR-03, PUR-06)

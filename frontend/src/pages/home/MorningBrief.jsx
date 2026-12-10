@@ -9,6 +9,7 @@ import { ChevronDown, RefreshCw, Sparkles, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import TextGenerate from "@/components/ui/motion/TextGenerate";
+import AnimatedList from "@/components/ui/motion/AnimatedList";
 
 const hideKey = (uid, date) => `jb_brief_hidden:${uid}:${date}`;
 
@@ -58,14 +59,13 @@ export default function MorningBrief({ className = "" }) {
         return (
           <>
             {shown.length > 0 && (
-              <ul className="mt-3 grid gap-1 pl-11">
-                {shown.map((h, i) => (
-                  // two visits can read the same ("Visit at 01:59: Cavite Test Services"), so the place in the list keeps keys unique
-                  <li key={`${i}-${h.kind}-${h.text}`}>
-                    <Link to={h.link} className="-mx-2 block rounded-xl px-2 py-1.5 text-[14px] leading-snug text-white/70 transition hover:text-white active:bg-white/[0.06]">{h.text}</Link>
-                  </li>
-                ))}
-              </ul>
+              // P21 H2: Animated List: the highlights pop in one after another (and the "more" ones when opened)
+              <AnimatedList kind="list" aria-label="Brief highlights" maxHeight="none" className="mt-3 gap-1 pl-11" items={shown}
+                /* two visits can read the same ("Visit at 01:59: Cavite Test Services"), so the place in the list keeps keys unique */
+                getKey={(h, i) => `${i}-${h.kind}-${h.text}`}
+                renderItem={(h) => (
+                  <Link to={h.link} className="-mx-2 block rounded-xl px-2 py-1.5 text-[14px] leading-snug text-white/70 transition hover:text-white active:bg-white/[0.06]">{h.text}</Link>
+                )} />
             )}
             {hl.length > 3 && (
               <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more}

@@ -11,6 +11,7 @@ import { Aging } from "./Receivables";
 import { money, rateText, today } from "./common";
 import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
+import ReleasePayment from "./ReleasePayment";
 
 function PayableDetail({ id }) {
   const { can } = useAuth();
@@ -48,7 +49,7 @@ function PayableDetail({ id }) {
                 <span className="flex items-center gap-3">
                   <span className="tabular-nums">{money(x.amount_minor, x.currency)}</span>
                   {x.status === "approved" && can("finance", "edit") && (
-                    <Button variant="ghost" busy={busy === x.id} onClick={async () => { if (await run(x.id, () => api.post(`/finance/ap-payments/${x.id}/paid`, {}), "Marked paid and posted")) reload(); }}>Mark paid</Button>
+                    <ReleasePayment payment={x} payee={p.supplier_name} onDone={reload} />
                   )}
                 </span>
               </li>

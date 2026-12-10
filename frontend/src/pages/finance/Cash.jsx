@@ -13,6 +13,7 @@ import LinkedFilter from "@/components/ui/LinkedFilter";
 import { CustomerPicker, FormDialog, toMinor, useAction } from "@/components/biz";
 import { amt, Panel, PaperSheet, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
+import ReleasePayment from "./ReleasePayment";
 import "./document.css";
 
 const CASH_CODES = ["1010", "1020", "1030"];
@@ -320,7 +321,6 @@ function PaymentList() {
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
   const { data, error, loading, reload } = useApi(companyId ? "/accounting/payments" : null, { company_id: companyId, ...(dq && { q: dq }) });
-  const [run, busy] = useAction();
   return (
     <>
       <PageHeader title="Payments" sub="Money paid out. Every payment goes to its approver first; mark it paid once it has left the bank."
@@ -339,7 +339,7 @@ function PaymentList() {
             : <Badge tone={PAY_TONE[r.status]}>{PAY_LABEL[r.status] || r.status}</Badge>) },
           { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => fmtMoney(r.amount_minor, r.currency) },
           { key: "act", label: "", render: (r) => r.status === "approved" && can("finance", "edit") && (
-            <Button variant="ghost" busy={busy === r.id} onClick={async () => { if (await run(r.id, () => api.post(`/finance/ap-payments/${r.id}/paid`, {}), "Marked paid and posted")) reload(); }}>Mark paid</Button>
+            <ReleasePayment payment={r} onDone={reload} />
           ) },
         ]} />
     </>

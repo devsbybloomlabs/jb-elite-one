@@ -10,6 +10,7 @@ import { Card, FormDialog, KeyVals, Status, TextArea, useAction, LoadError } fro
 import { money, rateText, today } from "./common";
 import { InvoicePaper, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
+import FuseButton from "@/components/ui/motion/FuseButton";
 import "./document.css";
 
 function Entries({ entries }) {
@@ -63,7 +64,8 @@ export default function InvoiceDetail() {
         actions={<>
           {inv.status === "draft" && edit && <Button busy={busy === "issue"} onClick={() => act("issue", () => api.post(`/finance/invoices/${id}/issue`, {}), "Invoice issued and posted")}>Issue invoice</Button>}
           {open && edit && <Button onClick={() => nav(`/finance/receipts/new?customer=${encodeURIComponent(inv.customer_code)}&name=${encodeURIComponent(inv.customer_name || "")}&invoice=${id}`)}>Record receipt</Button>}
-          {open && edit && !inv.hold && <Button variant="ghost" busy={busy === "remind"} onClick={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")}>Send reminder</Button>}
+          {open && edit && !inv.hold && <FuseButton label="Send reminder" doneLabel="Reminder sent" tone="ghost" cue="sent"
+            onCommit={() => act("remind", () => api.post(`/finance/invoices/${id}/remind`), "Reminder sent")} />}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ reason: "" }); setDialog("hold"); }}>{inv.hold ? "Resume reminders" : "Pause reminders"}</Button>}
           {open && edit && <Button variant="ghost" onClick={() => { setF({ text: "", promise_date: "" }); setDialog("note"); }}>Add note</Button>}
           {inv.number && inv.status !== "void" && can("finance", "create") && <Button variant="ghost" onClick={() => nav(`/finance/notes?credit=${id}`)}>Credit note</Button>}
@@ -129,7 +131,7 @@ export default function InvoiceDetail() {
         <Input label="Promised payment date (optional)" type="date" min={today()} value={f.promise_date || ""} onChange={(e) => setF({ ...f, promise_date: e.target.value })}
           hint="Reminders wait until this date." />
       </FormDialog>
-      <FormDialog open={dialog === "void"} onOpenChange={close} title="Void invoice" busy={busy === "v"} submitLabel="Void invoice"
+      <FormDialog open={dialog === "void"} onOpenChange={close} title="Void invoice" busy={busy === "v"} submitLabel="Void invoice" hold
         description={inv.status === "issued" ? "A credit note reverses the ledger entry. The milestone can then be invoiced again." : "The draft is cancelled."}
         onSubmit={async () => { if (await run("v", () => api.post(`/finance/invoices/${id}/void`, { reason: f.reason }), "Invoice voided")) { close(); nav("/finance/sales-invoices"); } }}>
         <Input label="Reason" required minLength={5} value={f.reason || ""} onChange={(e) => setF({ ...f, reason: e.target.value })} />

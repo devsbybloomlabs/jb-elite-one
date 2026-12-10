@@ -2,7 +2,7 @@
  * Shared pieces for the business modules (P1+): section tabs, status badges, form dialogs,
  * the SKU picker, key/value lists and an action helper that toasts success or the API error.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router-dom";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
@@ -24,6 +24,8 @@ import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import CountUp from "@/components/ui/motion/CountUp";
 import { usePhone } from "@/components/feed/phone";
 import HoldButton from "@/components/ui/motion/HoldButton";
+import SlideCommit from "@/components/ui/motion/SlideCommit";
+import { useEffects } from "@/lib/effects";
 
 // One tab: the shared pill from lib/tabs. No info tip on tabs; tips live on the page title.
 function SectionTab({ t }) {
@@ -142,17 +144,36 @@ function focusFirstField(e) {
   root.querySelector("input:not([type=hidden]):not([disabled]):not([type=checkbox]):not([type=radio]), textarea:not([disabled]), select:not([disabled]), button[aria-haspopup=dialog]:not([disabled]), button[role=combobox]:not([disabled])")?.focus();
 }
 
-/** `hold`: on a phone the submit is hold-to-confirm (HoldButton), for heavy steps that cannot be undone. */
-export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled, cancelLabel = "Cancel", hold }) {
+/** `hold`: on a phone the submit is hold-to-confirm (HoldButton), for heavy steps that cannot be undone (void, cancel,
+ * remove). `slide` (P21 H2): the submit is a Slide Commit, for payouts where money leaves (mark payroll paid, release a
+ * cash advance, replenish petty cash, release an approved payment): drag the knob (mouse or finger) or press Enter or
+ * Space on it; a plain click only nudges the knob. Light and Off: the ordinary submit button (this dialog is the confirm). */
+export function FormDialog({ open, onOpenChange, title, description, children, onSubmit, submitLabel = "Save", busy, wide, secondaryAction, submitDisabled, cancelLabel = "Cancel", hold, slide, slideHint }) {
   const phone = usePhone();
   const formId = useId();
+  const form = useRef(null);
+  const { reduced } = useEffects();
+  const sliding = slide && !reduced;
+  // the slide checks the form like a submit would, then runs onSubmit; the knob spins until it is done
+  const slideCommit = () => {
+    const f = form.current;
+    if (f && !f.reportValidity()) return false;
+    return Promise.resolve(onSubmit()).then(() => true);
+  };
+  const slideButton = (cls) => (
+    <SlideCommit requireSlide onCommit={slideCommit} disabled={busy || submitDisabled} hint={slideHint || `Slide to ${submitLabel.toLowerCase()}, or press Enter`}
+      knobClassName="bg-black/15" data-testid="slide-commit"
+      className={cn("inline-flex items-center justify-center rounded-xl bg-jb px-4 font-semibold text-black transition-colors hover:bg-jb-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb focus-visible:ring-offset-2 focus-visible:ring-offset-ink-800 disabled:opacity-50", cls)}>
+      {submitLabel}
+    </SlideCommit>
+  );
   if (phone) {
     // phone: a bottom sheet with the actions pinned above the keyboard and the home bar (P17B)
     return (
       <AdaptiveSheet open={open} onOpenChange={onOpenChange} title={title} description={description}
         footer={(
           <div className="flex flex-col gap-2">
-            {hold ? (
+            {sliding ? slideButton("h-12 w-full text-[16px]") : hold ? (
               <HoldButton type="submit" form={formId} disabled={busy || submitDisabled} fillClassName="bg-black/20"
                 className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-jb px-4 text-[16px] font-semibold text-black disabled:opacity-50">
                 {busy && <Loader2 size={16} className="animate-spin" />}{submitLabel}
@@ -164,14 +185,15 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
             </div>
           </div>
         )}>
-        <form id={formId} onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">{children}</form>
+        <form ref={form} id={formId} onSubmit={(e) => { e.preventDefault(); if (!sliding) onSubmit(); }} className="space-y-4">{children}</form>
       </AdaptiveSheet>
     );
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent onOpenAutoFocus={focusFirstField} className={cn("max-h-[90vh] overflow-y-auto border-white/10 bg-ink-800 text-white", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
-        <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
+        {/* with a slide, Enter in a field does not pay: only the slide (or Enter on it) does */}
+        <form ref={form} onSubmit={(e) => { e.preventDefault(); if (!sliding) onSubmit(); }} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription className="text-white/50">{description}</DialogDescription>}
@@ -180,7 +202,7 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
           <DialogFooter className="gap-2">
             {secondaryAction && <div className="sm:mr-auto">{secondaryAction}</div>}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
-            <Button type="submit" busy={busy} disabled={submitDisabled}>{submitLabel}</Button>
+            {sliding ? slideButton("h-11 min-w-[240px] text-[15px]") : <Button type="submit" busy={busy} disabled={submitDisabled}>{submitLabel}</Button>}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -189,7 +211,9 @@ export function FormDialog({ open, onOpenChange, title, description, children, o
 }
 
 /** Ask before a request is withdrawn or something is undone. `const [confirmUi, ask] = useConfirm()`; render `{confirmUi}` once and
- *  call `ask({ title, text, action }, () => doIt())`. The dialog says what happens and names the button for it. */
+ *  call `ask({ title, text, action }, () => doIt())`. The dialog says what happens and names the button for it.
+ *  `hold: true` (P21 H2, irreversible deletes such as deactivating a user or removing a portal domain): on a touch screen
+ *  the action button is held to confirm (HoldButton); with a mouse it stays a click, since this dialog is the confirm. */
 export function useConfirm() {
   const [req, setReq] = useState(null);
   const ui = (
@@ -201,7 +225,12 @@ export function useConfirm() {
         </DialogHeader>
         <DialogFooter className="gap-2">
           <Button type="button" variant="ghost" onClick={() => setReq(null)}>{req?.keep || "Keep it"}</Button>
-          <Button type="button" variant="danger" onClick={() => { const go = req.go; setReq(null); go(); }}>{req?.action || "Yes, cancel it"}</Button>
+          {req?.hold ? (
+            <HoldButton onConfirm={() => { const go = req.go; setReq(null); go(); }} fillClassName="bg-red-500/30"
+              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-red-500/15 px-4 py-2 text-sm font-semibold text-red-300 transition hover:bg-red-500/25 [@media(pointer:coarse)]:min-h-11">
+              {req?.action || "Yes, cancel it"}
+            </HoldButton>
+          ) : <Button type="button" variant="danger" onClick={() => { const go = req.go; setReq(null); go(); }}>{req?.action || "Yes, cancel it"}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
