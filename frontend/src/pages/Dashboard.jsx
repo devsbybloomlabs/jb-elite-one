@@ -10,7 +10,7 @@ import { fmtDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import Simple from "./dashboard/Simple";
 import AskPanel from "./dashboard/AskPanel";
-import { EMPTY_FILTERS, FilterBar } from "./dashboard/CeoView";
+import { EMPTY_FILTERS, FilterBar, FilterButton } from "./dashboard/CeoView";
 import Deck from "./dashboard/Deck";
 import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";
@@ -55,7 +55,7 @@ function FullView() {
   return (
     <>
       <FilterBar filters={filters} setFilters={setFilters} />
-      <Deck filters={filters} />
+      <Deck filters={filters} filterButton={<FilterButton filters={filters} setFilters={setFilters} />} />
       <h2 className="pt-4 text-sm font-semibold text-white/80">More</h2>
       <p className="-mt-3 text-xs text-white/45">Live figures in PHP at the latest BSP rate · {fmtDateTime(new Date().toISOString())}</p>
       <AskPanel />

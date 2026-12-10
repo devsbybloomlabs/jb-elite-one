@@ -15,8 +15,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reducedMotion } from "@/lib/effects";
+import { SPRING as SPRING_DEF } from "@/lib/motion";
 
-const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";
+const SPRING = SPRING_DEF.curve;  // the one spring for sheets (lib/motion.js)
 const LOCK = 8;            // px before we decide which way a gesture goes
 const FLING = 0.45;        // px per ms that counts as a flick
 const FRACTION = 0.35;     // of the sheet's size

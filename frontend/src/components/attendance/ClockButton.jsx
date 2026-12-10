@@ -5,11 +5,14 @@
  */
 import { Link } from "react-router-dom";
 import { LogIn, LogOut } from "lucide-react";
-import { fmtMinutes, useClock } from "@/lib/clock";
+import { fmtMinutes, useClock, useClockPromptShown } from "@/lib/clock";
 
 export default function ClockButton() {
   const { state, busy, begin, minutesIn } = useClock();
+  const promptShown = useClockPromptShown();
   if (!state?.has_employee || state.status === "leave") return null;
+  // the page's own clock-in prompt is on screen (Home card, /today shortcut): one clock-in prompt at a time (PLAT-3)
+  if (!state.time_in && promptShown) return null;
   if (state.time_in && state.time_out) {
     return (
       <Link to="/account/work/attendance" data-testid="topbar-clock" title="You clocked out today. Open your attendance log."

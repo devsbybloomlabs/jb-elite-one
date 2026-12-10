@@ -9,6 +9,7 @@ import { refreshUnread } from "@/lib/unread";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Alert, Badge, Button, Empty, PageHeader } from "@/components/ui";
 import AnimatedList from "@/components/ui/motion/AnimatedList";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const TONE = { admin: "blue", urgent: "red" };
 const TIERS = [["", "All"], ["admin", "Admin"], ["urgent", "Urgent"], ["standard", "Standard"]];
@@ -50,7 +51,7 @@ export default function Notifications() {
         ))}
       </div>
       <Alert>{error}</Alert>
-      {loading && !data && <p className="text-sm text-white/55">Loading…</p>}
+      {loading && !data && <div className="card"><SkeletonRows rows={6} /></div>}
       {data && !items.length && <Empty>{tier ? "Nothing in this group." : "You are all caught up. New alerts show up here and in the bell."}</Empty>}
       {items.length > 0 && (
         // P21 H2: Animated List: the rows pop in, staggered, when the page opens, and an alert that comes in live pops

@@ -4,7 +4,8 @@
  * quickly, and the request goes through the offline outbox. When the capture rule wants a photo, the privacy notice is
  * still to be accepted, or the server asks for a reason (outside the office area), the capture sheet opens instead.
  */
-import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { geoPermission, locateChecked } from "@/lib/geo";
@@ -114,6 +115,15 @@ export function ClockProvider({ children }) {
     }
   }, [state, busy, changed, flashDone]);
 
+  // the installed app's "Clock in" shortcut (manifest.json) opens /home?clock=in: start the clock once it has loaded
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!state || !new URLSearchParams(search).has("clock")) return;
+    navigate(pathname, { replace: true });
+    if (state.has_employee && state.status !== "leave" && !state.time_in) begin("in");
+  }, [state, search]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const minutesIn = useMemo(() => (state?.time_in ? minutesBetween(state.time_in, state.time_out) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state?.time_in, state?.time_out, tick]);
@@ -130,3 +140,36 @@ export function ClockProvider({ children }) {
 }
 
 export const useClock = () => useContext(Ctx);
+
+/* PLAT-3, SALES-3, FIN-18 (P21 H2): one clock-in prompt on screen. While a page's own clock-in prompt is on screen (the
+   Home clock card, the "Clock in" shortcut on /today), the top-bar Clock in button steps aside; it comes back as soon as
+   the prompt scrolls away, and on every other page. A prompt reports itself with `useClockPromptRef()` (an
+   IntersectionObserver); the button reads `useClockPromptShown()`. */
+const shownPrompts = new Set();
+const promptSubs = new Set();
+let promptShown = false;
+function markPrompt(el, on) {
+  if (on) shownPrompts.add(el); else shownPrompts.delete(el);
+  const next = shownPrompts.size > 0;
+  if (next === promptShown) return;
+  promptShown = next;
+  promptSubs.forEach((f) => f());
+}
+const subscribePrompt = (f) => { promptSubs.add(f); return () => promptSubs.delete(f); };
+export const useClockPromptShown = () => useSyncExternalStore(subscribePrompt, () => promptShown, () => false);
+
+/** A callback ref for a clock-in prompt: it follows the element as it mounts, unmounts or swaps. The strip under the
+ *  phone's top bar counts as off screen, so the top-bar button returns once the prompt has scrolled under it. */
+export function useClockPromptRef() {
+  const io = useRef(null);
+  const node = useRef(null);
+  const drop = () => { io.current?.disconnect(); io.current = null; if (node.current) markPrompt(node.current, false); node.current = null; };
+  useEffect(() => drop, []);
+  return useCallback((el) => {
+    drop();
+    if (!el || typeof IntersectionObserver !== "function") return;
+    node.current = el;
+    io.current = new IntersectionObserver(([e]) => markPrompt(el, e.isIntersecting), { rootMargin: "-64px 0px 0px 0px", threshold: 0.6 });
+    io.current.observe(el);
+  }, []);
+}

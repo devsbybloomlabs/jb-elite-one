@@ -63,6 +63,29 @@ test.describe("Accessibility (axe, serious/critical)", () => {
   }
 });
 
+// P21 H2: the light theme. The older muted text steps (white/40, /45, /55, sidebar subtitles, page lists) used to fail
+// AA contrast on white; index.css fixes them at the token level, and these scans keep them fixed on the main pages.
+test.describe("Accessibility in the light theme (axe, serious/critical)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => window.localStorage.setItem("jb_theme", "light"));
+  });
+  for (const [user, path] of [["usr_admin", "/home"], ["usr_admin", "/dashboard"], ["usr_admin", "/approvals"], ["usr_admin", "/sales"],
+    ["usr_admin", "/sales/quotations"], ["usr_admin", "/inventory"], ["usr_admin", "/purchasing/orders"], ["usr_admin", "/logistics"],
+    ["usr_admin", "/comms/tasks"], ["usr_admin", "/service"], ["usr_admin", "/finance"], ["usr_admin", "/finance/sales-invoices"],
+    ["usr_admin", "/expenses"], ["usr_admin", "/hr"], ["usr_admin", "/hr/employees"], ["usr_admin", "/kpi"], ["usr_admin", "/intel"],
+    ["usr_admin", "/marketing"], ["usr_admin", "/admin/users"], ["usr_admin", "/notifications"], ["usr_admin", "/help"],
+    ["usr_rep_ph", "/today"], ["usr_qa", "/account/work"], ["usr_qa", "/account/settings"]]) {
+    test(`light ${path} as ${user}`, async ({ page, request }) => {
+      await loginAs(page, request, user, path);
+      await expect(page.locator("html")).toHaveClass(/\blight\b/);
+      await settle(page);
+      const v = blocking(await new AxeBuilder({ page }).analyze());
+      expect(v, describe(v)).toEqual([]);
+    });
+  }
+});
+
 test("@mobile menu opens as a focus-trapped sheet and closes on Escape", async ({ page, request }) => {
   await loginAs(page, request, "usr_admin");
   await expect(page).toHaveURL(/\/home$/);

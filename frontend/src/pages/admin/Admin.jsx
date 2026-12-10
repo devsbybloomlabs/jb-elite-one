@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
 import { tabClass } from "@/lib/tabs";
@@ -52,7 +53,7 @@ export default function Admin() {
         <Route path="integrations" element={<Integrations />} />
         <Route path="ai"element={<AiUsage />} />
         <Route path="broadcast" element={<Broadcast />} />
-        <Route path="*" element={<Navigate to="/admin" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

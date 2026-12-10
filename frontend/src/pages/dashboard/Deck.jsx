@@ -27,6 +27,7 @@ import TabRow from "@/components/ui/motion/TabRow";
 import PageLoad from "@/components/ui/motion/PageLoad";
 import { TodayFigure } from "@/components/today";
 import { Badge } from "@/components/ui";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 import { Big, HeadCard, Offices, SeeAll, moduleOf, periodWords } from "./CeoView";
 import { filterParams, pctText, php } from "./util";
 
@@ -95,7 +96,8 @@ function BookingsChart({ months }) {
   const cc = useChartColors();
   const cur = months?.at(-1)?.month;
   return (
-    <section className="card min-w-0 p-4" aria-label="Sales by month">
+    // phones: the bars are a picture of numbers the tiles already give, so the Sales slide leaves them out to fit the screen
+    <section className="card min-w-0 p-4 max-sm:hidden" aria-label="Sales by month">
       <h2 className="card-title">Bookings by month</h2>
       <p className="card-sub">Customer orders booked, last 12 months</p>
       <div className="mt-3 h-[150px] sm:h-[190px]">
@@ -225,7 +227,7 @@ const hours = (v) => {
 
 function PeopleSlide({ data, tiles }) {
   const p = data.performance, svc = p.service;
-  const reps = (p.kpis?.top_reps || []).slice(0, 4), engineers = (p.engineers || []).slice(0, 4);
+  const reps = (p.kpis?.top_reps || []).slice(0, 4), engineers = (p.engineers || []).slice(0, 4);  // phones show three of each (the rest are a tap away), so the slide stays close to one screen
   return (
     <div className="grid gap-3">
       <Tiles tiles={tiles} />
@@ -233,7 +235,7 @@ function PeopleSlide({ data, tiles }) {
         {reps.length > 0 && (
           <section className="card min-w-0 p-4" aria-label="Top reps">
             <h2 className="card-title">Top reps</h2>
-            <ol className="mt-1 text-sm">{reps.map((r) => (
+            <ol className="mt-1 text-sm max-sm:[&>li:nth-child(n+4)]:hidden">{reps.map((r) => (
               <li key={r.key} className="flex min-h-10 items-center justify-between gap-3">
                 <span className="min-w-0 truncate">{r.label}</span><span className="shrink-0 tabular-nums text-white/70">{php(r.po_php_minor)}</span>
               </li>))}
@@ -244,7 +246,7 @@ function PeopleSlide({ data, tiles }) {
         {engineers.length > 0 && (
           <section className="card min-w-0 p-4" aria-label="Engineer performance">
             <h2 className="card-title">Engineers</h2>
-            <ol className="mt-1 text-sm">{engineers.map((e) => (
+            <ol className="mt-1 text-sm max-sm:[&>li:nth-child(n+4)]:hidden">{engineers.map((e) => (
               <li key={e.user_id} className="flex min-h-10 items-center justify-between gap-3">
                 <span className="min-w-0 truncate">{e.name}</span>
                 <span className="shrink-0 tabular-nums text-white/70">{plural(e.jobs_completed, "job")} · {pctText(e.first_time_fix_pct)} fixed first time</span>
@@ -263,7 +265,7 @@ function PeopleSlide({ data, tiles }) {
 const SLIDE_VIEW = { sales: SalesSlide, money: MoneySlide, operations: OperationsSlide, people: PeopleSlide };
 
 /** The four slides for the chosen filters, with the tab row and keyboard and swipe moves. */
-export default function Deck({ filters }) {
+export default function Deck({ filters, filterButton = null }) {
   const { data, error, loading } = useApi("/dashboard/ceo", filterParams(filters));
   const { data: live } = useApi("/dashboard");
   const companyName = Object.fromEntries(useCompanies().map((c) => [c.value, c.label]));
@@ -311,7 +313,7 @@ export default function Deck({ filters }) {
   if (!data) {
     return (
       <div className="relative" aria-busy="true">
-        <div className="grid animate-pulse gap-3 sm:grid-cols-2 lg:grid-cols-4">{[...Array(4)].map((_, i) => <div key={i} className="h-32 rounded-card bg-ink-800" />)}</div>
+        <SkeletonCards count={4} className="sm:grid-cols-2 lg:grid-cols-4" cardClassName="h-32 rounded-card" />
         <PageLoad overlay />
       </div>
     );
@@ -323,13 +325,15 @@ export default function Deck({ filters }) {
   const arrow = "hit-44 grid h-9 w-9 place-items-center rounded-full text-white/60 transition hover:bg-white/[0.06] hover:text-white disabled:pointer-events-none disabled:opacity-30";
   return (
     <section aria-label="Command Deck slides" aria-roledescription="carousel" className={`transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <h2 className="text-sm font-semibold text-white/80">{periodWords(fa.label)} · {fa.companies.length === 1 ? (companyName[fa.companies[0]] || fa.companies[0]) : `${fa.companies.length} companies`}</h2>
-        <p className="text-xs text-white/45">Targets are placeholders until the client's targets arrive</p>
+      {/* phones (P21 H2): period, companies and the Filters pill share one line, so a slide starts high on the screen */}
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 sm:items-baseline">
+        <h2 className="min-w-0 truncate text-sm font-semibold text-white/80">{periodWords(fa.label)} · {fa.companies.length === 1 ? (companyName[fa.companies[0]] || fa.companies[0]) : `${fa.companies.length} companies`}</h2>
+        <p className="text-xs text-white/45 max-sm:hidden">Targets are placeholders until the client's targets arrive</p>
+        {filterButton}
       </div>
       {fa.notes?.length > 0 && <ul className="mb-2 space-y-0.5 text-xs text-white/50">{fa.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       <div className="flex items-center gap-2">
-        <TabRow as="div" role="tablist" aria-label="Slides" className="mb-3 min-w-0 flex-1">
+        <TabRow as="div" role="tablist" aria-label="Slides" className="mb-2 min-w-0 flex-1 sm:mb-3">
           {slides.map((x) => (
             <button key={x.key} type="button" role="tab" id={`deck-tab-${x.key}`} aria-selected={x.key === s.key} aria-controls="deck-panel"
               tabIndex={x.key === s.key ? 0 : -1} data-testid={`deck-tab-${x.key}`} onClick={() => pick(x.key)} className={tabClass(x.key === s.key)}>

@@ -4,7 +4,7 @@
  */
 import { Link } from "react-router-dom";
 import { BarChart3, Clock, FilePlus2, Kanban, ListPlus, ListTodo, Map as MapIcon, MapPin, Package, Receipt, Search, ShoppingCart, Sparkles, Stamp, Truck, UserSearch, Wrench, Building2 } from "lucide-react";
-import { useClock } from "@/lib/clock";
+import { useClock, useClockPromptRef } from "@/lib/clock";
 import { openSearch } from "@/components/layout/CommandPalette";
 
 const ICON = { clock: Clock, search: Search, new_task: ListPlus, new_quote: FilePlus2, check_in: MapPin, find_customer: UserSearch,
@@ -13,6 +13,7 @@ const ICON = { clock: Clock, search: Search, new_task: ListPlus, new_quote: File
 
 export default function Shortcuts({ items }) {
   const clock = useClock();
+  const clockPrompt = useClockPromptRef();  // PLAT-3: while "Clock in" shows here, the top-bar button steps aside
   if (!items?.length) return null;
   const cls = "flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 px-4 py-3 text-left text-[15px] font-semibold text-white transition hover:bg-ink-700 active:scale-[0.98] disabled:opacity-60";
   const run = (s) => {
@@ -31,7 +32,8 @@ export default function Shortcuts({ items }) {
             <li key={s.key}>
               {s.link
                 ? <Link to={s.link} className={cls} data-testid={`shortcut-${s.key}`}>{inner}</Link>
-                : <button type="button" onClick={() => run(s)} disabled={s.do === "clock" && clock.busy} className={`${cls} w-full`} data-testid={`shortcut-${s.key}`}>{inner}</button>}
+                : <button type="button" onClick={() => run(s)} disabled={s.do === "clock" && clock.busy} className={`${cls} w-full`} data-testid={`shortcut-${s.key}`}
+                    ref={s.do === "clock" && clock.state?.has_employee && !clock.state?.time_in ? clockPrompt : undefined}>{inner}</button>}
             </li>
           );
         })}

@@ -15,14 +15,15 @@ import { FigureRow } from "./TodayFigure";
 import NeedsYou from "./NeedsYou";
 import Shortcuts from "./Shortcuts";
 import { TodayLists } from "./TodayList";
+import { Skeleton, SkeletonCards } from "@/components/ui/Skeleton";
 
 export const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
 
 export function TodaySkeleton() {
   return (
     <div className="relative space-y-5" aria-busy="true" data-testid="today-loading">
-      <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4">{[...Array(4)].map((_, i) => <div key={i} className="h-24 rounded-2xl bg-ink-800" />)}</div>
-      <div className="h-40 animate-pulse rounded-card bg-ink-800" />
+      <SkeletonCards count={4} />
+      <Skeleton className="h-40 rounded-card" />
       <PageLoad overlay />
     </div>
   );

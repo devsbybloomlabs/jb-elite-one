@@ -2,6 +2,7 @@
  * Manager's tabs beside the page. Old paths (receivables, payables, ledger, bank, /accounting) redirect. */
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import Receivables from "./Receivables";
 import InvoiceDetail from "./InvoiceDetail";
 import Payables from "./Payables";
@@ -75,7 +76,7 @@ export default function Finance() {
               <Route path="payables/:id" element={<Moved to="purchase-invoices" />} />
               <Route path="ledger" element={<Moved to="journal-entries" />} />
               <Route path="bank" element={<Moved to="bank-reconciliations" />} />
-              <Route path="*" element={<Navigate to="/finance" replace />} />
+              <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
             </Routes>
           </Suspense>
         </div>

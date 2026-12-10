@@ -27,6 +27,10 @@
           var el = document.documentElement;
           el.classList.add(light ? "light" : "dark");
           el.style.colorScheme = light ? "light" : "dark";
+          /* the browser and installed-app chrome takes the top bar's resting colour from the first paint (PLAT-21);
+             src/lib/theme.js syncThemeColor() keeps it in step afterwards */
+          var off = localStorage.getItem("jb_effects") === "off";
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", light ? (off ? "#ffffff" : "#fcfcfd") : (off ? "#16171a" : "#131416"));
         } catch (e) {}
       })();
       /* Motion and effects (P21 H1; same resolution as src/lib/effects.js): full | light | off before the first paint */

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes, Navigate } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
+import { Route, Routes } from "react-router-dom";
 import { SectionTabs } from "@/components/biz";
 import Visits from "./Visits";
 import Matching from "./Matching";
@@ -25,7 +26,7 @@ export default function Field() {
         <Route path="map" element={<FieldMap />} />
         <Route path="matching" element={<Matching />} />
         <Route path="targets" element={<Targets />} />
-        <Route path="*" element={<Navigate to="/field" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
       </Suspense>
     </>

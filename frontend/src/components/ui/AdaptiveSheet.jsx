@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useSwipeDismiss } from "@/lib/useSwipeDismiss";
 import { ScrollLock } from "@/lib/scrollLock";
 import useEdgeFade from "@/components/ui/motion/useEdgeFade";
+import { SPRING_SHEET } from "@/lib/motion";
 
 /** Pixels of the layout viewport the on-screen keyboard covers (0 when there is none). */
 function useKeyboardInset(active) {
@@ -48,7 +49,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
           onOpenAutoFocus={(e) => e.preventDefault()}
           onInput={() => { dirty.current = true; }}
           style={{ zIndex: z + 1, bottom: kb, maxHeight: `calc(100dvh - ${kb}px - env(safe-area-inset-top, 0px) - 12px)` }}
-          className={cn("sheet-ease fixed inset-x-0 flex flex-col overscroll-contain rounded-t-[28px] glass text-white outline-none data-[swiped=true]:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom data-[state=open]:[animation-duration:420ms] data-[state=closed]:duration-200 motion-reduce:animate-none", className)}>
+          className={cn(SPRING_SHEET, "fixed inset-x-0 flex flex-col overscroll-contain rounded-t-[28px] glass text-white outline-none data-[swiped=true]:!animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom", className)}>
           <div {...swipe.handleProps} className="shrink-0 cursor-grab select-none px-5 pb-2 pt-2.5 active:cursor-grabbing">
             <span aria-hidden className="mx-auto mb-3 block h-1.5 w-10 rounded-full bg-white/25" />
             <div className="flex items-start gap-3">

@@ -336,6 +336,21 @@ const DATA = {
   "mode": ["Air, sea or road.", "Chosen.", "Affects the lead time."],
   "group by": ["How to group the rows.", "Changes the view.", "Pick what you want to compare."],
   "view by": ["How to slice the figures.", "Changes the view.", "Pick what you want to compare."],
+  // ---- P21 H2: common headings that had no tip ----
+  "no": ["The document or reference number the system gave this item.", "Generated in sequence when the item is created.", "Quote it when you talk to colleagues or customers."],
+  "posts": ["How many posts were made in the feed.", "Counted from the Home Base feed for the period shown.", "Open the feed to read them."],
+  "comments": ["How many comments people left.", "Counted from the comments on posts and records in the period.", "Open the post to reply."],
+  "approved": ["How many were approved.", "Counted from sign-off decisions in the period.", "Compare with rejected to see how often requests pass."],
+  "rejected": ["How many were rejected.", "Counted from sign-off decisions in the period.", "Open one to read the reason and fix the cause."],
+  "provider": ["The service that handled this, for example the AI model provider or an outside adapter.", "Set by the routing rule or the integration's mode.", "Change it in Control Room if one keeps failing."],
+  "progress": ["How far along this is.", "Worked out from the steps or amounts done against the target.", "Chase the ones that have stalled."],
+  "payee": ["The person or company being paid.", "Taken from the payment, bill or withholding record.", "Check the name matches the supplier's documents."],
+  "tin": ["Tax identification number of the person or company.", "Entered on the supplier, customer or company record.", "Fill it in before filing; BIR forms need it."],
+  "rate": ["The percentage applied, such as a tax or exchange rate.", "Taken from the rule, the tax code or the day's rate.", "Check it before posting; a wrong rate changes every figure after it."],
+  "tax withheld": ["Tax kept back from a payment and paid to the BIR instead.", "Amount paid times the withholding rate.", "Give the payee their certificate (2307) and remit it on time."],
+  "contact": ["The person to talk to for this record.", "Linked from the customer's or supplier's contacts.", "Open it to call or email them."],
+  "next step": ["What should happen next on this item.", "Typed by the owner, or suggested by JB AI.", "Keep it short and dated so anyone can pick it up."],
+  "requested by": ["Who asked for this.", "The person signed in when the request was made.", "Ask them if anything is unclear."],
 };
 
 export default DATA;

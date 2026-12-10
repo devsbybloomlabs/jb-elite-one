@@ -1,5 +1,6 @@
 // MKT-01..06 marketing tab: BloomEngage and BloomConnect inside JB Elite (see docs/plan/p8a-build-brief.md, Agent M).
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import { useApi } from "@/lib/useApi";
 import Campaigns from "./Campaigns";
@@ -26,7 +27,7 @@ export default function Marketing() {
         <Route path="inbound" element={<Inbound poweredBy={poweredBy} />} />
         <Route path="leads" element={<Leads />} />
         <Route path="credits" element={<Credits poweredBy={poweredBy} />} />
-        <Route path="*" element={<Navigate to="/marketing" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

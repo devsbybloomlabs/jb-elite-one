@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeftRight, SlidersHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
@@ -275,7 +276,7 @@ export default function Inventory() {
         <Route index element={<Stock />} />
         <Route path="movements" element={<Movements />} />
         <Route path="alerts" element={<Alerts />} />
-        <Route path="*" element={<Navigate to="/inventory" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

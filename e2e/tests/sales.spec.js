@@ -41,8 +41,15 @@ test.describe("Sales & CRM", () => {
   test("SAL-04 SAL-05 INV-02 quote from the list, discount goes to approval, then send", async ({ page, request, browser }) => {
     const pur = await apiAs(request, "usr_purmgr");
     await pur.post("/inventory/adjust", { sku: SKU, location: "MNL-WH1", qty: 2, reason: "e2e stock" });
+    // a customer of its own, with no deals: on a shared customer (CUS-0003) the form preselects a lone RFQ-stage deal and
+    // prefills its items, so the number of "Discount %" fields depended on what the dev DB held (P21 H2)
+    const mgr0 = await apiAs(request, "usr_salesmgr");
+    const cust = (await mgr0.post("/customers", { name: `E2E Quote ${uid()}`, company_id: "JBE-PH", country: "PH", currency: "PHP",
+      account_owner_email: "rep.ph@jbelite.demo" })).body;
+    await mgr0.post(`/customers/${cust.code}/contacts`, { name: "E2E Buyer", email: `quote-${uid()}@example.com`, is_primary: true });
 
-    await loginAs(page, request, "usr_rep_ph", "/sales/quotations/new?customer=CUS-0003");
+    await loginAs(page, request, "usr_rep_ph", `/sales/quotations/new?customer=${cust.code}`);
+    await expect(page.getByLabel("Discount %")).toHaveCount(1);
     await page.getByRole("button", { name: "Part for line 1" }).click();
     await page.getByPlaceholder("Search SKU or description").fill(SKU);
     await page.getByRole("option", { name: new RegExp(SKU) }).click();

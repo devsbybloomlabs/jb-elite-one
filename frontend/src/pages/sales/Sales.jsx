@@ -1,4 +1,5 @@
-import { Route, Routes, Navigate } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import Pipeline from "./Pipeline";
 import Customers from "./Customers";
@@ -28,7 +29,7 @@ export default function Sales() {
         <Route path="quotations/:id/print" element={<QuotePrint />} />
         <Route path="quotations/:id" element={<QuoteDetail />} />
         <Route path="equipment" element={<EquipmentDue />} />
-        <Route path="*" element={<Navigate to="/sales" replace />} />
+        <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>
   );

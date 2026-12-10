@@ -148,8 +148,11 @@ export default function QuoteBuilder() {
           </Card>
         </aside>
       </div>
-      {/* phones: the total and Save stay in reach above the tab bar instead of sitting at the end of a long form */}
-      <div style={{ bottom: "var(--bottom-bar-h)" }} className="fixed inset-x-0 z-30 flex items-center gap-3 bg-ink-800 px-4 py-2.5 lg:hidden">
+      {/* phones: the total and Save stay in reach above the tab bar instead of sitting at the end of a long form. It drops
+          to the screen edge when the tab bar steps aside, and a focused field is scrolled clear of it (SALES-21,
+          lib/keepInView.js) */}
+      <div style={{ bottom: "var(--bottom-bar-h)" }} data-sticky-bottom data-follow-bar data-testid="quote-total-bar"
+           className="fixed inset-x-0 z-30 flex items-center gap-3 bg-ink-800 px-4 py-2.5 lg:hidden">
         <div className="min-w-0 flex-1">
           <p className="text-[12px] text-white/50">{err ? <span role="alert" className="text-red-300">{err}</span> : "Estimated total"}</p>
           <p className="text-[18px] font-bold tabular-nums">{fmtMoney(total, currency)}</p>

@@ -9,6 +9,7 @@ import { Empty } from "@/components/ui";
 import PageLoad from "@/components/ui/motion/PageLoad";
 import InfoTip from "@/components/ui/InfoTip";
 import { useListPop } from "@/components/ui/motion/AnimatedList";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 /** Short values (money, counts, dates, codes) never wrap in a cell; long text still does. */
 const SHORT = /^[\w$₱€£+\-–.,:/#%() ]{1,26}$/;
@@ -162,8 +163,8 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       {pager ? <Pager label={exportDataset || "List"} page={pager.page} size={pager.size} total={pager.total}
                       onPage={pager.setPage} onSize={pager.setSize} />
         : <Pager label={exportDataset || "List"} page={page} size={size} total={count} onPage={setPage} onSize={(s) => { setSize(s); setPage(1); }} />}
-      {/* P21 H2: nothing for a quick load, a Lattice Loader with a clock once it passes 600 ms; same height either way */}
-      {loading && !rows && <PageLoad />}
+      {/* P21 H2: the shape of the list at once; a Lattice Loader with a clock joins it once the load passes 600 ms */}
+      {loading && !rows && <div className="relative"><SkeletonRows rows={6} columns={phone ? 0 : Math.min(columns.length, 6)} /><PageLoad overlay /></div>}
       {error && <p role="alert" className="px-4 py-6 text-sm text-red-300">{error}</p>}
       {!loading && !error && rows?.length === 0 && <Empty>{empty}</Empty>}
     </div>

@@ -6,7 +6,7 @@
  */
 import { Link } from "react-router-dom";
 import { CheckCircle2, Clock3, Loader2, LogOut } from "lucide-react";
-import { fmtMinutes, useClock } from "@/lib/clock";
+import { fmtMinutes, useClock, useClockPromptRef } from "@/lib/clock";
 import { StateTick } from "@/components/ui";
 import SlideCommit from "@/components/ui/motion/SlideCommit";
 import { useOfficeFence } from "@/pages/home/DayCards";
@@ -16,6 +16,7 @@ const hhmm = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute
 export default function ClockFeedCard({ className = "" }) {
   const { state, busy, done, begin, minutesIn } = useClock();
   const office = useOfficeFence();  // standing in an office or site area: say so on this one card
+  const seen = useClockPromptRef();  // while this card is on screen the top-bar Clock in steps aside (PLAT-3)
   if (!state?.has_employee || state.status === "leave") return null;
   if (state.time_out) {  // done for the day: say so, so the card never just vanishes and leaves people looking for it
     return (
@@ -52,7 +53,7 @@ export default function ClockFeedCard({ className = "" }) {
     );
   }
   return (
-    <section aria-label="Clock in" data-testid="feed-clock-card" className={`rounded-[20px] bg-ink-800 p-4 ${className}`}>
+    <section ref={seen} aria-label="Clock in" data-testid="feed-clock-card" className={`rounded-[20px] bg-ink-800 p-4 ${className}`}>
       <p className="text-[17px] font-bold leading-tight tracking-tight text-white">{office ? `You're at ${office.name}` : "You have not clocked in today"}</p>
       <p className="mt-1 text-[14px] leading-snug text-white/65">
         {office ? "You have not clocked in yet. " : ""}{state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}

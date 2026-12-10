@@ -22,6 +22,7 @@ import { brandName } from "@/lib/brand";
 import { useAuth } from "@/lib/auth";
 import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { useRouteEnter } from "@/lib/motion";
+import { useKeepFieldsInView } from "@/lib/keepInView";
 import { bugsmashEnabled, startBugSmash } from "@/lib/bugsmash";
 import ReportBugDialog from "@/components/layout/ReportBugDialog";
 import AppBackground from "@/components/layout/AppBackground";
@@ -34,6 +35,7 @@ export default function AppShell() {
 
 function Shell() {
   usePresenceHeartbeat(true);
+  useKeepFieldsInView();  // P21 H2: bars never cover the field being typed in (PLAT-10, SALES-21)
   useEffect(() => { loadRuntimeConfig(); }, []);
   const { adopt } = useTheme();
   const { user, modules } = useAuth();
@@ -126,7 +128,7 @@ function Shell() {
         </header>
         {pathname === "/home" && <InstallCard />}
         <OfflineBar />
-        <div ref={contentRef}>{outlet}</div>
+        <div ref={contentRef} data-route-content>{outlet}</div>
       </main>
       <BottomBar lastPaths={navState.lastPaths} />
       <CommandPalette lastPaths={navState.lastPaths} />
