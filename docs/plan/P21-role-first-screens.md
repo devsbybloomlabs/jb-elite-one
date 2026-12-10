@@ -431,9 +431,55 @@ Small UI items found while testing offline, outside P20's scope. Fold them into 
 - The flagged banner on a work order has an amber outline, against the no-outline rule in dark mode (service first screen).
 
 ## Status (documented 2026-12-10)
-Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`
-(not pushed): every phase, E, 21.0, A to I, H1 and H2. Not built: archive a post and a commission payout slide (neither feature exists in the app; commissions are paid through payroll).
+Go-ahead given 2026-12-10 ("just do everything"). Built and merged into the local integration branch `p21-live`:
+every phase, E, 21.0, A to I, H1 and H2. Not built: archive a post and a commission payout slide (neither feature exists in the app; commissions are paid through payroll).
+At hand-off the suites were green: API 900 of 900, E2E 454 of 454, Jest 82 of 82. A `qa-tester` round on H1, G and H2
+found 13 bugs, all fixed (commit 8149b90). On request, `p21-live` was fast-forwarded into the local `main` (9c8a1df),
+but the push to GitHub was refused; see "Things to know" below.
 
 2026-12-10: second-round ask folded in (leave and overtime approver chain, H split into H1 and H2, glass, React
 Bits components, welcome, compact menu, admin background, Motion and effects setting). When H1 lands, CLAUDE.md gains
 the effects and glass rules and the motion table in `docs/handbook/developer/frontend.md` gains the new components.
+
+## Open decisions (hand-off, 2026-12-10)
+
+Each item is built with a default so nothing waits on it; the answer changes a setting or a small piece of code.
+- **Onboarding for existing users:** onboarding shows once to everyone whose `prefs.onboarding` is not done or skipped,
+  which includes every existing user, not only new ones. Default: keep it. Alternative: mark everyone done before
+  go-live so only new users see it.
+- **Two-factor sign-in:** offered during onboarding, not forced. Go-live still needs `MFA_ENFORCE=true` on staging and
+  production.
+- **Welcome wording:** the greeting after sign-in (time of day in the company `TIMEZONE`, then the person's first
+  name) needs the client's approval of the wording.
+- **Not built:** "archive a post" and a commission payout slide. Neither feature exists in the app (commissions are
+  paid through payroll), so the client must say whether they want them added as new features.
+- **Quotation terms:** the quote PDF reads its terms from the PLACEHOLDER rule `quotation_terms` until the client
+  sends their standard terms.
+- **PDF font:** the quote PDF (F) uses Helvetica, which cannot print non-Latin names (for example Chinese or Korean
+  customer names). Fix when needed: bundle a Unicode font such as Noto Sans and register it in reportlab.
+- **Real-device checks:** glass, haptics and the installed iPhone app are checked only in desktop Chrome and phone
+  emulation. They still need a pass on a real iPhone and Android phone.
+
+## Things to know (hand-off, 2026-12-10)
+
+- **Push to GitHub refused:** `origin` is `https://github.com/devsbybloomlabs/jb-elite-one.git`, and git signs in as
+  `theryanslvdr`, who has no write access (403). The SSH alias `github-bloomlabs` in CLAUDE.md is not set up on this
+  Mac. The owner account `devsbybloomlabs` is signed in to `gh` but not active. To push, do one of these:
+  - Run `gh auth switch -u devsbybloomlabs && git push origin main`, then `gh auth switch -u theryanslvdr`.
+  - Give `theryanslvdr` write access to the repo.
+  - Set up the `github-bloomlabs` SSH alias.
+- **Old addresses:** H2c made unknown sub-paths show Page not found. Old sub-paths that saved links or backend links
+  still use (for example `/intel/forecast`, `/sales/pipeline`, `/service/reports`, `/logistics/orders`) forward to the
+  right page through `<Moved to=...>` routes in `RouteNotice.jsx`, keeping the query. A route that is renamed later
+  needs a `Moved` alias too.
+- **Backend reload:** a `--reload` restart hung while a browser held the live `/api/events/stream` open. The run
+  command now has `--timeout-graceful-shutdown 3` (in CLAUDE.md).
+- **iCloud:** the repo sits in the iCloud-synced Documents folder. iCloud puts empty `Icon` files inside `.git`
+  (the last one broke `git fetch` with "bad object refs/Icon"; they are safe to delete) and hard-links
+  `.git/logs/HEAD`, which blocks agents that work in separate copies of the repo. Moving the repo out of the synced
+  folder stops both.
+- **Known cosmetic issue (outside P21):** on a phone in light mode, the filter sheet's glass body looks grey next to
+  its solid white footer.
+- **Dev data:** E2E specs change the admin and QA prefs and restore them. One QA user (`usr_logofc`) was left at
+  `{effects: "auto"}`, the closest restore possible. A test run without `SEED_ADMIN_PASSWORD` set locks nine demo
+  accounts for 15 minutes (login lockout); clear `login_attempts` in the dev DB to undo it.
