@@ -16,6 +16,16 @@ WITHHOLDING_METHODS = ("brackets_monthly", "annual_progressive", "flat", "none")
 DEFAULT_CAPTURE = {"photo_required_roles": ["sales_rep", "sales_manager", "service_engineer", "service_manager"],
                    "location_required": True,
                    "fence_reason_required": True}
+# P22 (PLACEHOLDER until JB Elite confirms): clocking in and out needs a passkey or the password, checked just then, so a
+# signed-in phone or computer left with someone else cannot clock its owner in. `token_minutes`: how long the check
+# lasts. A clock sent offline cannot be checked; it is kept with its time, flagged `not_verified` and sent to HR.
+# `app_sessions_exempt`: the Expo app is not asked yet (it gets Face ID or fingerprint later).
+DEFAULT_CLOCK_REAUTH = {"enabled": True, "methods": ["passkey", "password"], "token_minutes": 5, "app_sessions_exempt": True}
+
+
+async def clock_reauth_rule() -> dict:
+    from app.rules import get
+    return {**DEFAULT_CLOCK_REAUTH, **(await get("clock_reauth", {}) or {})}
 
 
 async def capture_rule() -> dict:
@@ -176,6 +186,20 @@ def _v_leave(value):
                 raise ValueError(f"{country}.{key}.paid must be true or false")
 
 
+@validator("clock_reauth")
+def _v_clock_reauth(value):
+    if not isinstance(value, dict):
+        raise ValueError("clock_reauth must be an object")
+    if not isinstance(value.get("enabled", True), bool):
+        raise ValueError("enabled must be true or false")
+    methods = value.get("methods", ["passkey", "password"])
+    if not isinstance(methods, list) or not methods or any(m not in ("passkey", "password") for m in methods):
+        raise ValueError("methods must list passkey and/or password")
+    m = value.get("token_minutes", 5)
+    if not isinstance(m, int) or not 1 <= m <= 30:
+        raise ValueError("token_minutes must be a whole number from 1 to 30")
+
+
 @validator("attendance_policy")
 def _v_att(value):
     if not isinstance(value, dict):
@@ -300,6 +324,9 @@ async def seed_rules(db):
     await seed(db, "attendance_capture", DEFAULT_CAPTURE, category="hr", label="Clock-in photo and location",
                description="Which roles clock in with a photo and location, and how long an offline clock-in may wait "
                            "(P11.1)", placeholder=True)
+    await seed(db, "clock_reauth", DEFAULT_CLOCK_REAUTH, category="hr", label="Confirm it's you to clock in",
+               description="Clocking in and out needs a passkey or the password, checked just then (P22). Offline clocks are "
+                           "kept, flagged not verified and sent to HR.", placeholder=True)
     await seed(db, "attendance_policy", DEFAULT_ATTENDANCE, category="hr", label="Attendance policy",
                description="Shift start, grace minutes before a clock-in counts as late, hours per day and working "
                            "days (HR-02).", placeholder=True)

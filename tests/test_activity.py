@@ -8,7 +8,7 @@ import uuid
 import requests
 from pymongo import MongoClient
 
-from conftest import BASE
+from conftest import BASE, reauth
 from p1_helpers import h, ok
 
 MONGO = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"), tz_aware=True)[os.environ.get("DB_NAME", "jb_elite")]
@@ -182,7 +182,7 @@ def test_opportunity_stage_change_posts():
 def test_clock_posts_with_location_once():
     who = "qa"
     v = requests.get(f"{BASE}/hr/me/privacy", headers=h(who)).json()["version"]
-    r = requests.post(f"{BASE}/hr/me/clock", headers=h(who), json={"action": "in", "lat": 14.55, "lng": 121.02, "accuracy_m": 28, "privacy_ack": v})
+    r = requests.post(f"{BASE}/hr/me/clock", headers=reauth(h(who)), json={"action": "in", "lat": 14.55, "lng": 121.02, "accuracy_m": 28, "privacy_ack": v})
     if r.status_code != 200:
         return  # already clocked in today (or no employee record); the hook is covered on the first run of the day
     att = r.json()

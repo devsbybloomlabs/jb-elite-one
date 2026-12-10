@@ -9,7 +9,7 @@ import uuid
 import pytest
 import requests
 
-from conftest import BASE, headers_for
+from conftest import BASE, headers_for, reauth
 from p1_helpers import h, ok, uniq
 from test_hr import new_person
 
@@ -141,7 +141,7 @@ def test_p17_place_at_customer_through_clock_in_api():
         code = c["code"]
         _, me = new_person(roles=("sales_rep",))
         v = requests.get(f"{BASE}/hr/me/privacy", headers=me).json()["version"]
-        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={
+        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files={"photo": ("s.png", PNG, "image/png")}, data={
             "action": "in", "privacy_ack": v, "lat": "6.2021", "lng": "120.2021", "accuracy_m": "8",
             "reason": "Customer visit"}))
         g = att["clock_in_geo"]
@@ -160,7 +160,7 @@ def test_p14_clock_state_without_an_employee_record_says_so():
     me = headers_for(email, r["temporary_password"])
     s = ok(requests.get(f"{BASE}/hr/me/clock", headers=me))
     assert s["has_employee"] is False and not s.get("time_in")
-    assert requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in"}).status_code in (400, 404, 409)
+    assert requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in"}).status_code in (400, 404, 409)
 
 
 def test_p14_dashboard_simple_shape_and_access():
@@ -243,7 +243,7 @@ def test_p18_notifications_reach_only_their_person():
         assert mine.wait(lambda f: f[0] == "hello") and theirs.wait(lambda f: f[0] == "hello")
         # a clock-in publishes presence to everyone, so both streams hear it and the payload is only ids and state
         _, me = new_person(roles=("staff",))
-        ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "reason": "Customer visit"}))
+        ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "reason": "Customer visit"}))
         got = mine.wait(lambda f: f[0] == "presence" and f[1].get("state") == "clocked_in")
         assert got and set(got[0][1]) == {"user_id", "state"}
         assert theirs.wait(lambda f: f[0] == "presence" and f[1].get("state") == "clocked_in")
@@ -313,7 +313,7 @@ def _face_person():
 
 def _clock_with(me, filename):
     v = requests.get(f"{BASE}/hr/me/privacy", headers=me).json()["version"]
-    return ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": (filename, PNG, "image/png")}, data={
+    return ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files={"photo": (filename, PNG, "image/png")}, data={
         "action": "in", "privacy_ack": v, "lat": "14.5", "lng": "121.0", "accuracy_m": "9",
         "reason": "Customer visit"}))
 
@@ -364,7 +364,7 @@ def test_p18_face_unsure_and_no_reference_photo():
 def test_p18_face_check_skips_roles_it_is_not_for():
     _, me = new_person(roles=("staff",))
     ok(requests.patch(f"{BASE}/auth/me/profile", headers=me, json={"photo": "data:image/png;base64,iVBORw0KGgo="}))
-    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("selfie-mismatch.png", PNG, "image/png")},
+    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files={"photo": ("selfie-mismatch.png", PNG, "image/png")},
                            data={"action": "in", "privacy_ack": requests.get(f"{BASE}/hr/me/privacy", headers=me).json()["version"],
                                  "reason": "Customer visit"}))
     assert not att.get("face_check")

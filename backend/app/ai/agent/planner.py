@@ -40,8 +40,9 @@ def plan(message: str, last_intent: str | None = None) -> list[dict]:
     m = CLOCK.search(text)
     if m:
         action = m.group(1).lower()
-        return [{"method": "POST", "path": "/hr/me/clock", "args": {"body": {"action": action, "via": "ace"}}, "write": True,
-                 "label": f"Clock you {action}"}]
+        # P22: a clock needs the person's own passkey or password, so the assistant points to the button instead
+        return [{"say": f"Clocking {action} needs your passkey or password, so I can't do it for you. Tap Clock {action} at the "
+                        "top of the screen, or open Home (/home?clock=in starts it).", "label": f"Clock {action} yourself"}]
     m = LEAVE.search(text)
     if m and not re.search(r"\bhow\b", low):
         kind = (m.group(1) or "vacation").lower()

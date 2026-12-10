@@ -120,12 +120,13 @@ export async function enqueue({ label, path, form, kind, local, method = "post",
  * Returns { queued: true, id } or { data, conflict? }. A conflict reply (200 with `conflict`) also lands in the outbox,
  * as a flagged item with the plain reason, so the person can see why.
  */
-export async function sendOrQueue({ label, path, form, key, kind, local, method = "post" }) {
+export async function sendOrQueue({ label, path, form, key, kind, local, method = "post", headers }) {
   const { form: f, at } = stamp(form);
   const idem = key || newId();
   if (!navigator.onLine) return { queued: true, id: await enqueue({ label, path, form: f, kind, local, method }) };
   try {
-    const r = await api[method](path, f, { headers: { "Idempotency-Key": idem } });
+    // `headers` go with this live try only (a step-up); anything the queue must keep goes in the form
+    const r = await api[method](path, f, { headers: { ...headers, "Idempotency-Key": idem } });
     if (r.data?.conflict) {
       await put(record({ id: idem, key: idem, label, path, kind, method, body: packBody(f), captured_at: at, tries: 1, status: "conflict", reason: r.data.conflict }));
       emit();

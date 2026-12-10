@@ -1,6 +1,6 @@
 // P14B: clock in/out from the top bar, locations that open in the app, and the CEO Simplified / Full toggle.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid } = require("../support/helpers");
+const { apiAs, confirmItsYou, loginAs, uid } = require("../support/helpers");
 
 const API = (process.env.E2E_API_URL || "http://localhost:8001") + "/api";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -14,7 +14,7 @@ async function newPerson(request, roles) {
   await fin.post("/hr/employees", { name: u.user.name, email, company_id: "JBE-PH", department: "Sales", position: "Tester", hire_date: "2024-01-15",
     user_id: u.user.id, pay: { basis: "monthly", base_minor: 3000000, allowances: [] } });
   const login = await request.post(`${API}/auth/login`, { data: { email, password: u.temporary_password } });
-  return { token: (await login.json()).access_token, name: u.user.name, id: u.user.id };
+  return { token: (await login.json()).access_token, name: u.user.name, id: u.user.id, password: u.temporary_password };
 }
 
 async function pageFor(browser, token, geo) {
@@ -31,7 +31,9 @@ test.describe("P14B clock and maps", () => {
     await page.goto("/help");                          // any page, not Home
     const bar = page.locator(`[data-testid="topbar-clock"]:visible`);
     await expect(bar).toHaveText(/Clock in/);
-    await bar.click();                                         // a short sheet asks about location first
+    await bar.click();
+    await confirmItsYou(page, me.password);                    // P22: passkey or password first
+                                                               // then a short sheet asks about location
     const sheet = page.getByRole("dialog", { name: "Clock in" });
     await sheet.getByRole("button", { name: "Clock in without location" }).click();
     await sheet.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
@@ -41,7 +43,8 @@ test.describe("P14B clock and maps", () => {
     await expect(page.locator(`[data-testid="topbar-clock-timer"]:visible`)).toContainText(/Clocked in (under a minute|\d+m|\d+h)/);
     await page.goto("/home");                                  // the Home card shows the same state
     await expect(page.getByTestId("feed-clock-row")).toContainText("Clocked in");
-    await page.locator(`[data-testid="topbar-clock"]:visible`).click();            // one tap out
+    await page.locator(`[data-testid="topbar-clock"]:visible`).click();            // one tap out, after "Confirm it's you"
+    await confirmItsYou(page, me.password);
     await expect(page.locator(`[data-testid="topbar-clock"]:visible`)).toContainText("Done today");
     await expect(page.getByTestId("feed-clock-done")).toContainText("Done");
     await ctx.close();
@@ -59,6 +62,7 @@ test.describe("P14B clock and maps", () => {
       state.ctx = ctx;
       await page.goto("/help");
       await page.locator(`[data-testid="topbar-clock"]:visible`).click();
+      await confirmItsYou(page, state.me.password);
       const dlg = page.getByRole("dialog", { name: "Clock in" });
       await expect(dlg.getByText(/Exact location/)).toBeVisible({ timeout: 20000 });
       await expect(dlg.getByTestId("fence-status")).toContainText("outside your office or site area");

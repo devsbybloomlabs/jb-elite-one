@@ -1,7 +1,7 @@
 /* JB Elite One service worker (P11.1): keeps the app itself loadable with no connection.
    Same-origin GETs go to the network first and fall back to the last copy; pages fall back to the cached app shell.
    API calls (another origin) are never cached here: the app keeps per-person copies itself (lib/offline.js). */
-const CACHE = "jb-shell-v8";  // P21 H2 QA round: focus traps, sheet spring, alias routes
+const CACHE = "jb-shell-v9";  // P22: Find in feed, Confirm it's you before clocking, passkeys
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html", "/jb-logo.png", "/manifest.json", "/icon-192.png"])).then(() => self.skipWaiting()));

@@ -7,7 +7,7 @@
 // SKEW before acting offline (so `captured_at` is SKEW in the past) and puts it back to the real time before
 // reconnecting. That is exactly "done SKEW ago, sent now".
 const { test, expect } = require("@playwright/test");
-const { API, apiAs, loginAs, uid } = require("../support/helpers");
+const { API, apiAs, confirmItsYou, loginAs, uid } = require("../support/helpers");
 
 
 const SKEW = 5 * 60_000;
@@ -240,6 +240,9 @@ test.describe("P20 offline first on the web", () => {
     await expect(row).toContainText("Clocked in");
     const from = await offlineInThePast(page, context);
     await page.getByTestId("feed-clock-out").click();
+    // P22: the passkey or password can't be checked offline; going on anyway saves it for HR to check
+    await expect(page.getByTestId("stepup-offline")).toContainText("No connection");
+    await confirmItsYou(page, null);
     await expect(page.getByText(/Your clock-out will send with this time/)).toBeVisible();
     const done = page.getByTestId("feed-clock-done");
     await expect(done).toContainText("Done for today");
@@ -252,6 +255,7 @@ test.describe("P20 offline first on the web", () => {
     const today = (await rep.get("/hr/me/attendance")).body.today;
     expectKeptTime(today.time_out, from, "attendance.time_out");
     expectStamp(today.clock_out_offline, from, "clock-out");
+    expect(today.clock_out_verified, "P22 an offline clock is kept but marked not verified").toBe("not_verified");
     // the attendance log should say the clock-out was sent offline
     await page.goto("/account/work/attendance");
     await expect(page.getByRole("row").nth(1)).toBeVisible();  // the month's rows are there

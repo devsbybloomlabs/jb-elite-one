@@ -1,7 +1,7 @@
 // P11 Home and feed (Squadzip reference): most roles land on Home (P21: reps land on /today), posts a report with ziptags and a company,
 // and finds it on the tag page.
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid, settle, pick } = require("../support/helpers");
+const { apiAs, confirmItsYou, loginAs, uid, settle, pick } = require("../support/helpers");
 
 test.describe("P11 Home feed", () => {
   test("P11 rep's Home has tiles, attendance and today, and the feed", async ({ page, request }) => {
@@ -115,6 +115,7 @@ test.describe("P11 Home feed", () => {
     await page.addInitScript((t) => localStorage.setItem("jb_token", t), token);
     await page.goto("/home");
     await page.getByTestId("feed-clock-in").click();
+    await confirmItsYou(page, u.temporary_password);  // P22: passkey or password first
     const dlg = page.getByRole("dialog", { name: "Clock in" });
     await expect(dlg.getByText(/Exact location · accuracy 18 m/)).toBeVisible({ timeout: 20000 });
     await expect(dlg.getByRole("button", { name: "Clock in" })).toBeDisabled();  // photo required for reps

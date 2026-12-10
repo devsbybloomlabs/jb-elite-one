@@ -5,7 +5,7 @@ import uuid
 
 import requests
 
-from conftest import BASE
+from conftest import BASE, reauth
 from p1_helpers import h, ok
 from test_hr import new_person
 
@@ -26,10 +26,10 @@ def test_p14b_clock_state_office_and_field_roles():
     _, office = new_person()
     s = ok(requests.get(f"{BASE}/hr/me/clock", headers=office))
     assert s["has_employee"] and not s["time_in"] and s["photo_required"] is False and s["privacy"]["version"]
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "in", "reason": "Test clock-in"}))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(office), json={"action": "in", "reason": "Test clock-in"}))
     s = ok(requests.get(f"{BASE}/hr/me/clock", headers=office))
     assert s["time_in"] and not s["time_out"]
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=office, json={"action": "out"}))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(office), json={"action": "out"}))
     assert ok(requests.get(f"{BASE}/hr/me/clock", headers=office))["time_out"]
     _, rep = new_person(roles=("sales_rep",))
     f = ok(requests.get(f"{BASE}/hr/me/clock", headers=rep))
@@ -46,7 +46,7 @@ def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
     try:
         _, me = new_person(roles=("sales_rep",))
         files = {"photo": ("s.png", PNG, "image/png")}
-        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={
+        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files=files, data={
             "action": "in", "privacy_ack": ack(me), "lat": "14.5548", "lng": "121.0245", "accuracy_m": "9"}))
         g = att["clock_in_geo"]
         assert g["near"] == f["name"] and g["near_inside"] is True and g["near_m"] == 0
@@ -61,7 +61,7 @@ def test_p14b_place_line_inside_and_outside_fence_with_photo_for_hr():
         assert requests.get(f"{BASE}/hr/attendance/{att['id']}/photo/out", headers=h("finance")).status_code == 404
         # outside the fence: never a distance to the office; the label is an address or the coordinates
         _, me2 = new_person(roles=("sales_rep",))
-        att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=me2, files=files, data={
+        att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me2), files=files, data={
             "action": "in", "privacy_ack": ack(me2), "lat": "14.5590", "lng": "121.0244", "accuracy_m": "9",
             "reason": "Customer visit"}))
         g2 = att2["clock_in_geo"]
@@ -93,7 +93,7 @@ def test_p14b_ceo_view_preference_is_remembered():
 
 def test_p14b_presence_rows_carry_location_for_hr():
     emp, me = new_person(roles=("sales_rep",))
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files={"photo": ("s.png", PNG, "image/png")}, data={
         "action": "in", "privacy_ack": ack(me), "lat": "14.5", "lng": "121.0", "accuracy_m": "20", "reason": "Test clock-in"}))
     row = ok(requests.get(f"{BASE}/activity/presence", headers=h("finance"), params={"ids": emp["user_id"]}))["items"][0]
     assert row["geo"]["lat"] == 14.5 and row["photo"]

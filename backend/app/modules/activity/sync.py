@@ -14,7 +14,9 @@ so a lost phone does not lose unsent work; `GET /sync/backup` returns the newest
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from types import SimpleNamespace
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 from starlette.datastructures import FormData
@@ -46,9 +48,10 @@ class BatchIn(BaseModel):
 class _FakeRequest:
     """Lets the clock endpoint read a batch item as if it were its own JSON request."""
 
-    def __init__(self, data: dict):
+    def __init__(self, data: dict, state=None):
         self._data = data
-        self.headers = {"content-type": "application/json"}
+        self.headers = {"content-type": "application/json"}  # no X-Step-Up: a queued clock carries `step_up` in its data
+        self.state = state or SimpleNamespace()  # the batch's own request state (its session id, for P22)
 
     async def json(self):
         return self._data
@@ -57,7 +60,7 @@ class _FakeRequest:
         return FormData()
 
 
-async def _run(item: Item, user: dict) -> dict:
+async def _run(item: Item, user: dict, state=None) -> dict:
     from fastapi.encoders import jsonable_encoder
     cap = item.captured_at.isoformat() if item.captured_at else None
     d = item.data
@@ -85,7 +88,7 @@ async def _run(item: Item, user: dict) -> dict:
     if item.kind == "clock":
         from app.modules.hr.me import my_clock
         data = {**d, **({"captured_at": cap} if cap else {})}
-        res = await my_clock(_FakeRequest(jsonable_encoder(data)), user)
+        res = await my_clock(_FakeRequest(jsonable_encoder(data), state), user)
         return _result(res.get("id"), res)
     from app.core import offline
     occ = await offline.when(cap, item.kind)
@@ -145,7 +148,7 @@ def _result(server_id, res: dict) -> dict:
 
 
 @router.post("/batch")
-async def batch(body: BatchIn, user: dict = Depends(current_user)):
+async def batch(body: BatchIn, request: Request, user: dict = Depends(current_user)):
     """Process an offline queue in order. Each item answers sent (with server_id), duplicate (already sent) or failed
     (with the reason); one failure never stops the rest."""
     out = []
@@ -168,7 +171,7 @@ async def batch(body: BatchIn, user: dict = Depends(current_user)):
             out.append({"client_uuid": it.client_uuid, "status": "duplicate"})
             continue
         try:
-            res = await _run(it, user)
+            res = await _run(it, user, request.state)
             await db.outbox_receipts.update_one({"client_uuid": it.client_uuid},
                                                 {"$set": {"status": "sent", **{k: v for k, v in res.items() if v is not None}}})
             out.append({"client_uuid": it.client_uuid, "status": "sent", **res})

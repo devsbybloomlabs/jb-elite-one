@@ -3,6 +3,8 @@
  * call `begin("in" | "out")`. When the role needs no photo it is one tap: the browser's location is added if it answers
  * quickly, and the request goes through the offline outbox. When the capture rule wants a photo, the privacy notice is
  * still to be accepted, or the server asks for a reason (outside the office area), the capture sheet opens instead.
+ * P22: every clock-in and clock-out first asks "Confirm it's you" (passkey or password, rule `clock_reauth`); with no
+ * connection the person may go on, and the clock saves offline flagged for HR.
  */
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -13,6 +15,16 @@ import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import { useAuth } from "@/lib/auth";
 import ClockDialog from "@/components/attendance/ClockDialog";
+import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
+
+/** "Confirm it's you" before a clock: a step-up token, "" (offline, go on) or null (cancelled). */
+export function askClockStepUp(action, state) {
+  return confirmItsYou({
+    purpose: "clock", passkeys: state?.reauth?.passkeys,
+    title: action === "in" ? "Confirm it's you to clock in" : "Confirm it's you to clock out",
+    reason: "Use your passkey or enter your password, so nobody else can clock you in or out on this device.",
+  });
+}
 
 const Ctx = createContext({ state: null, busy: false, done: null, begin: () => {}, reload: () => {}, version: 0, minutesIn: null });
 
@@ -83,11 +95,16 @@ export function ClockProvider({ children }) {
   const begin = useCallback(async (action) => {
     if (!state || busy) return;
     if (state.pending && ((action === "in" && state.time_in) || (action === "out" && state.time_out))) return; // already saved offline
-    if (action === "in" && state.photo_required) { setDialog({ action }); return; }
+    let stepUp = "";
+    if (state.reauth?.required) {  // P22: confirm it's you before anything else
+      stepUp = await askClockStepUp(action, state);
+      if (stepUp === null) return false;  // cancelled
+    }
+    if (action === "in" && state.photo_required) { setDialog({ action, stepUp }); return; }
     const perm = await geoPermission();
     const mustAsk = window.isSecureContext && !!navigator.geolocation && (perm === "prompt" || perm === "unknown");
     // the first time, say why before the browser asks; or when the role needs a location that is blocked, show how to turn it on
-    if (action === "in" && ((mustAsk && !localStorage.getItem("jb_geo_explained")) || (state.location_required && perm !== "granted"))) { setDialog({ action }); return; }
+    if (action === "in" && ((mustAsk && !localStorage.getItem("jb_geo_explained")) || (state.location_required && perm !== "granted"))) { setDialog({ action, stepUp }); return; }
     setBusy(true);
     try {
       let g = {};
@@ -97,10 +114,20 @@ export function ClockProvider({ children }) {
       // outside the office area and a reason is required: open the sheet now instead of sending a request that fails with 422
       if (action === "in" && g.lat != null && state.fence_reason_required) {
         const out = await withTimeout(api.post("/geofences/check", { lat: g.lat, lng: g.lng, accuracy_m: g.accuracy_m }).then((x) => x.data), 4000).catch(() => null);
-        if (out?.fenced && out.inside === false) { setDialog({ action }); return; }
+        if (out?.fenced && out.inside === false) { setDialog({ action, stepUp }); return; }
       }
-      const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
-        kind: "clock", local: { action }, form: { action, via: "web", captured_at: new Date().toISOString(), ...g } });
+      const send = (tok) => sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
+        kind: "clock", local: { action }, headers: stepUpHeaders(tok),
+        form: { action, via: "web", captured_at: new Date().toISOString(), ...g, ...(tok ? { step_up: tok } : {}) } });
+      let r;
+      try {
+        r = await send(stepUp);
+      } catch (e) {
+        if (!isReauthError(e)) throw e;
+        const again = await askClockStepUp(action, state);  // expired or the rule just switched on: ask once more
+        if (again === null) return false;
+        r = await send(again);
+      }
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
       else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined); }
       await changed();
@@ -108,7 +135,8 @@ export function ClockProvider({ children }) {
       return true;  // P21 H1: the clock card's SlideCommit shows its Done pill only for a clock-in that went through
     } catch (e) {
       const code = e?.response?.status;
-      if (code === 428 || code === 422) setDialog({ action, note: code === 428 ? "Read and accept the privacy notice to continue." : errorText(e) });
+      if (isReauthError(e)) toast.error(errorText(e));
+      else if (code === 428 || code === 422) setDialog({ action, stepUp, note: code === 428 ? "Read and accept the privacy notice to continue." : errorText(e) });
       else { toast.error(errorText(e)); if (code === 409) changed(); }
     } finally {
       setBusy(false);
@@ -136,6 +164,7 @@ export function ClockProvider({ children }) {
       open: !!dialog, onOpenChange: (o) => !o && setDialog(null), action: dialog?.action || "in", user, note: dialog?.note,
       photoRequired: dialog?.action === "in" && state.photo_required, privacy: state.privacy,
       fenceReasonRequired: state.fence_reason_required, locationRequired: !!state.location_required, onDone: dialogDone,
+      stepUp: dialog?.stepUp || "", reauth: state.reauth,
     }));
 }
 

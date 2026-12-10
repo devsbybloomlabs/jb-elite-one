@@ -4,7 +4,7 @@ import uuid
 
 import requests
 
-from conftest import BASE
+from conftest import BASE, reauth
 from p1_helpers import h, ok
 from test_hr import new_person
 
@@ -92,12 +92,12 @@ def test_geofence_clock_in_inside_outside_and_flags():
         _, me = new_person(roles=("sales_rep",))
         far = {"action": "in", "lat": "14.6500", "lng": "121.1000", "accuracy_m": "12", "privacy_ack": ack(me)}
         files = {"photo": ("s.png", PNG, "image/png")}
-        r = requests.post(f"{BASE}/hr/me/clock", headers=me, data=far, files=files)
+        r = requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), data=far, files=files)
         assert r.status_code == 422 and "reason" in r.text.lower()
-        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, data={**far, "reason": "At a customer"}, files=files))
+        att = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), data={**far, "reason": "At a customer"}, files=files))
         assert att["inside_fence"] is False and "outside_fence" in att["clock_in_flags"] and att["clock_in_status"] == "flagged"
         _, me2 = new_person(roles=("sales_rep",))
-        att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=me2, files=files, data={
+        att2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me2), files=files, data={
             "action": "in", "privacy_ack": ack(me2), "lat": "14.5548", "lng": "121.0245", "accuracy_m": "9", "permission": "full", "source": "gps",
             "approx_lat": "14.556", "approx_lng": "121.02", "approx_accuracy_m": "800"}))
         assert att2["inside_fence"] is True and att2["geofence"]["id"] == f["id"] and att2["clock_in_status"] == "ok"
@@ -109,7 +109,7 @@ def test_geofence_clock_in_inside_outside_and_flags():
 
 def test_mocked_and_approximate_only_are_flagged():
     _, me = new_person(roles=("sales_rep",))
-    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files={"photo": ("s.png", PNG, "image/png")}, data={
+    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files={"photo": ("s.png", PNG, "image/png")}, data={
         "action": "in", "privacy_ack": ack(me), "approx_lat": "14.55", "approx_lng": "121.02", "approx_accuracy_m": "1500", "permission": "coarse", "reason": "Test clock-in",
         "mocked": "true"}))
     assert {"mocked_location", "approximate_only", "low_accuracy"} <= set(att["clock_in_flags"])
@@ -130,13 +130,13 @@ def test_geofence_validation_and_check():
 def test_privacy_notice_needed_before_first_photo_clock_in():
     _, me = new_person(roles=("sales_rep",))
     files = {"photo": ("s.png", PNG, "image/png")}
-    r = requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={"action": "in", "lat": "14.55", "lng": "121.02", "reason": "Test clock-in"})
+    r = requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files=files, data={"action": "in", "lat": "14.55", "lng": "121.02", "reason": "Test clock-in"})
     assert r.status_code == 428 and r.json()["detail"]["code"] == "privacy_notice"
     n = ok(requests.get(f"{BASE}/hr/me/privacy", headers=me))
     assert not n["accepted"] and "Data Privacy Act" in n["text"]
     assert requests.post(f"{BASE}/hr/me/privacy/accept", headers=me, json={"version": "old"}).status_code == 409
     ok(requests.post(f"{BASE}/hr/me/privacy/accept", headers=me, json={"version": n["version"]}))
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, files=files, data={"action": "in", "lat": "14.55", "lng": "121.02", "reason": "Test clock-in"}))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), files=files, data={"action": "in", "lat": "14.55", "lng": "121.02", "reason": "Test clock-in"}))
 
 
 def test_retention_job_runs():

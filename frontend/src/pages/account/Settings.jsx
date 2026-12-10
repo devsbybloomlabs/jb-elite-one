@@ -8,7 +8,7 @@ import { squarePhoto } from "@/lib/photo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, Camera, ChevronDown, GitBranch, Grip, KeyRound, Laptop, List, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sparkles, Sun, UserRound, Volume2, Waves } from "lucide-react";
+import { Bell, Camera, ChevronDown, Fingerprint, GitBranch, Grip, KeyRound, Laptop, List, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sparkles, Sun, UserRound, Volume2, Waves } from "lucide-react";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { roleLabel, timeAgo } from "@/lib/format";
@@ -21,6 +21,9 @@ import { Switch } from "@/components/ui/shadcn/switch";
 import CodeSlots from "@/components/ui/motion/CodeSlots";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { useEffects } from "@/lib/effects";
+import { startRegistration } from "@simplewebauthn/browser";
+import { confirmItsYou, passkeysSupported, stepUpHeaders } from "@/lib/stepup";
+import { useConfirm } from "@/components/biz";
 
 /* ---------- building blocks ---------- */
 
@@ -216,6 +219,77 @@ function Devices() {
   );
 }
 
+/* ---------- passkeys (P22) ---------- */
+
+/** Passkeys: Face ID, fingerprint, Windows Hello or a security key, used to confirm it's you when clocking in or out.
+ *  Adding one asks for the password first (so a borrowed unlocked device cannot add its own), then a second tap makes
+ *  the passkey (browsers only make one straight after a tap). */
+function Passkeys() {
+  const [items, setItems] = useState(null);
+  const [prepared, setPrepared] = useState(null);  // registration options, ready for the "Create passkey" tap
+  const [busy, setBusy] = useState(false);
+  const [confirmUi, ask] = useConfirm();
+  const supported = passkeysSupported();
+  const load = useCallback(() => api.get("/auth/passkeys").then((r) => setItems(r.data.items)).catch(() => setItems([])), []);
+  useEffect(() => { load(); }, [load]);
+
+  const start = async () => {
+    const token = await confirmItsYou({ purpose: "passkey", passkeys: items?.length || 0, offlineLabel: false,
+      title: "Confirm it's you", reason: "Before adding a passkey, confirm it's you." });
+    if (!token) return;
+    setBusy(true);
+    try {
+      const r = await api.post("/auth/passkeys/options", {}, { headers: stepUpHeaders(token) });
+      setPrepared(r.data);
+    } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
+  };
+  const create = async () => {
+    if (!prepared) return;
+    setBusy(true);
+    try {
+      const credential = await startRegistration({ optionsJSON: prepared.options });
+      await api.post("/auth/passkeys", { challenge_id: prepared.challenge_id, credential });
+      toast.success("Passkey added. Use it to confirm it's you when you clock in or out.");
+      load();
+    } catch (e) {
+      const n = e?.name;
+      toast.error(n === "NotAllowedError" || n === "AbortError" ? "The passkey was not made. Try again when you're ready."
+        : n === "InvalidStateError" ? "This device already has a passkey for your account." : errorText(e));
+    } finally { setPrepared(null); setBusy(false); }
+  };
+  const remove = (p) => ask({ title: `Remove ${p.name}?`, text: "You won't be able to use it to confirm it's you. You can add it again later.",
+    action: "Remove passkey", keep: "Keep it", hold: true }, async () => {
+    try { await api.delete(`/auth/passkeys/${p.id}`); toast.success("Passkey removed"); load(); } catch (e) { toast.error(errorText(e)); }
+  });
+
+  return (
+    <div className="space-y-1" data-testid="passkeys">
+      {items === null && <p className="px-1 py-3 text-sm text-white/40">Loading</p>}
+      {(items || []).map((p) => (
+        <div key={p.id} className="flex items-center gap-3 rounded-xl px-1 py-2" data-testid="passkey-row">
+          <Fingerprint size={18} aria-hidden className="shrink-0 text-white/40" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-semibold">{p.name}</p>
+            <p className="text-xs text-white/45">Added {timeAgo(p.created_at)}{p.last_used_at ? ` · last used ${timeAgo(p.last_used_at)}` : " · not used yet"}{p.rp_id ? ` · ${p.rp_id}` : ""}</p>
+          </div>
+          <button type="button" onClick={() => remove(p)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/10 active:scale-95">Remove</button>
+        </div>
+      ))}
+      {items && items.length === 0 && <p className="px-1 py-2 text-sm text-white/55">No passkeys yet. You confirm it's you with your password.</p>}
+      <div className="pt-2">
+        {!supported ? (
+          <p className="px-1 text-[13px] text-white/55">This browser can't make passkeys here. Open the app in Safari, Chrome or Edge on a device with Face ID, a fingerprint or a screen lock.</p>
+        ) : prepared ? (
+          <Button onClick={create} busy={busy} data-testid="passkey-create"><Fingerprint size={16} aria-hidden /> Create passkey</Button>
+        ) : (
+          <Button variant="ghost" onClick={start} busy={busy} data-testid="passkey-add"><Fingerprint size={16} aria-hidden /> Add a passkey</Button>
+        )}
+      </div>
+      {confirmUi}
+    </div>
+  );
+}
+
 /* ---------- notifications ---------- */
 
 const TIERS = [
@@ -377,6 +451,9 @@ export default function Settings() {
         <Row icon={ShieldCheck} title="Two-factor sign-in" value={user?.mfa_enabled ? "On" : "Off. Add a second step to protect your account."} tone={user?.mfa_enabled ? "good" : "warn"} onToggle={setMfaOpen}>
           {/* mounted only when opened: setup mints a new authenticator secret, so it must not run on page load */}
           {mfaOpen && <MfaEditor />}
+        </Row>
+        <Row icon={Fingerprint} title="Passkeys" value="Face ID, fingerprint or Windows Hello. Confirms it's you when you clock in or out.">
+          <Passkeys />
         </Row>
         <Row icon={Laptop} title="Where you are signed in" value="Devices that can open your account right now." defaultOpen>
           <Devices />

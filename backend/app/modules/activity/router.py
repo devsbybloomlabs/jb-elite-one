@@ -4,7 +4,8 @@ Any staff user can read the feed; what each person sees follows `service.visible
 and audience). Writing a story needs only a staff login; attachments are served here, checked against the post."""
 
 import json
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -17,6 +18,7 @@ from app.core.dates import TZ, local_today
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import scope_filter
+from app.modules.activity import interpret as finder
 from app.modules.activity import service as svc
 from app.modules.activity.rules import DEFAULT_TAGS, DEFAULT_TEMPLATES
 from app.modules.common import actor, out, search
@@ -47,7 +49,10 @@ async def feed(user: dict = Depends(current_user), customer: str | None = None, 
                actor_id: str | None = Query(None, alias="actor"), kind: str | None = None,
                before: datetime | None = None, limit: int = Query(20, ge=1, le=100),
                scope: str | None = Query(None, pattern="^(all|department|mine)$"),
-               group: str | None = Query(None, pattern="^(people|system)$")):
+               group: str | None = Query(None, pattern="^(people|system)$"),
+               date_from: date | None = None, date_to: date | None = None, text: str | None = Query(None, alias="q", max_length=80)):
+    """P22 Find in feed adds `date_from`/`date_to` (company calendar days, both included), `q` (words in the post) and
+    a comma list in `kind`; `customer` matches posts about that customer or tagged with it."""
     q: dict = {**await svc.visible_filter(user)}
     extra = []
     if scope == "mine":  # my own posts and posts that tag me
@@ -55,13 +60,23 @@ async def feed(user: dict = Depends(current_user), customer: str | None = None, 
     elif scope == "department":
         extra.append({"$or": [{"actor.department": user.get("department") or "__none__"}, {"mentions.id": user["_id"]}]})
     if customer:
-        extra.append({"customer_code": customer})
+        extra.append({"$or": [{"customer_code": customer}, {"tags.slug": f"company:{customer}"}]})
     if tag:
         extra.append({"tags.slug": tag})
     if actor_id:
         extra.append({"actor.id": actor_id})
     if kind:
-        extra.append({"kind": kind})
+        kinds = [k.strip() for k in kind.split(",") if k.strip()]
+        extra.append({"kind": kinds[0]} if len(kinds) == 1 else {"kind": {"$in": kinds}})
+    if date_from:
+        extra.append({"at": {"$gte": datetime.combine(date_from, time.min, TZ).astimezone(timezone.utc)}})
+    if date_to:
+        extra.append({"at": {"$lt": datetime.combine(date_to + timedelta(days=1), time.min, TZ).astimezone(timezone.utc)}})
+    if text and text.strip():
+        for word in text.split()[:6]:  # every word must appear somewhere in the post
+            rx = {"$regex": re.escape(word), "$options": "i"}
+            extra.append({"$or": [{"title": rx}, {"body": rx}, {"customer_name": rx}, {"tags.label": rx}, {"actor.name": rx},
+                                  {"report.fields.value": rx}]})
     if before:
         extra.append({"at": {"$lt": before}})
     if group:  # people's own posts vs automatic ones (visits, deal moves, clock-ins, tasks)
@@ -76,6 +91,29 @@ async def feed(user: dict = Depends(current_user), customer: str | None = None, 
     for i in items:
         i["my_reactions"] = [t for t in REACTIONS if (i["id"], t) in mine]
     return {"items": items, "next": items[-1]["at"] if more and items else None}
+
+
+class InterpretIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=300)
+
+
+@router.post("/feed/interpret")
+async def feed_interpret(body: InterpretIn, user: dict = Depends(current_user)):
+    """P22 Find in feed: words to filter fields (customer, person, tag, types, dates, words). Only names that appear in
+    posts this person can see come back."""
+    return await finder.interpret(user, body.text)
+
+
+@router.get("/feed/lookup")
+async def feed_lookup(field: str = Query(..., pattern="^(customer|person|tag)$"), q: str = Query("", max_length=60),
+                      user: dict = Depends(current_user)):
+    """The Find in feed pickers: customers, people or tags in posts this person can see."""
+    return {"items": await finder.lookup(user, field, q, limit=12)}
+
+
+@router.get("/feed/kinds")
+async def feed_kinds(user: dict = Depends(current_user)):
+    return {"items": [{"value": k, "label": v} for k, v in finder.KIND_LABELS.items()]}
 
 
 @router.get("/templates")

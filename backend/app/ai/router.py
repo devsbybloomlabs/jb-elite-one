@@ -51,6 +51,7 @@ DEFAULT_ROUTING: dict[str, Any] = {
         "draft_reply": "chat", "help_answer": "chat", "support_turn": "chat", "agent_chat": "chat",
         "collection_reminder": "chat", "morning_brief": "chat",
         "lead_dashboard": "reasoning", "period_summary": "chat",  # P21 I lead studio
+        "feed_filter": "extract",  # P22 Home feed: words to filters
     },
 }
 

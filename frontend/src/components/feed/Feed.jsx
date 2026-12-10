@@ -66,7 +66,7 @@ const Feed = forwardRef(function Feed({ params, empty = "Nothing posted yet." },
 
   // P20: posts made offline show at the top at once; when one is delivered the server's record takes its place
   const queued = usePending("post");
-  const filtered = !!(params && (params.tag || params.actor || params.kind || params.q));
+  const filtered = !!(params && (params.tag || params.actor || params.kind || params.q || params.date_from || params.date_to));
   const pendingPosts = filtered ? [] : [...queued].reverse().filter((it) => !params?.customer || it.local?.customer_code === params.customer);
   const delivered = useCallback((e) => { if (e.data?.id) setItems((xs) => [e.data, ...xs.filter((x) => x.id !== e.data.id)]); else load(); }, [load]);
   useSentRefresh("post", delivered);

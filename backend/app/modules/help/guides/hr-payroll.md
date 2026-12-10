@@ -7,7 +7,7 @@ primary: hr_officer
 HR staff work in the **People Hub** tab. Every employee, whatever their role, uses **Account** > **My work** (open the **Me** sheet from your photo or initials) to clock in, file leave and overtime, see payslips and file admin requests.
 
 ## How to clock in and out
-1. Tap **Clock in** on the clock button in the top bar, on **Home**, or in the **Me** sheet. (**Account** > **My work** > **Attendance** shows the same card.)
+1. Tap **Clock in** on the clock button in the top bar, on **Home**, or in the **Me** sheet. (**Account** > **My work** > **Attendance** shows the same card.) Confirm it's you with your passkey or password; clocking out asks the same (the Home guide explains passkeys).
 2. If your role needs a photo, take it, and allow location when asked (the Home guide explains what to do if location is blocked). The time and a running timer show.
 3. Tap **Clock out** when you finish.
 4. Pick a **Month** to see your days present, late minutes, absences, leave and hours worked.
@@ -122,7 +122,10 @@ The **Who can do this?** list shows everyone with a skill, which helps engineer 
 Your login is not linked to an employee record yet. Ask HR to link it.
 
 ### Why can't I clock in?
-You already clocked in today, or you are on approved leave that day.
+You already clocked in today, you are on approved leave that day, or your passkey or password was not confirmed. Try again; if your password is locked after wrong tries, wait 15 minutes or ask an admin to reset it.
+
+### What does "not verified" mean on a clock-in?
+For HR: the clock was sent from a phone with no connection, so the person's passkey or password could not be checked. It is kept with its time and appears in the review queue with the other offline clocks. Check it was really them, then mark it checked; correct the time if needed.
 
 ### Why was my leave refused with "Not enough" days?
 The days requested are more than your balance. File the extra days as Leave without pay, or ask HR.

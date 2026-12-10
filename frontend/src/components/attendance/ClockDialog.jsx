@@ -16,6 +16,7 @@ import { Button } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { LocationHelpBody } from "@/components/attendance/LocationHelp";
 import { sendOrQueue } from "@/lib/offline";
+import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
 import { cue } from "@/lib/haptics";
 
 const LOW_ACCURACY_M = 150;
@@ -47,7 +48,7 @@ async function stamped(source, lines) {
 }
 
 export default function ClockDialog({ open, onOpenChange, action = "in", user, photoRequired, onDone, privacy, note,
-  fenceReasonRequired = true, locationRequired = false }) {
+  fenceReasonRequired = true, locationRequired = false, stepUp = "", reauth }) {
   const [agreed, setAgreed] = useState(false);
   const [fence, setFence] = useState(null);   // { fenced, inside, fence: {name} } from the geofence check
   const [reason, setReason] = useState("");
@@ -178,7 +179,23 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       if (geo?.source) fd.append("source", geo.source);
       if (!geo && locReason === "denied") fd.append("permission", "denied");
       if (reason.trim()) fd.append("reason", reason.trim());
-      const r = await sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", kind: "clock", local: { action }, form: fd });
+      // P22: the "Confirm it's you" token from before this sheet opened (kept in the form too, for the offline outbox)
+      const send = (tok) => {
+        fd.delete("step_up");
+        if (tok) fd.append("step_up", tok);
+        return sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", kind: "clock", local: { action },
+          form: fd, headers: stepUpHeaders(tok) });
+      };
+      let r;
+      try {
+        r = await send(stepUp);
+      } catch (e) {
+        if (!isReauthError(e)) throw e;
+        const again = await confirmItsYou({ purpose: "clock", passkeys: reauth?.passkeys,
+          title: action === "in" ? "Confirm it's you to clock in" : "Confirm it's you to clock out" });
+        if (again === null) return;
+        r = await send(again);
+      }
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
       else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out"); }
       onOpenChange(false);

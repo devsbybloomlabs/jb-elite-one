@@ -19,6 +19,7 @@ import { Box, useTaskTicks } from "@/components/feed/ItineraryRows";
 import PhoneHome from "@/pages/home/PhoneHome";
 import DayCards from "@/pages/home/DayCards";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
+import FeedFinder, { EMPTY_FIND, FindToggle, findActive, findParams } from "@/components/feed/FeedFinder";
 import { useQuickActions } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
@@ -135,7 +136,14 @@ function Itinerary({ items: rawItems, done: rawDone, onDone, canDone }) {
 
 const SCOPES = [{ value: "all", label: "All posts" }, { value: "people", label: "People's posts" }, { value: "system", label: "System updates" },
   { value: "department", label: "My department" }, { value: "mine", label: "Mine and tagging me" }];
-const feedParams = (scope) => (scope === "all" ? undefined : ["people", "system"].includes(scope) ? { group: scope } : { scope });
+const scopeParams = (scope) => (scope === "all" ? {} : ["people", "system"].includes(scope) ? { group: scope } : { scope });
+// the scope buttons and Find in feed (P22) together; undefined when nothing narrows the feed
+const feedParams = (scope, find) => {
+  const p = { ...scopeParams(scope), ...findParams(find) };
+  return Object.keys(p).length ? p : undefined;
+};
+const FEED_EMPTY = "Nothing posted yet. Visits, clock-ins and deal updates show up here.";
+const FIND_EMPTY = "No posts match. Change or clear the filters above.";
 
 /** The feed filter as a Rubber Segment (P21 H2): pressed buttons in one row, the thumb stretches to the choice; the row
  *  scrolls sideways when the column is narrow. */
@@ -160,13 +168,17 @@ export default function Home() {
   useLive(["approval", "resync"], reload);  // the Approvals tile follows the desk at once
   const [scope, setScope] = useState(() => localStorage.getItem("jb_home_scope") || "all");
   useEffect(() => { localStorage.setItem("jb_home_scope", scope); }, [scope]);
+  const [find, setFind] = useState(EMPTY_FIND);  // P22 Find in feed
+  const [findOpen, setFindOpen] = useState(false);
+  const finding = findActive(find);
+  const finder = { find, setFind, findOpen, setFindOpen, finding };
   const first = (user?.name || "").split(" ")[0];
   const phone = usePhone();
   const { data: tplData } = useApi("/activity/templates");
   const [preset, setPreset] = useState(null);
   const qa = useQuickActions({ templates: tplData?.items || [], onTemplate: (key) => { setPreset({ key, n: Date.now() }); document.getElementById("composer-body")?.focus(); }, onChanged: reload });
   if (phone) {
-    return <PhoneHome ref={feed} user={user} data={data} reload={reload} can={can} scope={scope} setScope={setScope} params={feedParams(scope)} />;
+    return <PhoneHome ref={feed} user={user} data={data} reload={reload} can={can} scope={scope} setScope={setScope} params={feedParams(scope, find)} finder={finder} />;
   }
   return (
     <div className="mx-auto max-w-[1180px] pb-16">
@@ -193,8 +205,12 @@ export default function Home() {
                       className="rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-jb-soft transition hover:bg-white/[0.06] active:scale-[0.97]">{label}</button>
             ))}
           </div>
-          <FeedFilter value={scope} onChange={setScope} />
-          <Feed ref={feed} params={feedParams(scope)} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1"><FeedFilter value={scope} onChange={setScope} /></div>
+            <FindToggle open={findOpen} active={finding} onClick={() => setFindOpen((o) => !o)} />
+          </div>
+          {findOpen && <FeedFinder value={find} onChange={setFind} onClose={() => setFindOpen(false)} />}
+          <Feed ref={feed} params={feedParams(scope, find)} empty={finding ? FIND_EMPTY : FEED_EMPTY} />
         </div>
       </div>
       {qa.ui}

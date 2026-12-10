@@ -47,6 +47,7 @@ DENY: list[tuple[str, set | None, str]] = [
     (r"^/finance/unapplied/", None, "Money movement and the books are changed in Finance"),
     (r"^/logistics/orders/[^/]+/payments$", None, "Money movement"),
     (r"^/hr/payroll", {"POST", "PUT", "PATCH", "DELETE"}, "Payroll is run in HR & Payroll"),
+    (r"^/hr/me/clock$", {"POST"}, "Clocking in and out needs the person's own passkey or password (P22)"),
     (r"^/kpi/commissions", {"POST", "PUT", "PATCH", "DELETE"}, "Commission runs are made in KPI & Commissions"),
     (r"^/expenses/(funds|advances/[^/]+/(release|return))", {"POST", "PUT", "PATCH", "DELETE"}, "Cash movement"),
     (r"^/inventory/(adjust|transfer)$", None, "Stock changes go through the stock screens"),

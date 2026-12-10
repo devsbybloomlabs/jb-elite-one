@@ -66,6 +66,7 @@ const plainMessage = (msg, isMoney) => {
 export const errorText = (err, fallback = "Something went wrong. Try again.") => {
   const d = err?.response?.data?.detail;
   if (typeof d === "string") return d;
+  if (d && !Array.isArray(d) && typeof d.message === "string") return d.message;  // { code, message } refusals
   if (Array.isArray(d)) {
     return d.map((x) => {
       const loc = (x.loc || []).filter((p) => p !== "body" && p !== "query");

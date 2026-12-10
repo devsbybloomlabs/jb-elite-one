@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from conftest import BASE
+from conftest import BASE, reauth
 from p1_helpers import h, ok
 from test_field import PIN_0003, plan
 from test_hr import new_person
@@ -117,7 +117,7 @@ def test_p20_phone_clock_ahead_is_clamped_and_flagged():
 
 
 def test_p20_unreadable_captured_at_is_refused():
-    r = requests.post(f"{BASE}/hr/me/clock", headers=h("finance"), json={"action": "in", "captured_at": "yesterday-ish"})
+    r = requests.post(f"{BASE}/hr/me/clock", headers=reauth(h("finance")), json={"action": "in", "captured_at": "yesterday-ish"})
     assert r.status_code == 422
 
 
@@ -129,8 +129,8 @@ def _reviews_mention(ref: str) -> bool:
 
 def test_p20_sec_earlier_offline_clock_in_never_overwrites_a_recorded_time_in():
     _, me = new_person()
-    first = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "reason": "t"}))
-    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "captured_at": ago(minutes=60)}))
+    first = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "reason": "t"}))
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "captured_at": ago(minutes=60)}))
     assert r.get("conflict") and "until HR changes it" in r["conflict"]
     today = ok(requests.get(f"{BASE}/hr/me/attendance", headers=me))["today"]
     assert today["time_in"] == first["time_in"]  # unchanged
@@ -140,7 +140,7 @@ def test_p20_sec_earlier_offline_clock_in_never_overwrites_a_recorded_time_in():
 def test_p20_sec_offline_clock_in_for_an_earlier_day_is_not_written_and_goes_to_hr():
     emp, me = new_person()
     old = ago(days=2)
-    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "captured_at": old}))
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "captured_at": old}))
     assert r.get("conflict") and "earlier day" in r["conflict"]
     day = ts(old).astimezone(timezone(timedelta(hours=8))).date().isoformat()
     rows = ok(requests.get(f"{BASE}/hr/me/attendance", headers=me, params={"month": day[:7]}))["items"]
@@ -166,7 +166,7 @@ def test_p20_sec_offline_clock_in_that_dodges_lateness_is_kept_but_flagged_for_h
                  json={"value": {**pol, "shift_start": start, "grace_minutes": 0}, "reason": "test"})
     try:
         _, me = new_person()
-        r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "captured_at": ago(minutes=20)}))
+        r = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "captured_at": ago(minutes=20)}))
         assert r["status"] == "present" and "offline_on_time" in r["clock_in_flags"] and r["clock_in_status"] == "flagged"
         assert r.get("review") and not r.get("conflict") and _reviews_mention(r["id"])
     finally:
@@ -177,7 +177,7 @@ def test_p20_sec_offline_clock_in_that_dodges_lateness_is_kept_but_flagged_for_h
 
 def test_p20_offline_review_reads_as_a_persons_check_with_local_times_and_a_link():
     emp, me = new_person()
-    ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "captured_at": ago(days=2)}))
+    ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "captured_at": ago(days=2)}))
     items = ok(requests.get(f"{BASE}/ai/reviews", headers=h("hr"), params={"action": "offline_review", "mine": "false", "limit": 200}))["items"]
     assert items and all(i["action"] == "offline_review" for i in items)
     mine = next(i for i in items if i["context"].get("user_id") == emp["user_id"])

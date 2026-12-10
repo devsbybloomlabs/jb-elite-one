@@ -14,6 +14,7 @@ from app.modules.ai.router import router as ai_router
 from app.modules.ai.agent import router as ai_agent_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.auth.router import router as auth_router
+from app.modules.auth.passkeys import router as passkeys_router
 from app.modules.comms.router import router as comms_router
 from app.modules.support.router import router as support_router
 from app.modules.field.router import router as field_router
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "release": RELEASE}
 
     api.include_router(auth_router)
+    api.include_router(passkeys_router)  # P22 passkeys and step-up
     api.include_router(meta_router)
     api.include_router(admin_router)
     api.include_router(admin_users_router)

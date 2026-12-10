@@ -16,6 +16,7 @@ import { useApi } from "@/lib/useApi";
 import DayCards from "@/pages/home/DayCards";
 import { useClock } from "@/lib/clock";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
+import FeedFinder, { FindToggle } from "@/components/feed/FeedFinder";
 
 const SCOPES = [{ value: "all", label: "All" }, { value: "people", label: "People" }, { value: "system", label: "System" },
   { value: "department", label: "My department" }, { value: "mine", label: "Mine" }];
@@ -31,7 +32,7 @@ function Tile({ n, of, label, to }) {
   return <li data-metric="" className="flex min-w-0 flex-col [&>*]:flex-1">{to ? <Link to={to} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>}</li>;
 }
 
-const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope, setScope, params }, feedRef) {
+const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope, setScope, params, finder }, feedRef) {
   const { state: clock } = useClock();
   const notIn = !!clock?.has_employee && clock.status !== "leave" && !clock.time_in && !clock.time_out;
   const [composer, setComposer] = useState(false);
@@ -85,11 +86,15 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
         {/* P21 H2: a Rubber Segment of pressed buttons that scrolls sideways */}
         <div style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)" }}
              className="-mx-4 mt-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
-          <RubberSegment pressed fit aria-label="Show posts" items={SCOPES} value={scope} onChange={setScope} className="w-max" />
+          <div className="flex w-max items-center gap-2">
+            {finder && <FindToggle open={finder.findOpen} active={finder.finding} onClick={() => finder.setFindOpen((o) => !o)} />}
+            <RubberSegment pressed fit aria-label="Show posts" items={SCOPES} value={scope} onChange={setScope} className="w-max" />
+          </div>
         </div>
+        {finder?.findOpen && <div className="mt-3"><FeedFinder value={finder.find} onChange={finder.setFind} onClose={() => finder.setFindOpen(false)} /></div>}
 
         <div className="mt-3">
-          <Feed ref={feedRef} params={params} empty="Nothing posted yet. Visits, clock-ins and deal updates show up here." />
+          <Feed ref={feedRef} params={params} empty={finder?.finding ? "No posts match. Change or clear the filters above." : "Nothing posted yet. Visits, clock-ins and deal updates show up here."} />
         </div>
       </div>
 

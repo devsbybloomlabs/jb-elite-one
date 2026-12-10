@@ -19,8 +19,21 @@ def login(email: str, password: str = PASSWORD) -> dict:
     return r.json()
 
 
+_PASSWORDS: dict[str, str] = {}  # Authorization header -> password, so reauth() can confirm it's them (P22)
+
+
 def headers_for(email: str, password: str = PASSWORD) -> dict:
-    return {"Authorization": f"Bearer {login(email, password)['access_token']}"}
+    hd = {"Authorization": f"Bearer {login(email, password)['access_token']}"}
+    _PASSWORDS[hd["Authorization"]] = password
+    return hd
+
+
+def reauth(headers: dict, purpose: str = "clock") -> dict:
+    """P22: the headers plus a fresh "Confirm it's you" step-up (password). Clocking in and out needs one."""
+    pw = _PASSWORDS.get(headers.get("Authorization"), PASSWORD)
+    r = requests.post(f"{BASE}/auth/step-up", headers=headers, json={"purpose": purpose, "password": pw}, timeout=10)
+    assert r.status_code == 200, r.text
+    return {**headers, "X-Step-Up": r.json()["token"]}
 
 
 def totp(secret: str) -> str:

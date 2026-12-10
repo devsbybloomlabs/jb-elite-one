@@ -181,6 +181,7 @@ export function pageTitle(path) {
 // Pages that belong to nobody's module: always available.
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
+  ["home", "/home", "Find in feed", "find search filter feed posts customer person tag dates anything about"],
   ["home", "/today", "Today", "my day first screen what needs me numbers shortcuts my department team workload kpis late"],
   ["home", "/today/studio", "Lead studio", "generated dashboard my view build a dashboard summary leads"],
   ["me", "/account/work", "My work", "my space hr my details overview record assets skills"],
@@ -196,6 +197,7 @@ const OWN = [
   ["account", "/account/settings", "Account settings", "settings profile photo password security"],
   ["account", "/account/settings", "Sounds and haptics", "sound blip vibration feedback"],
   ["account", "/account/settings", "Password", "change password sign in security"],
+  ["account", "/account/settings", "Passkeys", "passkey face id fingerprint windows hello confirm it's you clock in out"],
   ["account", "/account/settings", "Two-factor sign-in", "mfa 2fa authenticator security"],
   ["account", "/account/settings", "Appearance", "theme dark light mode display"],
   ["account", "/account/settings", "Theme", "dark light auto appearance"],

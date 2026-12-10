@@ -1,6 +1,6 @@
 ---
 title: Home Base and the activity feed
-summary: The Home page everyone lands on - clock in with your location, today's visits and tasks, the tiles, writing a story or a two-minute report with ziptags, comments, tag pages, the customer Stories tab, the task score card, the pipeline summary and the leaderboard.
+summary: The Home page everyone lands on - clock in with your location (after confirming it's you), today's visits and tasks, the tiles, finding posts by customer, person or dates, writing a story or a two-minute report with ziptags, comments, tag pages, the customer Stories tab, the task score card, the pipeline summary and the leaderboard.
 roles: super_admin, ceo, finance_manager, accountant, sales_manager, sales_rep, purchasing_manager, purchasing_officer, logistics_manager, logistics_officer, service_manager, service_engineer, hr_officer, staff
 ---
 **Home** is the first page you see after signing in, on the web and in the phone app. Start here each day: clock in, work through today's list, and post what you did. If you used Squadzip, it works the same way.
@@ -19,12 +19,28 @@ Clocking in is part of your attendance. Posting is optional unless your manager 
 - **The feed**: posts from your company, newest first. Visits, visit reports, deal moves and finished tasks appear here by themselves. Use **All posts**, **My department** or **Mine and tagging me** above the feed to choose what you see.
 
 ## How to clock in with a photo
-1. Tap **Clock in** on the Home card, the clock button in the top bar, or the **Me** sheet. Some roles clock in with one tap; roles that need a photo open the clock sheet.
+1. Tap **Clock in** on the Home card, the clock button in the top bar, or the **Me** sheet. First the app asks you to **confirm it's you**: tap **Use passkey** (Face ID, fingerprint or Windows Hello) or type your password and tap **Confirm with password**. Clocking out asks the same. Some roles then clock in at once; roles that need a photo open the clock sheet.
 2. Allow the camera and location when the browser or phone asks. Take the photo where you are; it is stamped with your name, the time, the place and how accurate the location is. The first time, you read and accept the privacy notice.
 3. If you are outside your office area, the app asks for a short reason.
 4. Click **Clock in**. With no connection, the clock-in waits on your device and sends with the time you took it, once you are back online (up to 24 hours).
 
 Your clock-in photo and location are visible to you, HR and management only. The photo may be compared with your profile photo; if it looks doubtful, HR is asked to review it. You are never blocked from clocking in.
+
+## Why the app asks you to confirm it's you
+So nobody else can clock you in or out on a phone or computer you left signed in. The check is used once and only for that clock-in or clock-out. A wrong password counts toward the same lockout as the sign-in page.
+
+To use Face ID, a fingerprint or Windows Hello instead of typing your password, add a passkey: **Account** > **Settings** > **Sign-in and security** > **Passkeys** > **Add a passkey**. You type your password once, then your device asks for your face, finger or screen lock. A passkey works only on the device and address where you made it, so add one on each phone or computer you use. Remove one there too.
+
+With no connection the passkey or password can't be checked. Tap **Go on without checking**: the clock-in saves with its time and is marked **not verified**, and HR checks it. The phone app does not ask yet.
+
+## How to find posts
+Tap **Find** next to the feed filters. Type what you are looking for in plain words and tap **Find**, for example:
+- `anything about /Marina from %last week`
+- `visits by @Paolo this month`
+- `#follow_up tasks yesterday`
+- `pump repair 2026-12-01..2026-12-05`
+
+The signs are optional and help the app: **/** a customer, **@** a person, **#** a tag, **%** dates (today, yesterday, this week, last month, last 7 days, Dec 1 to Dec 8). The app fills the boxes under the search line (customer, person, tag, from, to, words and post types) and the feed shows only matching posts. Change any box by hand, or tap **Clear all**. The app only knows names that appear in posts you can see; a name it cannot find is shown in the line under the search and left out.
 
 ## If location is off or blocked
 When the app cannot get your location it explains how to turn it on and tries again. In short:
@@ -84,6 +100,12 @@ Open **The Desk > Tasks**. The **Task score card** shows your completion rate, h
 ## FAQ
 ### Do I have to clock in from Home?
 No. Home, the clock button in the top bar, the **Me** sheet and **Account** > **My work** > **Attendance** all do the same thing, and they all record where you clocked in.
+
+### I forgot my password and have no passkey. How do I clock in?
+Ask an admin to reset your password, sign in with the new one, then clock in. HR can also set the time for you.
+
+### Why does my clock-in say "not verified"?
+It was sent with no connection, so your passkey or password could not be checked. HR looks at it; nothing else changes.
 
 ### Who can see what I post?
 **Everyone** reaches staff who can open that area in your company. **My team** reaches your department (and managers for automatic posts such as clock-ins). **Only me and tagged** reaches you and the people you tag.

@@ -23,6 +23,11 @@ async def ensure_indexes():
     await db.users.create_index("email", unique=True)
     await db.login_attempts.create_index("at", expireAfterSeconds=86400)
     await db.login_attempts.create_index([("email", 1), ("at", -1)])
+    # P22 step-up and passkeys: used step-up tokens and passkey challenges drop out once they would have expired
+    await db.stepup_used.create_index("expires_at", expireAfterSeconds=0)
+    await db.webauthn_challenges.create_index("expires_at", expireAfterSeconds=0)
+    await db.passkeys.create_index("credential_id", unique=True)
+    await db.passkeys.create_index([("user_id", 1), ("rp_id", 1)])
     await db.audit_log.create_index([("at", -1)])
     await db.audit_log.create_index([("entity", 1), ("entity_id", 1), ("at", -1)])
     await db.audit_log.create_index([("actor.id", 1), ("at", -1)])

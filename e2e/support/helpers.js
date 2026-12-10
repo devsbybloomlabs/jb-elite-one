@@ -49,6 +49,22 @@ async function loginWithForm(page, email, password) {
 }
 
 /**
+ * P22 "Confirm it's you": clocking in or out asks for a passkey or the password first. Fills the password and waits for
+ * the sheet to close. `password: null` takes the offline way out ("Go on without checking"), which only shows offline.
+ */
+async function confirmItsYou(page, password) {
+  const sheet = page.getByTestId("stepup-sheet");
+  await expect(sheet).toBeVisible();
+  if (password === null) {
+    await sheet.getByTestId("stepup-go-offline").click();
+  } else {
+    await sheet.getByTestId("stepup-password").fill(password);
+    await sheet.getByTestId("stepup-confirm").click();
+  }
+  await expect(sheet).toHaveCount(0);
+}
+
+/**
  * Wait until the page has stopped fetching. The app keeps one live-updates stream (SSE) open for good, so Playwright's
  * "networkidle" never fires on signed-in pages; this waits for load plus a quiet spell with no finished request.
  */
@@ -101,4 +117,4 @@ async function pick(page, target, value) {
   return [String(await field.getAttribute("data-value"))];
 }
 
-module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx, pick };
+module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx, pick, confirmItsYou };

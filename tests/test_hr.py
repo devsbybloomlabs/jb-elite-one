@@ -11,7 +11,7 @@ import pytest
 import requests
 from pymongo import MongoClient
 
-from conftest import BASE, headers_for
+from conftest import BASE, headers_for, reauth
 from p1_helpers import approve_all, h, ok, run_job
 
 TODAY = date.today()
@@ -154,10 +154,10 @@ def test_hr01_rbac_staff_and_no_access():
 
 def test_hr02_hr08_clock_in_and_out_from_self_service():
     emp, me = new_person()
-    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "reason": "Test clock-in"}))
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "reason": "Test clock-in"}))
     assert r["status"] in ("present", "late") and r["time_in"]
-    assert requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "reason": "Test clock-in"}).status_code == 409
-    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "out"}))
+    assert requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "reason": "Test clock-in"}).status_code == 409
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "out"}))
     assert r["time_out"] and r["employee_id"] == emp["id"]
     att = ok(requests.get(f"{BASE}/hr/me/attendance", headers=me))
     assert att["today"]["time_out"]
@@ -202,7 +202,7 @@ def test_hr02_hr08_leave_filing_approval_writes_attendance():
     assert ok(requests.get(f"{BASE}/hr/me/leave", headers=me))["items"][0]["status"] == "approved"
     a = MONGO.attendance.find_one({"employee_id": emp["id"], "date": start.isoformat()})
     assert a["status"] == "leave"
-    assert requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "reason": "Test clock-in"}).status_code in (200, 409)
+    assert requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "reason": "Test clock-in"}).status_code in (200, 409)
 
 
 def test_hr02_overtime_and_cancel():

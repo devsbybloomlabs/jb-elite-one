@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
-from app.core import audit, events, files, offline
+from app.core import audit, events, files, offline, stepup
 from app.core.ids import now
 
 from app.core.db import db
@@ -17,7 +17,7 @@ from app.modules.hr import admin as adm
 from app.modules.hr import time as tm
 from app.core.dates import TZ, local_today
 from app.modules.hr.common import employee_out, leave_types, month_bounds, my_employee
-from app.modules.hr.rules import capture_rule
+from app.modules.hr.rules import capture_rule, clock_reauth_rule
 from app.modules.geo import place as places
 from app.modules.geo import router as geofence
 from app.modules.hr import face_check, privacy
@@ -82,6 +82,9 @@ async def my_clock_state(user: dict = Depends(current_user)):
          "photo_required": field_role, "location_required": field_role and bool(cfg.get("location_required")),
          "fence_reason_required": bool(cfg.get("fence_reason_required")),
          "privacy": {"version": n["version"], "text": n["text"], "accepted": await privacy.accepted(user["_id"])}}
+    ra = await clock_reauth_rule()  # P22: what the clock asks for first, and whether this person has a passkey to use
+    d["reauth"] = {"required": bool(ra["enabled"]), "methods": ra["methods"],
+                   "passkeys": await db.passkeys.count_documents({"user_id": user["_id"]})}
     if emp:
         att = await db.attendance.find_one({"employee_id": emp["_id"], "date": local_today().isoformat()})
         if att:
@@ -107,6 +110,7 @@ class ClockIn(BaseModel):
     mocked: bool = False
     reason: str | None = Field(None, max_length=300)  # why outside a geofence, when the rule asks
     privacy_ack: str | None = None  # the privacy notice version accepted with this clock-in (P13e)
+    step_up: str | None = None  # P22: the step-up token kept with a clock queued in the offline outbox
 
 
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
@@ -208,12 +212,37 @@ async def _keep_conflict(emp: dict, user: dict, body: ClockIn, occ, reason: str,
     return {**res, "id": res.get("id"), "conflict": reason, "offline": ev["offline"]}
 
 
+QUEUED_AFTER_S = 30  # a clock captured this long before it arrived came from the outbox, not a live tap
+
+
+async def _clock_reauth(request: Request, user: dict, occ, body: ClockIn) -> tuple[dict | None, str | None]:
+    """P22 rule `clock_reauth`: (step-up proof to consume, how it was verified). A clock with no fresh passkey or
+    password check is refused with 428, except one sent offline (kept, `not_verified`, HR checks it) and, while the
+    rule says so, one from a session the Expo app signed in (it gets its own device check later)."""
+    ra = await clock_reauth_rule()
+    proof = await stepup.check(request, user, "clock") or await stepup.check(request, user, "clock", token=body.step_up or "", soft=True)
+    if proof:
+        return proof, proof.get("method") or "password"
+    if not ra["enabled"]:
+        return None, None
+    if ra.get("app_sessions_exempt") and getattr(request.state, "sid", None):
+        sess = await db.auth_sessions.find_one({"_id": request.state.sid}, {"device": 1})
+        if (sess or {}).get("device") == "JB Elite One app":
+            return None, "app_session"
+    if occ.offline or (occ.age_s or 0) >= QUEUED_AFTER_S:
+        return None, "not_verified"
+    raise HTTPException(428, {"code": "reauth_required", "message": "Confirm it's you with your passkey or password to clock in or out.",
+                              "methods": ra["methods"]})
+
+
 @router.post("/clock")
 async def my_clock(request: Request, user: dict = Depends(current_user)):
     body, photo = await _clock_body(request)
     if body.action not in ("in", "out"):
         raise HTTPException(400, "action must be in or out")
     emp = await my_employee(user)
+    occ = await offline.when(body.captured_at, f"clock_{body.action}")  # P20: a queued clock keeps the time it happened
+    proof, verified = await _clock_reauth(request, user, occ, body)
     cfg = await capture_rule()
     field_role = bool(set(user.get("role_ids") or []) & set(cfg["photo_required_roles"]))
     need_photo = body.action == "in" and field_role
@@ -233,7 +262,6 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     fence = await geofence.check(user, company_id, body.lat, body.lng, body.accuracy_m) if body.action == "in" else {"fenced": False}
     if fence.get("fenced") and fence.get("inside") is False and cfg.get("fence_reason_required") and not (body.reason or "").strip():
         raise HTTPException(422, "You are outside your office or site area. Add a reason to clock in here.")
-    occ = await offline.when(body.captured_at, f"clock_{body.action}")  # P20: a queued clock keeps the time it happened
     at = occ.at if occ.offline else None
     t = at or now()
     conflict = await _clock_conflict(emp, body.action, t) if occ.offline else None
@@ -267,7 +295,9 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
                              *[(f, True) for f in occ.flags], *([(check[0], True)] if check else []),
                              ("outside_fence", fence.get("inside") is False and bool(fence.get("fenced"))),
                              ("approximate_only", bool(approx and not activity.geo_of(body.lat, body.lng))) ) if on]
-    out_flags = [*occ.flags, *([check[0]] if check else [])]
+    if verified == "not_verified":
+        flags.append("not_verified")
+    out_flags = [*occ.flags, *([check[0]] if check else []), *(["not_verified"] if verified == "not_verified" else [])]
     if body.action == "out" and out_flags:
         sets.update({"clock_out_flags": out_flags, "clock_out_status": "flagged"})
     if body.action == "in":
@@ -284,9 +314,12 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if stamp:  # kept on the row; clock_*_queued is the older name for the same facts
         sets[f"clock_{body.action}_offline"] = stamp
         sets[f"clock_{body.action}_queued"] = {k: stamp[k] for k in ("captured_at", "received_at", "age_s")}
+    if verified:  # P22: how the person proved it was them (passkey, password, the Expo app's session) or not_verified
+        sets[f"clock_{body.action}_verified"] = verified
     if sets:
         await db.attendance.update_one({"_id": att["_id"]}, {"$set": sets})
         att = await db.attendance.find_one({"_id": att["_id"]})
+    await stepup.consume(proof)
     if ref and body.action == "in" and photo_bytes:  # P18C: never blocks; a doubtful result goes to HR
         await face_check.check(att, emp, user, ref, photo_bytes, getattr(photo, "filename", None))
         att = await db.attendance.find_one({"_id": att["_id"]})
@@ -298,10 +331,13 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
         places.schedule_fill(geo, [("attendance", att["_id"], ["clock_geo", f"clock_{body.action}_geo"])]
                              + ([("activity", posted["_id"], ["geo"])] if posted else []))
     events.publish("presence", {"user_id": user["_id"], "state": "clocked_in" if body.action == "in" else "clocked_out"}, everyone=True)
-    if stamp:
+    unverified_note = (f"Sent offline, so the passkey or password could not be checked. Make sure it was "
+                       f"{emp.get('name')} who clocked {body.action}.") if verified == "not_verified" else None
+    if stamp or unverified_note:  # an unchecked clock goes to HR even when it was only queued for a few seconds
         await offline.review(occ, user, module="hr", entity="attendance", entity_id=att["_id"],
                              summary=f"{emp.get('name')}'s clock-{body.action} at {_hhmm(t)} was sent offline",
-                             link="/hr/attendance", company_id=emp.get("company_id"), note=check[2] if check else None)
+                             link="/hr/attendance", company_id=emp.get("company_id"),
+                             note=" ".join(x for x in (check[2] if check else None, unverified_note) if x) or None)
     res = tm.att_out(att)
     if stamp:
         res["offline"] = stamp

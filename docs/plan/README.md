@@ -25,6 +25,8 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 | [P18 Delight and trust](phase-18-delight.md) | Dec 9 | Swipe to approve with Undo, pull to refresh, live updates, web push, morning brief, selfie check, clean demo database | 0 new (client review) |
 | [P19 One Me, calmer sheets, phone-first Home](phase-19-one-me.md) | Dec 9 | One Me sheet, Account with My work and Settings, partial-height Search and JB AI sheets, Simplified Command Deck by default | 0 new (client review) |
 | [P20 Offline first for the field day](phase-20-offline-first.md) | Dec 9-10 | Clock in and out, posts, comments, tasks, visits, work order reports and expense claims work with no connection and keep the time they were done | 0 new (client request) |
+| [P21 Role-first screens](P21-role-first-screens.md) | Dec 10 | Each role lands on its own day screen; lead studio; Command Deck slides; People Hub overview; effects, arrival and polish | 0 new (client review) |
+| [P22 Find in feed, Confirm it's you to clock](phase-22-find-and-confirm.md) | Dec 10 | Type "anything about /Customer from %last week" to filter Home; clocking in and out needs a passkey or the password | 0 new (client request) |
 | [P11 Familiar UI (Squadzip reference)](phase-11-familiar-ui.md) | Dec 7–18 | Staff land on a Squadzip-style Home and feed (clock-in, itinerary, stories, ziptags, reports) on web and mobile | 0 new (delivers SAL/HR/KPI/MOB IDs in familiar form) |
 | [P12 Manager.io-style Accounting](phase-12-manager-accounting.md) | Dec 8– | Accountants work in an `/accounting` area that copies Manager.io's tabs, Summary, documents and reports | 0 new (FIN-02/04/05/06 in familiar form) |
 

@@ -165,10 +165,11 @@ def test_a_confirmed_write_still_obeys_the_route_rules():
     assert res["ok"] is False and res["status"] == "failed"
 
 
-def test_clock_in_is_a_proposal():
+def test_clock_in_points_to_the_button():
+    """P22: clocking needs the person's own passkey or password, so the assistant never proposes it."""
     out = chat(headers_for(ADMIN), "clock me in")
     s = out["steps"][0]
-    assert s["tool"] == "post_hr_me_clock" and s["proposed"] and s["args"]["body"]["action"] == "in"
+    assert not s.get("proposed") and "passkey or password" in s["say"]
 
 
 def test_money_and_approvals_cannot_be_asked_for():

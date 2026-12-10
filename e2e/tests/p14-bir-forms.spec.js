@@ -7,13 +7,14 @@ const { apiAs, loginAs, uid } = require("../support/helpers");
 test("P14C BIR forms: register to 1601-EQ draft, edit, export, file, reopen and 2307", async ({ page, request }) => {
   test.setTimeout(180_000);
   const fin = await apiAs(request, "usr_fin");
-  let year;
-  for (;;) { // a far-off year with an empty register and no drafts
-    year = 2040 + Math.floor(Math.random() * 60);
-    const reg = (await fin.get(`/accounting/bir/ewt?company_id=JBE-PH&start=${year}-01-01&end=${year}-12-31`)).body.items;
-    const cat = (await fin.get(`/accounting/bir/catalog?company_id=JBE-PH&year=${year}`)).body.items;
-    if (!reg.length && cat.every((r) => r.status === "not_started")) break;
+  let year = null;
+  const years = Array.from({ length: 61 }, (_, i) => 2040 + i).sort(() => Math.random() - 0.5);
+  for (const y of years) { // a far-off year with an empty register and no drafts
+    const reg = (await fin.get(`/accounting/bir/ewt?company_id=JBE-PH&start=${y}-01-01&end=${y}-12-31`)).body.items;
+    const cat = (await fin.get(`/accounting/bir/catalog?company_id=JBE-PH&year=${y}`)).body.items;
+    if (!reg.length && cat.every((r) => r.status === "not_started")) { year = y; break; }
   }
+  expect(year, "every year 2040-2100 is used by earlier runs: cd backend && .venv/bin/python -m scripts.reset_bir_test_years").not.toBeNull();
   const payee = `E2E Supplier ${uid()}`;
   const ref = `E2E-REF-${uid()}`;
 

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from conftest import BASE
+from conftest import BASE, reauth
 from p1_helpers import h, ok
 from test_hr import new_person
 
@@ -20,8 +20,8 @@ def clock(headers, action="in", photo=True, **form):
     files = {"photo": ("selfie.png", PNG, "image/png")} if photo else None
     data = {"action": action, "privacy_ack": ack(headers), "reason": "Test clock-in", **form}
     if files:
-        return requests.post(f"{BASE}/hr/me/clock", headers=headers, data=data, files=files)
-    return requests.post(f"{BASE}/hr/me/clock", headers=headers, data=data, files={"_": ("", b"", "text/plain")})
+        return requests.post(f"{BASE}/hr/me/clock", headers=reauth(headers), data=data, files=files)
+    return requests.post(f"{BASE}/hr/me/clock", headers=reauth(headers), data=data, files={"_": ("", b"", "text/plain")})
 
 
 def test_field_role_needs_photo_and_location():
@@ -36,7 +36,7 @@ def test_field_role_needs_photo_and_location():
 
 def test_office_role_may_clock_in_with_json_and_no_photo():
     _, me = new_person()
-    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=me, json={"action": "in", "reason": "Test clock-in"}))
+    att = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "reason": "Test clock-in"}))
     assert att["time_in"] and not att.get("clock_in_photo")
 
 
