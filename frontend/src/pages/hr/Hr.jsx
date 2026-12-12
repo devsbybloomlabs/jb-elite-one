@@ -21,6 +21,7 @@ export default function Hr() {
         { to: "/hr/employees", label: "Employees" },
         { to: "/hr/org", label: "Org chart" },
         { to: "/hr/attendance", label: "Attendance" },
+        { to: "/day-check", label: "Day check" },
         { to: "/hr/geofences", label: "Geofences" },
         { to: "/hr/leave", label: "Leave and overtime" },
         { to: "/hr/payroll", label: "Payroll" },

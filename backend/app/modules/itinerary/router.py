@@ -317,6 +317,8 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
         {"$match": {"owner.id": {"$in": ids}, "updated_at": {"$gte": start, "$lt": end}}},
         {"$group": {"_id": "$owner.id", "n": {"$sum": 1}}}])}
     photo_roles = set((await capture_rule())["photo_required_roles"])
+    from app.modules.hr.common import attendance_policy
+    work_day = d.weekday() in (await attendance_policy()).get("work_days", [0, 1, 2, 3, 4])
     rows = []
     for p in people:
         a = atts.get(emps[p["_id"]]) or {}
@@ -327,9 +329,8 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
         stories, reports = posts.get((p["_id"], 0), 0), posts.get((p["_id"], 1), 0)
         field_role = bool(set(p.get("role_ids") or []) & photo_roles)
         gaps = []
-        if a.get("status") == "leave":
-            gaps = []
-        else:
+        day_off = not work_day and not tin and not sub
+        if a.get("status") != "leave" and not day_off:
             if not sub:
                 gaps.append("No itinerary submitted")
             elif tin and sub.replace(tzinfo=None) > tin.replace(tzinfo=None):
@@ -346,6 +347,7 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
                 gaps.append("Clocked out with open items")
         geo_in, geo_out = a.get("clock_in_geo") or {}, a.get("clock_out_geo") or {}
         rows.append({"user_id": p["_id"], "name": p.get("name"), "department": p.get("department"), "on_leave": a.get("status") == "leave",
+                     "day_off": day_off,
                      "attendance_id": a.get("_id"),
                      "itinerary": {"submitted_at": sub, "items": len(st), "open": st.count("planned"),
                                    "changed_after": (plan or {}).get("updated_after_submit", 0)},
@@ -357,7 +359,8 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
                      "deals_updated": deals.get(p["_id"], 0), "gaps": gaps})
     rows.sort(key=lambda r: (-len(r["gaps"]), (r["name"] or "").lower()))
     return {"date": d.isoformat(), "scope": "department" if scope else "company", "rows": rows,
-            "counts": {"people": len(rows), "followed": sum(1 for r in rows if not r["gaps"] and not r["on_leave"]),
+            "work_day": work_day,
+            "counts": {"people": len(rows), "followed": sum(1 for r in rows if not r["gaps"] and not r["on_leave"] and not r["day_off"]),
                        "with_gaps": sum(1 for r in rows if r["gaps"])}}
 
 
