@@ -39,61 +39,61 @@ Branch `p23-sop-day`. No new Annex B-1 IDs (HR-02, SAL-07, the P11 Home and Squa
 
 ## A. Itinerary (SOP step 1)
 
-- [ ] Collection `itinerary` (one row per planned item): `user_id`, `date` (company calendar day), `kind` visit | meeting | activity, `title`, `customer_code`/`customer_name` (optional; required for visit), `location` (words) and optional `lat`/`lng`, `start`/`end` (HH:MM), `description`, `status` planned | done | skipped | cancelled, `done_at`, `visit_id` (linked field visit), `history` (every change after submit: who, when, what), `company_id`.
-- [ ] Collection `itinerary_days`: `user_id`, `date`, `submitted_at`, `updated_after_submit` count.
-- [ ] API `/api/itinerary` (`modules/itinerary/`): `GET ?date=` (my day: my entries, plus my planned visits and tasks due that day, as now), `POST` entry, `PATCH /{id}`, `POST /{id}/done|skip|cancel`, `POST /days/{date}/submit`, `GET /team?date=` for managers (same audience as presence details).
-- [ ] A visit entry for someone who may plan field visits also plans the field visit (`field/visits.plan_for`), so checking in at the customer ticks it; a planned visit made in Fieldwork shows in the itinerary as before.
-- [ ] Dates: today up to 60 days ahead (rule `itinerary`); past days read-only except ticking.
-- [ ] Web: `/itinerary` page (Home Base > Itinerary): day picker (yesterday, today, next days, any date), list in time order, Add sheet (kind, title, customer picker, location, start/end, description), edit, tick, skip, Review and submit. Changes after submit say "Updated after you submitted at 08:12".
-- [ ] Home: "Plan your day" card before the clock-in when today has no submitted itinerary; the itinerary card links to the page.
-- [ ] Offline: add, edit, tick and submit go through `sendOrQueue` with `captured_at`.
+- [x] Collection `itinerary` (one row per planned item): `user_id`, `date` (company calendar day), `kind` visit | meeting | activity, `title`, `customer_code`/`customer_name` (optional; required for visit), `location` (words) and optional `lat`/`lng`, `start`/`end` (HH:MM), `description`, `status` planned | done | skipped | cancelled, `done_at`, `visit_id` (linked field visit), `history` (every change after submit: who, when, what), `company_id`.
+- [x] Collection `itinerary_days`: `user_id`, `date`, `submitted_at`, `updated_after_submit` count.
+- [x] API `/api/itinerary` (`modules/itinerary/`): `GET ?date=` (my day: my entries, plus my planned visits and tasks due that day, as now), `POST` entry, `PATCH /{id}`, `POST /{id}/done|skip|cancel`, `POST /days/{date}/submit`, `GET /team?date=` for managers (same audience as presence details).
+- [x] A visit entry for someone who may plan field visits also plans the field visit (`field/visits.plan_for`), so checking in at the customer ticks it; a planned visit made in Fieldwork shows in the itinerary as before.
+- [x] Dates: today up to 60 days ahead (rule `itinerary`); past days read-only except ticking.
+- [x] Web: `/itinerary` page (side menu > Itinerary): day picker (yesterday, today, next days, any date), list in time order, Add sheet (kind, title, customer picker, location, start/end, description), edit, tick, skip, Review and submit. Changes after submit say "Updated after you submitted at 08:12".
+- [x] Home: "Plan your day" card before the clock-in when today has no submitted itinerary; the itinerary card links to the page.
+- [x] Offline: add, edit, tick and submit go through `sendOrQueue` with `captured_at`.
 
 ## B. Clock in, as the SOP says (step 2)
 
-- [ ] Rule `sop_day` (PLACEHOLDER): `itinerary_first` nudge | off, `clock_out_photo_roles` (default the photo roles), `eod_check` on | off, `eod_items` (which checks show).
-- [ ] Clock-in with no submitted itinerary today: the sheet first says "Plan your day first" with **Plan my day** and **Clock in anyway** (nudge, never a block; the attendance row keeps `itinerary_submitted` false for managers).
-- [ ] The clock sheet shows the place in words before submitting (`POST /geo/place` returns office, customer or address for the fix), and the stamp burned into the photo carries the place.
-- [ ] Live camera only for photo roles: no gallery file. When the camera cannot open the sheet says how to allow it (Safari, Chrome, installed app) and offers Try again. `photo_source: live` saved.
-- [ ] After submitting, a success view says what was recorded: time, place, photo thumbnail ("Clocked in at 08:14, At JB Elite Makati").
+- [x] Rule `sop_day` (PLACEHOLDER): `itinerary_first` nudge | off, `clock_out_photo_roles` (default the photo roles), `eod_check` on | off, `eod_items` (which checks show).
+- [x] Clock-in with no submitted itinerary today: the sheet first says "Plan your day first" with **Plan my day** and **Clock in anyway** (nudge, never a block; the attendance row keeps `itinerary_submitted` false for managers).
+- [x] The clock sheet shows the place in words before submitting (`POST /geo/place` returns office, customer or address for the fix), and the stamp burned into the photo carries the place.
+- [x] Live camera only for photo roles: no gallery file. When the camera cannot open the sheet says how to allow it (Safari, Chrome, installed app) and offers Try again. `photo_source: live` saved.
+- [x] After submitting, a success view says what was recorded: time, place, photo thumbnail ("Clocked in at 08:14, At JB Elite Makati").
 
 ## C. Clock out, as the SOP says (step 7)
 
-- [ ] `GET /api/itinerary/eod` (my day so far): itinerary items not done, my tasks due today still open, stories posted today, reports (template posts) filed today, deals updated today (people who own open deals), clock-in time.
-- [ ] Clock-out opens the **End of day** sheet first (rule `eod_check`): each item is a row with a link (Update itinerary, Open tasks, Write a story, File a report, Update a deal); **Clock out** stays available (soft). The gaps go on the attendance row as `eod` {items, open counts, at}.
-- [ ] Clock-out selfie for `clock_out_photo_roles`: same live camera and stamp; place shown before submit; success view.
-- [ ] Server: `need_photo` for out follows the rule; old clients without the photo still get a clear 422.
+- [x] `GET /api/itinerary/eod` (my day so far): itinerary items not done, my tasks due today still open, stories posted today, reports (template posts) filed today, deals updated today (people who own open deals), clock-in time.
+- [x] Clock-out opens the **End of day** sheet first (rule `eod_check`): each item is a row with a link (Update itinerary, Open tasks, Write a story, File a report, Update a deal); **Clock out** stays available (soft). The gaps go on the attendance row as `eod` {items, open counts, at}.
+- [x] Clock-out selfie for `clock_out_photo_roles`: same live camera and stamp; place shown before submit; success view.
+- [x] Server: `need_photo` for out follows the rule; old clients without the photo still get a clear 422.
 
 ## D. Tasks (step 3)
 
-- [ ] Task detail sheet: title, note, requirements, customer, due, status, history.
-- [ ] `requirements` (checklist of up to 15 lines) and `needs_photo` on a task; done is refused (422, says what is missing) until every requirement is ticked and, when asked, a photo is attached.
-- [ ] `POST /comms/tasks/{id}/files` (photos and PDFs, max 6) and served back; remarks with every status change (`StatusIn.remarks`), kept in `history`.
-- [ ] The "Completed" feed post carries the remarks and the photos.
+- [x] Task detail sheet: title, note, requirements, customer, due, status, history.
+- [x] `requirements` (checklist of up to 15 lines) and `needs_photo` on a task; done is refused (422, says what is missing) until every requirement is ticked and, when asked, a photo is attached.
+- [x] `POST /comms/tasks/{id}/files` (photos and PDFs, max 6) and served back; remarks with every status change (`StatusIn.remarks`), kept in `history`.
+- [x] The "Completed" feed post carries the remarks and the photos.
 
 ## E. Templates (step 4)
 
-- [ ] `/templates` page (Home Base > Templates): search, **Recently used** (my last 5), the templates for my role first, then the rest; picking one opens the composer with it.
-- [ ] Template `roles` (optional list) and field type `photo` (`min` count; the composer's photos count).
-- [ ] Composer checks required fields before sending (names the missing field), including photo fields.
-- [ ] Control Room > Templates: a form builder over the `report_templates` rule (fields: text, long text, checkbox group, company, photo; required; options with ziptags; roles), validated server-side.
+- [x] `/templates` page (Home Base > Templates): search, **Recently used** (my last 5), the templates for my role first, then the rest; picking one opens the composer with it.
+- [x] Template `roles` (optional list) and field type `photo` (`min` count; the composer's photos count).
+- [x] Composer checks required fields before sending (names the missing field), including photo fields.
+- [x] Control Room > Templates: a form builder over the `report_templates` rule (fields: text, long text, checkbox group, company, photo; required; options with ziptags; roles), validated server-side.
 
 ## F. Pipeline (step 5)
 
-- [ ] `POST /opportunities` warns about likely duplicates (same customer, open, similar title): 409 `possible_duplicate` with the matches; the form shows them with **Open** and **Create anyway**.
-- [ ] Deal update in one form: stage, value, expected close, next step date, remarks (required with a stage change, per Squadzip "Required Remarks"), attachments (photos and PDFs) on the deal note.
-- [ ] Deal attachments listed on the deal sheet.
+- [x] `POST /opportunities` with `check_duplicates` (the form sends it) warns about likely duplicates (same customer, open, similar title): 409 `possible_duplicate` with the matches; the form shows them with **Open** and **Create anyway**.
+- [x] Deal update in one form: stage, value, expected close, next step date, remarks (required with a stage change only when rule `pipeline_update` says so; off until JB Elite confirms), attachments (photos and PDFs) on the deal note.
+- [x] Deal attachments listed on the deal sheet.
 
 ## G. Stories (step 6)
 
-- [ ] Event ziptag type (`event:`) with a picker; tag types shown as chips (activity, person, company, product, event).
-- [ ] Composer nudge: a story with no ziptag shows "Add a ziptag so this files under the right customer or activity" with suggestions (never blocks).
-- [ ] Story location shown before posting ("At Acme Plant 2").
+- [x] Event ziptag type (`event:`) with a picker; tag types shown as chips (activity, person, company, product, event).
+- [x] Composer nudge: a story with no ziptag shows "Add a ziptag so this files under the right customer or activity" with suggestions (never blocks).
+- [ ] ~~Story location shown before posting~~ dropped: it would ask for location before the person chose to post; the place still shows on the posted story.
 
 ## H. Manager day check (SOP compliance)
 
-- [ ] People Hub > **Day check** (`/hr/day-check`): per person for a day: itinerary submitted (time), clocked in (time, place, photo), stories, reports, task updates, deal updates, end-of-day gaps, clocked out (time, place, photo). Filters: department, only gaps. Export.
-- [ ] Per person day timeline (click a row): every event of the day in order.
-- [ ] Home Base for managers: "Day check" tile (people with gaps yesterday).
+- [x] **Day check** at `/day-check` (People Hub tab and search; HR or team managers): per person for a day: itinerary submitted (time), clocked in (time, place, photo), stories, reports, task updates, deal updates, end-of-day gaps, clocked out (time, place, photo). Filters: department, only gaps. Export.
+- [x] Per person day timeline (click a row): every event of the day in order.
+- [ ] Home Base "Day check" tile for managers: not built; Day check is in search and People Hub instead.
 
 ## I. Phone app (Expo)
 
@@ -102,6 +102,11 @@ Branch `p23-sop-day`. No new Annex B-1 IDs (HR-02, SAL-07, the P11 Home and Squa
 
 ## J. Docs and tests
 
-- [ ] Help guides: `itinerary.md`, `home-feed.md` (clock in and out by the SOP, templates page, ziptags), `hr-payroll.md` (Day check), `sales.md` (duplicates, remarks).
-- [ ] `routeIndex.js`, glossary entries, CLAUDE.md, plan README, `CLIENT-BLOCKERS.md` (screen recordings, SOP rule values).
+- [x] Help guides: `itinerary.md`, `home-feed.md` (clock in and out by the SOP, templates page, ziptags), `hr-payroll.md` (Day check), `sales.md` (duplicates, remarks).
+- [x] `routeIndex.js`, glossary entries, CLAUDE.md, plan README, `CLIENT-BLOCKERS.md` (screen recordings, SOP rule values).
 - [ ] API tests per phase; E2E `p23-sop-day.spec.js` walks the SOP day end to end.
+
+## Not done in P23
+
+- Story location preview before posting (dropped, see G).
+- A Day check tile on Home for managers.
