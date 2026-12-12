@@ -15,9 +15,10 @@ import Broadcast from "./Broadcast";
 import AiUsage from "./AiUsage";
 import Integrations from "./Integrations";
 import CustomFields from "./CustomFields";
+import TemplateBuilder from "./TemplateBuilder";
 
 const TABS = [
-  ["users", "Users"], ["roles", "Roles"], ["rules", "Rules and approvals"], ["audit", "Audit trail"],
+  ["users", "Users"], ["roles", "Roles"], ["rules", "Rules and approvals"], ["templates", "Templates"], ["audit", "Audit trail"],
   ["import", "Data import"], ["custom-fields", "Custom fields"], ["fx", "Exchange rates"], ["jobs", "Jobs"], ["integrations", "Integrations"], ["ai", "AI usage"], ["broadcast", "Announce"],
 ];
 
@@ -45,6 +46,7 @@ export default function Admin() {
         <Route path="users" element={<Users />} />
         <Route path="roles" element={<Roles />} />
         <Route path="rules/:key?" element={<Rules />} />
+        <Route path="templates" element={<TemplateBuilder />} />
         <Route path="audit" element={<Audit />} />
         <Route path="import" element={<Import />} />
         <Route path="custom-fields" element={<CustomFields />} />

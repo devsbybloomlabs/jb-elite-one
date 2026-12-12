@@ -151,6 +151,7 @@ const M = {
     ["/admin/users", "Users", "accounts people access invite deactivate"],
     ["/admin/roles", "Roles", "permissions rbac access rights"],
     ["/admin/rules", "Rules and approvals", "authority matrix limits workflows"],
+    ["/admin/templates", "Report templates", "templates builder forms fields ziptags report daily activity sop"],
     ["/admin/audit", "Audit trail", "log history who changed"],
     ["/admin/import", "Data import", "upload csv excel load"],
     ["/admin/custom-fields", "Custom fields", "extra fields customers suppliers invoices add column"],
