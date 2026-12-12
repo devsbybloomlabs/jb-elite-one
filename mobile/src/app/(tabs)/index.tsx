@@ -12,9 +12,10 @@ import { request } from "@/lib/api";
 import { usePending } from "@/features/field/pending";
 import { pendingPosts } from "@/features/home/offline";
 import { ClockBand, Composer, Itinerary, StoryCard, TileBand, WhosIn, type Clock, type Stop, type Tiles } from "@/features/home/components";
+import { submitQueued } from "@/features/itinerary/plan";
 import { orderItinerary, type Post } from "@/features/home/feed";
 
-type Home = { date: string; clock: Clock; itinerary: Stop[]; itinerary_done: number; tiles: Tiles };
+type Home = { date: string; plan?: { submitted_at?: string | null; items: number }; clock: Clock; itinerary: Stop[]; itinerary_done: number; tiles: Tiles };
 
 export default function Today() {
   const { user, can } = useAuth();
@@ -25,6 +26,7 @@ export default function Today() {
   const refresh = () => { void home.reload(); void feed.reload(); void jobs.reload(); void unread.reload(); };
   const queued = usePending(() => true, refresh); // work sent in the background: reload so the server copy replaces the queued one
   const mine = pendingPosts(queued, { id: user?.id ?? "me", name: user?.name });
+  const planDone = !!home.data?.plan?.submitted_at || (home.data ? submitQueued(queued, home.data.date) : false);
   const stale = home.stale || feed.stale;
   useEffect(() => {  // presence heartbeat while the app is open (P11.1)
     const beat = () => { if (AppState.currentState === "active") request("/activity/presence", { json: { via: Platform.OS }, quiet401: true }).catch(() => {}); };
@@ -40,6 +42,12 @@ export default function Today() {
       {stale ? <Banner tone="warn">You are offline. Showing what was last loaded; posts and clock-ins will sync.</Banner> : null}
       {home.data ? <TileBand tiles={home.data.tiles} canSales={can("sales")} /> : null}
       {home.data ? <ClockBand clock={home.data.clock} onDone={refresh} /> : null}
+      {home.data && !planDone ? (
+        <Card onPress={() => router.push("/itinerary")} label="Plan your day">
+          <H2>Plan your day</H2>
+          <P muted>Your itinerary for today is not submitted yet. Add what you will do and submit it.</P>
+        </Card>
+      ) : null}
       <WhosIn />
       {home.data ? <Itinerary items={orderItinerary(home.data.itinerary)} done={home.data.itinerary_done} /> : null}
       {can("service") ? (

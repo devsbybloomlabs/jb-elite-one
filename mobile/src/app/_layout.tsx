@@ -19,6 +19,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="sync" options={{ title: "Pending sync" }} />
+          <Stack.Screen name="itinerary" options={{ title: "Itinerary" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
         </Stack>
       </AuthProvider>

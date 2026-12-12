@@ -29,7 +29,7 @@ export function applyPendingClock(clock: Clock, items: Queued[]): { clock: Clock
   for (const i of items) {
     if (i.path !== "/hr/me/clock") continue;
     if (i.status === "parked") break;
-    const action = (i.json as { action?: string } | undefined)?.action;
+    const action = (i.json as { action?: string } | undefined)?.action ?? (i.form as { action?: string } | undefined)?.action;
     if (action === "in" && !c.time_in) c = { ...c, time_in: when(i), time_out: null, status: c.status ?? "present" };
     else if (action === "out" && c.time_in && !c.time_out) c = { ...c, time_out: when(i) };
     else continue;
@@ -42,6 +42,15 @@ export function applyPendingClock(clock: Clock, items: Queued[]): { clock: Clock
 export function applyPendingItinerary(stops: Stop[], items: Queued[]): { stops: Stop[]; done: number; waiting: Set<string> } {
   const waiting = new Set<string>();
   const out = stops.map((s) => {
+    if (s.type === "entry") { // P23: an itinerary entry ticked or un-ticked on this phone (last queued change wins)
+      let status: string | null = null;
+      for (const i of items) {
+        if (i.status !== "parked" && i.path === `/itinerary/${encodeURIComponent(s.id)}/status`) status = (i.json as { status?: string } | undefined)?.status ?? status;
+      }
+      if (!status || (status === "done") === s.done) return s;
+      waiting.add(`${s.type}-${s.id}`);
+      return { ...s, done: status === "done" };
+    }
     if (s.done) return s;
     const hit = items.some((i) => i.status !== "parked" && (s.type === "visit"
       ? i.path === `/field/visits/${s.id}/check-out` || i.path === `/field/visits/${s.id}/cancel`

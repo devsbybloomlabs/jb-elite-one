@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { API } from "@/lib/config";
-import { getToken } from "@/lib/api";
+import { getToken, get } from "@/lib/api";
 import { outbox, type OutboxItem } from "@/lib/outbox";
 import { useOutboxItems } from "@/features/jobs/useOutboxItems";
 import { colors, space } from "@/lib/theme";
@@ -12,6 +12,7 @@ import { currentPosition, lastKnown, takePhoto } from "@/features/field/capture"
 import type { FilePart } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { noticeFor, type Notice } from "@/features/field/notices";
+import { openEod, shouldNudgePlan, submitQueued, localISO, type Eod } from "@/features/itinerary/plan";
 import { applyPendingClock, applyPendingItinerary, offlineNote, WAITING, type OfflineInfo } from "./offline";
 import { hashQuery, hhmm, initials, insertTag, timeAgo, verb, visibleTags, whereLine, type Post } from "./feed";
 
@@ -54,6 +55,9 @@ export type Clock = { has_employee: boolean; time_in?: string | null; time_out?:
   photo_required?: boolean; geo?: { lat: number; lng: number; accuracy_m?: number | null } | null;
   privacy?: { version: string; text: string; accepted: boolean }; offline?: OfflineInfo };
 
+/** P23: what /hr/me/clock adds on top of the Home clock (SOP rules for this person). */
+type ClockRules = { photo_required_out?: boolean; itinerary_first?: "nudge" | "off"; eod_check?: boolean; itinerary?: { submitted_at?: string | null } };
+
 /** The small "Sent offline, delivered 11:40 AM" line under a record that arrived late (P20). Nothing for a live one. */
 export function OfflineNote({ offline }: { offline?: OfflineInfo }) {
   const text = offlineNote(offline);
@@ -65,23 +69,29 @@ export function WaitingChip() {
   return <Text style={[st.meta, { color: colors.warn, fontWeight: "700" }]}>{WAITING}</Text>;
 }
 
-/** Clock in or out with the phone's position; goes through the offline queue so it is never lost. */
+/** Clock in or out with the phone's position; goes through the offline queue so it is never lost. Before clock-in it
+ *  nudges to plan the day (SOP step 1); before clock-out it shows what is still open (end-of-day check). */
 export function ClockBand({ clock: served, onDone }: { clock: Clock; onDone: () => void }) {
   const queued = useOutboxItems();
   const { clock, waiting } = applyPendingClock(served, queued); // a queued clock-in or clock-out shows at once
+  const rules = useApi<ClockRules>("/hr/me/clock");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [photo, setPhoto] = useState<FilePart | null>(null);
+  const [ask, setAsk] = useState<"plan" | "eod" | null>(null);
+  const [eod, setEod] = useState<Eod | null>(null);
   if (!clock.has_employee) return null;
   const inNow = !!clock.time_in && !clock.time_out;
   const needPhoto = !inNow && !!clock.photo_required;
-  const act = async (action: "in" | "out") => {
+  const needPhotoOut = inNow && !!rules.data?.photo_required_out;
+  const act = async (action: "in" | "out", eodSeen = false) => {
     setBusy(true);
     setNotice(null);
+    setAsk(null);
     let shot = photo;
-    if (action === "in" && needPhoto && !shot) {
-      try { shot = await takePhoto("clock-in", true); } catch (e) { setNotice({ tone: "error", text: (e as Error).message }); }
-      if (!shot) { setBusy(false); setNotice((n) => n || { tone: "warn", text: "Take a photo to clock in." }); return; }
+    if ((action === "in" ? needPhoto : needPhotoOut) && !shot) {
+      try { shot = await takePhoto(action === "in" ? "clock-in" : "clock-out", true); } catch (e) { setNotice({ tone: "error", text: (e as Error).message }); }
+      if (!shot) { setBusy(false); setNotice((n) => n || { tone: "warn", text: `Take a photo to clock ${action}.` }); return; }
       setPhoto(shot);
     }
     let g: { lat?: number; lng?: number; accuracy_m?: number | null } = {};
@@ -92,13 +102,30 @@ export function ClockBand({ clock: served, onDone }: { clock: Clock; onDone: () 
     if (approx) { form.approx_lat = approx.lat; form.approx_lng = approx.lng; if (approx.accuracy_m != null) form.approx_accuracy_m = Math.round(approx.accuracy_m); }
     form.source = g.lat != null ? "gps" : approx ? "last_known" : "gps";
     if (g.lat != null && g.lng != null) { form.lat = g.lat; form.lng = g.lng; if (g.accuracy_m != null) form.accuracy_m = Math.round(g.accuracy_m); }
-    if (shot && action === "in") form.photo = shot;
+    if (shot) { form.photo = shot; form.photo_source = "app"; }  // the server stamps name, time and place on it; never stamp here
+    if (eodSeen) form.eod_seen = "true";
     try {
       const item = await outbox.submit({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock", form });
       if (item.status !== "parked") setPhoto(null);
       setNotice(noticeFor(item, action === "in" ? "Clocked in" : "Clocked out"));
-      if (item.status === "sent") onDone();
+      if (item.status === "sent") { onDone(); void rules.reload(); }
     } finally { setBusy(false); }
+  };
+  const press = async () => {
+    if (!inNow) {
+      if (shouldNudgePlan(rules.data?.itinerary_first, rules.data?.itinerary?.submitted_at, submitQueued(queued, localISO()))) { setAsk("plan"); return; }
+      return act("in");
+    }
+    if (rules.data?.eod_check) {
+      setBusy(true);
+      let list: Eod | null = null;
+      try { list = await get<Eod>("/itinerary/eod"); } catch { /* offline: clock out without the list */ }
+      setBusy(false);
+      const open = openEod(list);
+      if (list && open.length) { setEod(list); setAsk("eod"); return; }
+      return act("out", !!list?.enabled);
+    }
+    return act("out");
   };
   const acc = clock.geo?.accuracy_m != null ? Math.round(clock.geo.accuracy_m) : null;
   return (
@@ -112,10 +139,34 @@ export function ClockBand({ clock: served, onDone }: { clock: Clock; onDone: () 
       {clock.privacy && !clock.privacy.accepted ? (
         <Text style={st.meta} accessibilityLabel="Privacy notice">{`${clock.privacy.text} By clocking in you accept this notice.`}</Text>
       ) : null}
-      {!clock.time_out && clock.status !== "leave" ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={inNow ? "Clock out" : "Clock in"} disabled={busy} onPress={() => act(inNow ? "out" : "in")}
+      {ask === "plan" ? (
+        <View style={{ gap: space(2) }} accessibilityLabel="Plan your day first">
+          <Text style={[st.body, { fontWeight: "700" }]}>Plan your day first</Text>
+          <Text style={st.meta}>Your itinerary for today is not submitted yet. It takes a minute and your manager sees it.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Plan my day" onPress={() => { setAsk(null); router.push("/itinerary"); }}
+            style={[st.pill, { backgroundColor: colors.blue }]}><Text style={[st.pillText, { color: "#0A0A0B" }]}>Plan my day</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Clock in anyway" disabled={busy} onPress={() => void act("in")}
+            style={[st.pill, { backgroundColor: "#202024" }]}><Text style={[st.pillText, { color: colors.text }]}>Clock in anyway</Text></Pressable>
+        </View>
+      ) : ask === "eod" && eod ? (
+        <View style={{ gap: space(2) }} accessibilityLabel="End of day check">
+          <Text style={[st.body, { fontWeight: "700" }]}>Before you clock out</Text>
+          {openEod(eod).map((it) => (
+            <View key={it.key} style={{ gap: 2 }}>
+              <Text style={st.body}>{it.label}{it.count ? `  (${it.count})` : ""}</Text>
+              {it.detail ? <Text style={st.meta}>{it.detail}</Text> : null}
+              {(it.items || []).slice(0, 3).map((x) => <Text key={x.id} style={st.meta} numberOfLines={1}>{`- ${x.title}`}</Text>)}
+            </View>
+          ))}
+          <Pressable accessibilityRole="button" accessibilityLabel="Clock out" disabled={busy} onPress={() => void act("out", true)}
+            style={[st.pill, { backgroundColor: "#202024" }]}><Text style={[st.pillText, { color: colors.text }]}>Clock out</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Not yet" onPress={() => setAsk(null)}
+            style={[st.pill, { backgroundColor: colors.blue }]}><Text style={[st.pillText, { color: "#0A0A0B" }]}>Not yet</Text></Pressable>
+        </View>
+      ) : !clock.time_out && clock.status !== "leave" ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={inNow ? "Clock out" : "Clock in"} disabled={busy} onPress={() => void press()}
           style={({ pressed }) => [st.pill, inNow ? { backgroundColor: "#202024" } : { backgroundColor: colors.blue }, (pressed || busy) && { opacity: 0.7 }]}>
-          <Text style={[st.pillText, { color: inNow ? colors.text : "#0A0A0B" }]}>{busy ? "Saving" : inNow ? "Clock out" : needPhoto ? "Clock in with photo" : "Clock in"}</Text>
+          <Text style={[st.pillText, { color: inNow ? colors.text : "#0A0A0B" }]}>{busy ? "Saving" : inNow ? (needPhotoOut ? "Clock out with photo" : "Clock out") : needPhoto ? "Clock in with photo" : "Clock in"}</Text>
         </Pressable>
       ) : null}
       {notice ? <Text style={[st.meta, { color: notice.tone === "error" ? colors.danger : notice.tone === "warn" ? colors.warn : colors.ok }]}>{notice.text}</Text> : null}
@@ -123,7 +174,7 @@ export function ClockBand({ clock: served, onDone }: { clock: Clock; onDone: () 
   );
 }
 
-export type Stop = { type: string; id: string; title: string; at?: string | null; done: boolean };
+export type Stop = { type: string; id: string; title: string; at?: string | null; done: boolean; kind?: string; kind_label?: string; status?: string };
 
 export function Itinerary({ items: served, done: servedDone }: { items: Stop[]; done: number }) {
   const queued = useOutboxItems();
@@ -131,25 +182,41 @@ export function Itinerary({ items: served, done: servedDone }: { items: Stop[]; 
   const done = Math.max(servedDone, nowDone);
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 6);
+  const tick = (it: Stop) => {  // an itinerary entry (not a visit or task) is ticked here; the change goes through the outbox
+    void outbox.submit({ label: `${it.done ? "Reopen" : "Done"}: ${it.title}`.slice(0, 60), group: `itinerary:${localISO()}`,
+      path: `/itinerary/${encodeURIComponent(it.id)}/status`, json: { status: it.done ? "planned" : "done" } });
+  };
+  const press = (it: Stop) => {
+    if (it.type === "visit") router.push(`/visits/${it.id}`);
+    else if (it.type === "entry") tick(it);
+  };
   return (
     <View style={st.card} accessibilityLabel="Today">
       <Text style={st.h}>{`Today  `}<Text style={st.meta}>{items.length ? `${done} of ${items.length} done` : ""}</Text></Text>
       {!items.length ? <Text style={st.meta}>No visits or tasks due today.</Text> : null}
-      {shown.map((it) => (
-        <Pressable key={`${it.type}-${it.id}`} accessibilityRole="button" accessibilityLabel={`${it.type === "visit" ? "Visit" : "Task"}: ${it.title}${it.done ? ", done" : ""}`}
-          onPress={() => it.type === "visit" && router.push(`/visits/${it.id}`)} style={st.stop}>
-          <View style={[st.dot, it.done && { backgroundColor: colors.blue, borderColor: colors.blue }]} />
-          <View style={{ flex: 1 }}>
-            <Text style={[st.body, it.done && { color: colors.muted, textDecorationLine: "line-through" }]} numberOfLines={2}>{it.title}</Text>
-            <Text style={st.meta}>{`${it.type === "visit" ? "Visit" : "Task"}${it.at ? ` · ${hhmm(it.at)}` : ""}${waiting.has(`${it.type}-${it.id}`) ? ` · ${WAITING}` : ""}`}</Text>
-          </View>
-        </Pressable>
-      ))}
+      {shown.map((it) => {
+        const kind = it.kind_label || (it.type === "visit" ? "Visit" : "Task");
+        return (
+          <Pressable key={`${it.type}-${it.id}`} accessibilityRole={it.type === "entry" ? "checkbox" : "button"}
+            accessibilityState={it.type === "entry" ? { checked: it.done } : undefined}
+            accessibilityLabel={`${kind}: ${it.title}${it.done ? ", done" : ""}`}
+            onPress={() => press(it)} style={st.stop}>
+            <View style={[st.dot, it.done && { backgroundColor: colors.blue, borderColor: colors.blue }]} />
+            <View style={{ flex: 1 }}>
+              <Text style={[st.body, it.done && { color: colors.muted, textDecorationLine: "line-through" }]} numberOfLines={2}>{it.title}</Text>
+              <Text style={st.meta}>{`${kind}${it.at ? ` · ${hhmm(it.at)}` : ""}${waiting.has(`${it.type}-${it.id}`) ? ` · ${WAITING}` : ""}`}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
       {items.length > 6 ? (
         <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={[st.meta, { fontWeight: "700", color: colors.text }]}>{all ? "Show less" : `Show all ${items.length}`}</Text>
         </Pressable>
       ) : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="Open itinerary" onPress={() => router.push("/itinerary")} style={{ minHeight: 44, justifyContent: "center" }}>
+        <Text style={[st.meta, { fontWeight: "700", color: colors.blueSoft }]}>Plan and edit your itinerary</Text>
+      </Pressable>
     </View>
   );
 }
