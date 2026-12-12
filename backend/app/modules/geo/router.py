@@ -172,3 +172,13 @@ async def _work_hours_now() -> bool:
     start = int(hh) * 60 + int(mm)
     minutes = t.hour * 60 + t.minute
     return start - 60 <= minutes <= start + int(float(pol.get("hours_per_day") or 8) * 60) + 60
+
+
+@router.post("/place")
+async def place_now(body: CheckIn, user: dict = Depends(current_user)):
+    """P23 (SOP: "verify that the displayed location is correct"): where this fix is, in words, before the person clocks
+    in or out or posts. Office, customer pin, street address or coordinates; never a distance to the office."""
+    from app.modules.geo import place as places  # late import: place imports this router
+    company = next((c for c in user.get("company_ids") or [] if c != "*"), None)
+    res = await places.resolve(user, company, body.lat, body.lng, body.accuracy_m, timeout=3)
+    return {k: res.get(k) for k in ("place", "place_kind", "place_ref", "place_pending")}

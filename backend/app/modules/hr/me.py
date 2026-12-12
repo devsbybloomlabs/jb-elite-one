@@ -82,6 +82,14 @@ async def my_clock_state(user: dict = Depends(current_user)):
          "photo_required": field_role, "location_required": field_role and bool(cfg.get("location_required")),
          "fence_reason_required": bool(cfg.get("fence_reason_required")),
          "privacy": {"version": n["version"], "text": n["text"], "accepted": await privacy.accepted(user["_id"])}}
+    from app.modules.itinerary import service as plan  # late import: itinerary reads hr's neighbours
+    from app.modules.itinerary.rules import sop_rule
+    sop = await sop_rule()  # P23: the SOP day (plan before clocking in, selfie to clock out, end-of-day check)
+    day = await plan.day_doc(user["_id"], local_today())
+    d.update(photo_required_out=bool(set(user.get("role_ids") or []) & set(sop["clock_out_photo_roles"])),
+             itinerary_first=sop["itinerary_first"], eod_check=bool(sop["eod_check"]),
+             itinerary={"submitted_at": (day or {}).get("submitted_at"),
+                        "items": len([i for i in await plan.day_items(user["_id"], local_today()) if i["status"] != "cancelled"])})
     ra = await clock_reauth_rule()  # P22: what the clock asks for first, and whether this person has a passkey to use
     d["reauth"] = {"required": bool(ra["enabled"]), "methods": ra["methods"],
                    "passkeys": await db.passkeys.count_documents({"user_id": user["_id"]})}
@@ -111,6 +119,8 @@ class ClockIn(BaseModel):
     reason: str | None = Field(None, max_length=300)  # why outside a geofence, when the rule asks
     privacy_ack: str | None = None  # the privacy notice version accepted with this clock-in (P13e)
     step_up: str | None = None  # P22: the step-up token kept with a clock queued in the offline outbox
+    photo_source: str | None = Field(None, pattern="^(live|file|app)$")  # P23: the live in-app camera, or a picked file
+    eod_seen: bool = False  # P23: the end-of-day check was shown before this clock-out
 
 
 PHOTO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/heic"}
@@ -245,9 +255,14 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     proof, verified = await _clock_reauth(request, user, occ, body)
     cfg = await capture_rule()
     field_role = bool(set(user.get("role_ids") or []) & set(cfg["photo_required_roles"]))
-    need_photo = body.action == "in" and field_role
-    if need_photo and not photo:
-        raise HTTPException(422, "Take a photo to clock in. Your role clocks in with a photo and your location.")
+    from app.modules.itinerary.rules import sop_rule
+    sop = await sop_rule()
+    out_photo = bool(set(user.get("role_ids") or []) & set(sop["clock_out_photo_roles"]))
+    need_photo = (body.action == "in" and field_role) or (body.action == "out" and out_photo)
+    # P23: SOP JBE-ADM-008 asks for a selfie at clock-out too; one queued offline without it is kept and flagged
+    if need_photo and not photo and not (body.action == "out" and occ.offline):
+        raise HTTPException(422, "Take a photo to clock in. Your role clocks in with a photo and your location." if body.action == "in"
+                            else "Take a photo to clock out. Your role clocks out with a photo, like the clock-in.")
     if field_role and body.action == "in" and cfg.get("location_required") and (body.lat is None or body.lng is None) \
             and (body.approx_lat is None or body.approx_lng is None):
         raise HTTPException(422, "Turn on location to clock in. Your role clocks in with your location.")
@@ -314,6 +329,20 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     if stamp:  # kept on the row; clock_*_queued is the older name for the same facts
         sets[f"clock_{body.action}_offline"] = stamp
         sets[f"clock_{body.action}_queued"] = {k: stamp[k] for k in ("captured_at", "received_at", "age_s")}
+    if body.photo_source and photo:
+        sets[f"clock_{body.action}_photo_source"] = body.photo_source
+    if need_photo and not photo and body.action == "out":  # sent offline with no selfie: kept, flagged for HR
+        sets["clock_out_flags"] = [*sets.get("clock_out_flags", []), "no_photo"]
+        sets["clock_out_status"] = "flagged"
+    from app.modules.itinerary import service as plan  # P23: what the SOP asked for, kept for the Day check
+    if body.action == "in":
+        day = await plan.day_doc(user["_id"], t.astimezone(TZ).date())
+        sets["itinerary_submitted_at"] = (day or {}).get("submitted_at")
+    else:
+        f = await plan.facts(user["_id"], t.astimezone(TZ).date())
+        rows = plan.eod_items(f, sop["eod_items"])
+        sets["clock_out_eod"] = {"seen": body.eod_seen, "at": t, "open": [r["key"] for r in rows if not r["ok"]],
+                                 "items": {r["key"]: {"ok": r["ok"], "count": r["count"]} for r in rows}}
     if verified:  # P22: how the person proved it was them (passkey, password, the Expo app's session) or not_verified
         sets[f"clock_{body.action}_verified"] = verified
     if sets:
