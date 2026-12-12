@@ -8,7 +8,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { useMyCompanies } from "@/lib/companies";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
-import { CustomerPicker, FormDialog, useAction } from "@/components/biz";
+import { CustomerPicker, FormDialog } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import Board from "./pipeline/Board";
@@ -22,24 +22,51 @@ function NewOpportunity({ open, onOpenChange, onDone, stage }) {
   const [f, setF] = useState(blank);
   useEffect(() => { if (open && !f.customer_code && !f.title) setF((x) => ({ ...x, currency: home })); }, [open, home]); // eslint-disable-line react-hooks/exhaustive-deps
   const [items, setItems] = useState([]);
-  const [run, busy] = useAction();
+  const [dupes, setDupes] = useState(null);  // P23: open deals like this one on the same customer
+  useEffect(() => { setDupes(null); }, [f.customer_code, f.title]);
+  const [busy, setBusy] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     if (!f.customer_code) { toast.error("Choose a customer"); return; }
     const rfq = items.length || f.reference || stage === "rfq" ? { reference: f.reference || null, items: items.filter((i) => i.sku && i.qty > 0) } : null;
-    const r = await run("save", async () => {
+    // P23 SOP: "avoid duplicate entries": the first Create asks the server for alike open deals; Create anyway skips it
+    const anyway = !!dupes;
+    let r;
+    setBusy("save");
+    try {
       const made = await api.post("/opportunities", {
         customer_code: f.customer_code, title: f.title, currency: f.currency,
-        value_minor: f.value ? Math.round(parseFloat(f.value) * 100) : 0, rfq,
+        value_minor: f.value ? Math.round(parseFloat(f.value) * 100) : 0, rfq, check_duplicates: !anyway,
       });
       if (stage === "quoted") await api.patch(`/opportunities/${made.data.id}`, { stage });
-      return made;
-    }, "Opportunity added");
-    if (r) { onOpenChange(false); setF(blank()); setItems([]); onDone(r.data); }
+      toast.success("Opportunity added");
+      r = made;
+    } catch (e) {
+      const d = e?.response?.data?.detail;
+      if (e?.response?.status === 409 && d?.code === "possible_duplicate") { setDupes(d); return; }
+      toast.error(errorText(e));
+      return;
+    } finally {
+      setBusy(null);
+    }
+    if (r) { onOpenChange(false); setF(blank()); setItems([]); setDupes(null); onDone(r.data); }
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New opportunity" busy={busy === "save"} onSubmit={submit}
-      description="Log a lead, or a customer RFQ with the parts they asked for.">
+      submitLabel={dupes ? "Create anyway" : "Save"} description="Log a lead, or a customer RFQ with the parts they asked for.">
+      {dupes && (
+        <div role="alert" className="rounded-xl bg-amber-400/10 p-3 text-[14px] text-amber-100" data-testid="possible-duplicate">
+          <p className="font-semibold text-amber-200">{dupes.message}</p>
+          <ul className="mt-2 grid gap-1.5">
+            {dupes.matches.map((m) => (
+              <li key={m.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{m.number} · {m.title} <span className="text-amber-100/60">({m.owner || "no owner"})</span></span>
+                <a href={`/sales?deal=${m.id}`} className="shrink-0 font-semibold text-jb-soft underline underline-offset-2">Open</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <CustomerPicker value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c.code, currency: c.currency || f.currency })} />
       <Input label="Title" required value={f.title} onChange={set("title")} placeholder="e.g. Change kits for Line 3" />
       <div className="grid grid-cols-2 gap-3">
