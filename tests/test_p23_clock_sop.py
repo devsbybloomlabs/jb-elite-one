@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 from conftest import BASE, reauth
-from p1_helpers import ok
+from p1_helpers import h, ok
 from test_attendance_capture import GEO, PNG, clock
 from test_hr import MONGO, new_person
 
@@ -69,3 +69,22 @@ def test_place_in_words_before_submitting():
         assert p["place_kind"] == "office" and p["place"].startswith("At ")
     far = ok(requests.post(f"{BASE}/geofences/place", headers=me, json={"lat": 10.3157, "lng": 123.8854, "accuracy_m": 20}))
     assert far["place"] and far["place_kind"] in ("address", "coords", "customer")
+
+
+def test_app_photo_is_stamped_on_the_server():
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 600), (40, 120, 200)).save(buf, "JPEG")
+    raw = buf.getvalue()
+    emp, rep = new_person(roles=("sales_rep",))
+    from test_attendance_capture import ack
+    r = requests.post(f"{BASE}/hr/me/clock", headers=reauth(rep), files={"photo": ("selfie.jpg", raw, "image/jpeg")},
+                      data={"action": "in", "privacy_ack": ack(rep), "reason": "Test", "photo_source": "app", "via": "android", **GEO})
+    ok(r)
+    a = row(emp["id"])
+    got = requests.get(f"{BASE}/hr/attendance/{a['_id']}/photo/in", headers=h("hr")).content
+    img = Image.open(io.BytesIO(got))
+    assert got != raw and img.format == "JPEG"
+    # the bottom band is dark, the top keeps the original colour
+    assert sum(img.getpixel((5, img.height - 5))) < 200 and img.getpixel((5, 5))[2] > 150

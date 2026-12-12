@@ -321,6 +321,12 @@ async def my_clock(request: Request, user: dict = Depends(current_user)):
     ref, photo_bytes = None, None
     if photo:
         photo_bytes = await photo.read(files.MAX_BYTES + 1)
+        if body.photo_source == "app" and len(photo_bytes) <= files.MAX_BYTES:  # P23: the Expo app's photo is stamped here
+            from app.modules.hr import stamp as stamping
+            stamped = stamping.stamp(photo_bytes, stamping.lines_for(emp.get("name") or user.get("name"), t, geo))
+            if stamped:
+                photo_bytes = stamped
+                photo.headers = {**dict(photo.headers or {}), "content-type": "image/jpeg"}
         ref = await files.save(photo, user=user, module="hr", entity="attendance", entity_id=att["_id"],
                                kind=f"clock_{body.action}_photo", company_id=emp.get("company_id"), allowed=PHOTO_TYPES,
                                data=photo_bytes)
