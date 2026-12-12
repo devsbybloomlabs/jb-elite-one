@@ -2,10 +2,12 @@
 
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+import re
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from app.core import audit, seq
+from app.core import audit, files, seq
 from app.core.dates import TZ, local_today
 from app.core.db import db
 from app.core.export import Dataset, register, to_csv, to_xlsx
@@ -51,6 +53,9 @@ class OppIn(BaseModel):
     expected_close: date | None = None
     rfq: RfqIn | None = None
     source: str | None = None
+    # P23: the new-deal form asks for the duplicate check; "Create anyway" sends false. Other callers (visit minutes,
+    # Bloom, imports) are not asked, so they never stop on a warning.
+    check_duplicates: bool = False
 
 
 class OppNote(BaseModel):
@@ -64,6 +69,48 @@ class OppPatch(BaseModel):
     expected_close: date | None = None
     lost_reason: str | None = None
     rfq: RfqIn | None = None
+    remarks: str | None = Field(None, max_length=2000)  # P23 SOP step 5: what happened, kept on the feed post
+    next_step_at: date | None = None  # P23: the next follow-up date (the SOP's "target dates")
+
+
+async def pipeline_rule() -> dict:
+    from app.modules.activity.rules import DEFAULT_PIPELINE_UPDATE
+    return {**DEFAULT_PIPELINE_UPDATE, **(await get("pipeline_update", {}) or {})}
+
+
+_WORD = re.compile(r"[a-z0-9]+")
+_STOP = {"the", "a", "an", "for", "of", "and", "to", "in", "on", "with", "deal", "opportunity", "rfq", "quote", "po"}
+
+
+def _words(title: str) -> set[str]:
+    return {w for w in _WORD.findall((title or "").lower()) if w not in _STOP}
+
+
+def similarity(a: str, b: str) -> float:
+    """How alike two deal titles are (0 to 1): shared words over the smaller set, so "Socket kit for line 2" and
+    "Line 2 socket kit trial" count as alike."""
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return 1.0 if (a or "").strip().lower() == (b or "").strip().lower() else 0.0
+    return len(wa & wb) / min(len(wa), len(wb))
+
+
+async def possible_duplicates(customer_code: str, title: str, user: dict, exclude: str | None = None) -> list[dict]:
+    """Open deals on the same customer whose title is alike (SOP: "avoid duplicate or outdated entries")."""
+    cut = float((await pipeline_rule())["duplicate_similarity"])
+    q = {"customer_code": customer_code, "stage": {"$in": list(OPEN_STAGES)}, **scope_filter(user)}
+    if exclude:
+        q["_id"] = {"$ne": exclude}
+    res = []
+    async for d in db.opportunities.find(q, {"number": 1, "title": 1, "stage": 1, "owner": 1, "updated_at": 1, "value_minor": 1,
+                                             "currency": 1}).sort("updated_at", -1).limit(200):
+        sim = similarity(title, d["title"])
+        if sim >= cut:
+            res.append({"id": d["_id"], "number": d.get("number"), "title": d["title"], "stage": d["stage"],
+                        "owner": (d.get("owner") or {}).get("name"),
+                        "updated_at": d["updated_at"].isoformat() if isinstance(d.get("updated_at"), datetime) else d.get("updated_at"),
+                        "value_minor": d.get("value_minor"), "currency": d.get("currency"), "similarity": round(sim, 2)})
+    return sorted(res, key=lambda r: -r["similarity"])[:5]
 
 
 def _rfq(r: RfqIn | None) -> dict | None:
@@ -229,6 +276,12 @@ async def create(body: OppIn, user: dict = Depends(require("sales", "create"))):
     if not cust:
         raise HTTPException(404, "Customer not found")
     ensure_company(user, cust["company_id"])
+    if body.check_duplicates:
+        dupes = await possible_duplicates(cust["code"], body.title, user)
+        if dupes:
+            raise HTTPException(409, {"code": "possible_duplicate", "matches": dupes,
+                                      "message": f"{cust['name']} already has {'an open deal' if len(dupes) == 1 else f'{len(dupes)} open deals'} like this. "
+                                                 "Update it instead, or create this one anyway."})
     return out(await new_opportunity(user, cust, title=body.title, value_minor=body.value_minor, currency=body.currency,
                                      expected_close=body.expected_close.isoformat() if body.expected_close else None,
                                      rfq=_rfq(body.rfq), source=body.source))
@@ -248,6 +301,13 @@ async def new_opportunity(user: dict, cust: dict, *, title: str, value_minor: in
     await db.opportunities.insert_one(doc)
     await audit.log(user, "opportunity.created", "opportunity", doc["_id"], after=doc, company_id=doc["company_id"])
     return doc
+
+
+@router.get("/duplicates/check")
+async def check_duplicates(customer_code: str, title: str = Query(..., min_length=3, max_length=200),
+                           user: dict = Depends(require("sales"))):
+    """P23: the new-deal form asks while the title is typed, before Create."""
+    return {"items": await possible_duplicates(customer_code, title, user)}
 
 
 @router.get("/{oid}")
@@ -281,7 +341,10 @@ async def add_note(oid: str, body: OppNote, user: dict = Depends(require("sales"
 @router.patch("/{oid}")
 async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales", "edit"))):
     d = await get_scoped("opportunities", oid, user, "Opportunity")
-    changes = body.model_dump(exclude_none=True, exclude={"rfq"})
+    changes = body.model_dump(exclude_none=True, exclude={"rfq", "remarks"})
+    remarks = (body.remarks or "").strip() or None
+    if "next_step_at" in changes:
+        changes["next_step_at"] = changes["next_step_at"].isoformat()
     if body.rfq:
         changes["rfq"] = _rfq(body.rfq)
         if d["stage"] == "lead":
@@ -295,6 +358,9 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
             raise HTTPException(400, "Give a reason when marking an opportunity lost")
         if changes["stage"] == "won" and not d.get("sales_order_id"):
             raise HTTPException(400, "An opportunity is won when the customer's PO is recorded on its quotation")
+        if changes["stage"] != d["stage"] and not remarks and changes["stage"] != "lost" \
+                and (await pipeline_rule())["remarks_required_on_stage_change"]:
+            raise HTTPException(422, "Add remarks: say what happened that moves this deal")
         changes["stage_changed_at"] = now()
     if "expected_close" in changes:
         changes["expected_close"] = changes["expected_close"].isoformat()
@@ -309,11 +375,41 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
         labels = dict(STAGES)
         await activity.post("opp_stage", user=user, module="sales", company_id=d["company_id"],
                             title=f"{d['title']}: {labels[d['stage']]} to {labels[changes['stage']]}",
-                            body=after.get("lost_reason") if changes["stage"] == "lost" else None,
+                            body="\n\n".join(x for x in (after.get("lost_reason") if changes["stage"] == "lost" else None, remarks) if x) or None,
                             customer={"code": d.get("customer_code"), "name": d.get("customer_name")},
                             refs=[{"type": "opportunity", "id": oid, "label": d.get("number") or d["title"],
                                    "link": f"/intel/deals?opp={oid}"}],
                             tags=[activity.activity_tag("lost_order" if changes["stage"] == "lost" else
                                                         "Proposal_Sent" if changes["stage"] == "quoted" else
                                                         f"Stage_{changes['stage']}", auto=True)])
+    elif remarks:  # P23: an update with remarks but no stage move is a note on the deal
+        await activity.post("story", user=user, module="sales", company_id=d["company_id"], body=remarks,
+                            title=f"Update on {d['title']}",
+                            customer={"code": d.get("customer_code"), "name": d.get("customer_name")},
+                            refs=[{"type": "opportunity", "id": oid, "label": d.get("number") or d["title"],
+                                   "link": f"/intel/deals?opp={oid}"}])
     return out(after)
+
+
+@router.post("/{oid}/files")
+async def add_files(oid: str, text: str | None = Form(None, max_length=2000), files_in: list[UploadFile] = File(..., alias="files"),
+                    user: dict = Depends(require("sales", "edit"))):
+    """P23 SOP step 5 ("attach supporting documents when necessary"): photos and PDFs on a deal. They post to the
+    feed as a note on the deal, and the deal keeps the list so its sheet shows them."""
+    d = await get_scoped("opportunities", oid, user, "Opportunity")
+    if not files_in or len(files_in) > 6:
+        raise HTTPException(422, "Attach 1 to 6 files at a time")
+    pid = new_id("act")
+    refs = [await files.save(f, user=user, module="activity", entity="activity", entity_id=pid, kind="deal_file",
+                             company_id=d["company_id"]) for f in files_in]
+    post = await activity.post("story", user=user, module="sales", company_id=d["company_id"],
+                               body=(text or "").strip() or None, title=f"Files on {d['title']}", attachments=refs,
+                               customer={"code": d.get("customer_code"), "name": d.get("customer_name")},
+                               refs=[{"type": "opportunity", "id": oid, "label": d.get("number") or d["title"],
+                                      "link": f"/intel/deals?opp={oid}"}])
+    if not post:
+        raise HTTPException(500, "The files could not be saved")
+    kept = [{**r, "post_id": post["_id"], "by": actor(user), "at": now()} for r in refs]
+    await db.opportunities.update_one({"_id": oid}, {"$push": {"files": {"$each": kept}}, "$set": {"updated_at": now()}})
+    await audit.log(user, "opportunity.files_added", "opportunity", oid, company_id=d["company_id"], after={"n": len(kept)})
+    return out(await db.opportunities.find_one({"_id": oid}))

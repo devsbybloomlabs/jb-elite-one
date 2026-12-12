@@ -53,6 +53,22 @@ DEFAULT_TEMPLATES = [
 ]
 
 
+# P23 (PLACEHOLDER until JB Elite says whether every stage change needs remarks): off by default so the board's drag
+# and drop stays one move; the deal sheet always offers the remarks box.
+DEFAULT_PIPELINE_UPDATE = {"remarks_required_on_stage_change": False, "duplicate_similarity": 0.75}
+
+
+@validator("pipeline_update")
+def _validate_pipeline_update(value):
+    if not isinstance(value, dict):
+        raise ValueError("pipeline_update must be an object")
+    if not isinstance(value.get("remarks_required_on_stage_change", False), bool):
+        raise ValueError("remarks_required_on_stage_change must be true or false")
+    sim = value.get("duplicate_similarity", 0.75)
+    if not isinstance(sim, (int, float)) or isinstance(sim, bool) or not 0 <= sim <= 1:
+        raise ValueError("duplicate_similarity must be a number from 0 to 1")
+
+
 FIELD_TYPES = ("text", "checkbox_group", "company", "photo")
 KEY = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 TAG = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,40}$")
@@ -113,6 +129,10 @@ async def seed_rules(db):
     await seed(db, "pipeline_stage_labels", {}, category="sales", label="Pipeline stage names",
                description="Display names for the pipeline stages (lead, rfq, quoted, won, lost), e.g. the client's Squadzip "
                            "stage names; empty keeps the defaults (P11)", placeholder=True)
+    await seed(db, "pipeline_update", DEFAULT_PIPELINE_UPDATE, category="sales", label="Pipeline updates",
+               description="P23 (SOP JBE-ADM-008 step 5): require remarks with every deal stage change (Squadzip's "
+                           "Required Remarks), and how alike a new deal's title must be to an open one on the same "
+                           "customer to warn about a duplicate (0 to 1).", placeholder=True)
     await db.rules.update_one({"_id": "activity_tags", "updated_by": "seed", "value": {"$ne": DEFAULT_TAGS}},
                               {"$set": {"value": DEFAULT_TAGS}})
     # templates still exactly as seeded (nobody edited them) take the newer defaults
