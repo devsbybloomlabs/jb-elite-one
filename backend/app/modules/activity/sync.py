@@ -72,6 +72,7 @@ async def _run(item: Item, user: dict, state=None) -> dict:
                                  answers=json.dumps(d["answers"]) if isinstance(d.get("answers"), dict) else d.get("answers"),
                                  customer_code=d.get("customer_code"), mentions=json.dumps(d.get("mentions") or []),
                                  tags=json.dumps(d.get("tags") or []), skus=json.dumps(d.get("skus") or []),
+                                 events=json.dumps(d.get("events") or []),
                                  visibility=d.get("visibility") or "everyone", lat=d.get("lat"), lng=d.get("lng"),
                                  accuracy_m=d.get("accuracy_m"), via=d.get("via") or "web", captured_at=cap or d.get("captured_at"),
                                  photos=[])

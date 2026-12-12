@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Building2, Check, ChevronDown, ChevronLeft, ImagePlus, Lock, MapPin, Pencil, Settings, UserRound, WifiOff, X } from "lucide-react";
+import { Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ImagePlus, Lock, MapPin, Pencil, Settings, UserRound, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 import { errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
@@ -113,6 +113,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
   const [answers, setAnswers] = useState({});
   const [company, setCompany] = useState(null);
   const [photos, setPhotos] = useState([]);
+  const [events, setEvents] = useState([]);  // P23 event ziptags
   const [useLocation, setUseLocation] = useState(true);
   const [audience, setAudience] = useState("everyone");
   const [busy, setBusy] = useState(false);
@@ -126,7 +127,8 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
   useEffect(() => { if (open) setTemplateKey(initialTemplate); }, [open, initialTemplate]);
   useScrollLock(open);
 
-  const reset = () => { setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setCompany(null); };
+  const reset = () => { setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setCompany(null); setEvents([]); };
+  const untagged = !!body.trim() && !template && !company && !events.length && !/(^|\s)#[A-Za-z]/.test(body);
   const hasContent = !!(body.trim() || photos.length || company || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v || "").trim())));
   const companyMissing = !!template?.fields.some((f) => f.type === "company" && f.required) && !company;
   const missing = templateMissing(template, { answers, company, photos });
@@ -150,6 +152,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
       if (body.trim()) fd.append("body", body.trim());
       if (template) { fd.append("template_key", template.key); fd.append("answers", JSON.stringify({ ...answers })); }
       if (company) fd.append("customer_code", company.slug.replace(/^company:/, ""));
+      if (events.length) fd.append("events", JSON.stringify(events));
       fd.append("visibility", audience);
       fd.append("via", /Android/i.test(navigator.userAgent) ? "android" : /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "ios" : "web");
       photos.forEach((p) => fd.append("photos", p));
@@ -271,6 +274,11 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
           </div>
         )}
 
+        {!template && (
+          <div className="mt-4"><Band hint="(optional)">Event</Band>
+            <ZipPicker type="event" multi value={events} onChange={(v) => setEvents(v.slice(0, 5))} placeholder="e.g. Semicon Expo 2026" icon={CalendarDays} /></div>
+        )}
+        {untagged && <p className="mt-3 text-[14px] text-white/60" data-testid="ziptag-nudge">Add a ziptag so this files in the right place: type # for an activity, or add an event.</p>}
         {template && missing.length > 0 && <p className="mt-4 text-[14px] text-amber-300" role="status" data-testid="template-missing">{missingLine(missing)}</p>}
         {photos.length > 0 && (
           <ul className="mt-5 flex flex-wrap gap-2">

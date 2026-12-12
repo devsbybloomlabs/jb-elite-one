@@ -67,6 +67,13 @@ def product_tag(sku: str, name: str | None = None) -> dict:
     return {"slug": f"product:{sku}", "type": "product", "label": name or sku}
 
 
+def event_tag(name: str) -> dict:
+    """P23 (SOP step 6: "activity, person, event, product, company"): an event ziptag such as a trade show, an
+    installation and qualification, or a training. Free words like activity tags, kept as their own type."""
+    label = re.sub(r"\s+", " ", name.strip().lstrip("#"))[:60]
+    return {"slug": f"event:{re.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')}", "type": "event", "label": label}
+
+
 def hashtags(text: str | None) -> list[dict]:
     return [activity_tag(w) for w in HASHTAG.findall(text or "")]
 

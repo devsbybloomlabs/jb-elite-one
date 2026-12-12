@@ -3,7 +3,7 @@
  * photos, the device's location and an audience. Posting sends an Idempotency-Key so a double click posts once.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Building2, ClipboardList, ImagePlus, MapPin, X } from "lucide-react";
+import { Building2, CalendarDays, ClipboardList, ImagePlus, MapPin, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
@@ -65,6 +65,39 @@ function CompanyPicker({ value, onChange }) {
   );
 }
 
+/** P23 event ziptags (a trade show, an installation and qualification, a training): pick a used one or type a new one. */
+function EventPicker({ value, onChange }) {
+  const [q, setQ] = useState("");
+  const items = useTagSearch(q.trim().length >= 2 ? q : null, "event");
+  const add = (label) => { const l = label.trim(); if (l.length >= 2 && !value.includes(l)) onChange([...value, l].slice(0, 5)); setQ(""); };
+  return (
+    <div className="relative">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {value.map((v) => (
+          <span key={v} className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] py-1 pl-3 pr-1 text-[14px] text-white">
+            <CalendarDays size={14} className="text-white/55" aria-hidden /> {v}
+            <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(value.filter((x) => x !== v))}
+                    className="grid h-6 w-6 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"><X size={13} /></button>
+          </span>
+        ))}
+        <label htmlFor="composer-event" className="sr-only">Event</label>
+        <input id="composer-event" value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} placeholder="Event, e.g. Semicon Expo 2026"
+               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(q); } }}
+               className="min-w-[14rem] flex-1 rounded-xl bg-white/[0.06] px-3 py-2 text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-jb" />
+      </div>
+      {q.trim().length >= 2 && (
+        <ul role="listbox" className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
+          {items.map((t) => (
+            <li key={t.slug}><button type="button" role="option" aria-selected="false" onClick={() => add(t.label)}
+              className="w-full rounded-lg px-3 py-2 text-left text-[14px] text-white hover:bg-white/10">{t.label}</button></li>
+          ))}
+          <li><button type="button" onClick={() => add(q)} className="w-full rounded-lg px-3 py-2 text-left text-[14px] text-white/65 hover:bg-white/10">Add "{q.trim()}" as a new event</button></li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function TemplateFields({ template, answers, setAnswers, photoCount = 0 }) {
   const set = (k, v) => setAnswers((a) => ({ ...a, [k]: v }));
   return (
@@ -118,6 +151,8 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
   const [company, setCompany] = useState(fixedCustomer ? { slug: `company:${fixedCustomer.code}`, label: fixedCustomer.name } : null);
   const [showCompany, setShowCompany] = useState(false);
   const [photos, setPhotos] = useState([]);
+  const [events, setEvents] = useState([]);   // P23 event ziptags
+  const [showEvent, setShowEvent] = useState(false);
   const [useLocation, setUseLocation] = useState(true);
   const [audience, setAudience] = useState("everyone");
   const [busy, setBusy] = useState(false);
@@ -138,13 +173,15 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
   };
 
   const reset = () => {
-    setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setShowCompany(false);
+    setBody(""); setAnswers({}); setTemplateKey(""); setPhotos([]); setShowCompany(false); setEvents([]); setShowEvent(false);
     if (!fixedCustomer) setCompany(null);
   };
 
   const companyMissing = !!template?.fields.some((f) => f.type === "company" && f.required) && !company;
   const hasContent = body.trim() || photos.length || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v || "").trim()));
   const missing = templateMissing(template, { answers, company, photos });
+  // P23 SOP step 6 ("ensure proper zip tagging"): a free story with no ziptag gets a gentle reminder (never blocks)
+  const untagged = !!body.trim() && !template && !company && !fixedCustomer && !events.length && !/(^|\s)#[A-Za-z]/.test(body);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -156,6 +193,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
       if (body.trim()) fd.append("body", body.trim());
       if (template) { fd.append("template_key", template.key); fd.append("answers", JSON.stringify(answers)); }
       if (company) fd.append("customer_code", company.slug.replace(/^company:/, ""));
+      if (events.length) fd.append("events", JSON.stringify(events));
       fd.append("visibility", audience);
       photos.forEach((p) => fd.append("photos", p));
       if (useLocation) {
@@ -226,6 +264,12 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
         </div>
       )}
 
+      {showEvent && <div className="mt-3 sm:pl-[52px]"><EventPicker value={events} onChange={setEvents} /></div>}
+      {untagged && (
+        <p className="mt-3 text-[13px] text-white/60 sm:pl-[52px]" data-testid="ziptag-nudge">
+          Add a ziptag so this files in the right place: type # for an activity, or add a <button type="button" onClick={() => setShowCompany(true)} className="font-semibold text-jb-soft hover:underline">company</button> or an <button type="button" onClick={() => setShowEvent(true)} className="font-semibold text-jb-soft hover:underline">event</button>.
+        </p>
+      )}
       {photos.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2 sm:pl-[52px]">
           {photos.map((p, i) => (
@@ -254,6 +298,10 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
             <Building2 size={16} aria-hidden /> Company
           </button>
         )}
+        <button type="button" onClick={() => setShowEvent((s) => !s)} aria-pressed={showEvent || events.length > 0}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] hover:text-white">
+          <CalendarDays size={16} aria-hidden /> Event
+        </button>
         <button type="button" onClick={() => fileRef.current?.click()}
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] text-white/70 hover:bg-white/[0.06] hover:text-white">
           <ImagePlus size={16} aria-hidden /> Photo

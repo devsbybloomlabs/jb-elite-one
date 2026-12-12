@@ -201,7 +201,7 @@ async def _report(template_key: str, answers_raw: str | None, customer_code: str
 async def create_story(user: dict = Depends(current_user), body: str | None = Form(None, max_length=8000),
                        template_key: str | None = Form(None), answers: str | None = Form(None),
                        customer_code: str | None = Form(None), mentions: str | None = Form(None),
-                       tags: str | None = Form(None), skus: str | None = Form(None),
+                       tags: str | None = Form(None), skus: str | None = Form(None), events: str | None = Form(None),
                        visibility: str = Form("everyone"), lat: float | None = Form(None, ge=-90, le=90),
                        lng: float | None = Form(None, ge=-180, le=180), accuracy_m: float | None = Form(None, ge=0),
                        via: str = Form("web"), captured_at: str | None = Form(None), photos: list[UploadFile] = File([])):
@@ -227,6 +227,9 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
         if u:
             people.append({"id": u["_id"], "name": u.get("name")})
     tag_list += [svc.activity_tag(str(w)) for w in _json_list(tags, "tags")[:20] if svc.HASHTAG.match(f"#{w}")]
+    for ev in _json_list(events, "events")[:5]:  # P23 event ziptags
+        if isinstance(ev, str) and 2 <= len(ev.strip()) <= 60:
+            tag_list.append(svc.event_tag(ev))
     for sku in _json_list(skus, "skus")[:20]:
         item = await db.inventory_items.find_one({"sku": str(sku)}, {"sku": 1, "description": 1})
         if item:
@@ -362,6 +365,9 @@ async def tags_search(user: dict = Depends(current_user), q: str | None = None, 
     if needle and type in (None, "person"):
         res += [svc.person_tag(u["_id"], u.get("name")) async for u in db.users.find(
             {**search(needle, "name", "email"), "kind": {"$ne": "customer"}, "active": {"$ne": False}}, {"name": 1}).limit(limit)]
+    if type in (None, "event"):  # P23: events already used in posts this person can see
+        used = await db.activity.distinct("tags.label", {"$and": [await svc.visible_filter(user), {"tags.type": "event"}]})
+        res += [svc.event_tag(w) for w in used if needle in w.lower()][:limit]
     if needle and type in (None, "product"):
         seen = set()
         async for i in db.inventory_items.find(search(needle, "sku", "description"), {"sku": 1, "description": 1}).limit(limit * 3):

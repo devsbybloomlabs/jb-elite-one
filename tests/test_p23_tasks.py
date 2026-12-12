@@ -56,3 +56,15 @@ def test_edit_keeps_ticks_and_limits():
 def test_plain_task_still_one_tap_done():
     t = new_task()
     assert ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/done", headers=h("rep.ph"), json={}))["status"] == "done"
+
+
+def test_event_ziptags_on_stories_and_search():
+    word = uniq("Expo").replace("-", " ")
+    post = ok(requests.post(f"{BASE}/activity/stories", headers=h("rep.ph"),
+                            data={"body": "Booth day", "events": f'["{word}", "x"]'}))
+    ev = [t for t in post["tags"] if t["type"] == "event"]
+    assert len(ev) == 1 and ev[0]["label"] == word and ev[0]["slug"].startswith("event:")
+    found = ok(requests.get(f"{BASE}/activity/tags", headers=h("rep.ph"), params={"type": "event", "q": word.split()[1].lower()}))
+    assert any(t["slug"] == ev[0]["slug"] for t in found["items"])
+    page = ok(requests.get(f"{BASE}/activity/tags/{ev[0]['slug']}", headers=h("rep.ph")))
+    assert page["type"] == "event" and page["posts"] == 1

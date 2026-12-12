@@ -7,7 +7,7 @@ import { useApi } from "@/lib/useApi";
 import Feed from "@/components/feed/Feed";
 import { Avatar } from "@/components/feed/StoryCard";
 
-const TYPE = { activity: "Activity", company: "Company", person: "Person", product: "Product" };
+const TYPE = { activity: "Activity", company: "Company", person: "Person", product: "Product", event: "Event" };
 
 export default function TagPage() {
   const { slug } = useParams();
