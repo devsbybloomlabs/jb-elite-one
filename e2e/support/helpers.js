@@ -52,8 +52,30 @@ async function loginWithForm(page, email, password) {
  * P22 "Confirm it's you": clocking in or out asks for a passkey or the password first. Fills the password and waits for
  * the sheet to close. `password: null` takes the offline way out ("Go on without checking"), which only shows offline.
  */
+/** P23: go past "Plan your day first" or "Before you clock out" when it opens (the specs that are not about them). */
+async function passDayGate(page) {
+  const gate = page.getByTestId("clock-anyway").or(page.getByTestId("eod-clock-out"));
+  try {
+    await gate.first().waitFor({ state: "visible", timeout: 5000 });
+    await gate.first().click();
+  } catch { /* no gate this time */ }
+}
+
+/** P23: close the "Clocked in / Clocked out" recorded view the clock sheet shows after it saves. */
+async function closeClockRecorded(page) {
+  const done = page.getByTestId("clock-done");
+  await expect(done).toBeVisible();
+  await done.click();
+  await expect(done).toHaveCount(0);
+}
+
 async function confirmItsYou(page, password) {
   const sheet = page.getByTestId("stepup-sheet");
+  // P23: the SOP checks come first ("Plan your day first" before a clock-in with no submitted itinerary, "Before you
+  // clock out" before a clock-out); specs that are not about them go straight past
+  const gate = page.getByTestId("clock-anyway").or(page.getByTestId("eod-clock-out"));
+  await expect(sheet.or(gate).first()).toBeVisible();
+  if (!(await sheet.isVisible()) && (await gate.first().isVisible())) await gate.first().click();
   await expect(sheet).toBeVisible();
   if (password === null) {
     await sheet.getByTestId("stepup-go-offline").click();
@@ -117,4 +139,4 @@ async function pick(page, target, value) {
   return [String(await field.getAttribute("data-value"))];
 }
 
-module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx, pick, confirmItsYou };
+module.exports = { API, tokenFor, apiAs, loginAs, loginFullDashboard, loginWithForm, sidebarTabs, uid, settle, nameOf, employeeOf, rx, pick, confirmItsYou, passDayGate, closeClockRecorded };

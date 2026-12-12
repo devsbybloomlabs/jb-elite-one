@@ -97,14 +97,14 @@ Branch `p23-sop-day`. No new Annex B-1 IDs (HR-02, SAL-07, the P11 Home and Squa
 
 ## I. Phone app (Expo)
 
-- [ ] Today tab: Plan your day card and an itinerary screen (add, tick, submit).
-- [ ] Clock-out photo for the rule's roles and the end-of-day check; stamp with name, time and place on both photos.
+- [x] Today tab: Plan your day card and an itinerary screen (add, tick, skip, submit).
+- [x] Clock-out photo for the rule's roles and the end-of-day check; the server stamps app photos with name, time and place (`hr/stamp.py`, `photo_source=app`).
 
 ## J. Docs and tests
 
 - [x] Help guides: `itinerary.md`, `home-feed.md` (clock in and out by the SOP, templates page, ziptags), `hr-payroll.md` (Day check), `sales.md` (duplicates, remarks).
 - [x] `routeIndex.js`, glossary entries, CLAUDE.md, plan README, `CLIENT-BLOCKERS.md` (screen recordings, SOP rule values).
-- [ ] API tests per phase; E2E `p23-sop-day.spec.js` walks the SOP day end to end.
+- [x] API tests per phase (`tests/test_p23_*.py`); E2E `p23-sop-day.spec.js` walks the SOP day end to end. Older clock specs go past the new sheets with `passDayGate` / `closeClockRecorded` (`e2e/support/helpers.js`).
 
 ## Not done in P23
 

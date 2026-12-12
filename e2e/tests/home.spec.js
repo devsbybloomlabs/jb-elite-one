@@ -1,7 +1,7 @@
 // P11 Home and feed (Squadzip reference): most roles land on Home (P21: reps land on /today), posts a report with ziptags and a company,
 // and finds it on the tag page.
 const { test, expect } = require("@playwright/test");
-const { apiAs, confirmItsYou, loginAs, uid, settle, pick } = require("../support/helpers");
+const { apiAs, confirmItsYou, loginAs, uid, settle, pick, closeClockRecorded } = require("../support/helpers");
 
 test.describe("P11 Home feed", () => {
   test("P11 rep's Home has tiles, attendance and today, and the feed", async ({ page, request }) => {
@@ -126,6 +126,7 @@ test.describe("P11 Home feed", () => {
     await dlg.getByLabel("I have read this notice").check();
     await dlg.getByRole("button", { name: "Clock in" }).click();
     await expect(page.getByText("Clocked in", { exact: true }).first()).toBeVisible();
+    await closeClockRecorded(page);  // P23: the recorded view, then Done
     const who = page.getByRole("region", { name: "Who's in today" });
     await expect(who.getByText(u.user.name)).toBeVisible();
     await expect(who.getByText(/Online|Clocked in/).first()).toBeVisible();

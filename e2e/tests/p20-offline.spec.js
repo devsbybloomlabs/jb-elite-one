@@ -7,7 +7,7 @@
 // SKEW before acting offline (so `captured_at` is SKEW in the past) and puts it back to the real time before
 // reconnecting. That is exactly "done SKEW ago, sent now".
 const { test, expect } = require("@playwright/test");
-const { API, apiAs, confirmItsYou, loginAs, uid } = require("../support/helpers");
+const { API, apiAs, confirmItsYou, loginAs, uid, passDayGate } = require("../support/helpers");
 
 
 const SKEW = 5 * 60_000;
@@ -240,10 +240,16 @@ test.describe("P20 offline first on the web", () => {
     await expect(row).toContainText("Clocked in");
     const from = await offlineInThePast(page, context);
     await page.getByTestId("feed-clock-out").click();
+    await passDayGate(page);  // P23: the end-of-day list comes first
     // P22: the passkey or password can't be checked offline; going on anyway saves it for HR to check
     await expect(page.getByTestId("stepup-offline")).toContainText("No connection");
     await confirmItsYou(page, null);
+    // P23: a sales rep clocks out with a photo too, so the sheet opens; it saves offline and says so
+    const sheet = page.getByRole("dialog", { name: "Clock out" });
+    await sheet.locator('input[type="file"]').setInputFiles({ name: "out.png", mimeType: "image/png", buffer: PNG });
+    await sheet.getByRole("button", { name: "Clock out", exact: true }).click();
     await expect(page.getByText(/Your clock-out will send with this time/)).toBeVisible();
+    await page.getByTestId("clock-done").click();
     const done = page.getByTestId("feed-clock-done");
     await expect(done).toContainText("Done for today");
     await expect(done).toContainText("Waiting to send");

@@ -1,7 +1,7 @@
 // P22: Find in feed on Home Base (a sentence such as "anything about /Customer from %last 7 days" fills the filters)
 // and "Confirm it's you" before every clock in and out (passkey or password, rule clock_reauth).
 const { test, expect } = require("@playwright/test");
-const { API, apiAs, confirmItsYou, loginAs, uid } = require("../support/helpers");
+const { API, apiAs, confirmItsYou, loginAs, passDayGate, uid } = require("../support/helpers");
 
 /** A fresh user with an employee record; returns the token and password. */
 async function newPerson(request, roles = ["staff"]) {
@@ -71,6 +71,7 @@ test.describe("P22 Confirm it's you to clock in and out", () => {
     const { ctx, page } = await pageFor(browser, me.token);
     await page.goto("/help");
     await page.locator(`[data-testid="topbar-clock"]:visible`).click();
+    await passDayGate(page);  // P23: no itinerary yet, so "Plan your day first" comes first
     const sheet = page.getByTestId("stepup-sheet");
     await expect(page.getByRole("dialog", { name: "Confirm it's you to clock in" })).toBeVisible();
     await sheet.getByTestId("stepup-password").fill("not-my-password");
@@ -124,6 +125,7 @@ test.describe("P22 Confirm it's you to clock in and out", () => {
 
     await page.goto("/help");
     await page.locator(`[data-testid="topbar-clock"]:visible`).click();
+    await passDayGate(page);
     const sheet = page.getByTestId("stepup-sheet");
     await expect(sheet.getByTestId("stepup-passkey")).toBeEnabled();
     await sheet.getByTestId("stepup-passkey").click();

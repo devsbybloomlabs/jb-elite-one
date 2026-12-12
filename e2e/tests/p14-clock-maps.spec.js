@@ -1,6 +1,6 @@
 // P14B: clock in/out from the top bar, locations that open in the app, and the CEO Simplified / Full toggle.
 const { test, expect } = require("@playwright/test");
-const { apiAs, confirmItsYou, loginAs, uid } = require("../support/helpers");
+const { apiAs, confirmItsYou, loginAs, uid, closeClockRecorded } = require("../support/helpers");
 
 const API = (process.env.E2E_API_URL || "http://localhost:8001") + "/api";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -39,6 +39,7 @@ test.describe("P14B clock and maps", () => {
     await sheet.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
     await sheet.getByLabel("I have read this notice").check();
     await sheet.getByRole("button", { name: "Clock in", exact: true }).click();
+    await closeClockRecorded(page);  // P23: the sheet shows what was recorded, then Done
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(`[data-testid="topbar-clock-timer"]:visible`)).toContainText(/Clocked in (under a minute|\d+m|\d+h)/);
     await page.goto("/home");                                  // the Home card shows the same state
