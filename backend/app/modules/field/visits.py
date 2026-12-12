@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from pydantic import BaseModel, Field, field_validator
 
 from app.ai import llm, safety, transcribe
-from app.core import audit, files, offline, seq
+from app.core import audit, files, offline
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.export import Dataset, register
@@ -18,7 +18,8 @@ from app.modules.activity import service as activity
 from app.modules.comms.routing import pick_person
 from app.modules.common import AI_USER, actor, ensure_company, out, page, search
 from app.modules.geo import place as places
-from app.modules.field.common import DEFAULT_RADIUS_M, day_words, distance_m, is_manager, period_start, visit_filter
+from app.modules.field.common import (DEFAULT_RADIUS_M, day_words, distance_m, insert_visit, is_manager, period_start,
+                                      visit_filter)
 from app.modules.sales import customers
 from app.modules.sales import pricing
 from app.modules.sales.pipeline import new_opportunity
@@ -229,15 +230,7 @@ async def plan_visit(body: VisitIn, user: dict = Depends(require("field", "creat
         at = body.planned_at if body.planned_at.tzinfo else body.planned_at.replace(tzinfo=timezone.utc)
         if not (t - timedelta(days=366) <= at <= t + timedelta(days=366)):
             raise HTTPException(400, "A visit must be planned within a year of today")
-    doc = {"_id": new_id("vis"), "number": await seq.next_number("VIS", cust["company_id"]),
-           "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
-           "country": cust.get("country"), "rep": rep, "purpose": body.purpose, "planned_at": body.planned_at or t, "walk_in": body.walk_in,
-           "status": "planned", "checkin": None, "checkout_at": None, "recording": None, "transcript": None,
-           "notes": None, "minutes": None, "minutes_status": "none", "created_items": {},
-           "created_by": actor(user), "created_at": t, "updated_at": t}
-    await db.visits.insert_one(doc)
-    await audit.log(user, "visit.planned", "visit", doc["_id"], after={"customer": cust["code"], "rep": rep["name"]},
-                    company_id=doc["company_id"])
+    doc = await insert_visit(user, cust, rep, body.planned_at or t, body.purpose, body.walk_in)
     return out(doc)
 
 

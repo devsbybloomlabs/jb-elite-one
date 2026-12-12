@@ -98,3 +98,26 @@ def _v_targets(value):
     for uid, v in (value.get("by_user") or {}).items():
         if not isinstance(v, int) or v < 0:
             raise ValueError(f"target for {uid} must be whole PHP minor units")
+
+
+async def insert_visit(user: dict, cust: dict, rep: dict, planned_at, purpose: str | None = None, walk_in: bool = False,
+                       source: dict | None = None) -> dict:
+    """Write one planned visit (the Fieldwork "Plan visit" form and the P23 itinerary both come here). The caller has
+    checked the customer, the rep and the date."""
+    from app.core import audit, seq
+    from app.core.db import db
+    from app.core.ids import new_id, now
+    from app.modules.common import actor
+    t = now()
+    doc = {"_id": new_id("vis"), "number": await seq.next_number("VIS", cust["company_id"]),
+           "company_id": cust["company_id"], "customer_code": cust["code"], "customer_name": cust["name"],
+           "country": cust.get("country"), "rep": rep, "purpose": purpose, "planned_at": planned_at or t, "walk_in": walk_in,
+           "status": "planned", "checkin": None, "checkout_at": None, "recording": None, "transcript": None,
+           "notes": None, "minutes": None, "minutes_status": "none", "created_items": {},
+           "created_by": actor(user), "created_at": t, "updated_at": t}
+    if source:
+        doc["source"] = source
+    await db.visits.insert_one(doc)
+    await audit.log(user, "visit.planned", "visit", doc["_id"], after={"customer": cust["code"], "rep": rep["name"]},
+                    company_id=doc["company_id"])
+    return doc
