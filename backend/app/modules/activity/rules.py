@@ -1,7 +1,9 @@
 """P11 activity feed rule defaults (Squadzip-style stories, ziptags, report templates). PLACEHOLDER until JB Elite
 shares its own Squadzip setup (client input 1): the activity tags, report templates and who sees which post."""
 
-from app.rules import seed
+import re
+
+from app.rules import seed, validator
 
 # Who sees each kind of post. everyone: staff in the company who can view the post's module; team: the poster plus
 # the module's approvers (managers), or for a free story the poster's department; private: the poster and the people
@@ -49,6 +51,56 @@ DEFAULT_TEMPLATES = [
         {"key": "touchpoint", "type": "checkbox_group", "label": "Touchpoint", "options": _opts(TOUCHPOINTS)},
         {"key": "remarks", "type": "text", "label": "Work done", "long": True}]},
 ]
+
+
+FIELD_TYPES = ("text", "checkbox_group", "company", "photo")
+KEY = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
+TAG = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,40}$")
+
+
+@validator("report_templates")
+def _validate_templates(value):
+    """P23: the Control Room template builder writes this rule; every template and field is checked here."""
+    if not isinstance(value, list) or not value:
+        raise ValueError("Add at least one template")
+    keys = set()
+    for t in value:
+        if not isinstance(t, dict):
+            raise ValueError("Each template must be an object")
+        name = t.get("label") or t.get("key") or "a template"
+        if not KEY.match(str(t.get("key") or "")):
+            raise ValueError(f"{name}: the key must be lower case letters, digits or _ (2 to 41 characters)")
+        if t["key"] in keys:
+            raise ValueError(f"Two templates use the key {t['key']}")
+        keys.add(t["key"])
+        if not str(t.get("label") or "").strip():
+            raise ValueError(f"{t['key']}: give it a name")
+        if not TAG.match(str(t.get("tag") or "")):
+            raise ValueError(f"{name}: the ziptag must be letters, digits or _ with no spaces (for example Site_Inspection)")
+        roles = t.get("roles", [])
+        if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
+            raise ValueError(f"{name}: roles must be a list of role ids")
+        fields = t.get("fields")
+        if not isinstance(fields, list) or not fields:
+            raise ValueError(f"{name}: add at least one field")
+        fkeys = set()
+        for f in fields:
+            if not isinstance(f, dict) or f.get("type") not in FIELD_TYPES:
+                raise ValueError(f"{name}: each field type must be one of {', '.join(FIELD_TYPES)}")
+            if not KEY.match(str(f.get("key") or "")) or f["key"] in fkeys:
+                raise ValueError(f"{name}: field keys must be unique lower case words")
+            fkeys.add(f["key"])
+            if not str(f.get("label") or "").strip():
+                raise ValueError(f"{name}: every field needs a label")
+            if f["type"] == "checkbox_group":
+                opts = f.get("options")
+                if not isinstance(opts, list) or not opts or not all(isinstance(o, dict) and str(o.get("label") or "").strip()
+                                                                     and TAG.match(str(o.get("tag") or "")) for o in opts):
+                    raise ValueError(f"{name}: {f['label']} needs options, each with a label and a ziptag")
+            if f["type"] == "photo":
+                n = f.get("min", 1)
+                if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 6:
+                    raise ValueError(f"{name}: {f['label']} must ask for 1 to 6 photos")
 
 
 async def seed_rules(db):

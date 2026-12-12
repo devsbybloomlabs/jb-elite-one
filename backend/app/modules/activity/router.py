@@ -118,8 +118,23 @@ async def feed_kinds(user: dict = Depends(current_user)):
 
 @router.get("/templates")
 async def templates(user: dict = Depends(current_user)):
-    items = await rules.get("report_templates", DEFAULT_TEMPLATES) or []
-    return {"items": [_with_required_company(t) for t in items]}
+    """P23 (SOP step 4, Squadzip "Recently used templates"): each template says whether it is meant for my role
+    (`for_me`; a template with no roles is for everyone), templates for my role first, and `recent` holds the keys
+    of the reports I filed last."""
+    items = [_with_required_company(t) for t in await rules.get("report_templates", DEFAULT_TEMPLATES) or []]
+    mine = set(user.get("role_ids") or [])
+    for t in items:
+        t["for_me"] = not t.get("roles") or bool(mine & set(t["roles"]))
+    items.sort(key=lambda t: not t["for_me"])
+    recent: list[str] = []
+    async for p in db.activity.find({"actor.id": user["_id"], "kind": "story", "report": {"$ne": None}},
+                                    {"report.template_key": 1}).sort("at", -1).limit(40):
+        k = (p.get("report") or {}).get("template_key")
+        if k and k not in recent and any(t["key"] == k for t in items):
+            recent.append(k)
+        if len(recent) >= 5:
+            break
+    return {"items": items, "recent": recent}
 
 
 def _json_list(raw: str | None, name: str) -> list:
@@ -144,7 +159,8 @@ def _with_required_company(tpl: dict) -> dict:
     return {**tpl, "fields": [{**f, "required": True} if f.get("type") == "company" else f for f in tpl.get("fields", [])]}
 
 
-async def _report(template_key: str, answers_raw: str | None, customer_code: str | None = None) -> tuple[dict, list[dict]]:
+async def _report(template_key: str, answers_raw: str | None, customer_code: str | None = None,
+                  photos: int = 0) -> tuple[dict, list[dict]]:
     """Template answers become a readable report on the post, and every ticked option becomes a ziptag."""
     tpl = next((t for t in await rules.get("report_templates", DEFAULT_TEMPLATES) or [] if t["key"] == template_key), None)
     if not tpl:
@@ -165,6 +181,11 @@ async def _report(template_key: str, answers_raw: str | None, customer_code: str
             tags += [svc.activity_tag(o["tag"], auto=True) for o in picked]
             if picked:
                 fields.append({"key": f["key"], "label": f["label"], "value": [o["label"] for o in picked]})
+        elif f["type"] == "photo":  # P23: the report's photos are the post's photos; the field asks for at least `min`
+            need = int(f.get("min") or 1)
+            if f.get("required", True) and photos < need:
+                raise HTTPException(422, f"Add {need} photo{'s' if need != 1 else ''} for {f['label']} - this report needs {'them' if need != 1 else 'one'}")
+            continue
         elif f["type"] == "company":  # the company is the post's customer, tagged separately
             if f.get("required") and not (customer_code or "").strip():
                 raise HTTPException(422, f"Pick a company - {tpl['label']} is about a customer")
@@ -187,7 +208,8 @@ async def create_story(user: dict = Depends(current_user), body: str | None = Fo
     """A free story or a template report, with optional company, people, products, photos and location."""
     if visibility not in svc.VISIBILITY:
         raise HTTPException(422, "visibility must be everyone, team or private")
-    report, tag_list = (await _report(template_key, answers, customer_code)) if template_key else (None, [])
+    n_photos = sum(1 for p in photos if (p.content_type or "").startswith("image/"))
+    report, tag_list = (await _report(template_key, answers, customer_code, n_photos)) if template_key else (None, [])
     text = (body or "").strip() or None
     if not text and not (report and report["fields"]) and not photos:
         raise HTTPException(422, "Write something, fill in the report, or add a photo")
