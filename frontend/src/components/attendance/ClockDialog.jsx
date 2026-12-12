@@ -8,7 +8,7 @@
  * offered only when the `attendance_capture` rule does not require a location for the role.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, MapPin, RotateCcw } from "lucide-react";
+import { Camera, Check, MapPin, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { geoPermission, locateChecked, platformInfo } from "@/lib/geo";
@@ -21,9 +21,10 @@ import { cue } from "@/lib/haptics";
 
 const LOW_ACCURACY_M = 150;
 
-function stampLines({ name, at, geo }) {
+function stampLines({ name, at, geo, place }) {
   const when = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(at);
-  const where = geo ? `${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)} · accuracy ${geo.accuracy_m} m` : "Location not available";
+  // P23: the place in words when it is known (office, customer, address), else the coordinates
+  const where = geo ? `${place || `${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)}`} · accuracy ${geo.accuracy_m} m` : "Location not available";
   return [name, when, where];
 }
 
@@ -48,7 +49,7 @@ async function stamped(source, lines) {
 }
 
 export default function ClockDialog({ open, onOpenChange, action = "in", user, photoRequired, onDone, privacy, note,
-  fenceReasonRequired = true, locationRequired = false, stepUp = "", reauth }) {
+  fenceReasonRequired = true, locationRequired = false, stepUp = "", reauth, eodSeen = false }) {
   const [agreed, setAgreed] = useState(false);
   const [fence, setFence] = useState(null);   // { fenced, inside, fence: {name} } from the geofence check
   const [reason, setReason] = useState("");
@@ -67,6 +68,9 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   const [busy, setBusy] = useState(false);
   const [noFace, setNoFace] = useState(false);   // the device's face detector saw no face in the photo (P18C)
   const [faceOk, setFaceOk] = useState(false);   // "Use anyway" was chosen
+  const [place, setPlace] = useState(null);      // P23: where the fix is, in words, shown before submitting
+  const [source, setSource] = useState(null);    // "live" (the in-app camera) or "file"
+  const [saved, setSaved] = useState(null);      // P23: what was recorded, shown before the sheet closes
   const secure = typeof window !== "undefined" && window.isSecureContext;
   const canSkipLoc = action === "out" || !locationRequired;
 
@@ -100,7 +104,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   }, []);
 
   useEffect(() => {
-    if (!open) { stop(); setNoFace(false); setFaceOk(false); setBlob(null); setPreview(null); setGeo(null); setLocReason(null); setSkipLoc(false); setFence(null); setReason(""); setCamBlocked(false); return undefined; }
+    if (!open) { stop(); setNoFace(false); setFaceOk(false); setBlob(null); setPreview(null); setGeo(null); setLocReason(null); setSkipLoc(false); setFence(null); setReason(""); setCamBlocked(false); setPlace(null); setSource(null); setSaved(null); return undefined; }
     let alive = true;
     start();
     (async () => {
@@ -128,11 +132,19 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
     if (!open || action !== "in" || !geo || geo.approx) return;
     api.post("/geofences/check", { lat: geo.lat, lng: geo.lng, accuracy_m: geo.accuracy_m }).then((r) => setFence(r.data)).catch(() => {});
   }, [open, action, geo]);
+  // SOP: "verify that the displayed location is correct": the place in words for the exact fix (in and out)
+  useEffect(() => {
+    if (!open || !geo || geo.approx) return undefined;
+    let alive = true;
+    api.post("/geofences/place", { lat: geo.lat, lng: geo.lng, accuracy_m: geo.accuracy_m }).then((r) => alive && setPlace(r.data?.place || null)).catch(() => {});
+    return () => { alive = false; };
+  }, [open, geo]);
   const outside = action === "in" && fence?.fenced && fence.inside === false;
   const needReason = outside && fenceReasonRequired;
 
-  const keep = async (source) => {
-    const b = await stamped(source, stampLines({ name: user?.name || "", at: new Date(), geo }));
+  const keep = async (source, from = "live") => {
+    setSource(from);
+    const b = await stamped(source, stampLines({ name: user?.name || "", at: new Date(), geo, place }));
     setBlob(b);
     setPreview(URL.createObjectURL(b));
     stop();
@@ -150,7 +162,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   const fromFile = (f) => {
     if (!f) return;
     const img = new Image();
-    img.onload = () => { keep(img); URL.revokeObjectURL(img.src); };
+    img.onload = () => { keep(img, "file"); URL.revokeObjectURL(img.src); };
     img.src = URL.createObjectURL(f);
   };
   const retake = () => { setBlob(null); setPreview(null); setNoFace(false); setFaceOk(false); start(); };
@@ -163,7 +175,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
     || (action === "in" && noLocation);
 
   const submit = async () => {
-    if (photoRequired && !blob) { toast.error("Take a photo to clock in."); return; }
+    if (photoRequired && !blob) { toast.error(`Take a photo to clock ${action}.`); return; }
     if (mustWaitForLocation) { toast.error("Turn on location to clock in. Your role clocks in with its location."); return; }
     if (needAck && !agreed) { toast.error("Read the privacy notice and tick the box to continue."); return; }
     if (needReason && !reason.trim()) { toast.error("Add a reason: you are outside your office or site area."); return; }
@@ -179,6 +191,8 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
       if (geo?.source) fd.append("source", geo.source);
       if (!geo && locReason === "denied") fd.append("permission", "denied");
       if (reason.trim()) fd.append("reason", reason.trim());
+      if (blob && source) fd.append("photo_source", source);
+      if (eodSeen) fd.append("eod_seen", "true");
       // P22: the "Confirm it's you" token from before this sheet opened (kept in the form too, for the offline outbox)
       const send = (tok) => {
         fd.delete("step_up");
@@ -196,9 +210,12 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
         if (again === null) return;
         r = await send(again);
       }
-      if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
-      else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out"); }
-      onOpenChange(false);
+      // SOP: "verify that the clock-in was successfully recorded": show what was saved, then Done closes the sheet
+      if (r.queued) setSaved({ queued: true, at: new Date().toISOString(), place, preview });
+      else {
+        cue("clock");
+        setSaved({ at: r.data?.[action === "in" ? "time_in" : "time_out"], place: r.data?.clock_geo?.place || place, preview });
+      }
       onDone?.();
     } catch (e) {
       toast.error(errorText(e));
@@ -213,9 +230,28 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   const unfixable = locReason === "insecure" || locReason === "unsupported";
   const label = action === "in" ? "Clock in" : "Clock out";
 
+  if (saved) {
+    const when = saved.at ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(saved.at)) : "";
+    return (
+      <AdaptiveSheet open={open} onOpenChange={onOpenChange} title={saved.queued ? "Saved offline" : action === "in" ? "Clocked in" : "Clocked out"}
+        description={saved.queued ? `Your clock-${action} will send with this time when you are back online.` : "This is what was recorded."}
+        footer={<Button type="button" onClick={() => onOpenChange(false)} className="h-12 w-full text-[16px]" data-testid="clock-done">Done</Button>}>
+        <div className="flex gap-4 pb-4" data-testid="clock-recorded">
+          {saved.preview && <img src={saved.preview} alt="You, stamped with the time and place" className="h-24 w-32 shrink-0 rounded-xl object-cover" />}
+          <div className="min-w-0 space-y-1">
+            <p className="flex items-center gap-2 text-[22px] font-bold text-white"><Check size={20} aria-hidden className="text-jb" /> {when}</p>
+            {saved.place && <p className="flex items-center gap-1.5 text-[15px] text-white/80"><MapPin size={14} aria-hidden /> {saved.place}</p>}
+            {!saved.place && <p className="text-[14px] text-white/60">No location was saved.</p>}
+          </div>
+        </div>
+      </AdaptiveSheet>
+    );
+  }
+
   return (
     <AdaptiveSheet open={open} onOpenChange={onOpenChange} title={label}
-      description={photoRequired ? "Take a photo where you are. Your role clocks in with a photo and your location." : "Add a photo if you like. Your location is saved with the clock-in."}
+      description={photoRequired ? `Take a photo where you are. Your role clocks ${action} with a photo and your location.`
+        : `Add a photo if you like. Your location is saved with the clock-${action}.`}
       footer={(
         <div className="flex flex-col gap-2">
           <Button type="button" onClick={submit} busy={busy} disabled={blocked} className="h-12 w-full text-[16px]" data-testid="clock-submit">{label}</Button>
@@ -242,7 +278,10 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
             : <video ref={video} playsInline muted aria-label="Camera preview" className={`aspect-[4/3] max-h-[38dvh] w-full -scale-x-100 object-cover lg:max-h-none ${live ? "" : "hidden"}`} />}
           {!preview && !live && (
             <div className="grid aspect-[4/3] max-h-[38dvh] place-items-center p-6 text-center text-[14px] leading-relaxed text-white/75 lg:max-h-none">
-              {!secure ? "The live camera needs the secure app address. Use the button below to take a photo with your camera app."
+              {photoRequired ? (!secure ? "The camera needs the secure app address (https). Open the app from its usual address to clock with a photo."
+                : camBlocked ? `The camera is blocked for this site. Allow the camera in ${p.ios ? "Settings, then Safari, then Camera" : "the site settings (the camera icon in the address bar)"}, then tap Try again.`
+                  : "The camera did not open. Close other apps using the camera, then tap Try again.")
+                : !secure ? "The live camera needs the secure app address. Use the button below to take a photo with your camera app."
                 : camBlocked ? `The camera is blocked for this site. Allow the camera in ${p.ios ? "Settings, then Safari, then Camera" : "the site settings"}, or take a photo with your camera app below.`
                   : "The camera did not open here. Use the button below to take or choose a photo."}
             </div>
@@ -260,10 +299,16 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
               <Camera size={16} aria-hidden /> Take photo
             </button>
           )}
-          {!preview && (
+          {/* P23: a required photo is taken with the live camera only (SOP: the in-app camera, never a gallery picture) */}
+          {!preview && !photoRequired && (
             <button type="button" onClick={() => fileRef.current?.click()}
               className={`inline-flex h-11 items-center rounded-full px-4 text-[14px] font-semibold ${live ? "text-white/75 hover:bg-white/[0.06] hover:text-white" : "bg-jb text-black"}`}>
               {live ? "Use the phone camera instead" : "Take or choose a photo"}
+            </button>
+          )}
+          {!preview && !live && photoRequired && secure && (
+            <button type="button" onClick={start} className="inline-flex h-11 items-center gap-2 rounded-full bg-jb px-5 text-[15px] font-semibold text-black transition active:scale-[0.97]">
+              <RotateCcw size={15} aria-hidden /> Try again
             </button>
           )}
           {preview && (
@@ -281,6 +326,11 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
               : locating ? "Finding your location"
                 : noLocation && locReason ? "No location yet" : "Location comes after you allow it"}
         </p>
+        {place && (
+          <p className="flex items-center gap-1.5 text-[15px] font-semibold text-white" data-testid="clock-place">
+            <MapPin size={15} aria-hidden className="shrink-0 text-jb" /> {place}
+          </p>
+        )}
         {fence?.fenced && action === "in" && (
           <p className={`text-[13px] ${outside ? "text-amber-300" : "text-white/60"}`} data-testid="fence-status">
             {outside ? "You are outside your office or site area." : `Inside ${fence.fence?.name || "your office area"}.`}

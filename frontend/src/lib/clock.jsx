@@ -15,6 +15,7 @@ import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import { useAuth } from "@/lib/auth";
 import ClockDialog from "@/components/attendance/ClockDialog";
+import DayGate from "@/components/attendance/DayGate";
 import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
 
 /** "Confirm it's you" before a clock: a step-up token, "" (offline, go on) or null (cancelled). */
@@ -48,7 +49,8 @@ export function ClockProvider({ children }) {
   const { user } = useAuth();
   const [server, setServer] = useState(null);
   const [version, setVersion] = useState(0);
-  const [dialog, setDialog] = useState(null); // { action, note }
+  const [dialog, setDialog] = useState(null); // { action, note, stepUp, eodSeen }
+  const [gate, setGate] = useState(null);     // P23 SOP checks: { type: "plan" | "eod", action, items }
   const [busy, setBusy] = useState(false);
   // "in" or "out" for a moment after a clock change lands, so the card and top bar can show the success tick
   const [done, setDone] = useState(null);
@@ -92,15 +94,23 @@ export function ClockProvider({ children }) {
   const changed = useCallback(async () => { await reload(); setVersion((v) => v + 1); }, [reload]);
   useSentRefresh("clock", changed);
 
-  const begin = useCallback(async (action) => {
+  const begin = useCallback(async (action, opts = {}) => {
     if (!state || busy) return;
     if (state.pending && ((action === "in" && state.time_in) || (action === "out" && state.time_out))) return; // already saved offline
+    // P23 SOP JBE-ADM-008: plan the day before clocking in, check the day before clocking out (both soft). Asked
+    // before "Confirm it's you", whose check only lasts a few minutes.
+    if (action === "in" && !opts.planOk && state.itinerary_first === "nudge" && state.itinerary && !state.itinerary.submitted_at) {
+      setGate({ type: "plan", action, items: state.itinerary.items || 0 });
+      return false;
+    }
+    if (action === "out" && !opts.eodSeen && state.eod_check) { setGate({ type: "eod", action }); return false; }
+    const eodSeen = action === "out" && !!opts.eodSeen;
     let stepUp = "";
     if (state.reauth?.required) {  // P22: confirm it's you before anything else
       stepUp = await askClockStepUp(action, state);
       if (stepUp === null) return false;  // cancelled
     }
-    if (action === "in" && state.photo_required) { setDialog({ action, stepUp }); return; }
+    if (action === "in" ? state.photo_required : state.photo_required_out) { setDialog({ action, stepUp, eodSeen }); return; }
     const perm = await geoPermission();
     const mustAsk = window.isSecureContext && !!navigator.geolocation && (perm === "prompt" || perm === "unknown");
     // the first time, say why before the browser asks; or when the role needs a location that is blocked, show how to turn it on
@@ -118,7 +128,7 @@ export function ClockProvider({ children }) {
       }
       const send = (tok) => sendOrQueue({ label: action === "in" ? "Clock in" : "Clock out", path: "/hr/me/clock",
         kind: "clock", local: { action }, headers: stepUpHeaders(tok),
-        form: { action, via: "web", captured_at: new Date().toISOString(), ...g, ...(tok ? { step_up: tok } : {}) } });
+        form: { action, via: "web", captured_at: new Date().toISOString(), ...g, ...(tok ? { step_up: tok } : {}), ...(eodSeen ? { eod_seen: true } : {}) } });
       let r;
       try {
         r = await send(stepUp);
@@ -129,14 +139,21 @@ export function ClockProvider({ children }) {
         r = await send(again);
       }
       if (r.queued) toast.message(`Saved offline. Your clock-${action} will send with this time when you are back online.`);
-      else { cue("clock"); toast.success(action === "in" ? "Clocked in" : "Clocked out", g.lat == null ? { description: "No location was saved." } : undefined); }
+      else {
+        cue("clock");
+        // SOP: "verify that the clock-in was successfully recorded": say the time and the place that were saved
+        const place = r.data?.clock_geo?.place;
+        const at = r.data?.[action === "in" ? "time_in" : "time_out"];
+        const when = at ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(at)) : "";
+        toast.success(`${action === "in" ? "Clocked in" : "Clocked out"}${when ? ` at ${when}` : ""}`, { description: g.lat == null ? "No location was saved." : place || undefined });
+      }
       await changed();
       flashDone(action);
       return true;  // P21 H1: the clock card's SlideCommit shows its Done pill only for a clock-in that went through
     } catch (e) {
       const code = e?.response?.status;
       if (isReauthError(e)) toast.error(errorText(e));
-      else if (code === 428 || code === 422) setDialog({ action, stepUp, note: code === 428 ? "Read and accept the privacy notice to continue." : errorText(e) });
+      else if (code === 428 || code === 422) setDialog({ action, stepUp, eodSeen, note: code === 428 ? "Read and accept the privacy notice to continue." : errorText(e) });
       else { toast.error(errorText(e)); if (code === 409) changed(); }
     } finally {
       setBusy(false);
@@ -162,9 +179,14 @@ export function ClockProvider({ children }) {
     children,
     state?.has_employee && createElement(ClockDialog, {
       open: !!dialog, onOpenChange: (o) => !o && setDialog(null), action: dialog?.action || "in", user, note: dialog?.note,
-      photoRequired: dialog?.action === "in" && state.photo_required, privacy: state.privacy,
+      photoRequired: dialog?.action === "out" ? !!state.photo_required_out : !!state.photo_required, privacy: state.privacy,
+      eodSeen: !!dialog?.eodSeen,
       fenceReasonRequired: state.fence_reason_required, locationRequired: !!state.location_required, onDone: dialogDone,
       stepUp: dialog?.stepUp || "", reauth: state.reauth,
+    }),
+    createElement(DayGate, {
+      gate, onClose: () => setGate(null),
+      onContinue: () => { const g = gate; setGate(null); begin(g.action, g.type === "plan" ? { planOk: true } : { eodSeen: true }); },
     }));
 }
 

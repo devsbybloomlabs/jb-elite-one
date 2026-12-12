@@ -97,7 +97,7 @@ function ClockCard({ lastTimeOut }) {
 
 const ITINERARY_SHOWN = 8;
 
-function Itinerary({ items: rawItems, done: rawDone, onDone, canDone }) {
+function Itinerary({ items: rawItems, done: rawDone, onDone, canDone, plan }) {
   const [all, setAll] = useState(false);
   const { ticked, complete } = useTaskTicks(onDone);
   const items = rawItems.map((i) => (ticked.has(i.id) && i.type !== "visit" ? { ...i, done: true, waiting: true } : i));
@@ -109,6 +109,10 @@ function Itinerary({ items: rawItems, done: rawDone, onDone, canDone }) {
     <section data-tour="today" aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
       <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Today <InfoTip label="Today" /> <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span>
         <Link to="/itinerary" className="ml-auto text-[14px] font-semibold text-jb-soft hover:underline">Itinerary</Link></h2>
+      {/* P23 SOP step 1: the plan is reviewed and submitted before clocking in */}
+      {items.length > 0 && plan && !plan.submitted_at && (
+        <p className="mt-2 text-[13.5px] text-amber-300" data-testid="plan-not-submitted">Not submitted yet. <Link to="/itinerary" className="font-semibold underline underline-offset-2">Review and submit</Link></p>
+      )}
       {!items.length && <p className="mt-3 text-[14px] text-white/60">Nothing planned yet. <Link to="/itinerary" className="font-semibold text-jb-soft hover:underline">Plan your day</Link></p>}
       <ul className="mt-3 grid gap-1">
         {shown.map((it) => (
@@ -194,7 +198,7 @@ export default function Home() {
         <aside className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
           {data && <ClockCard lastTimeOut={data.clock.last_time_out} />}
           {data && <WhosIn refreshKey={`${data.clock.time_in}|${data.clock.time_out}`} />}
-          {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} />}
+          {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} plan={data.plan} />}
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
           <DayCards hasReason={!!data && (data.tiles.approvals > 0 || data.tiles.open_tasks > 0)} />

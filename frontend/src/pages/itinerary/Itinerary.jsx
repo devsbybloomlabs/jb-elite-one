@@ -255,7 +255,7 @@ export default function Itinerary() {
         ))}
       </ul>
       {form && <EntryForm open={!!form} onOpenChange={(o) => !o && setForm(null)} initial={form} onSaved={reload} today={today} daysAhead={data?.days_ahead || 60} />}
-      <ReviewSheet open={review} onOpenChange={setReview} items={items} date={day} onSubmitted={reload} />
+      <ReviewSheet open={review} onOpenChange={setReview} items={items} date={day} onSubmitted={() => { reload(); clock.reload(); }} />
       {confirmUi}
     </div>
   );
