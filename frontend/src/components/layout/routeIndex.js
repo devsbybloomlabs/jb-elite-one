@@ -182,6 +182,7 @@ export function pageTitle(path) {
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
   ["home", "/home", "Find in feed", "find search filter feed posts customer person tag dates anything about"],
+  ["home", "/itinerary", "Itinerary", "plan my day daily itinerary schedule visits meetings activities submit sop"],
   ["home", "/today", "Today", "my day first screen what needs me numbers shortcuts my department team workload kpis late"],
   ["home", "/today/studio", "Lead studio", "generated dashboard my view build a dashboard summary leads"],
   ["me", "/account/work", "My work", "my space hr my details overview record assets skills"],

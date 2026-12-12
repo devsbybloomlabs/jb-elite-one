@@ -19,6 +19,7 @@ const Approvals = lazy(() => import("@/pages/Approvals"));
 const Ace = lazy(() => import("@/pages/assistant/Ace"));
 const AiReviews = lazy(() => import("@/pages/AiReviews"));
 const Account = lazy(() => import("@/pages/account/Account"));
+const Itinerary = lazy(() => import("@/pages/itinerary/Itinerary"));
 const Admin = lazy(() => import("@/pages/admin/Admin"));
 const Sales = lazy(() => import("@/pages/sales/Sales"));
 const Inventory = lazy(() => import("@/pages/inventory/Inventory"));
@@ -120,6 +121,7 @@ export default function App() {
               <Route path="today" element={<Today />} />
               <Route path="today/studio" element={<Studio />} />
               <Route path="tags/:slug" element={<TagPage />} />
+              <Route path="itinerary" element={<Itinerary />} />
               <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
               <Route path="sales/*" element={<Guard module="sales"><Sales /></Guard>} />
               <Route path="inventory/*" element={<Guard module="inventory"><Inventory /></Guard>} />

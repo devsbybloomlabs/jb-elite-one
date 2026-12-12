@@ -15,7 +15,7 @@ import WhosIn from "@/components/attendance/WhosIn";
 import InfoTip from "@/components/ui/InfoTip";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { recall, remember } from "@/lib/offline";
-import { Box, useTaskTicks } from "@/components/feed/ItineraryRows";
+import { Box, rowMeta, tickable, useTaskTicks } from "@/components/feed/ItineraryRows";
 import PhoneHome from "@/pages/home/PhoneHome";
 import DayCards from "@/pages/home/DayCards";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
@@ -100,27 +100,28 @@ const ITINERARY_SHOWN = 8;
 function Itinerary({ items: rawItems, done: rawDone, onDone, canDone }) {
   const [all, setAll] = useState(false);
   const { ticked, complete } = useTaskTicks(onDone);
-  const items = rawItems.map((i) => (ticked.has(i.id) && i.type === "task" ? { ...i, done: true, waiting: true } : i));
+  const items = rawItems.map((i) => (ticked.has(i.id) && i.type !== "visit" ? { ...i, done: true, waiting: true } : i));
   const done = rawDone + items.filter((i) => i.waiting).length;
   // open items first, so a long day still shows what is left to do
   const ordered = [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
   const shown = all ? ordered : ordered.slice(0, ITINERARY_SHOWN);
   return (
     <section data-tour="today" aria-label="Today" className="rounded-[20px] bg-ink-800 p-5">
-      <h2 className="text-[17px] font-semibold text-white">Today <InfoTip label="Today" /> <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span></h2>
-      {!items.length && <p className="mt-3 text-[14px] text-white/60">No visits or tasks due today.</p>}
+      <h2 className="flex items-center gap-1 text-[17px] font-semibold text-white">Today <InfoTip label="Today" /> <span className="font-normal text-white/55">{items.length ? `${done} of ${items.length} done` : ""}</span>
+        <Link to="/itinerary" className="ml-auto text-[14px] font-semibold text-jb-soft hover:underline">Itinerary</Link></h2>
+      {!items.length && <p className="mt-3 text-[14px] text-white/60">Nothing planned yet. <Link to="/itinerary" className="font-semibold text-jb-soft hover:underline">Plan your day</Link></p>}
       <ul className="mt-3 grid gap-1">
         {shown.map((it) => (
           <li key={`${it.type}-${it.id}`} className="flex items-start gap-3 rounded-xl px-1 py-2">
             {/* P21 H2: the same Status Mark tick as the phone itinerary (ring, arc, check that draws in) */}
             <span className="mt-0.5">
-              {it.type === "task" && !it.done && canDone
+              {tickable(it, canDone)
                 ? <Box done={false} status={it.status} onClick={() => complete(it)} label={`Mark "${it.title}" done`} />
                 : <Box done={it.done} status={it.status} />}
             </span>
             <Link to={it.link} className="min-w-0 flex-1">
               <span className={`block text-[15px] leading-snug ${it.done ? "text-white/50 line-through" : "text-white"}`}>{it.title}</span>
-              <span className="text-[13px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>
+              <span className="text-[13px] text-white/55">{rowMeta(it, hhmm)}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>
             </Link>
           </li>
         ))}

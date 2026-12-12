@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CalendarCheck, Check, ChevronDown, GitBranch, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { CalendarCheck, CalendarDays, Check, ChevronDown, GitBranch, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -272,6 +272,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
           <div className={`mb-2 flex flex-col ${rail ? "items-center" : ""}`}>
             {landing === "/today" && <PersonalLink to={landing} label="Today" plain="Your first screen" icon={CalendarCheck} rail={rail} onNavigate={onNavigate} />}
             <PersonalLink to="/home" label={brandName("home")} plain={plainOf("home")} icon={House} rail={rail} onNavigate={onNavigate} />
+            <PersonalLink to="/itinerary" label="Itinerary" plain="Plan your day" icon={CalendarDays} rail={rail} onNavigate={onNavigate} />
           </div>
           {compact ? <BranchedNav sections={sections} state={state} onNavigate={onNavigate} /> : (
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>

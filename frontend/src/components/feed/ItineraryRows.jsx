@@ -10,6 +10,11 @@ import StatusMark from "@/components/ui/motion/StatusMark";
 import { errorText } from "@/lib/api";
 import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 
+/** Can this row be ticked here? Tasks (with task rights) and the person's own itinerary entries; visits tick by checking in. */
+export const tickable = (it, canDone) => !it.done && (it.type === "entry" || (it.type === "task" && canDone));
+/** "Meeting · 9:30" under a row. */
+export const rowMeta = (it, hhmm) => `${it.kind_label || (it.type === "visit" ? "Visit" : "Task")}${it.at ? ` · ${hhmm(it.at)}` : ""}`;
+
 /** Today's itinerary and a reload callback, provided by the phone Home so a clock-in post can show it. */
 export const ItineraryCtx = createContext(null);
 export const useItinerary = () => useContext(ItineraryCtx);
@@ -21,12 +26,15 @@ const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric",
  * `ticked` is the set of task ids waiting to send; `complete(task)` ticks one; `onDone` reloads once it is delivered.
  */
 export function useTaskTicks(onDone) {
-  const queued = usePending("task_done");
+  const queued = usePending(["task_done", "itinerary_done"]);
   const ticked = useMemo(() => new Set(queued.filter((q) => q.status !== "failed").map((q) => q.local?.id)), [queued]);
-  useSentRefresh("task_done", () => onDone?.());
+  useSentRefresh(["task_done", "itinerary_done"], () => onDone?.());
   const complete = async (it) => {
     try {
-      const r = await sendOrQueue({ label: `Done: ${it.title}`, path: `/comms/tasks/${it.id}/done`, form: {}, kind: "task_done", local: { id: it.id } });
+      // P23: an itinerary entry ticks through its own route; a task through the task's
+      const r = it.type === "entry"
+        ? await sendOrQueue({ label: `Done: ${it.title}`, path: `/itinerary/${it.id}/status`, form: { status: "done" }, kind: "itinerary_done", local: { id: it.id } })
+        : await sendOrQueue({ label: `Done: ${it.title}`, path: `/comms/tasks/${it.id}/done`, form: {}, kind: "task_done", local: { id: it.id } });
       if (r.queued) toast.message("Saved offline. It will be marked done with this time when you are back online.");
       else if (r.conflict) toast.message(r.conflict);
       await onDone?.();
@@ -65,7 +73,7 @@ export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onD
     setTimeout(() => setFresh((f) => { const n = new Set(f); n.delete(it.id); return n; }), 900);
     complete(it);
   };
-  const items = rawItems.map((i) => (ticked.has(i.id) && i.type === "task" ? { ...i, done: true, waiting: true } : fresh.has(i.id) && i.type === "task" ? { ...i, done: true } : i));
+  const items = rawItems.map((i) => (ticked.has(i.id) && i.type !== "visit" ? { ...i, done: true, waiting: true } : fresh.has(i.id) && i.type !== "visit" ? { ...i, done: true } : i));
   const settled = (i) => i.done && !fresh.has(i.id);
   const ordered = [...items.filter((i) => !settled(i)), ...items.filter(settled)];
   const shown = all ? ordered : ordered.slice(0, limit);
@@ -77,16 +85,16 @@ export default function ItineraryRows({ items: rawItems, doneCount: rawDone, onD
         {/* SALES-35: sentence case, like every other heading */}
         {heading === "completed" ? `${doneCount} of ${n} ${n === 1 ? "itinerary" : "itineraries"} done today` : `${n} ${n === 1 ? "itinerary" : "itineraries"} today`}
       </h3>
-      {!n && <p className="mt-2 text-[14px] text-white/60">No visits or tasks due today.</p>}
+      {!n && <p className="mt-2 text-[14px] text-white/60">Nothing planned yet. <Link to="/itinerary" className="font-semibold text-jb-soft">Plan your day</Link></p>}
       <ul className="mt-3 grid gap-2">
         {shown.map((it) => (
           <li key={`${it.type}-${it.id}`} className="flex items-center gap-3 rounded-2xl bg-ink-700 px-3.5 py-3">
-            {it.type === "task" && !it.done && canDone
+            {tickable(it, canDone)
               ? <Box done={false} status={it.status} onClick={() => tick(it)} label={`Mark "${it.title}" done`} />
               : <Box done={it.done} status={it.status} spring={fresh.has(it.id)} />}
             <Link to={it.link} className="min-w-0 flex-1">
               <span className={`block truncate text-[15px] font-semibold leading-snug ${it.done ? "text-white/45 line-through" : "text-white"}`}>{it.title}</span>
-              <span className="block text-[12.5px] text-white/55">{it.type === "visit" ? "Visit" : "Task"}{it.at ? ` · ${hhmm(it.at)}` : ""}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>
+              <span className="block text-[12.5px] text-white/55">{rowMeta(it, hhmm)}{it.waiting && <span className="text-amber-300"> · Waiting to send</span>}</span>
             </Link>
           </li>
         ))}

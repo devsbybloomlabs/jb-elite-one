@@ -407,8 +407,6 @@ async def home(user: dict = Depends(current_user)):
     """Everything above the feed on Home: clock, today's itinerary and the tiles."""
     me = user["_id"]
     today = local_today()
-    day_start = datetime.combine(today, datetime.min.time(), TZ)
-    day_end = day_start + timedelta(days=1)
     cfg = await svc.feed_rule()
     stale_before = now() - timedelta(days=int(cfg.get("stale_deal_days") or 14))
 
@@ -424,16 +422,18 @@ async def home(user: dict = Depends(current_user)):
              "status": (att or {}).get("status"), "geo": (att or {}).get("clock_geo"),
              "last_time_out": (last or {}).get("time_out")}
 
+    # P23: the day's plan is the itinerary (own entries, planned visits, tasks due), one source for Home and /itinerary
+    from app.modules.itinerary import service as plan  # late import: itinerary reads activity
     itinerary = []
-    async for v in db.visits.find({"rep.id": me, "planned_at": {"$gte": day_start, "$lt": day_end},
-                                   "status": {"$ne": "cancelled"}}).sort("planned_at", 1).limit(100):
-        itinerary.append({"type": "visit", "id": v["_id"], "title": v.get("customer_name"), "at": v.get("planned_at"),
-                          "done": v["status"] in ("checked_in", "completed"), "link": f"/field/visits/{v['_id']}"})
-    # SALES-35: an abandoned task is not part of the day (done ones stay, ticked)
-    async for t in db.tasks.find({"assigned_to.id": me, "due_at": {"$gte": day_start, "$lt": day_end},
-                                  "status": {"$ne": "abandoned"}}).sort("due_at", 1).limit(100):
-        itinerary.append({"type": "task", "id": t["_id"], "title": t["title"], "at": t.get("due_at"),
-                          "done": t["status"] == "done", "status": t["status"], "link": "/comms/tasks"})
+    for i in await plan.day_items(me, today):
+        if i["status"] in ("cancelled", "skipped"):
+            continue
+        at = datetime.combine(today, time.fromisoformat(i["start"]), TZ) if i.get("start") else None
+        typ = "task" if i["source"] == "task" else "visit" if i["kind"] == "visit" and i["source"] == "visit" else "entry"
+        itinerary.append({"type": typ, "id": i["id"], "title": i["title"], "at": at, "done": i["done"],
+                          "status": i.get("task_status") or i["status"], "kind": i["kind"], "kind_label": i["kind_label"],
+                          "link": "/comms/tasks" if typ == "task" else i.get("link") or "/itinerary"})
+    day = await plan.day_doc(me, today)
 
     from app.modules.comms.tasks import ACTIVE  # late imports: P21 one definition of an open task and an open deal
     from app.modules.sales.pipeline import OPEN_STAGES
@@ -443,6 +443,7 @@ async def home(user: dict = Depends(current_user)):
     stale = await db.opportunities.count_documents({**deals_q, "updated_at": {"$lt": stale_before}})
     approvals_n, expenses_n = await _approvals_waiting(user)
     return {"date": today.isoformat(), "clock": clock, "itinerary": itinerary,
+            "plan": {"submitted_at": (day or {}).get("submitted_at"), "items": len(itinerary)},
             "itinerary_done": sum(1 for i in itinerary if i["done"]),
             "tiles": {"open_tasks": open_tasks, "deals": deals, "stale_deals": stale,
                       "stale_deal_days": int(cfg.get("stale_deal_days") or 14),
