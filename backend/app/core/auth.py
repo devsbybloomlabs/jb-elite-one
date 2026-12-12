@@ -18,6 +18,7 @@ def _bearer(request: Request) -> str:
     # allow ?token= for file downloads opened in a new tab or an <img> (exports, stored documents, feed photos)
     path = request.url.path
     hr_photo = path.startswith("/api/hr/attendance/") and "/photo/" in path  # HR attendance clock-in photos (P14B)
+    hr_photo = hr_photo or (path.startswith("/api/comms/tasks/") and "/files/" in path)  # P23 task photos and documents
     if (hr_photo or path.startswith(("/api/export/", "/api/files/", "/api/activity/files/", "/api/activity/presence/photo/", "/api/activity/avatars/", "/api/events/stream"))) and request.query_params.get("token"):
         return request.query_params["token"]
     raise HTTPException(401, "Not signed in")

@@ -294,7 +294,8 @@ async def list_tasks(user: dict = Depends(require("comms")), status: str | None 
 @router.post("/tasks/{tid}/done")
 async def task_done(tid: str, body: task_ops.DoneIn | None = None, user: dict = Depends(require("comms", "edit"))):
     task = await get_scoped("tasks", tid, user, "Task")
-    return await task_ops.complete(task, user, await offline.when(body.captured_at if body else None, "task_done"))
+    return await task_ops.complete(task, user, await offline.when(body.captured_at if body else None, "task_done"),
+                                   body.remarks if body else None)
 
 
 class InboundIn(BaseModel):

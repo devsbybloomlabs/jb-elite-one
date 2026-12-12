@@ -7,10 +7,11 @@ Times kept for the score card: `started_at` (first move to in progress), `hold_s
 
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 
-from app.core import audit, offline
+from app.core import audit, files, offline
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import can, require, scope_filter
@@ -20,6 +21,8 @@ from app.modules.common import actor, get_scoped, out
 router = APIRouter(prefix="/comms/tasks", tags=["comms"])
 
 ACTIVE = ["open", "in_progress", "on_hold"]
+MAX_FILES = 6           # P23: photos and documents on one task
+MAX_REQUIREMENTS = 15   # P23: the task's checklist (SOP: "view its details and requirements")
 STATUSES = ACTIVE + ["done", "abandoned"]
 LABELS = {"open": "Not started", "in_progress": "In progress", "on_hold": "On hold", "done": "Completed",
           "abandoned": "Abandoned", "late": "Late"}
@@ -35,11 +38,44 @@ class TaskIn(BaseModel):
     priority: str = Field("normal", pattern="^(low|normal|high)$")
     status: str = Field("open", pattern="^(open|in_progress)$")
     captured_at: datetime | None = None  # P20: when it was written, if it waited offline (the outbox stamps it)
+    requirements: list[str] = Field([], max_length=MAX_REQUIREMENTS)  # P23: lines to tick before it can be done
+    needs_photo: bool = False  # P23: done only with a photo attached
 
     @field_validator("title", mode="before")
     @classmethod
     def _strip(cls, v):
         return v.strip() if isinstance(v, str) else v
+
+    @field_validator("requirements", mode="before")
+    @classmethod
+    def _reqs(cls, v):
+        return _clean_reqs(v)
+
+
+def _clean_reqs(v):
+    if not isinstance(v, list):
+        return v
+    lines = [str(x).strip()[:200] for x in v if str(x or "").strip()]
+    return list(dict.fromkeys(lines))
+
+
+def _req_rows(lines: list[str], old: list[dict] | None = None) -> list[dict]:
+    """Checklist rows; a line that was already there keeps its tick."""
+    prev = {r["text"]: r for r in old or []}
+    return [prev.get(t) or {"id": new_id("req"), "text": t, "done": False, "done_at": None, "done_by": None} for t in lines]
+
+
+def missing_for_done(task: dict) -> list[str]:
+    """What a task still needs before it can be completed (P23: requirements ticked, a photo when asked)."""
+    left = [r["text"] for r in task.get("requirements") or [] if not r.get("done")]
+    miss = [f"tick {len(left)} requirement{'s' if len(left) != 1 else ''} ({'; '.join(left[:3])}{'...' if len(left) > 3 else ''})"] if left else []
+    if task.get("needs_photo") and not any((f.get("content_type") or "").startswith("image/") for f in task.get("files") or []):
+        miss.append("attach a photo")
+    return miss
+
+
+def _history(user: dict, at, status: str | None, remarks: str | None) -> dict:
+    return {"at": at, "by": actor(user), "status": status, "remarks": (remarks or "").strip() or None}
 
 
 async def _assignee(assignee_id: str | None, user: dict) -> dict:
@@ -73,7 +109,8 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
            "customer_code": (cust or {}).get("code"), "department": (user.get("department") or "").lower() or None,
            "assigned_to": assignee, "priority": body.priority, "status": body.status, "start_at": body.start_at,
            "due_at": body.due_at, "company_id": company_id, "created_by": actor(user), "created_at": t, "updated_at": occ.received_at,
-           "started_at": t if body.status == "in_progress" else None, "hold_seconds": 0, **occ.sets()}
+           "started_at": t if body.status == "in_progress" else None, "hold_seconds": 0, **occ.sets(),
+           "requirements": _req_rows(body.requirements), "needs_photo": body.needs_photo, "files": [], "history": []}
     await db.tasks.insert_one(doc)
     await audit.log(user, "task.created", "task", doc["_id"], company_id=company_id)
     if assignee["id"] != user["_id"]:
@@ -87,10 +124,12 @@ async def create_task(body: TaskIn, user: dict = Depends(require("comms", "creat
 class StatusIn(BaseModel):
     status: str = Field(..., pattern="^(open|in_progress|on_hold|done|abandoned)$")
     captured_at: datetime | None = None  # P20: when it was done, if it waited offline
+    remarks: str | None = Field(None, max_length=2000)  # P23 SOP: "enter remarks or notes when necessary"
 
 
 class DoneIn(BaseModel):
     captured_at: datetime | None = None
+    remarks: str | None = Field(None, max_length=2000)
 
 
 def _aware_dt(d: datetime) -> datetime:
@@ -119,7 +158,7 @@ async def _late_done(task: dict, user: dict, occ, why: str) -> dict:
             "offline": note["offline"]}
 
 
-async def complete(task: dict, user: dict, occ) -> dict:
+async def complete(task: dict, user: dict, occ, remarks: str | None = None) -> dict:
     """Mark a task done at `occ.at`. Shared by `/status` (done) and `/{tid}/done`. An offline write for a task that is
     already done keeps whichever was first and notes the other (200 with `conflict`); online keeps the plain 409."""
     tid, t = task["_id"], _not_before_created(task, occ.at)
@@ -135,9 +174,13 @@ async def complete(task: dict, user: dict, occ) -> dict:
             return {**out(await db.tasks.find_one({"_id": tid})), "conflict": "Someone else had already finished this task, "
                     "but your tick happened first, so your time was kept."}
         return await _late_done(task, user, occ, f"it was already {LABELS[task['status']].lower()}")
+    miss = missing_for_done(task)
+    if miss:  # P23: the SOP marks a task completed "once all requirements are fulfilled"
+        raise HTTPException(422, f"Before completing this task, {' and '.join(miss)}.")
     sets = {"status": "done", "done_at": t, "done_by": actor(user), "updated_at": occ.received_at,
             "started_at": task.get("started_at") or t, **occ.sets(), **({"received_at": occ.received_at} if occ.stamp() else {})}
-    res = await db.tasks.update_one({"_id": tid, "status": {"$in": ACTIVE}}, {"$set": sets})
+    res = await db.tasks.update_one({"_id": tid, "status": {"$in": ACTIVE}},
+                                    {"$set": sets, "$push": {"history": _history(user, t, "done", remarks)}})
     if not res.modified_count:
         fresh = await db.tasks.find_one({"_id": tid}) or task
         if occ.offline:
@@ -145,8 +188,11 @@ async def complete(task: dict, user: dict, occ) -> dict:
         raise HTTPException(409, "Task is already done")
     await audit.log(user, "task.done", "task", tid, company_id=task.get("company_id"))
     cust = await db.customers.find_one({"code": task["customer_code"]}, {"code": 1, "name": 1}) if task.get("customer_code") else None
+    # P23: the completed post carries the remarks and the task's photos, so the feed shows the proof
+    photos = [f for f in task.get("files") or [] if (f.get("content_type") or "").startswith("image/")][:6]
     await activity.post("task", user=user, module="comms", company_id=task.get("company_id"),
                         title=f"Completed: {task['title']}", customer=cust, at=t, offline=occ.stamp(),
+                        body=(remarks or "").strip() or None, attachments=photos,
                         refs=[{"type": "task", "id": tid, "label": task["title"], "link": "/comms/tasks"}],
                         key=f"task_done:{tid}")
     await offline.review(occ, user, module="comms", entity="task", entity_id=tid,
@@ -161,7 +207,7 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
     await _may_change(task, user)
     occ = await offline.when(body.captured_at, f"task_{body.status}")
     if body.status == "done":
-        return await complete(task, user, occ)
+        return await complete(task, user, occ, body.remarks)
     if task["status"] in ("done", "abandoned"):
         raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
     if body.status == task["status"]:
@@ -179,7 +225,9 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
         sets["started_at"] = t
     if body.status == "abandoned":
         sets.update(abandoned_at=t, abandoned_by=actor(user))
-    res = await db.tasks.update_one({"_id": tid, "status": task["status"]}, {"$set": sets, **({"$inc": inc} if inc else {})})
+    res = await db.tasks.update_one({"_id": tid, "status": task["status"]},
+                                    {"$set": sets, "$push": {"history": _history(user, t, body.status, body.remarks)},
+                                     **({"$inc": inc} if inc else {})})
     if not res.modified_count:
         raise HTTPException(409, "The task changed meanwhile; reload it")
     await audit.log(user, f"task.{body.status}", "task", tid, company_id=task.get("company_id"))
@@ -271,11 +319,18 @@ class TaskEdit(BaseModel):
     start_at: datetime | None = None
     due_at: datetime | None = None
     priority: str | None = Field(None, pattern="^(low|normal|high)$")
+    requirements: list[str] | None = Field(None, max_length=MAX_REQUIREMENTS)
+    needs_photo: bool | None = None
 
     @field_validator("title", mode="before")
     @classmethod
     def _strip(cls, v):
         return v.strip() if isinstance(v, str) else v
+
+    @field_validator("requirements", mode="before")
+    @classmethod
+    def _reqs(cls, v):
+        return _clean_reqs(v)
 
 
 @router.patch("/{tid}")
@@ -302,6 +357,10 @@ async def edit_task(tid: str, body: TaskEdit, user: dict = Depends(require("comm
             sets["customer_code"] = None
     if sent.get("assignee_id"):
         sets["assigned_to"] = await _assignee(sent["assignee_id"], user)
+    if sent.get("requirements") is not None:
+        sets["requirements"] = _req_rows(sent["requirements"], task.get("requirements"))
+    if sent.get("needs_photo") is not None:
+        sets["needs_photo"] = sent["needs_photo"]
     start, due = sets.get("start_at", task.get("start_at")), sets.get("due_at", task.get("due_at"))
     if start and due and _aware_dt(due) < _aware_dt(start):
         raise HTTPException(422, "The due date is before the start")
@@ -321,3 +380,81 @@ async def edit_task(tid: str, body: TaskEdit, user: dict = Depends(require("comm
                                                          "link": "/comms/tasks"}],
                             key=f"task_assigned:{tid}:{new_owner['id']}")
     return await get_task(tid, user)
+
+
+# ---------- P23 SOP step 3: requirements, remarks and attachments ----------
+
+class ReqTick(BaseModel):
+    done: bool = True
+    captured_at: datetime | None = None
+
+
+class RemarksIn(BaseModel):
+    remarks: str = Field(..., min_length=1, max_length=2000)
+    captured_at: datetime | None = None
+
+
+async def _active_mine(tid: str, user: dict) -> dict:
+    task = await get_scoped("tasks", tid, user, "Task")
+    await _may_change(task, user)
+    if task["status"] not in ACTIVE:
+        raise HTTPException(409, f"Task is already {LABELS[task['status']].lower()}")
+    return task
+
+
+@router.post("/{tid}/requirements/{rid}")
+async def tick_requirement(tid: str, rid: str, body: ReqTick, user: dict = Depends(require("comms", "edit"))):
+    task = await _active_mine(tid, user)
+    if not any(r["id"] == rid for r in task.get("requirements") or []):
+        raise HTTPException(404, "Requirement not found")
+    occ = await offline.when(body.captured_at, "task_requirement")
+    await db.tasks.update_one({"_id": tid, "requirements.id": rid}, {"$set": {
+        "requirements.$.done": body.done, "requirements.$.done_at": occ.at if body.done else None,
+        "requirements.$.done_by": actor(user) if body.done else None, "updated_at": now()}})
+    return await get_task(tid, user)
+
+
+@router.post("/{tid}/remarks")
+async def add_remarks(tid: str, body: RemarksIn, user: dict = Depends(require("comms", "edit"))):
+    """A progress note without a status change (SOP: "enter remarks or notes when necessary", then save)."""
+    task = await _active_mine(tid, user)
+    occ = await offline.when(body.captured_at, "task_remarks")
+    await db.tasks.update_one({"_id": tid}, {"$push": {"history": _history(user, occ.at, None, body.remarks)},
+                                            "$set": {"updated_at": now()}})
+    await audit.log(user, "task.remarks", "task", tid, company_id=task.get("company_id"))
+    return await get_task(tid, user)
+
+
+@router.post("/{tid}/files")
+async def add_files(tid: str, files_in: list[UploadFile] = File(..., alias="files"), user: dict = Depends(require("comms", "edit"))):
+    """Photos and documents on a task (SOP: "attach supporting photos, or documents if required")."""
+    task = await _active_mine(tid, user)
+    have = len(task.get("files") or [])
+    if have + len(files_in) > MAX_FILES:
+        raise HTTPException(422, f"A task holds at most {MAX_FILES} files ({have} attached)")
+    refs = [await files.save(f, user=user, module="comms", entity="task", entity_id=tid, kind="task_file",
+                             company_id=task.get("company_id")) for f in files_in]
+    for r in refs:
+        r["by"], r["at"] = actor(user), now()
+    await db.tasks.update_one({"_id": tid}, {"$push": {"files": {"$each": refs}}, "$set": {"updated_at": now()}})
+    await audit.log(user, "task.files_added", "task", tid, company_id=task.get("company_id"), after={"n": len(refs)})
+    return await get_task(tid, user)
+
+
+@router.delete("/{tid}/files/{fid}")
+async def remove_file(tid: str, fid: str, user: dict = Depends(require("comms", "edit"))):
+    task = await _active_mine(tid, user)
+    if not any(f["id"] == fid for f in task.get("files") or []):
+        raise HTTPException(404, "File not found")
+    await db.tasks.update_one({"_id": tid}, {"$pull": {"files": {"id": fid}}, "$set": {"updated_at": now()}})
+    return await get_task(tid, user)
+
+
+@router.get("/{tid}/files/{fid}")
+async def task_file(tid: str, fid: str, user: dict = Depends(require("comms"))):
+    task = await get_scoped("tasks", tid, user, "Task")
+    ref = next((f for f in task.get("files") or [] if f["id"] == fid), None)
+    if not ref:
+        raise HTTPException(404, "File not found")
+    return Response(await files.read(fid), media_type=ref.get("content_type") or "application/octet-stream",
+                    headers={"Content-Disposition": f'inline; filename="{ref.get("name") or "file"}"'})
