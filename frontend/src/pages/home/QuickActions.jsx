@@ -4,7 +4,7 @@
  * what was created and links to it. Nothing navigates unless the person taps that link.
  */
 import { useCallback, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
@@ -53,6 +53,7 @@ export function useQuickActions({ templates = [], onTemplate, onChanged }) {
           ))}
           {!templates.length && <li className="py-4 text-[14px] text-white/60">No templates yet.</li>}
         </ul>
+        <Link to="/templates" onClick={() => setKind(null)} className="mb-2 inline-block min-h-11 py-2 text-[14px] font-semibold text-jb-soft hover:underline">All templates, with search and recently used</Link>
       </AdaptiveSheet>
     </>
   );

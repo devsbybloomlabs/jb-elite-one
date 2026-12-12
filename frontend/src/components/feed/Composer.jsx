@@ -13,6 +13,7 @@ import { postLabel, postLocal } from "@/components/feed/PendingPost";
 import { sendOrQueue } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import NativeSelect from "@/components/ui/NativeSelect";
+import { missingLine, templateMissing } from "@/components/feed/templateCheck";
 
 const AUDIENCE = [
   { value: "everyone", label: "Everyone in my company" },
@@ -64,14 +65,18 @@ function CompanyPicker({ value, onChange }) {
   );
 }
 
-function TemplateFields({ template, answers, setAnswers }) {
+function TemplateFields({ template, answers, setAnswers, photoCount = 0 }) {
   const set = (k, v) => setAnswers((a) => ({ ...a, [k]: v }));
   return (
     <div className="grid gap-4">
       {template.fields.filter((f) => f.type !== "company").map((f) => (
         <fieldset key={f.key}>
-          <legend className="mb-1.5 text-[13px] text-white/55">{f.label}</legend>
-          {f.type === "checkbox_group" ? (
+          <legend className="mb-1.5 text-[13px] text-white/55">{f.label}{(f.required || f.type === "photo") && <span className="text-white/40"> (required)</span>}</legend>
+          {f.type === "photo" ? (
+            <p className={`text-[14px] ${photoCount >= (f.min || 1) ? "text-white/70" : "text-amber-300"}`}>
+              {photoCount}/{f.min || 1} photo{(f.min || 1) === 1 ? "" : "s"} added. Use Photo below to add {f.min > 1 ? "them" : "one"}.
+            </p>
+          ) : f.type === "checkbox_group" ? (
             <div className="flex flex-wrap gap-1.5">
               {f.options.map((o) => {
                 const on = (answers[f.key] || []).includes(o.tag);
@@ -139,10 +144,12 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
 
   const companyMissing = !!template?.fields.some((f) => f.type === "company" && f.required) && !company;
   const hasContent = body.trim() || photos.length || Object.values(answers).some((v) => (Array.isArray(v) ? v.length : String(v || "").trim()));
+  const missing = templateMissing(template, { answers, company, photos });
 
   const submit = async (e) => {
     e.preventDefault();
     if (!hasContent || companyMissing) return;
+    if (missing.length) { toast.error(missingLine(missing)); return; }
     setBusy(true);
     try {
       const fd = new FormData();
@@ -214,7 +221,8 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
             <CompanyPicker value={company} onChange={setCompany} />
           )}
           {companyMissing && <p className="-mt-2 text-[13px] text-amber-300" role="status">Pick a company to post this report.</p>}
-          {template && <TemplateFields template={template} answers={answers} setAnswers={setAnswers} />}
+          {template && <TemplateFields template={template} answers={answers} setAnswers={setAnswers} photoCount={photos.filter((p) => (p.type || "").startsWith("image/")).length} />}
+          {template && missing.length > 0 && !companyMissing && <p className="text-[13px] text-amber-300" role="status" data-testid="template-missing">{missingLine(missing)}</p>}
         </div>
       )}
 
@@ -261,7 +269,7 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
           <NativeSelect variant="pill" id="composer-audience" value={audience} onChange={(e) => setAudience(e.target.value)}>
             {AUDIENCE.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
           </NativeSelect>
-          <button type="submit" disabled={busy || !hasContent || companyMissing}
+          <button type="submit" disabled={busy || !hasContent || companyMissing || missing.length > 0}
                   className="rounded-full bg-jb px-5 py-2 text-[15px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-40">
             {busy ? "Posting" : "Post"}
           </button>
