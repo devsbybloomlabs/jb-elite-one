@@ -12,14 +12,14 @@ import { sendOrQueue } from "@/lib/offline";
 import { useApi, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader, Select } from "@/components/ui";
-import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import DataTable from "@/components/ui/DataTable";
-import { CustomerPicker, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
+import { CustomerPicker, FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
 import InfoTip from "@/components/ui/InfoTip";
 import StarBorder from "@/components/ui/motion/StarBorder";
 import FuseButton from "@/components/ui/motion/FuseButton";
 import StatusMark from "@/components/ui/motion/StatusMark";
 import { taskMark } from "@/lib/taskMark";
+import TaskSheet, { RequirementsFields } from "@/pages/comms/TaskSheet";
 
 const STATUS_OPTS = [
   { value: "open", label: "Not started" }, { value: "in_progress", label: "In progress" }, { value: "on_hold", label: "On hold" },
@@ -30,9 +30,6 @@ const ACTIVE = ["open", "in_progress", "on_hold"];
 const hrs = (h) => (h == null || h < 0 ? "–" : h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h} h` : `${Math.round(h / 24)} d`);
 /** "sales" -> "Sales", "after_sales" -> "After sales" (department and other stored keys shown as words). */
 const words = (s) => { const t = label(s); return t ? t[0].toUpperCase() + t.slice(1) : "-"; };
-const PRIORITY_OPTS = [{ value: "low", label: "Low" }, { value: "normal", label: "Normal" }, { value: "high", label: "High" }];
-/** datetime-local value from an ISO time (local clock), and back. */
-const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 function Donut({ value }) {
   const v = Math.max(0, Math.min(100, value || 0));
@@ -100,7 +97,8 @@ function ScoreCard({ mine }) {
 
 /** `onSaved(task)` replaces the default "Task added" toast and `onDone` (Home shows its own toast with a link). */
 export function NewTask({ open, onOpenChange, onDone, onSaved }) {
-  const [f, setF] = useState({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" });
+  const empty = { title: "", note: "", customer_code: "", due: "", start: "", status: "open", requirements: "", needs_photo: false };
+  const [f, setF] = useState(empty);
   const [run, busy] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
@@ -108,10 +106,11 @@ export function NewTask({ open, onOpenChange, onDone, onSaved }) {
     const r = await run("save", () => sendOrQueue({ label: `New task: ${f.title}`, path: "/comms/tasks", kind: "task_new", local: { title: f.title }, form: {
       title: f.title, note: f.note || null, customer_code: f.customer_code || null, status: f.status,
       due_at: f.due ? new Date(f.due).toISOString() : null, start_at: f.start ? new Date(f.start).toISOString() : null,
+      requirements: f.requirements.split("\n").map((x) => x.trim()).filter(Boolean), needs_photo: f.needs_photo,
     } }));
     if (r?.queued) toast.message("Saved on this device. The task will be added with this time when you are back online.");
     else if (r && !onSaved) toast.success("Task added");
-    if (r) { onOpenChange(false); setF({ title: "", note: "", customer_code: "", due: "", start: "", status: "open" }); if (onSaved && !r.queued) onSaved(r.data); else onDone?.(); }
+    if (r) { onOpenChange(false); setF(empty); if (onSaved && !r.queued) onSaved(r.data); else onDone?.(); }
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title="New task" busy={busy === "save"} onSubmit={submit}>
@@ -123,67 +122,8 @@ export function NewTask({ open, onOpenChange, onDone, onSaved }) {
       </div>
       <CustomerPicker value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c.code })} />
       <TextArea label="Note (optional)" value={f.note} onChange={set("note")} />
+      <RequirementsFields f={f} setF={setF} />
     </FormDialog>
-  );
-}
-
-/** SALES-19: any task opens here (manual ones have no message or visit behind them); active ones can be edited. */
-function TaskSheet({ id, onClose, onChanged }) {
-  const [t, setT] = useState(null);
-  const [f, setF] = useState(null);
-  const [err, setErr] = useState(null);
-  const [run, busy] = useAction();
-  useEffect(() => {
-    let live = true;
-    setT(null); setErr(null);
-    if (id) api.get(`/comms/tasks/${id}`).then((r) => live && (setT(r.data), setF({ title: r.data.title || "", note: r.data.note || "",
-      customer_code: r.data.customer_code || "", priority: r.data.priority || "normal", start: toLocalInput(r.data.start_at), due: toLocalInput(r.data.due_at) })))
-      .catch((e) => live && setErr(e?.response?.data?.detail || "This task could not be opened."));
-    return () => { live = false; };
-  }, [id]);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const save = async () => {
-    const r = await run("edit", () => api.patch(`/comms/tasks/${id}`, {
-      title: f.title, note: f.note || null, customer_code: f.customer_code || "", priority: f.priority,
-      start_at: f.start ? new Date(f.start).toISOString() : null, due_at: f.due ? new Date(f.due).toISOString() : null,
-    }), "Task saved");
-    if (r) { onChanged(); onClose(); }
-  };
-  if (!id) return null;
-  if (t?.can_edit && f) {
-    return (
-      <FormDialog open onOpenChange={(o) => !o && onClose()} title="Task" busy={busy === "edit"} onSubmit={save} submitLabel="Save changes"
-        description={`${t.status_label} · owner ${t.assigned_to?.name || "-"}${t.created_at ? ` · added ${fmtDateTime(t.created_at)}` : ""}`}>
-        <Input label="Task" required value={f.title} onChange={set("title")} />
-        <Select label="Priority" value={f.priority} onChange={set("priority")} options={PRIORITY_OPTS} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Input label="Start (optional)" type="datetime-local" value={f.start} onChange={set("start")} />
-          <Input label="Due (optional)" type="datetime-local" value={f.due} onChange={set("due")} />
-        </div>
-        <CustomerPicker value={f.customer_code} onChange={(c) => setF({ ...f, customer_code: c?.code || "" })} />
-        <TextArea label="Note (optional)" value={f.note} onChange={set("note")} />
-      </FormDialog>
-    );
-  }
-  return (
-    <AdaptiveSheet open onOpenChange={(o) => !o && onClose()} title={t?.title || "Task"}
-      description={err || (t ? `${t.status_label} · owner ${t.assigned_to?.name || "-"}` : "Loading…")}>
-      {t && (
-        <div className="space-y-4">
-          <KeyVals items={[
-            ["Status", <Status value={t.status_label} />],
-            ["Priority", words(t.priority)],
-            ["Department", words(t.department)],
-            ["Customer", t.customer_name || t.customer_code || "-"],
-            ["Start", t.start_at ? fmtDateTime(t.start_at) : "-"],
-            ["Due", t.due_at ? fmtDateTime(t.due_at) : "-"],
-            ["Added", t.created_at ? fmtDateTime(t.created_at) : "-"],
-            ...(t.done_at ? [["Completed", fmtDateTime(t.done_at)]] : []),
-          ]} />
-          {t.note && <p className="whitespace-pre-wrap text-sm text-white/75">{t.note}</p>}
-        </div>
-      )}
-    </AdaptiveSheet>
   );
 }
 
