@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 
 from conftest import BASE
-from p1_helpers import ok
+from p1_helpers import h, ok
 from test_hr import MONGO, new_person
 
 
@@ -116,3 +116,29 @@ def test_end_of_day_check_lists_what_is_left():
     keys = {i["key"]: i for i in eod["items"]}
     assert keys["itinerary"]["ok"] and keys["stories"]["ok"] and keys["reports"]["ok"]
     assert keys["stories"]["count"] == 1 and keys["reports"]["count"] == 1
+
+
+def test_day_check_rows_gaps_timeline_and_access():
+    from test_attendance_capture import GEO, clock
+    emp, rep = new_person(roles=("sales_rep",))
+    d = ok(requests.get(f"{BASE}/itinerary", headers=rep))["today"]
+    # clocks in before planning: both show as gaps
+    ok(clock(rep, **GEO))
+    ok(requests.post(f"{BASE}/itinerary", headers=rep, json={"date": d, "title": "Plant visit prep"}))
+    ok(requests.post(f"{BASE}/itinerary/days/{d}/submit", headers=rep, json={}))
+    hr = h("hr")
+    dc = ok(requests.get(f"{BASE}/itinerary/day-check", headers=hr))
+    me = next(r for r in dc["rows"] if r["user_id"] == emp["user_id"])
+    assert me["clock_in"]["photo"] and me["itinerary"]["items"] == 1
+    assert "Itinerary submitted after clocking in" in me["gaps"] and "No story or report" in me["gaps"]
+    ok(requests.post(f"{BASE}/activity/stories", headers=rep, data={"body": "Prepared the plant visit #Prep"}))
+    me = next(r for r in ok(requests.get(f"{BASE}/itinerary/day-check", headers=hr))["rows"] if r["user_id"] == emp["user_id"])
+    assert me["stories"] == 1 and "No story or report" not in me["gaps"]
+    tl = ok(requests.get(f"{BASE}/itinerary/day-check/{emp['user_id']}", headers=hr))
+    kinds = [e["kind"] for e in tl["events"]]
+    assert kinds.index("clock") < kinds.index("plan") and "story" in kinds
+    # a plain staff member cannot open it, but can read their own day
+    assert requests.get(f"{BASE}/itinerary/day-check", headers=rep).status_code == 403
+    assert requests.get(f"{BASE}/itinerary/day-check/{emp['user_id']}", headers=rep).status_code == 200
+    _, other = new_person()
+    assert requests.get(f"{BASE}/itinerary/day-check/{emp['user_id']}", headers=other).status_code == 403

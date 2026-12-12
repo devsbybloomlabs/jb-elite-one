@@ -267,3 +267,131 @@ async def ensure_indexes():
     await db.itinerary.create_index([("user_id", 1), ("date", 1)])
     await db.itinerary.create_index([("company_id", 1), ("date", 1)])
     await db.itinerary_days.create_index([("date", 1), ("company_id", 1)])
+
+
+# ---------- P23 managers' Day check (did each person's day follow the SOP?) ----------
+
+async def _day_check_scope(user: dict) -> dict | None:
+    """HR sees everyone in their companies; a sales, field or service manager sees their own department. Others: no."""
+    if await can(user, "hr", "view"):
+        return {}
+    if any([await can(user, m, "approve") for m in ("field", "service", "sales")]):
+        return {"department": user.get("department") or "__none__"}
+    return None
+
+
+@router.get("/day-check")
+async def day_check(user: dict = Depends(current_user), day: date | None = Query(None, alias="date"),
+                    department: str | None = None):
+    """One row per person for a day: itinerary submitted (and when, against the clock-in), clocked in and out with
+    place and photo, stories, reports, task and deal updates, what was open at clock-out, and the gaps against the SOP."""
+    scope = await _day_check_scope(user)
+    if scope is None:
+        raise HTTPException(403, "Only HR and team managers can open the Day check")
+    from app.modules.hr.rules import capture_rule  # late imports: hr and activity import this module's neighbours
+    d = day or local_today()
+    start, end = svc.day_bounds(d)
+    q: dict = {"kind": {"$ne": "customer"}, "active": {"$ne": False}, **scope}
+    if department and not scope:
+        q["department"] = department
+    companies = [c for c in user.get("company_ids") or [] if c != "*"]
+    if companies and "*" not in (user.get("company_ids") or []):
+        q["company_ids"] = {"$in": companies}
+    people = await db.users.find(q, {"name": 1, "department": 1, "role_ids": 1}).sort("name", 1).to_list(500)
+    ids = [p["_id"] for p in people]
+    emps = {e["user_id"]: e["_id"] async for e in db.employees.find({"user_id": {"$in": ids}}, {"user_id": 1})}
+    people = [p for p in people if p["_id"] in emps]  # the SOP is for people who clock in
+    ids = [p["_id"] for p in people]
+    atts = {a["employee_id"]: a async for a in db.attendance.find({"employee_id": {"$in": list(emps.values())}, "date": d.isoformat()})}
+    days = {x["user_id"]: x async for x in db.itinerary_days.find({"user_id": {"$in": ids}, "date": d.isoformat()})}
+    entries: dict[str, list] = {}
+    async for e in db.itinerary.find({"user_id": {"$in": ids}, "date": d.isoformat(), "status": {"$ne": "cancelled"}}, {"user_id": 1, "status": 1}):
+        entries.setdefault(e["user_id"], []).append(e["status"])
+    posts = {(r["_id"]["a"], r["_id"]["r"]): r["n"] async for r in db.activity.aggregate([
+        {"$match": {"actor.id": {"$in": ids}, "kind": "story", "at": {"$gte": start, "$lt": end}}},
+        {"$group": {"_id": {"a": "$actor.id", "r": {"$cond": [{"$ifNull": ["$report", False]}, 1, 0]}}, "n": {"$sum": 1}}}])}
+    tasks = {r["_id"]: r["n"] async for r in db.tasks.aggregate([
+        {"$match": {"assigned_to.id": {"$in": ids}, "updated_at": {"$gte": start, "$lt": end}}},
+        {"$group": {"_id": "$assigned_to.id", "n": {"$sum": 1}}}])}
+    deals = {r["_id"]: r["n"] async for r in db.opportunities.aggregate([
+        {"$match": {"owner.id": {"$in": ids}, "updated_at": {"$gte": start, "$lt": end}}},
+        {"$group": {"_id": "$owner.id", "n": {"$sum": 1}}}])}
+    photo_roles = set((await capture_rule())["photo_required_roles"])
+    rows = []
+    for p in people:
+        a = atts.get(emps[p["_id"]]) or {}
+        plan = days.get(p["_id"])
+        sub = plan.get("submitted_at") if plan else None
+        tin, tout = a.get("time_in"), a.get("time_out")
+        st = entries.get(p["_id"], [])
+        stories, reports = posts.get((p["_id"], 0), 0), posts.get((p["_id"], 1), 0)
+        field_role = bool(set(p.get("role_ids") or []) & photo_roles)
+        gaps = []
+        if a.get("status") == "leave":
+            gaps = []
+        else:
+            if not sub:
+                gaps.append("No itinerary submitted")
+            elif tin and sub.replace(tzinfo=None) > tin.replace(tzinfo=None):
+                gaps.append("Itinerary submitted after clocking in")
+            if not tin:
+                gaps.append("Not clocked in")
+            elif field_role and not a.get("clock_in_photo"):
+                gaps.append("No clock-in photo")
+            if tin and not stories and not reports:
+                gaps.append("No story or report")
+            if tin and not tout:
+                gaps.append("Not clocked out" if d < local_today() else "Still clocked in")
+            if tout and (a.get("clock_out_eod") or {}).get("open"):
+                gaps.append("Clocked out with open items")
+        geo_in, geo_out = a.get("clock_in_geo") or {}, a.get("clock_out_geo") or {}
+        rows.append({"user_id": p["_id"], "name": p.get("name"), "department": p.get("department"), "on_leave": a.get("status") == "leave",
+                     "attendance_id": a.get("_id"),
+                     "itinerary": {"submitted_at": sub, "items": len(st), "open": st.count("planned"),
+                                   "changed_after": (plan or {}).get("updated_after_submit", 0)},
+                     "clock_in": {"at": tin, "place": geo_in.get("place"), "photo": bool(a.get("clock_in_photo")),
+                                  "flags": a.get("clock_in_flags") or []} if tin else None,
+                     "clock_out": {"at": tout, "place": geo_out.get("place"), "photo": bool(a.get("clock_out_photo")),
+                                   "open": (a.get("clock_out_eod") or {}).get("open") or [], "flags": a.get("clock_out_flags") or []} if tout else None,
+                     "stories": stories, "reports": reports, "tasks_updated": tasks.get(p["_id"], 0),
+                     "deals_updated": deals.get(p["_id"], 0), "gaps": gaps})
+    rows.sort(key=lambda r: (-len(r["gaps"]), (r["name"] or "").lower()))
+    return {"date": d.isoformat(), "scope": "department" if scope else "company", "rows": rows,
+            "counts": {"people": len(rows), "followed": sum(1 for r in rows if not r["gaps"] and not r["on_leave"]),
+                       "with_gaps": sum(1 for r in rows if r["gaps"])}}
+
+
+@router.get("/day-check/{uid}")
+async def day_timeline(uid: str, user: dict = Depends(current_user), day: date | None = Query(None, alias="date")):
+    """One person's day in order: plan submitted, itinerary changes and ticks, clock in and out, posts."""
+    scope = await _day_check_scope(user)
+    if scope is None and uid != user["_id"]:
+        raise HTTPException(403, "Only HR and team managers can open someone's day")
+    person = await db.users.find_one({"_id": uid, **(scope or {})}, {"name": 1, "department": 1})
+    if not person:
+        raise HTTPException(404, "Person not found")
+    d = day or local_today()
+    start, end = svc.day_bounds(d)
+    ev: list[dict] = []
+    plan = await svc.day_doc(uid, d)
+    if plan and plan.get("submitted_at"):
+        ev.append({"at": plan["submitted_at"], "kind": "plan", "text": f"Submitted the itinerary ({plan.get('items_at_submit', 0)} items)"})
+    async for e in db.itinerary.find({"user_id": uid, "date": d.isoformat()}):
+        if e.get("done_at"):
+            ev.append({"at": e["done_at"], "kind": "plan", "text": f"Ticked {e['title']}"})
+        for h in e.get("history") or []:
+            ev.append({"at": h["at"], "kind": "plan", "text": h["what"]})
+    emp = await db.employees.find_one({"user_id": uid}, {"_id": 1})
+    a = await db.attendance.find_one({"employee_id": emp["_id"], "date": d.isoformat()}) if emp else None
+    for k, label in (("in", "Clocked in"), ("out", "Clocked out")):
+        t = (a or {}).get(f"time_{k}")
+        if t:
+            place = ((a or {}).get(f"clock_{k}_geo") or {}).get("place")
+            ev.append({"at": t, "kind": "clock", "text": f"{label}{f', {place}' if place else ''}",
+                       "photo": bool((a or {}).get(f"clock_{k}_photo")), "attendance_id": a["_id"], "which": k})
+    async for p in db.activity.find({"actor.id": uid, "at": {"$gte": start, "$lt": end}, "kind": {"$ne": "clock"}}).sort("at", 1).limit(200):
+        text = p.get("title") or ((p.get("report") or {}).get("label") and f"Filed {p['report']['label']}") or (p.get("body") or "")[:120] or "Posted"
+        ev.append({"at": p["at"], "kind": p["kind"], "text": text, "post_id": p["_id"], "customer": p.get("customer_name"),
+                   "place": (p.get("geo") or {}).get("place")})
+    ev.sort(key=lambda x: x["at"].replace(tzinfo=None) if hasattr(x["at"], "replace") else x["at"])
+    return {"date": d.isoformat(), "person": {"id": uid, "name": person.get("name"), "department": person.get("department")}, "events": ev}
