@@ -81,3 +81,15 @@ def test_sec_b2_7_presence_and_day_check_stay_inside_the_callers_companies():
 def test_flow2_12_day_check_flag_on_auth_me():
     assert requests.get(f"{BASE}/auth/me", headers=headers_for("salesmgr@jbelite.demo")).json()["user"]["day_check"] is True
     assert requests.get(f"{BASE}/auth/me", headers=headers_for("rep.ph@jbelite.demo")).json()["user"]["day_check"] is False
+
+
+def test_sec_b2_8_review_edits_keep_recipient_tool_and_ids():
+    import pytest
+    from fastapi import HTTPException
+    from app.modules.ai.router import _final
+    p = {"to": "ap@customer.example", "body": "Reminder", "tool": "reschedule", "input": {"day": "Mon"}, "po_number": "PO-1"}
+    f = _final(p, {"to": "x@evil.example", "body": "Edited", "tool": "delete_all", "input": {}, "po_number": "PO-9"})
+    assert f == {**p, "body": "Edited"}
+    assert _final(p, None) == p
+    with pytest.raises(HTTPException):
+        _final(p, "not a dict")

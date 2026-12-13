@@ -70,6 +70,24 @@ async def review_one(rid: str, user: dict = Depends(current_user)):
     return await _shape(item)
 
 
+# P25 (SEC-B2-8): a reviewer may correct what the AI proposed (lines, wording, a category), never who or what it acts
+# on: the recipient, the tool, the record ids and the company stay as proposed.
+PINNED = {"to", "cc", "bcc", "tool", "input", "id", "company_id", "customer_code", "supplier_id", "po_id", "po_number",
+          "order_id", "so_id", "so_number", "shipment_id", "invoice_id", "message_id", "ticket_id", "user_id", "employee_id"}
+
+
+def _final(proposed, edited):
+    if edited is None:
+        return proposed
+    if isinstance(proposed, dict):
+        if not isinstance(edited, dict):
+            raise HTTPException(422, "The edit must keep the shape of the proposal")
+        return {**proposed, **{k: v for k, v in edited.items() if k not in PINNED}}
+    if proposed is not None and type(edited) is not type(proposed):
+        raise HTTPException(422, "The edit must keep the shape of the proposal")
+    return edited
+
+
 class ResolveIn(BaseModel):
     approve: bool
     comment: str | None = None
@@ -88,7 +106,7 @@ async def resolve(rid: str, body: ResolveIn, user: dict = Depends(current_user))
     if not allowed or ("super_admin" not in user.get("role_ids", []) and not _covers(user, item)):
         raise HTTPException(403, "Not assigned to you")
     update = {"status": "approved" if body.approve else "rejected", "resolved_by": user["_id"], "resolved_at": now(),
-              "comment": body.comment, "final": body.edited if body.edited is not None else item["proposed"]}
+              "comment": body.comment, "final": _final(item.get("proposed"), body.edited)}
     claimed = await db.ai_reviews.update_one({"_id": rid, "status": "open"}, {"$set": update})
     if not claimed.modified_count:
         raise HTTPException(409, "Already resolved")
