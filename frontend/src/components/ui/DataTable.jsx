@@ -10,6 +10,7 @@ import PageLoad from "@/components/ui/motion/PageLoad";
 import InfoTip from "@/components/ui/InfoTip";
 import { useListPop } from "@/components/ui/motion/AnimatedList";
 import { SkeletonRows } from "@/components/ui/Skeleton";
+import { useMedia } from "@/lib/useMedia";
 
 /** Short values (money, counts, dates, codes) never wrap in a cell; long text still does. */
 const SHORT = /^[\w$₱€£+\-–.,:/#%() ]{1,26}$/;
@@ -21,19 +22,7 @@ function cellClass(c, r) {
 }
 
 /** True on a phone-width screen (under 768 px), kept live. Tables become stacked cards there, so nothing scrolls sideways. */
-function usePhone() {
-  const q = "(max-width: 767.98px)";
-  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia?.(q);
-    if (!m) return undefined;
-    const on = () => setPhone(m.matches);
-    on();
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return phone;
-}
+const usePhone = () => useMedia("(max-width: 767.98px)");
 
 /** One row as a card: the first column is the title, the labelled columns are label and value pairs, and a column
  * without a label (the row's actions) sits at the bottom. */
@@ -136,8 +125,8 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
           <tbody>
             {shown?.map((r) => (
               <tr key={r[rowKey]} onClick={onRowClick ? () => onRowClick(r) : undefined} style={popOf(r)?.style}
-                  tabIndex={onRowClick ? 0 : undefined}
-                  onKeyDown={onRowClick ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); } : undefined}
+                  tabIndex={onRowClick ? 0 : undefined} role={onRowClick ? "button" : undefined}
+                  onKeyDown={onRowClick ? (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onRowClick(r); } } : undefined}
                   className={`border-b border-white/[0.04] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none" : ""} ${popOf(r)?.className || ""}`}>
                 {columns.map((c) => (
                   <td key={c.key} className={`px-4 py-3 align-middle tabular-nums text-white/80 ${cellClass(c, r)} ${c.className || ""}`}>

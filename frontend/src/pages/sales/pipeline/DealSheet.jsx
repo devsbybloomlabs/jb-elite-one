@@ -12,18 +12,9 @@ import { Status } from "@/components/biz";
 import { Button, Input } from "@/components/ui";
 import NativeSelect from "@/components/ui/NativeSelect";
 import { isClosedStage } from "../deals";
+import { useMedia } from "@/lib/useMedia";
 
-function useWide() {
-  const q = "(min-width: 768px)";
-  const [wide, setWide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const on = () => setWide(m.matches);
-    m.addEventListener?.("change", on);
-    return () => m.removeEventListener?.("change", on);
-  }, []);
-  return wide;
-}
+const useWide = () => useMedia("(min-width: 768px)");
 
 const day = (v) => (v ? fmtDate(v) : null);
 

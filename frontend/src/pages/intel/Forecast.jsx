@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, Download } from "lucide-react";
 import { api } from "@/lib/api";
@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import { Card, Tile, useAction } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
 import { STAGES } from "@/pages/sales/deals";
+import { useMedia } from "@/lib/useMedia";
 
 /** Sales forecast by period and dimension with best / most likely / worst (FCT-01/02/04/07/08, SAL-13). */
 
@@ -50,18 +51,7 @@ export async function download(path, params, filename) {
 }
 
 /** True on a phone-width screen (under the sm breakpoint), where the filters fold away. */
-function useNarrow() {
-  const q = "(max-width: 639.98px)";
-  const [n, setN] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia?.(q);
-    if (!m) return undefined;
-    const on = () => setN(m.matches);
-    m.addEventListener?.("change", on);
-    return () => m.removeEventListener?.("change", on);
-  }, []);
-  return n;
-}
+const useNarrow = () => useMedia("(max-width: 639.98px)");
 
 function Range({ worst, likely, best, target }) {
   const max = Math.max(best, target || 0, 1);

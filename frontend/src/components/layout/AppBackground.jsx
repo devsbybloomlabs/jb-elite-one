@@ -5,26 +5,17 @@
  * pixels, and pause while the tab is hidden or off screen (useCanvasLoop). It sits under the shell (-z-10 inside the
  * shell's isolated stacking context) and never takes a click.
  */
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy } from "react";
 import { useEffects } from "@/lib/effects";
 import { useAuth } from "@/lib/auth";
+import { useMedia } from "@/lib/useMedia";
 
 const DotGrid = lazy(() => import("@/components/ui/motion/DotGrid"));
 const GhostFibers = lazy(() => import("@/components/ui/motion/GhostFibers"));
 
 const LG = "(min-width: 1024px)";
 
-function useLarge() {
-  const [large, setLarge] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(LG).matches);
-  useEffect(() => {
-    const mq = window.matchMedia?.(LG);
-    if (!mq) return undefined;
-    const on = () => setLarge(mq.matches);
-    mq.addEventListener?.("change", on);
-    return () => mq.removeEventListener?.("change", on);
-  }, []);
-  return large;
-}
+const useLarge = () => useMedia(LG);
 
 export default function AppBackground() {
   const { level, background } = useEffects();
