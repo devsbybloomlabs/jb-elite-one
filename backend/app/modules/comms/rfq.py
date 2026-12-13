@@ -84,6 +84,10 @@ async def extract(msg: dict) -> dict | None:
     return {**data, "lines": lines}
 
 
+# P28 (SEC4-4): a drafted quotation reserves stock, so what the AI may draft by itself is capped; bigger asks go to a person.
+MAX_AUTO_LINES, MAX_AUTO_QTY, MAX_AUTO_TOTAL_QTY = 30, 500, 2000
+
+
 async def draft_from_message(msg: dict) -> dict:
     """Run COM-03 for one message. Returns what happened; never raises for business reasons."""
     if msg["sender"].get("type") != "customer":
@@ -115,6 +119,9 @@ async def draft_from_message(msg: dict) -> dict:
         why = f"{len(unmatched)} item(s) not in the catalog: " + ", ".join(str(u["item"]) for u in unmatched)[:200]
     elif fuzzy:
         why = "Some items were matched by description, not SKU"
+    elif len(matched) > MAX_AUTO_LINES or any(int(ln["qty"]) > MAX_AUTO_QTY for ln in matched) \
+            or sum(int(ln["qty"]) for ln in matched) > MAX_AUTO_TOTAL_QTY:
+        why = "The request is larger than the AI may reserve on its own: a person confirms the quantities"
     res = await gateway.decide("draft_quotation", confidence=conf, proposed=proposed, require_review=why,
                                summary=f"Draft quotation for {msg['sender'].get('customer_name')} from email "
                                        f"'{msg.get('subject', '')}'",

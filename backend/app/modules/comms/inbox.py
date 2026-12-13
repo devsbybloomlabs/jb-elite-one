@@ -94,6 +94,10 @@ async def identify(address: str) -> tuple[dict, str]:
 async def ingest(raw: dict, channel: str = "email") -> tuple[dict, bool]:
     """Store one inbound message. Returns (message, is_new); the same external id is never stored twice."""
     sender, company = await identify(raw.get("from_email", ""))
+    if channel == "email" and raw.get("auth_ok") is False and sender.get("type") != "unknown":
+        # P28 (SEC4-4): the mailbox says SPF/DKIM/DMARC did not vouch for this From address: it may be forged, so it is
+        # an unknown sender (a person reads it; no automatic quotation, reservation or reminder).
+        sender, company = {"type": "unknown", "unverified_from": True, "claimed_type": sender.get("type")}, DEFAULT_COMPANY
     t = now()
     doc = {"_id": new_id("msg"), "external_id": f"{channel}:{raw['message_id']}", "channel": channel, "direction": "in",
            "from_email": (raw.get("from_email") or "").lower(), "from_name": raw.get("from_name"),

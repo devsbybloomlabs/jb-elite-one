@@ -22,6 +22,18 @@ _token: dict = {"value": None, "exp": 0.0}
 _UPN = re.compile(r"^[^@/\\?#%\s]+@[^@/\\?#%\s]+$")
 
 
+def sender_authenticated(headers: list | None) -> bool:
+    """P28 (SEC4-4): the mailbox provider's verdict on the From address. True only when an Authentication-Results header
+    shows SPF or DKIM passing and DMARC (when present) not failing; a message with no such header counts as unverified."""
+    verdicts = [(h.get("value") or "").lower() for h in headers or [] if (h.get("name") or "").lower() == "authentication-results"]
+    if not verdicts:
+        return False
+    text = " ".join(verdicts)
+    if "dmarc=fail" in text or "dmarc=softfail" in text:
+        return False
+    return "spf=pass" in text or "dkim=pass" in text
+
+
 def user_path(upn: str) -> str:
     """P27 (SEC3-15): an address that goes into a Graph URL path must be a plain email, encoded."""
     if not _UPN.match(upn or ""):
@@ -74,7 +86,7 @@ class GraphMail:
     async def list_new(self, limit: int = 50) -> list[dict]:
         data = await _call("GET", f"/users/{self.mailbox}/mailFolders/inbox/messages", params={
             "$filter": "isRead eq false", "$top": str(limit), "$orderby": "receivedDateTime asc",
-            "$select": "id,internetMessageId,from,subject,body,receivedDateTime,conversationId,hasAttachments"})
+            "$select": "id,internetMessageId,from,subject,body,receivedDateTime,conversationId,hasAttachments,internetMessageHeaders"})
         out = []
         for m in data.get("value", []):
             sender = (m.get("from") or {}).get("emailAddress") or {}
@@ -82,7 +94,7 @@ class GraphMail:
                         "from_email": (sender.get("address") or "").lower(), "from_name": sender.get("name"),
                         "to": self.mailbox, "subject": m.get("subject") or "", "body": (m.get("body") or {}).get("content", ""),
                         "received_at": m.get("receivedDateTime"), "conversation_id": m.get("conversationId"),
-                        "attachments": []})
+                        "auth_ok": sender_authenticated(m.get("internetMessageHeaders")), "attachments": []})
         return out
 
     async def mark_processed(self, message_id: str, graph_id: str | None = None):

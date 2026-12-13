@@ -125,3 +125,37 @@ def test_sec4_3_invite_mail_is_scoped_to_the_reps_companies():
     rep = headers_for("rep.ph@jbelite.demo")
     r = requests.get(f"{BASE}/portal/admin/mock/invite-mail", headers=rep, params={"email": "nobody@nowhere.example"})
     assert r.status_code == 404
+
+
+def test_sec4_4_sender_authentication_header_is_read():
+    from app.integrations.m365.graph import sender_authenticated as ok
+    hdr = lambda v: [{"name": "Authentication-Results", "value": v}]  # noqa: E731
+    assert ok(hdr("mx.example; spf=pass smtp.mailfrom=a.com; dkim=pass; dmarc=pass"))
+    assert ok(hdr("spf=none; dkim=pass header.d=a.com"))
+    assert not ok(hdr("spf=fail; dkim=none; dmarc=fail"))
+    assert not ok(hdr("spf=pass; dkim=pass; dmarc=fail"))
+    assert not ok([])
+    assert not ok(None)
+
+
+def test_sec4_4_unauthenticated_email_from_a_known_contact_is_an_unknown_sender(run):
+    from app.core.db import db
+    from app.modules.comms import inbox
+    con = run(db.contacts.find_one({"email": {"$regex": "@"}, "active": {"$ne": False}}))
+    raw = {"message_id": f"p28-{uuid.uuid4().hex[:8]}", "from_email": con["email"], "from_name": "Forged",
+           "subject": "RFQ", "body": "Please quote 10 pcs SKT-QFN-55", "auth_ok": False}
+    msg, _ = run(inbox.ingest(raw))
+    assert msg["sender"]["type"] == "unknown" and msg["sender"]["unverified_from"] is True
+    raw2 = {**raw, "message_id": f"p28-{uuid.uuid4().hex[:8]}", "auth_ok": True}
+    msg2, _ = run(inbox.ingest(raw2))
+    assert msg2["sender"]["type"] == "customer"
+
+
+def test_sec4_4_large_quantity_is_not_drafted_and_reserved_by_the_ai():
+    from test_comms import contact, inbound
+    con = contact()
+    msg = inbound(from_email=con["email"], subject=f"RFQ {uuid.uuid4().hex[:6]}",
+                  body="Hello, please quote 900000 pcs SKT-QFN-55. Thank you")
+    act = next(a for a in msg["actions"] if a["kind"] == "draft_quotation")
+    assert act["outcome"] == "review" and "larger than the AI" in act["reason"]
+    assert not msg["links"].get("quotation_id")
