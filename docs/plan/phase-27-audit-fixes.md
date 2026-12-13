@@ -24,3 +24,24 @@ Tests: `tests/test_p27_security.py` (one or more per finding). All fixes are cod
 | SEC3-16 | Fixed | Teams JS loads with SRI and `crossOrigin`; the API sends `frame-ancestors 'none'`; runbook step 6.8 gives the host header to set (static host is not in this repo); `?mock_email=` ignored in production builds. |
 
 Cleanup: the two auditor test tasks (`tsk_95a5a6b0dc7e5508`, `tsk_2236b5d2ef94edf4`) were deleted from the dev DB `jb_elite`.
+
+## P27 UI/UX (UI3-1 to UI3-14, `docs/qa/p27-ui-audit.md`)
+
+Checked headless in light and dark at 1440 and 390 px where the screen is reachable on the dev servers (Chats, Manager screens, Connect, People Hub nav, month fields, lost reason; the Linked Microsoft card with a mocked `/m365/me`). Frontend Jest: 86 passed (a new glossary key test). API: `tests/test_p27_ui.py`.
+
+| ID | Outcome | Notes |
+|----|---------|-------|
+| UI3-1 | Fixed | `CustomerChats` sets `scrollTop` on its own log box only; the page no longer moves. |
+| UI3-2 | Fixed | `lib/api.js` `downloadBlob(path, params, fallbackName, opts)` (header auth, names from Content-Disposition, plain failure toast) and `saveBlob` replace `downloadFile`, `downloadExport`'s body and the ten hand-rolled copies (including the raw `fetch` ones in Statutory and TaxForms). `components/ui/ExportButtons.jsx` (CSV then Excel) replaces `ExportMenu` and the per-screen groups (DataTable, Team, Report Grid, Forecast, Reports, Incentives, Statutory). Client-built CSVs (Day check, payslip) use `saveBlob`. Deviation: the audit suggested Excel first; DataTable's order (CSV, Excel) was kept as asked. |
+| UI3-3 | Fixed | Manager tab rows use `TabRow`/`tabClass`; Expense claims page through `usePagedApi` (the claims list gained `skip`); PayslipForm shows a skeleton; the dead `payCols` parameter is gone. |
+| UI3-4 | Fixed | `account/kit.jsx` exports `Section`, `Row` (new `action` slot) and `Toggle` (optional icon and note); the Microsoft card uses them; one `MicrosoftLogo`; route index rows for Linked Microsoft account, Connected apps and the loss report. |
+| UI3-5 | Fixed | The Deal Room Connect tab is the one entry (the header button is gone, `admin.spec.js` updated); the Connect page drops its own title for the embed's bar (an sr-only h1 and an info tip stay); the embed height is measured, not a magic calc; "Bloom Connect" and "Bloom Engage" everywhere in UI copy, glossary, specs and the backend channel labels. |
+| UI3-6 | Fixed | Hit targets on Connected apps; skeletons for Connected apps, MCP tools, Chats, Hr Suspense and TagPage; Connected apps and Chats show the load error with Try again (`Alert` got an `action` slot); an unknown tag says so with a way back. |
+| UI3-7 | Fixed | The reasons are real radio inputs (one tab stop, arrows, the browser's own required message) plus a visible "Pick a reason to continue." hint; the hidden input is gone. |
+| UI3-8 | Fixed | Shared `Textarea`; notes and long bubbles fold to four lines with Show more; the note label uses the themed amber step. |
+| UI3-9 | Fixed | `format.companyToday(back)` (company zone); Team uses it. |
+| UI3-10 | Fixed | Four duplicate keys removed from `figures.js`, tips added for Why deals were lost, MCP and Connected apps, and a Jest test fails on a repeated key in any glossary file. Not done: the cross-file overlaps (columns vs figures) are intentional layering. |
+| UI3-11 | Fixed | People Hub nav hides Day check (not for non-heads) and Statutory (needs export); the inner group is "Workplace"; on phones `SideList` shows the groups as one row and the open group's pages as a second row (Finance gets the same). |
+| UI3-12 | Fixed | Connected apps no longer sits in a closed row inside a section; MCP explained in the intro and glossary; the outline in `AddMcpServer` is gone. |
+| UI3-13 | Fixed | Teams JS self-hosted at `public/vendor/MicrosoftTeams-2.31.1.min.js` with SRI (the security work added the same pin; duplicate lines removed); a load failure now says "Could not load Teams" with Try again. Not done: the logo and title still use the plain image (no shared logo component exists). |
+| UI3-14 | Fixed | Tag bookmarks are saved to `users.prefs.tag_bookmarks` (`PATCH /auth/me/prefs`, max 20; the old browser list moves over on first read); `OverlaySelect` is the one invisible-select style (PhoneComposer, Board); `MonthInput` (month list and year list) replaces every `type="month"`; ExportMenu is gone. Deviation: the three stacked filter fields on phones were left as they are. |
