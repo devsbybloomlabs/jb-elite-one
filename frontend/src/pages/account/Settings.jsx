@@ -8,7 +8,7 @@ import { squarePhoto } from "@/lib/photo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, Camera, ChevronDown, Fingerprint, GitBranch, Grip, KeyRound, Laptop, List, LogOut, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sparkles, Sun, UserRound, Volume2, Waves } from "lucide-react";
+import { Bell, Camera, ChevronDown, Fingerprint, GitBranch, Grip, KeyRound, Laptop, List, LogOut, Plug, MapPin, Monitor, Moon, Palette, ShieldCheck, Smartphone, Sparkles, Sun, UserRound, Volume2, Waves } from "lucide-react";
 import { api, errorText, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { roleLabel, timeAgo } from "@/lib/format";
@@ -24,6 +24,8 @@ import { useEffects } from "@/lib/effects";
 import { startRegistration } from "@simplewebauthn/browser";
 import { confirmItsYou, passkeysSupported, stepUpHeaders } from "@/lib/stepup";
 import { useConfirm } from "@/components/biz";
+import ConnectedApps from "./ConnectedApps";
+import LinkedMicrosoft from "@/pages/account/MicrosoftSettings"; // P26D
 
 /* ---------- building blocks ---------- */
 
@@ -464,6 +466,13 @@ export default function Settings() {
         </Row>
         <Row icon={Laptop} title="Where you are signed in" value="Devices that can open your account right now." defaultOpen>
           <Devices />
+        </Row>
+      </Section>
+
+      <LinkedMicrosoft />
+      <Section title="Connected apps" note="For apps that talk to JB Elite One through MCP, such as Claude, a Bloom Connect bot or Copilot Studio.">
+        <Row icon={Plug} title="Personal access tokens" value="Let another app use JB Elite One as you, with your roles.">
+          <ConnectedApps />
         </Row>
       </Section>
 
