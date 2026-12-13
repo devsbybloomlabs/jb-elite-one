@@ -13,7 +13,7 @@ import { activityFileUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { offlineNote } from "@/lib/offline";
-import { Attachments, Avatar, Comments, Reactions, Report, TagText, WhereMap, tagHref, tagWords, useLiveCount, whenShort } from "@/components/feed/StoryCard";
+import { Attachments, Avatar, Tagged, Comments, Reactions, Report, TagText, WhereMap, tagHref, tagWords, useLiveCount, whenShort } from "@/components/feed/StoryCard";
 import ItineraryRows, { useItinerary } from "@/components/feed/ItineraryRows";
 import PlaceButton, { LocationDialog } from "@/components/PlaceButton";
 import { refText } from "./refLabel";
@@ -63,7 +63,8 @@ export default function PhonePost({ post }) {
   const [map, setMap] = useState(false);
   const [count, setCount] = useLiveCount(post);
   const itin = useItinerary();
-  const linked = (post.tags || []).filter((t) => t.type !== "activity");
+  const taggedPeople = (post.tags || []).filter((t) => t.type === "person");
+  const linked = (post.tags || []).filter((t) => t.type !== "activity" && t.type !== "person");
   const activity = (post.tags || []).filter((t) => t.type === "activity");
   const verb = post.kind === "clock" ? (post.title || "").toLowerCase() : (VERB[post.kind] ?? "");
   const [SeeIcon, seeLabel] = SEE[post.visibility] || SEE.everyone;
@@ -73,7 +74,7 @@ export default function PhonePost({ post }) {
   const photo = (post.attachments || []).find((f) => (f.content_type || "").startsWith("image/"));
   const title = bigTitle(post);
   const shownTags = activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`));
-  const hasTags = linked.length > 0 || shownTags.length > 0;
+  const hasTags = linked.length > 0 || shownTags.length > 0 || taggedPeople.length > 0;
   return (
     <article data-post={post.id} className="feed-in -mx-4 bg-ink-800 px-4 pb-2 pt-4 sm:-mx-6 sm:px-6">
       {/* 1. who and what: one strong line, then one quiet line */}
@@ -105,6 +106,7 @@ export default function PhonePost({ post }) {
         {hasTags && (
           <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[15px] font-medium">
             {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">{t.label}</Link>)}
+            <Tagged people={taggedPeople} />
             {shownTags.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft active:opacity-60">#{t.auto ? tagWords(t.label) : t.label}</Link>)}
           </p>
         )}

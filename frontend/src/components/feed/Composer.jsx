@@ -7,12 +7,13 @@ import { Building2, CalendarDays, ClipboardList, ImagePlus, MapPin, X } from "lu
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useLocationGate } from "@/components/attendance/LocationHelp";
-import { useApi, useDebounced } from "@/lib/useApi";
+import { useApi } from "@/lib/useApi";
 import { Avatar } from "@/components/feed/StoryCard";
 import { postLabel, postLocal } from "@/components/feed/PendingPost";
 import { sendOrQueue } from "@/lib/offline";
 import { cue } from "@/lib/haptics";
 import NativeSelect from "@/components/ui/NativeSelect";
+import { hashAt, useTagSearch } from "@/components/feed/hashTags";
 import { missingLine, templateMissing } from "@/components/feed/templateCheck";
 
 const AUDIENCE = [
@@ -20,19 +21,6 @@ const AUDIENCE = [
   { value: "team", label: "My department" },
   { value: "private", label: "Only me and people I tag" },
 ];
-
-export function useTagSearch(q, type) {
-  const dq = useDebounced(q, 200);
-  const [items, setItems] = useState([]);
-  useEffect(() => {
-    let live = true;
-    if (dq == null || (type !== "activity" && dq.trim().length < 2)) { setItems([]); return undefined; }
-    api.get("/activity/tags", { params: { q: dq, type, limit: 6 } })
-      .then((r) => live && setItems(r.data.items)).catch(() => live && setItems([]));
-    return () => { live = false; };
-  }, [dq, type]);
-  return items;
-}
 
 function CompanyPicker({ value, onChange }) {
   const [q, setQ] = useState("");
@@ -135,11 +123,8 @@ function TemplateFields({ template, answers, setAnswers, photoCount = 0 }) {
   );
 }
 
-export function hashAt(text, caret) {
-  if (caret < 0) return null;  // Escape closed the suggestions until the next keystroke
-  const m = /(?:^|\s)#([A-Za-z0-9_]*)$/.exec(text.slice(0, caret));
-  return m ? m[1] : null;
-}
+
+export { hashAt, useTagSearch };
 
 export default function Composer({ user, onPosted, customer: fixedCustomer, presetTemplate }) {
   const { data: tpl } = useApi("/activity/templates");

@@ -12,6 +12,7 @@ import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
 import { useAuth } from "@/lib/auth";
 import { isNetworkError, offlineNote, removeItem, retryItem, sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
 import { useLive } from "@/lib/live";
+import { hashAt, useTagSearch } from "@/components/feed/hashTags";
 import { useAvatarUrl } from "@/lib/avatars";
 import { OutboxChip } from "@/components/layout/OfflineBar";
 import { refText } from "./refLabel";
@@ -46,6 +47,23 @@ export function snippet(text, n = 40) {
   if (t.length <= n) return t;
   const cut = t.slice(0, n);
   return `${(cut.lastIndexOf(" ") > n * 0.6 ? cut.slice(0, cut.lastIndexOf(" ")) : cut).replace(/[\s.,;:!?-]+$/, "")}...`;
+}
+
+/** Squadzip's "Tagged: Ana and 4 others": people tags as one line, the rest open on a tap. */
+export function Tagged({ people, className = "" }) {
+  const [more, setMore] = useState(false);
+  if (!people.length) return null;
+  const head = more ? people : people.slice(0, 1);
+  const rest = people.length - head.length;
+  return (
+    <span className={className}>
+      <span className="text-white/55">Tagged: </span>
+      {head.map((t, i) => (
+        <span key={t.slug}>{i > 0 && ", "}<Link to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link></span>
+      ))}
+      {rest > 0 && <>{" and "}<button type="button" onClick={() => setMore(true)} aria-label={`Show ${rest} more tagged`} className="font-semibold text-jb-soft hover:underline">{rest} other{rest === 1 ? "" : "s"}</button></>}
+    </span>
+  );
 }
 
 export const tagHref = (slug) => `/tags/${encodeURIComponent(slug)}`;
@@ -149,6 +167,14 @@ export function Comments({ post, onCount }) {
       .catch((e) => live && setError(isNetworkError(e) ? "You are offline. Earlier comments load when you are back online." : errorText(e)));
     return () => { live = false; };
   }, [post.id]);
+  // Squadzip 20.1 "Quicktags in comments": type # and pick a ziptag
+  const [caret, setCaret] = useState(0);
+  const hashQ = hashAt(body, caret);
+  const suggestions = useTagSearch(hashQ, "activity");
+  const pickTag = (label) => {
+    const before = body.slice(0, caret).replace(/#([A-Za-z0-9_]*)$/, `#${label} `);
+    setBody(before + body.slice(caret)); setCaret(before.length);
+  };
   const send = async (e, quicktag) => {
     e?.preventDefault?.();
     if (!body.trim() && !quicktag) return;
@@ -198,12 +224,24 @@ export function Comments({ post, onCount }) {
                   className="rounded-full bg-white/[0.07] px-3 py-1 text-[13px] text-white/80 transition hover:bg-white/[0.12] active:scale-[0.97]">{q}</button>
         ))}
       </div>
-      <form onSubmit={send} className="flex gap-2">
+      <form onSubmit={send} className="relative flex gap-2">
         <label className="sr-only" htmlFor={`c-${post.id}`}>Write a comment</label>
-        <input id={`c-${post.id}`} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment"
+        <input id={`c-${post.id}`} value={body} onChange={(e) => { setBody(e.target.value); setCaret(e.target.selectionStart); }}
+               onSelect={(e) => setCaret(e.target.selectionStart)}
+               onKeyDown={(e) => { if (e.key === "Escape" && hashQ !== null) { e.preventDefault(); setCaret(-1); } }} placeholder="Write a comment, # to tag"
                className="min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 py-2 text-[14px] text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-jb" />
         <button type="submit" disabled={busy || !body.trim()}
                 className="rounded-full bg-jb px-4 py-2 text-[14px] font-semibold text-black transition active:scale-[0.97] disabled:opacity-40">Send</button>
+        {hashQ !== null && suggestions.length > 0 && (
+          <ul role="listbox" aria-label="Ziptags" className="absolute bottom-full left-0 z-20 mb-1 w-64 rounded-xl bg-ink-700 p-1 shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
+            {suggestions.map((t) => (
+              <li key={t.slug}>
+                <button type="button" role="option" aria-selected="false" onMouseDown={(e) => { e.preventDefault(); pickTag(t.label); }}
+                        className="min-h-11 w-full rounded-lg px-3 py-1.5 text-left text-[14px] text-white hover:bg-white/10">#{t.label}</button>
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
     </div>
   );
@@ -277,7 +315,8 @@ export function useLiveCount(post) {
 export default function StoryCard({ post }) {
   const [open, setOpen] = useState(false);
   const [count, setCount] = useLiveCount(post);
-  const linked = (post.tags || []).filter((t) => t.type !== "activity");
+  const taggedPeople = (post.tags || []).filter((t) => t.type === "person");
+  const linked = (post.tags || []).filter((t) => t.type !== "activity" && t.type !== "person");
   const activity = (post.tags || []).filter((t) => t.type === "activity");
   // tags already written in the text are not repeated (and an empty row would leave a gap)
   const shownTags = activity.filter((t) => !(post.body || "").toLowerCase().includes(`#${t.label.toLowerCase()}`));
@@ -308,9 +347,10 @@ export default function StoryCard({ post }) {
         {post.title && <h3 className="text-[17px] font-semibold leading-snug text-white">{post.title}</h3>}
         {post.report?.label && post.kind === "story" && <p className="-mb-1 text-[13px] text-white/55">{post.report.label}</p>}
         {post.body && <p className="whitespace-pre-line text-[15px] leading-relaxed text-white"><TagText text={post.body} /></p>}
-        {(linked.length > 0 || shownTags.length > 0) && (
+        {(linked.length > 0 || shownTags.length > 0 || taggedPeople.length > 0) && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-[14px]">
             {linked.map((t) => <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">{t.label}</Link>)}
+            <Tagged people={taggedPeople} />
             {shownTags.map((t) => (
               <Link key={t.slug} to={tagHref(t.slug)} className="text-jb-soft hover:underline">#{t.auto ? tagWords(t.label) : t.label}</Link>
             ))}
