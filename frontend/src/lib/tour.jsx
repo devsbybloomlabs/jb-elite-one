@@ -251,7 +251,7 @@ function Spotlight({ step, el, idx, total, onBack, onNext, onSkip }) {
            className="tour-pop absolute rounded-[20px] bg-ink-800 p-5 text-white shadow-2xl ring-1 ring-white/10 transition-[left,top] duration-300 ease-out motion-reduce:transition-none">
         <div className="flex items-start justify-between gap-3">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-jb-soft">Step {idx + 1} of {total}</p>
-          <button type="button" onClick={onSkip} aria-label="Skip the tour" className="-mr-1 -mt-1 grid h-7 w-7 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"><X size={15} /></button>
+          <button type="button" onClick={onSkip} aria-label="Skip the tour" className="hit-44 -mr-1 -mt-1 grid h-7 w-7 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"><X size={15} /></button>
         </div>
         <h3 className="mt-1 text-[18px] font-semibold leading-snug">{step.title}</h3>
         <p className="mt-1.5 text-[14px] leading-relaxed text-white/70">{step.body}</p>

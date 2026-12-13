@@ -40,7 +40,7 @@ function AskBox() {
         <label htmlFor="help-ask" className="sr-only">Ask how to do something</label>
         <input id="help-ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask how to… e.g. How do I record a customer receipt?"
           className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white placeholder:text-white/45 focus:outline-none" />
-        <button type="submit" disabled={busy} aria-label="Ask" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
+        <button type="submit" disabled={busy} aria-label="Ask" className="hit-44 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
           <ArrowRight size={16} />
         </button>
       </form>

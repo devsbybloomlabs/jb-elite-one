@@ -138,7 +138,7 @@ export default function TaskSheet({ id, onClose, onChanged }) {
             ...(t.done_at ? [["Completed", fmtDateTime(t.done_at)]] : []),
           ]} />
           {t.note && <p className="whitespace-pre-wrap text-[14px] text-white/80">{t.note}</p>}
-          {can && <button type="button" onClick={() => setEditing(true)} className="-mt-2 min-h-9 text-[14px] font-semibold text-jb-soft hover:underline">Edit details</button>}
+          {can && <button type="button" onClick={() => setEditing(true)} className="hit-44 -mt-2 min-h-9 text-[14px] font-semibold text-jb-soft hover:underline">Edit details</button>}
 
           {(t.requirements || []).length > 0 && (
             <section aria-label="Requirements">
@@ -169,7 +169,7 @@ export default function TaskSheet({ id, onClose, onChanged }) {
                       ? <img src={fileHref(id, f.id)} alt={f.name || "Attachment"} className="h-20 w-20 rounded-xl object-cover" />
                       : <span className="flex h-20 w-28 flex-col items-center justify-center gap-1 rounded-xl bg-inset px-2 text-center text-[12px] text-white/75"><FileText size={18} aria-hidden /><span className="line-clamp-2">{f.name}</span></span>}
                   </a>
-                  {can && <button type="button" onClick={() => removeFile(f)} aria-label={`Remove ${f.name}`} className="absolute -right-2 -top-2 grid h-8 w-8 place-items-center rounded-full bg-ink-700 text-white/75 hover:text-white"><Trash2 size={14} aria-hidden /></button>}
+                  {can && <button type="button" onClick={() => removeFile(f)} aria-label={`Remove ${f.name}`} className="absolute -right-2 -top-2 grid h-8 w-8 place-items-center rounded-full bg-ink-700 text-white/75 after:absolute after:-inset-2 after:content-[''] hover:text-white"><Trash2 size={14} aria-hidden /></button>}
                 </li>
               ))}
             </ul>

@@ -31,7 +31,7 @@ export default function Assistant() {
             <label htmlFor="assist-q" className="sr-only">Describe the problem</label>
             <input id="assist-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Describe the symptom, error code or part"
               className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white placeholder:text-white/55 focus:outline-none" />
-            <button type="submit" disabled={busy} aria-label="Ask" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
+            <button type="submit" disabled={busy} aria-label="Ask" className="hit-44 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
               <ArrowRight size={16} />
             </button>
           </div>

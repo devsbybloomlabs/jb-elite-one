@@ -42,7 +42,7 @@ function Menu({ post, onMap }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label="Post options" className="-my-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-jb-soft active:bg-white/10">
+        <button type="button" aria-label="Post options" className="hit-44 -my-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-jb-soft active:bg-white/10">
           <ChevronDown size={18} strokeWidth={2.5} />
         </button>
       </PopoverTrigger>

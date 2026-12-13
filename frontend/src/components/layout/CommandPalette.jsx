@@ -256,7 +256,7 @@ export default function CommandPalette({ lastPaths = {} }) {
             className="h-12 w-full bg-transparent text-[18px] font-medium text-white placeholder:text-transparent focus:outline-none sm:text-[20px]" />
           <CyclingPlaceholder items={SEARCH_HINTS} show={!query} className="text-[18px] font-medium text-white/40 sm:text-[20px]" />
         </div>
-        {query && <button type="button" onClick={() => { setQuery(""); inputRef.current?.focus(); }} aria-label="Clear" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/60 active:scale-90"><X size={15} /></button>}
+        {query && <button type="button" onClick={() => { setQuery(""); inputRef.current?.focus(); }} aria-label="Clear" className="hit-44 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/60 active:scale-90"><X size={15} /></button>}
         <button type="button" onClick={close} className="shrink-0 rounded-full px-1 py-2 text-[16px] font-semibold text-jb-soft active:opacity-60 sm:hidden">Cancel</button>
         <kbd className="hidden shrink-0 rounded-md bg-white/[0.08] px-2 py-1 text-[11px] font-semibold text-white/50 sm:block">esc</kbd>
       </div>

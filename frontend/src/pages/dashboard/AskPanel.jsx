@@ -33,13 +33,13 @@ export default function AskPanel() {
         <label htmlFor="ask" className="sr-only">Ask a question</label>
         <input id="ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about sales, orders, cash"
           className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white placeholder:text-white/35 focus:outline-none" />
-        <button type="submit" disabled={busy} aria-label="Ask" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
+        <button type="submit" disabled={busy} aria-label="Ask" className="hit-44 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-50">
           <ArrowRight size={16} />
         </button>
       </form>
       <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
         {SUGGESTIONS.map((s) => (
-          <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="min-h-9 shrink-0 whitespace-nowrap rounded-full bg-white/5 px-3.5 py-1 text-xs text-white/60 hover:bg-white/10 hover:text-white sm:min-h-0 sm:shrink">{s}</button>
+          <button key={s} type="button" onClick={() => { setQ(s); ask(s); }} className="hit-44 min-h-9 shrink-0 whitespace-nowrap rounded-full bg-white/5 px-3.5 py-1 text-xs text-white/60 hover:bg-white/10 hover:text-white sm:min-h-0 sm:shrink">{s}</button>
         ))}
       </div>
       {busy && <p role="status" className="mt-3 text-sm text-white/55">Looking through the records...</p>}

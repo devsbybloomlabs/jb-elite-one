@@ -108,7 +108,7 @@ function EmployeeDetail({ id }) {
             ["Pay", e.pay ? `${money(e.pay.base_minor, e.pay.currency)} ${e.pay.basis === "daily" ? "a day" : "a month"}` : "-"],
             ["Platform login", e.user?.email || (can("hr", "edit")
               ? <span key="l" className="inline-flex flex-wrap items-center gap-2">Not linked
-                  <Button variant="ghost" className="h-8 px-3 text-xs" onClick={() => setLink(e.email || "")}>Link to login</Button></span>
+                  <Button variant="ghost" className="hit-44 h-8 px-3 text-xs" onClick={() => setLink(e.email || "")}>Link to login</Button></span>
               : "Not linked")]]} />
           {!e.user && <p className="mt-3 text-xs text-white/50">Without a login this person can't clock in, ask for leave or see payslips.</p>}
         </Card>

@@ -43,7 +43,7 @@ export default function Ace() {
                   <button type="button" onClick={() => setSid(s.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left text-sm text-white/80">
                     <MessageSquare size={14} className="shrink-0 text-white/40" aria-hidden /><span className="truncate">{s.title}</span>
                   </button>
-                  <button type="button" onClick={() => remove(s)} aria-label={`Delete chat ${s.title}`} className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/35 transition hover:bg-white/10 hover:text-red-300 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                  <button type="button" onClick={() => remove(s)} aria-label={`Delete chat ${s.title}`} className="hit-44 mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/35 transition hover:bg-white/10 hover:text-red-300 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
                     <Trash2 size={13} />
                   </button>
                 </li>

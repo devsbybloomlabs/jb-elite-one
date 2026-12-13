@@ -112,12 +112,12 @@ function Row({ it, editable, onTick, onEdit, onStatus, onDelete, submitted, wait
         )}
         {own && editable && (
           <div className="mt-2 flex flex-wrap gap-1">
-            {!closed && <button type="button" onClick={() => onEdit(it)} className="min-h-9 rounded-full px-3 text-[13.5px] font-semibold text-jb-soft hover:bg-white/[0.06]">Edit</button>}
-            {!closed && <button type="button" onClick={() => onStatus(it, "skipped")} className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><SkipForward size={14} aria-hidden /> Skip</button>}
+            {!closed && <button type="button" onClick={() => onEdit(it)} className="min-h-9 max-sm:min-h-11 rounded-full px-3 text-[13.5px] font-semibold text-jb-soft hover:bg-white/[0.06]">Edit</button>}
+            {!closed && <button type="button" onClick={() => onStatus(it, "skipped")} className="inline-flex min-h-9 max-sm:min-h-11 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><SkipForward size={14} aria-hidden /> Skip</button>}
             {!closed && (submitted
-              ? <button type="button" onClick={() => onStatus(it, "cancelled")} className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><X size={14} aria-hidden /> Cancel</button>
-              : <button type="button" onClick={() => onDelete(it)} className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><X size={14} aria-hidden /> Remove</button>)}
-            {closed && <button type="button" onClick={() => onStatus(it, "planned")} className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><RotateCcw size={14} aria-hidden /> Put back</button>}
+              ? <button type="button" onClick={() => onStatus(it, "cancelled")} className="inline-flex min-h-9 max-sm:min-h-11 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><X size={14} aria-hidden /> Cancel</button>
+              : <button type="button" onClick={() => onDelete(it)} className="inline-flex min-h-9 max-sm:min-h-11 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><X size={14} aria-hidden /> Remove</button>)}
+            {closed && <button type="button" onClick={() => onStatus(it, "planned")} className="inline-flex min-h-9 max-sm:min-h-11 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold text-white/70 hover:bg-white/[0.06]"><RotateCcw size={14} aria-hidden /> Put back</button>}
           </div>
         )}
       </div>

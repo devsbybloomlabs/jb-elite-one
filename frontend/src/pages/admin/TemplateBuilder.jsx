@@ -44,9 +44,9 @@ function FieldEditor({ f, i, n, set, move, remove }) {
         )}
         {f.type === "text" && <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={!!f.long} onChange={(e) => upd({ long: e.target.checked })} className="h-5 w-5 accent-jb" /> Long answer</label>}
         <span className="ml-auto flex gap-1">
-          <button type="button" disabled={i === 0} onClick={() => move(-1)} aria-label={`Move ${f.label || "field"} up`} className="grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06] disabled:opacity-30"><ArrowUp size={15} /></button>
-          <button type="button" disabled={i === n - 1} onClick={() => move(1)} aria-label={`Move ${f.label || "field"} down`} className="grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06] disabled:opacity-30"><ArrowDown size={15} /></button>
-          <button type="button" onClick={remove} aria-label={`Remove ${f.label || "field"}`} className="grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06]"><Trash2 size={15} /></button>
+          <button type="button" disabled={i === 0} onClick={() => move(-1)} aria-label={`Move ${f.label || "field"} up`} className="hit-44 grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06] disabled:opacity-30"><ArrowUp size={15} /></button>
+          <button type="button" disabled={i === n - 1} onClick={() => move(1)} aria-label={`Move ${f.label || "field"} down`} className="hit-44 grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06] disabled:opacity-30"><ArrowDown size={15} /></button>
+          <button type="button" onClick={remove} aria-label={`Remove ${f.label || "field"}`} className="hit-44 grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06]"><Trash2 size={15} /></button>
         </span>
       </div>
     </li>

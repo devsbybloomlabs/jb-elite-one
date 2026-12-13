@@ -231,7 +231,7 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
             <Vanish ref={vanish} />
           </div>
           {turns.length > 0 && (
-            <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/70 transition active:scale-90"><Plus size={17} /></button>
+            <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="hit-44 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/70 transition active:scale-90"><Plus size={17} /></button>
           )}
           <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-jb text-black transition active:scale-90 disabled:opacity-35"><ArrowUp size={18} /></button>
         </form>
@@ -295,11 +295,11 @@ export default function AceChat({ layout = "page", sessionId, onSession, onNavig
           <Vanish ref={vanish} />
         </div>
         {turns.length > 0 && (
-          <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white">
+          <button type="button" onClick={fresh} aria-label="New chat" title="New chat" className="hit-44 grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white">
             <Plus size={16} />
           </button>
         )}
-        <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-40">
+        <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="hit-44 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-jb text-black transition hover:bg-jb-soft disabled:opacity-40">
           <ArrowUp size={16} />
         </button>
       </form>
