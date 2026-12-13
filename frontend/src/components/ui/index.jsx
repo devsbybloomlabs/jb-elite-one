@@ -150,13 +150,14 @@ export function Select({ label, options, className = "", value, onChange, disabl
 }
 
 /** kind: "error" (default), "warning" or "info". */
-export function Alert({ kind = "error", children }) {
+export function Alert({ kind = "error", children, action }) {
   if (!children) return null;
   const c = kind === "error" ? "border-red-500/30 bg-red-500/10 text-red-200"
     : kind === "warning" ? "border-amber-400/30 bg-amber-400/10 text-amber-200" : "border-jb/30 bg-jb/10 text-jb-soft";
   return (
     <UiAlert role={kind === "error" ? "alert" : "status"} className={cn("rounded-xl px-3 py-2", c)}>
       <AlertDescription className="text-sm">{children}</AlertDescription>
+      {action && <div className="mt-1.5">{action}</div>}
     </UiAlert>
   );
 }

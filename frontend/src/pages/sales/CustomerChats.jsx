@@ -8,16 +8,34 @@ import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { Alert, Button } from "@/components/ui";
+import { Alert, Button, Textarea } from "@/components/ui";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { Card, useAction } from "@/components/biz";
 import { connectRoute } from "@/components/bloom/connectPaths";
+
+const LONG = 240;  // a bubble past this many characters folds to four lines with "Show more"
+
+function Clamped({ text, className }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG || text.split("\n").length > 4;
+  return (
+    <>
+      <p className={cn("whitespace-pre-wrap break-words", long && !open && "line-clamp-4", className)}>{text}</p>
+      {long && (
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="hit-44 -my-1 text-[12px] font-semibold underline underline-offset-2">
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </>
+  );
+}
 
 function Bubble({ m }) {
   if (m.type === "note") {
     return (
       <div className="mx-auto max-w-[85%] rounded-xl bg-amber-400/10 px-3 py-2 text-[13px] text-amber-200">
-        <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300/80">Note{m.author ? ` · ${m.author}` : ""}</p>
-        <p className="whitespace-pre-wrap">{m.body}</p>
+        <p className="mb-0.5 text-[12px] font-semibold uppercase tracking-wide text-amber-300">Note{m.author ? ` · ${m.author}` : ""}</p>
+        <Clamped text={m.body || ""} />
       </div>
     );
   }
@@ -25,7 +43,7 @@ function Bubble({ m }) {
   return (
     <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
       <div className={cn("max-w-[80%] rounded-2xl px-3.5 py-2 text-[14px]", mine ? "rounded-br-md bg-jb/20 text-white" : "rounded-bl-md bg-white/[0.07] text-white/90")}>
-        <p className="whitespace-pre-wrap break-words">{m.body}</p>
+        <Clamped text={m.body || ""} />
         <p className="mt-1 text-[11px] text-white/40">{m.source === "ai" ? "AI · " : ""}{fmtDateTime(m.created_at)}</p>
       </div>
     </div>
@@ -38,14 +56,15 @@ export default function CustomerChats({ code }) {
   const [pick, setPick] = useState(null);
   const [text, setText] = useState("");
   const [run, busy] = useAction();
-  const end = useRef(null);
+  const log = useRef(null);
   const rows = data?.contacts || [];
   const cur = rows.find((r) => r.id === pick) || rows.find((r) => r.connect_contact_id) || rows[0];
   const edit = can("sales", "edit");
-  useEffect(() => { end.current?.scrollIntoView?.({ block: "nearest" }); }, [cur?.id, cur?.messages?.length]);
+  // scroll the thread box only (never the page): on a contact switch and when a message arrives
+  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [cur?.id, cur?.messages?.length]);
 
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  if (error) return <Alert action={<Button variant="ghost" onClick={reload}>Try again</Button>}>{error}</Alert>;
+  if (!data) return <SkeletonRows rows={4} />;
   if (!rows.length) return <p className="text-sm text-white/55">Add a contact with a phone number or email to chat with this customer through Connect.</p>;
 
   const push = (c) => run(`push-${c.id}`, () => api.post(`/connect/contacts/${c.id}/push`), "Pushed to Connect").then((r) => r && reload());
@@ -87,15 +106,13 @@ export default function CustomerChats({ code }) {
           </div>
         ) : (
           <>
-            <div className="max-h-[420px] min-h-[160px] space-y-2 overflow-y-auto pr-1" role="log" aria-label={`Chat with ${cur.name}`}>
+            <div className="max-h-[420px] min-h-[160px] space-y-2 overflow-y-auto pr-1" role="log" aria-label={`Chat with ${cur.name}`} ref={log}>
               {cur.messages.length ? cur.messages.map((m) => <Bubble key={m.id} m={m} />) : <p className="py-8 text-center text-sm text-white/45">No messages yet. Say hello below.</p>}
-              <div ref={end} />
             </div>
             {edit ? (
               <form onSubmit={send} className="mt-3 flex items-end gap-2">
-                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4000} placeholder={`Reply to ${cur.name}`} aria-label="Reply"
-                          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(e); }}
-                          className="min-h-11 flex-1 resize-none rounded-xl border border-transparent bg-ink-900 px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 focus-visible:border-jb focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb/30" />
+                <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4000} placeholder={`Reply to ${cur.name}`} aria-label="Reply" className="flex-1"
+                          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(e); }} />
                 <Button type="submit" busy={busy === "send"} disabled={!text.trim()} aria-label="Send reply"><Send size={15} aria-hidden /> Send</Button>
               </form>
             ) : <p className="mt-3 text-xs text-white/40">You can read this thread. Replying needs edit access to Sales.</p>}
