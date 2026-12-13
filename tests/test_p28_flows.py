@@ -408,3 +408,64 @@ def test_flow4_r1_expenses_approvals_uses_the_sign_off_desk_rule_and_r4_cancel_w
     apr = M.approvals.find_one({"doc_id": lv["id"]})
     assert apr["status"] == "cancelled" and apr.get("decided_at") and apr.get("cancelled_reason")
     assert M.audit_log.count_documents({"action": "approval.withdrawn", "entity_id": apr["_id"]}) == 1 if "audit_log" in M.list_collection_names() else True
+
+
+# --- leftovers (FLOW4-19 button, FLOW4-18 warning, FLOW4-1 tile, FLOW4-2 PM reservation) ---
+
+def test_flow4_19_task_detail_says_when_it_can_be_reopened():
+    task = ok(requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"), json={"title": f"FLOW4-19b {uniq()}"}))
+    d = ok(requests.get(f"{BASE}/comms/tasks/{task['id']}", headers=h("rep.ph")))
+    assert d["can_edit"] is True and d["can_reopen"] is False
+    ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "done"}))
+    d = ok(requests.get(f"{BASE}/comms/tasks/{task['id']}", headers=h("rep.ph")))
+    assert d["can_edit"] is False and d["can_reopen"] is True
+
+
+def test_flow4_18_rules_screen_lists_roles_nobody_holds():
+    gaps = ok(requests.get(f"{BASE}/admin/approval-gaps", headers=h("admin")))["items"]
+    assert all({"role", "company_id", "used_for"} <= set(g) for g in gaps)
+    assert isinstance(gaps, list)
+
+
+def test_flow4_1_command_deck_counts_approvals_with_no_approver(run):
+    apr = _request(run, "rep.ph@jbelite.demo", amount_minor=50_000, company_id="JBE-PH", department="Sales")
+    MONGO.approvals.update_one({"_id": apr["_id"]}, {"$set": {"steps.0.no_holder": True}})
+    try:
+        d = ok(requests.get(f"{BASE}/dashboard/ceo", headers=h("ceo")))
+        tiles = {t["key"]: t for s in d["slides"] for t in s["tiles"]}
+        t = tiles["no_approver"]
+        assert t["count"] >= 1 and "/approvals?" in t["link"] and "stuck=1" in t["link"] and "tab=all" in t["link"]
+        everyone = ok(requests.get(f"{BASE}/approvals/all", headers=h("ceo")))["items"]
+        assert sum(1 for a in everyone if a["steps"][a["current"]].get("no_holder")) == t["count"]
+    finally:
+        MONGO.approvals.update_one({"_id": apr["_id"]}, {"$set": {"status": "cancelled"}})
+
+
+def test_flow4_2_pm_visit_parts_come_out_of_the_reserved_units():
+    from p1_helpers import add_stock
+    from test_service_ops import ok as _ok, on_site, report
+    sku = "SPR-VAC-PAD"
+    add_stock(sku, 10)
+    m, t, wo = on_site()
+    row = MONGO.inventory_items.find_one({"sku": sku, "company_id": wo["company_id"], "qty_on_hand": {"$gte": 5}})
+    qid = f"qt_pm_{uuid.uuid4().hex[:8]}"
+    MONGO.inventory_items.update_one({"_id": row["_id"]}, {"$inc": {"qty_reserved": 3}})
+    MONGO.stock_reservations.insert_one({"_id": f"rsv_{uuid.uuid4().hex[:8]}", "sku": sku, "location": row["location"],
+                                         "company_id": wo["company_id"], "qty": 3, "ref_type": "quotation", "ref_id": qid,
+                                         "status": "active", "expires_at": None})
+    sid = f"pm_{uuid.uuid4().hex[:8]}"
+    MONGO.pm_schedules.insert_one({"_id": sid, "serial_no": f"X-{sid}", "company_id": wo["company_id"], "quote": {"id": qid}})
+    MONGO.work_orders.update_one({"_id": wo["id"]}, {"$set": {"pm_schedule_id": sid}})
+    on_hand, reserved = _on_hand(sku), MONGO.inventory_items.find_one({"_id": row["_id"]})["qty_reserved"]
+    r = _ok(report(wo["id"], parts_used=[{"sku": sku, "qty": 2}]))
+    after = MONGO.inventory_items.find_one({"_id": row["_id"]})
+    assert after["qty_reserved"] == reserved - 2, "the reservation is drawn down, not free stock"
+    assert _on_hand(sku) == on_hand - 2
+    assert MONGO.stock_reservations.find_one({"ref_id": qid})["qty"] == 1
+    assert MONGO.service_reports.find_one({"_id": r["id"]})["parts_issued"] == [{"sku": sku, "qty": 2}]
+    # drawing more than is reserved takes the rest from free stock
+    m2, t2, wo2 = on_site()
+    MONGO.work_orders.update_one({"_id": wo2["id"]}, {"$set": {"pm_schedule_id": sid}})
+    r2 = _ok(report(wo2["id"], parts_used=[{"sku": sku, "qty": 2}]))
+    assert MONGO.service_reports.find_one({"_id": r2["id"]})["parts_issued"] == [{"sku": sku, "qty": 2}]
+    assert MONGO.stock_reservations.find_one({"ref_id": qid})["status"] == "consumed"
