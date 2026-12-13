@@ -303,6 +303,8 @@ async def _ticket_detail(t: dict) -> dict:
                       "by": pc.first_name(n.get("by")) if not n.get("from_customer") else (n.get("by") or {}).get("name")}
                      for n in t.get("notes") or [] if n.get("public") or n.get("from_customer")]
     d["can_reply"] = t.get("status") in TICKET_OPEN
+    ra = t.get("resolved_at")  # P28 (FLOW4-14): "This did not fix it" while it is resolved, not closed
+    d["can_reopen"] = bool(t.get("status") == "resolved" and ra and (now() - (ra if ra.tzinfo else ra.replace(tzinfo=now().tzinfo))).days <= PORTAL_REOPEN_DAYS)
     d["visits"] = [{"scheduled_start": w.get("scheduled_start"), "status": w.get("status"),
                     "engineer": pc.first_name(w.get("engineer"))}
                    async for w in db.work_orders.find({"ticket_id": t["_id"]}).sort("scheduled_start", -1).limit(10)]
@@ -359,6 +361,45 @@ async def reply_ticket(tid: str, body: ReplyIn, user: dict = Depends(portal_user
                  roles=None if eng else ["service_manager"], link=f"/service/tickets/{tid}", entity="ticket", entity_id=tid)
     from app.core import audit
     await audit.log(user, "ticket.customer_reply", "ticket", tid, company_id=t.get("company_id"))
+    return await _ticket_detail(await db.tickets.find_one({"_id": tid}))
+
+
+PORTAL_REOPEN_DAYS = 14  # PLACEHOLDER: how long after "resolved" a customer can say it did not fix it
+
+
+class ReopenTicketIn(BaseModel):
+    text: str = Field(..., min_length=3, max_length=4000)
+
+
+@router.post("/tickets/{tid}/reopen")
+async def reopen_ticket(tid: str, body: ReopenTicketIn, user: dict = Depends(portal_user)):
+    """P28 (FLOW4-14): "This did not fix it". A resolved ticket (not yet closed, within PORTAL_REOPEN_DAYS) goes back to in
+    progress through the same transition staff use: the reopen counts against first-time fix and the SLA story stays on
+    one ticket instead of a new one."""
+    await pc.section(user, "tickets")
+    t = await db.tickets.find_one({"_id": tid, "customer_code": user["customer_code"]})
+    if not t:
+        raise HTTPException(404, "Ticket not found")
+    n = now()
+    resolved_at = t.get("resolved_at")
+    if t.get("status") != "resolved" or not resolved_at or (n - (resolved_at if resolved_at.tzinfo else resolved_at.replace(tzinfo=n.tzinfo))).days > PORTAL_REOPEN_DAYS:
+        raise HTTPException(409, "This ticket can't be reopened now. Open a new ticket and mention the old one.")
+    text = body.text.strip()
+    who = {"id": user["_id"], "name": user.get("name")}
+    res = await db.tickets.update_one({"_id": tid, "status": "resolved"}, {
+        "$set": {"status": "in_progress", "first_time_fix": False, "updated_at": n},
+        "$unset": {"resolved_at": "", "closed_at": ""}, "$inc": {"reopen_count": 1},
+        "$push": {"notes": {"at": n, "by": who, "text": text, "from_customer": True},
+                  "events": {"at": n, "by": who, "type": "status", "from": "resolved", "to": "in_progress", "note": text}}})
+    if not res.modified_count:
+        raise HTTPException(409, "The ticket changed meanwhile; reload it")
+    eng = (t.get("assigned_to") or {}).get("id")
+    await notify(title=f"Customer says {t.get('number')} is not fixed", body=text[:200], tier="urgent",
+                 user_ids=[eng] if eng else None, roles=None if eng else ["service_manager"],
+                 link=f"/service/tickets/{tid}", entity="ticket", entity_id=tid, company_id=t.get("company_id"))
+    from app.core import audit
+    await audit.log(user, "ticket.reopened", "ticket", tid, before={"status": "resolved"}, after={"status": "in_progress"},
+                    reason=text[:200], company_id=t.get("company_id"))
     return await _ticket_detail(await db.tickets.find_one({"_id": tid}))
 
 

@@ -19,7 +19,7 @@ TRANSITIONS = {  # status -> statuses it may move to by hand (assign/report move
     "open": {"triaged", "assigned", "cancelled"},
     "triaged": {"assigned", "cancelled", "on_hold"},
     "assigned": {"in_progress", "on_hold", "cancelled", "triaged"},
-    "in_progress": {"on_hold", "resolved"},
+    "in_progress": {"on_hold", "resolved", "cancelled"},  # P28 (FLOW4-19): called off mid-job, e.g. a duplicate or a wrong machine
     "on_hold": {"assigned", "in_progress", "cancelled"},
     "resolved": {"closed", "in_progress"},       # back to in_progress = reopen (counts against first-time fix)
     "closed": {"in_progress"},                   # reopen

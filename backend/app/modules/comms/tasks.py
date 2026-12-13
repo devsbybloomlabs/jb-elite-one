@@ -240,6 +240,31 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("com
     return out(await db.tasks.find_one({"_id": tid}))
 
 
+class ReopenIn(BaseModel):
+    remarks: str | None = Field(None, max_length=500)
+
+
+@router.post("/{tid}/reopen")
+async def reopen(tid: str, body: ReopenIn | None = None, user: dict = Depends(require("comms", "edit"))):
+    """P28 (FLOW4-19): a task ticked off or abandoned by mistake goes back to Not started, with a history line. The "Completed"
+    story it posted stays on the feed (it happened); finishing it again posts a new one."""
+    task = await get_scoped("tasks", tid, user, "Task")
+    await _may_change(task, user)
+    if task["status"] not in ("done", "abandoned"):
+        raise HTTPException(409, f"Only a done or abandoned task can be reopened (this one is {LABELS.get(task['status'], task['status']).lower()})")
+    t = now()
+    res = await db.tasks.update_one({"_id": tid, "status": task["status"]}, {
+        "$set": {"status": "open", "updated_at": t},
+        "$unset": {"done_at": "", "done_by": "", "abandoned_at": "", "abandoned_by": ""},
+        "$push": {"history": _history(user, t, "open", (body.remarks if body else None) or f"Reopened (was {task['status']})")}})
+    if not res.modified_count:
+        raise HTTPException(409, "The task changed meanwhile; reload it")
+    await db.activity.update_many({"key": f"task_done:{tid}"}, {"$unset": {"key": ""}})  # a later done posts a new story
+    await audit.log(user, "task.reopened", "task", tid, before={"status": task["status"]}, after={"status": "open"},
+                    company_id=task.get("company_id"))
+    return out(await db.tasks.find_one({"_id": tid}))
+
+
 def _hours(seconds: float | None) -> float | None:
     return round(seconds / 3600, 1) if seconds is not None else None
 

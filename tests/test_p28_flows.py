@@ -315,3 +315,47 @@ def test_flow4_13_rejected_commission_run_reopens_as_a_draft_and_can_be_resubmit
     ok(requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/submit", headers=h("admin")))
     ok(requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/cancel", headers=h("finance"), json={"reason": "test"})) \
         if get_run(a["id"])["status"] == "draft" else decide(a["id"], approve=False, comment="cleanup")
+
+
+def _portal(email: str = "portal.engineer@cus-0003.example"):
+    import pytest
+    r = requests.post(f"{BASE}/portal/demo-login", json={"email": email})
+    if r.status_code != 200:
+        pytest.skip("portal demo login off")
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_flow4_14_customer_can_say_a_resolved_ticket_did_not_fix_it():
+    from datetime import datetime, timedelta
+    import pytest
+    ph = _portal()
+    t = requests.post(f"{BASE}/portal/tickets", headers=ph, json={"subject": "P28 belt slips", "description": "Slips again"})
+    if t.status_code == 403:
+        pytest.skip("tickets section hidden for this portal role")
+    tid = ok(t)["id"]
+    url = f"{BASE}/portal/tickets/{tid}/reopen"
+    assert requests.post(url, headers=ph, json={"text": "Still broken"}).status_code == 409  # not resolved yet
+    MONGO.tickets.update_one({"_id": tid}, {"$set": {"status": "resolved", "resolved_at": datetime.utcnow(), "reopen_count": 0}})
+    assert requests.get(f"{BASE}/portal/tickets/{tid}", headers=ph).json()["can_reopen"] is True
+    d = ok(requests.post(url, headers=ph, json={"text": "Still broken after the visit"}))
+    row = MONGO.tickets.find_one({"_id": tid})
+    assert row["status"] == "in_progress" and row["reopen_count"] == 1 and row["first_time_fix"] is False and d["messages"][-1]["from_customer"]
+    MONGO.tickets.update_one({"_id": tid}, {"$set": {"status": "resolved", "resolved_at": datetime.utcnow() - timedelta(days=40)}})
+    assert requests.post(url, headers=ph, json={"text": "Too late now"}).status_code == 409
+
+
+def test_flow4_19_in_progress_ticket_can_be_cancelled_and_a_done_task_reopened():
+    from test_service_ops import make_ticket, new_machine
+    m = new_machine()
+    t = make_ticket(m)
+    MONGO.tickets.update_one({"_id": t["id"]}, {"$set": {"status": "in_progress"}})
+    r = ok(requests.post(f"{BASE}/service/tickets/{t['id']}/status", headers=h("service"), json={"status": "cancelled", "note": "Duplicate"}))
+    assert r["status"] == "cancelled"
+    task = ok(requests.post(f"{BASE}/comms/tasks", headers=h("rep.ph"), json={"title": f"FLOW4-19 {uniq()}"}))
+    ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "done"}))
+    assert requests.post(f"{BASE}/comms/tasks/{task['id']}/reopen", headers=h("rep.ph"), json={}).status_code == 200
+    row = MONGO.tasks.find_one({"_id": task["id"]})
+    assert row["status"] == "open" and "done_at" not in row and row["history"][-1]["status"] == "open"
+    assert requests.post(f"{BASE}/comms/tasks/{task['id']}/reopen", headers=h("rep.ph"), json={}).status_code == 409
+    ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "abandoned"}))
+    assert ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/reopen", headers=h("rep.ph"), json={}))["status"] == "open"
