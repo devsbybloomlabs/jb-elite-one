@@ -245,3 +245,18 @@ def test_flow5_home_marks_tasks_a_tick_cannot_finish():
     row = next((r for r in rows if r["id"] == t["id"]), None)
     if row:  # due today in the company's timezone
         assert row["needs_more"] is True and row["link"] == f"/comms/tasks?task={t['id']}"
+
+
+def test_flow6_submitted_claim_can_be_withdrawn_and_resubmitted():
+    from test_expenses import new_claim, submit, tag
+    c = new_claim("qa", f"P24 withdraw {tag()}", 15_000)
+    submit("qa", c["id"])
+    qa = headers_for("qa@jbelite.demo")
+    r = requests.post(f"{BASE}/expenses/claims/{c['id']}/withdraw", headers=qa)
+    assert r.status_code == 200 and r.json()["status"] == "draft", r.text
+    admin = headers_for("admin@jbelite.demo")
+    assert not [a for a in requests.get(f"{BASE}/approvals/all", headers=admin).json()["items"] if a["doc_id"] == c["id"]]
+    assert requests.post(f"{BASE}/expenses/claims/{c['id']}/withdraw", headers=qa).status_code == 409
+    assert requests.post(f"{BASE}/expenses/claims/{c['id']}/withdraw", headers=headers_for("rep.ph@jbelite.demo")).status_code == 404
+    again = submit("qa", c["id"])
+    assert again["status"] in ("submitted", "approved")

@@ -344,6 +344,25 @@ async def _president_last(apr: dict):
         apr["steps"] = steps
 
 
+@router.post("/claims/{cid}/withdraw")
+async def withdraw_claim(cid: str, user: dict = Depends(require("expenses", "create"))):
+    """P24 (FLOW-6): the employee takes a submitted claim back to draft (to fix or delete it) while it waits for sign-off.
+    One conditional update, so a decision landing at the same moment wins or loses cleanly; its approval is withdrawn."""
+    c = await db.expense_claims.find_one({"_id": cid, "employee.id": user["_id"]})
+    if not c:
+        raise HTTPException(404, "Claim not found")
+    res = await db.expense_claims.update_one(
+        {"_id": cid, "status": "submitted"},
+        {"$set": {"status": "draft", "updated_at": now()}, "$unset": {"approval_id": ""},
+         "$push": {"history": {"at": now(), "status": "withdrawn", "by": {"id": user["_id"], "name": user.get("name")}}}})
+    if not res.modified_count:
+        raise HTTPException(409, f"Only a claim waiting for sign-off can be withdrawn (this one is {c['status']})")
+    await approvals.withdraw(cid, user, "claim withdrawn by the employee")
+    await audit.log(user, "expense.withdrawn", "expense_claim", cid, before={"status": "submitted"}, after={"status": "draft"},
+                    company_id=c["company_id"])
+    return out(await db.expense_claims.find_one({"_id": cid}))
+
+
 @router.post("/claims/{cid}/submit")
 async def post_submit(cid: str, user: dict = Depends(require("expenses", "create"))):  # noqa: D401
     c = await _own_draft(cid, user)

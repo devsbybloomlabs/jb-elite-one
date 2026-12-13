@@ -120,6 +120,8 @@ export default function ClaimDetail() {
       <PageHeader title={<>{c.merchant || "Claim"} · <span className="whitespace-nowrap">{c.number}</span></>} sub={`${c.employee?.name}${c.department ? `, ${c.department}` : ""} · ${coName(c.company_id)}`}
         actions={<>
           {mine && c.status === "draft" && <Button busy={busy === "submit"} onClick={() => act("submit", () => api.post(`/expenses/claims/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
+          {mine && c.status === "submitted" && <Button variant="ghost" busy={busy === "wd"} onClick={() => ask({ title: "Withdraw this claim?", text: "It leaves the approvers' queue and goes back to draft, so you can fix it and submit again or delete it.", action: "Withdraw", keep: "Keep it submitted" },
+            async () => { if (await run("wd", () => api.post(`/expenses/claims/${id}/withdraw`), "Claim withdrawn. It is a draft again.")) reload(); })}>Withdraw</Button>}
           {mine && c.status === "draft" && <Button variant="ghost" busy={busy === "del"} onClick={() => ask({ title: "Delete this draft?", text: "The draft and its receipt are removed. This can't be undone.", action: "Delete draft", keep: "Keep it", hold: true },
             async () => { if (await run("del", () => api.delete(`/expenses/claims/${id}`), "Draft deleted")) nav("/expenses"); })}>Delete draft</Button>}
           {finance && c.status === "submitted" && c.ai?.status === "unsure" && !c.ai?.verified_by &&
