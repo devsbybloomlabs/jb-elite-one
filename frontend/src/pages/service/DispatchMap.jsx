@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
-import { Alert, Button, PageHeader } from "@/components/ui";
+import { Alert, PageHeader } from "@/components/ui";
 import { Card, Status, label } from "@/components/biz";
 import MapView from "@/components/MapView";
 import CompanySelect from "@/components/CompanySelect";
 import { Priority, fmtMinutes, listOf } from "./common";
 import { fmtDateTime, plural } from "@/lib/format";
+import FilterChips from "@/components/ui/FilterChips";
 
 const ENG_COLOR = { available: "#17C964", on_job: "#1F99DD", on_leave: "#8A8F98", absent: "#F31260" };
 const TICKET_COLOR = { low: "#8A8F98", normal: "#E5E7EB", high: "#F5A524", critical: "#F31260" };
@@ -18,9 +19,8 @@ function SlaWatch() {
   const items = listOf(data);
   return (
     <Card title="SLA watch" actions={
-      <div className="flex gap-1" role="group" aria-label="SLA state">
-        {["at_risk", "breached"].map((s) => <Button key={s} variant={state === s ? "primary" : "ghost"} className="px-3 py-1.5 text-xs" onClick={() => setState(s)}>{label(s)}</Button>)}
-      </div>}>
+      <FilterChips aria-label="SLA state" className="mb-0" value={state} onChange={setState}
+        options={["at_risk", "breached"].map((s) => ({ value: s, label: label(s) }))} />}>
       <Alert>{error}</Alert>
       {data && !items.length && <p className="text-sm text-white/55">{state === "breached" ? "No tickets past their SLA." : "Nothing close to its SLA."}</p>}
       <ul className="divide-y divide-white/[0.05] text-sm">
@@ -64,11 +64,8 @@ export default function DispatchMap() {
       <Alert>{error}</Alert>
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <CompanySelect all value={company} onChange={setCompany} className="w-full sm:w-56" />
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Show on map">
-          {[["both", "Engineers and tickets"], ["engineers", "Engineers"], ["tickets", "Tickets"]].map(([k, l]) => (
-            <Button key={k} variant={show === k ? "primary" : "ghost"} onClick={() => setShow(k)}>{l}</Button>
-          ))}
-        </div>
+        <FilterChips aria-label="Show on map" className="mb-0" value={show} onChange={setShow}
+          options={[["both", "Engineers and tickets"], ["engineers", "Engineers"], ["tickets", "Tickets"]].map(([value, label]) => ({ value, label }))} />
       </div>
       <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-3">

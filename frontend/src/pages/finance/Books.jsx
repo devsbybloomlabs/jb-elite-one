@@ -17,6 +17,7 @@ import { Figure, FormDialog, toMinor, useAction } from "@/components/biz";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
 import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
+import FilterChips from "@/components/ui/FilterChips";
 
 const lastMonth = () => localMonth(1);  // FIN-10: the user's own month, not UTC's
 
@@ -183,9 +184,8 @@ export function Notes() {
             {lock.data?.lock_date ? `Locked to ${fmtDay(lock.data.lock_date)}` : "Set lock date"}</Button>}
           {can("finance", "create") && <Button onClick={() => setF({ doc: null, amount: "", reason: "" })}><Plus size={15} /> New {kind} note</Button>}
         </>} />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {["credit", "debit"].map((k) => <Button key={k} variant={kind === k ? "primary" : "ghost"} onClick={() => setKind(k)}>{k === "credit" ? "Credit notes (customers)" : "Debit notes (suppliers)"}</Button>)}
-      </div>
+      <FilterChips aria-label="Note type" value={kind} onChange={setKind}
+        options={[{ value: "credit", label: "Credit notes (customers)" }, { value: "debit", label: "Debit notes (suppliers)" }]} />
       <DataTable rows={data.data?.items} loading={data.loading} error={data.error} empty={`No ${kind} notes yet.`}
         columns={[
           { key: "number", label: "No.", className: "whitespace-nowrap" },

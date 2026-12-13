@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, useAction } from "@/components/biz";
 import MapView from "@/components/MapView";
+import FilterChips from "@/components/ui/FilterChips";
 
 const METRICS = [
   { key: "revenue", label: "Revenue (12m)" },
@@ -106,11 +107,8 @@ export default function FieldMap() {
         actions={can("field", "approve") && <Button variant="ghost" onClick={() => setOpen(true)}><Plus size={15} /> New territory</Button>} />
       <Alert>{error}</Alert>
       <div className="mb-3 flex flex-wrap items-end gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Heat metric">
-          {METRICS.map((m) => (
-            <Button key={m.key} variant={metric === m.key ? "primary" : "ghost"} onClick={() => setMetric(m.key)}>{m.label}</Button>
-          ))}
-        </div>
+        <FilterChips aria-label="Heat metric" className="mb-0" value={metric} onChange={setMetric}
+          options={METRICS.map((m) => ({ value: m.key, label: m.label }))} />
         <Select aria-label="Territory" className="w-full sm:w-56" value={territory} onChange={(e) => setTerritory(e.target.value)} placeholder="All territories"
           options={[{ value: "", label: "All territories" }, ...(ters?.items || []).map((t) => ({ value: t.id, label: t.name }))]} />
         <Select aria-label="Country" className="w-full sm:w-40" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="All countries"

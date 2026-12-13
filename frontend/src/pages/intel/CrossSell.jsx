@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import { useAction } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
 import { STAGE_WORDS, companyOptions, php } from "./Forecast";
+import FilterChips from "@/components/ui/FilterChips";
 
 /** Cross-sell candidates from installed equipment, purchase history and contracts (FCT-06). */
 
@@ -29,13 +30,8 @@ export default function CrossSell() {
   return (
     <>
       <PageHeader title="Cross-sell" sub="Replacement, conversion kit, spare parts and service contract opportunities in your accounts." />
-      <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label="Filter by type">
-        {TYPES.map(([k, l]) => (
-          <Button key={l} variant={type === k ? "primary" : "ghost"} onClick={() => setType(k)}>
-            {l}{k && data?.counts ? ` (${data.counts[k]})` : ""}
-          </Button>
-        ))}
-      </div>
+      <FilterChips aria-label="Filter by type" value={type} onChange={setType}
+        options={TYPES.map(([value, label]) => ({ value, label, count: value && data?.counts ? data.counts[value] : null }))} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Input label="Search" placeholder="Customer or reason" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Company" value={companyId} onChange={(e) => setCompanyId(e.target.value)} options={companyOptions(user)} />

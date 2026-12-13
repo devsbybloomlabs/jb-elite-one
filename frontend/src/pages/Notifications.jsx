@@ -12,6 +12,7 @@ import AnimatedList from "@/components/ui/motion/AnimatedList";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { useAuth } from "@/lib/auth";
 import { canOpenPath } from "@/lib/access";
+import FilterChips from "@/components/ui/FilterChips";
 
 const TONE = { admin: "blue", urgent: "red" };
 const TIERS = [["", "All"], ["admin", "Admin"], ["urgent", "Urgent"], ["standard", "Standard"]];
@@ -48,11 +49,8 @@ export default function Notifications() {
     <>
       <PageHeader title="Notifications" sub="Admin, urgent and standard alerts sent to you."
         actions={<Button variant="ghost" onClick={readAll} disabled={!unread}>Mark all read</Button>} />
-      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Show">
-        {TIERS.map(([t, label]) => (
-          <Button key={t || "all"} variant={tier === t ? "primary" : "ghost"} aria-pressed={tier === t} onClick={() => { setTier(t); setShown(STEP); }}>{label}</Button>
-        ))}
-      </div>
+      <FilterChips aria-label="Show" value={tier} onChange={(t) => { setTier(t); setShown(STEP); }}
+        options={TIERS.map(([value, label]) => ({ value, label }))} />
       <Alert>{error}</Alert>
       {loading && !data && <div className="card"><SkeletonRows rows={6} /></div>}
       {data && !items.length && <Empty>{tier ? "Nothing in this group." : "You are all caught up. New alerts show up here and in the bell."}</Empty>}

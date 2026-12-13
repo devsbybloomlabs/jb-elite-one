@@ -13,6 +13,7 @@ import { FormDialog, Status, TextArea, label, useAction } from "@/components/biz
 import { CHANNEL_LABEL } from "./Campaigns";
 import { useAuth } from "@/lib/auth";
 import { useMyCompanies } from "@/lib/companies";
+import FilterChips from "@/components/ui/FilterChips";
 
 const FILTERS = [["pending", "To review"], ["matched", "Matched"], ["converted", "Converted"], ["discarded", "Discarded"], ["all", "All"]];
 const SOURCE = { bloomengage: "Bloom Engage", bloomconnect: "Bloom Connect", website: "Website" };
@@ -84,13 +85,8 @@ export default function Leads() {
       <PageHeader title="Leads" sub="Leads and replies from Bloom Engage, Bloom Connect and the website that matched no customer. Convert them into Sales or discard them."
         actions={mode.data?.mode === "mock" && canWork && (
           <Button onClick={simulate} busy={busy === "sim"}><Sparkles className="h-4 w-4" aria-hidden="true" /> Simulate lead</Button>)} />
-      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Lead status">
-        {FILTERS.map(([k, l]) => (
-          <Button key={k} variant={status === k ? "primary" : "ghost"} onClick={() => setStatus(k)} aria-pressed={status === k}>
-            {l}{k !== "all" && counts[k] ? <span className={`ml-1 text-xs ${status === k ? "" : "opacity-70"}`}>{counts[k]}</span> : null}
-          </Button>
-        ))}
-      </div>
+      <FilterChips aria-label="Lead status" value={status} onChange={setStatus}
+        options={FILTERS.map(([value, label]) => ({ value, label, count: value !== "all" && counts[value] ? counts[value] : null }))} />
       <div className="mb-4">
         <Input aria-label="Search leads" placeholder="Search name, email, company, campaign" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-80" />
       </div>

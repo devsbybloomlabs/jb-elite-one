@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, Tile, useAction } from "@/components/biz";
+import FilterChips from "@/components/ui/FilterChips";
 
 const php = (m) => fmtMoney(m, "PHP");
 
@@ -53,11 +54,8 @@ export default function Matching() {
             sub={data.unclassified ? `${data.unclassified} not matched yet` : "All POs matched"} />
         </div>
       )}
-      <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label="Filter by deal type">
-        {[["", "All"], ["worked", "Worked"], ["windfall", "Windfall"]].map(([k, l]) => (
-          <Button key={l} variant={type === k ? "primary" : "ghost"} onClick={() => setType(k)}>{l}</Button>
-        ))}
-      </div>
+      <FilterChips aria-label="Filter by deal type" value={type} onChange={setType}
+        options={[{ value: "", label: "All" }, { value: "worked", label: "Worked" }, { value: "windfall", label: "Windfall" }]} />
       <DataTable rows={data?.items} loading={loading} empty="No POs matched yet."
         columns={[
           { key: "number", label: "Order", render: (r) => <span>{r.number}<span className="block text-xs text-white/40">PO {r.customer_po}</span></span> },

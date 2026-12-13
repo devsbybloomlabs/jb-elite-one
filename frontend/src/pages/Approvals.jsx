@@ -6,7 +6,8 @@ import { api, errorText } from "@/lib/api";
 import { deferWithUndo } from "@/lib/undo";
 import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
-import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
+import { Alert, Badge, Input, PageHeader } from "@/components/ui";
+import FilterChips from "@/components/ui/FilterChips";
 import DataTable from "@/components/ui/DataTable";
 import FuseButton from "@/components/ui/motion/FuseButton";
 import StatusMark from "@/components/ui/motion/StatusMark";
@@ -274,12 +275,10 @@ export default function Approvals() {
   };
   return (
     <>
-      <PageHeader title="Sign-off Desk" plain="Approvals" sub="Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and requests routed by the authority matrix."
-        actions={<>
-          <Button variant={tab === "inbox" ? "primary" : "ghost"} onClick={() => setTab("inbox")}>Waiting on me</Button>
-          <Button variant={tab === "mine" ? "primary" : "ghost"} onClick={() => setTab("mine")}>My requests</Button>
-          <Button variant={tab === "all" ? "primary" : "ghost"} onClick={() => setTab("all")}>Everyone's pending{allPending ? ` (${allPending.items.length})` : ""}</Button>
-        </>} />
+      <PageHeader title="Sign-off Desk" plain="Approvals" sub="Expenses, advances, purchases, payments, discounts, journals, payroll, commissions, leave and requests routed by the authority matrix." />
+      <FilterChips tabs aria-label="Approval lists" value={tab} onChange={setTab}
+        options={[{ value: "inbox", label: "Waiting on me" }, { value: "mine", label: "My requests" },
+          { value: "all", label: `Everyone's pending${allPending ? ` (${allPending.items.length})` : ""}` }]} />
       {id && !gone.has(id) && <div className="mb-4"><Detail id={id} key={id} onDecide={sendDecision} /></div>}
       <div className="mb-4"><Input aria-label="Search approvals" className="w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, type or requester" /></div>
       <DataTable loading={loading} error={error} rows={rows} exportDataset={rows?.length ? "approvals" : undefined}

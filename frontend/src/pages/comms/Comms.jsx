@@ -11,6 +11,7 @@ import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import Tasks from "./Tasks";
 import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
+import FilterChips from "@/components/ui/FilterChips";
 
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
 const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "Supplier update", complaint: "Complaint",
@@ -77,14 +78,8 @@ function Inbox() {
     <>
       <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person."
         actions={stats.data?.mode === "mock" && can("comms", "create") && <Button variant="ghost" onClick={() => setSim(true)}><InboxIcon className="h-4 w-4" /> Simulate inbound</Button>} />
-      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Category">
-        <Button variant={!category ? "primary" : "ghost"} onClick={() => setCategory("")}>All</Button>
-        {CATEGORIES.map((c) => (
-          <Button key={c} variant={category === c ? "primary" : "ghost"} onClick={() => setCategory(c)}>
-            {CAT_LABEL[c]}{stats.data ? <span className="ml-1 text-xs tabular-nums opacity-70">{counts[c] || 0}</span> : null}
-          </Button>
-        ))}
-      </div>
+      <FilterChips aria-label="Category" value={category} onChange={setCategory}
+        options={[{ value: "", label: "All" }, ...CATEGORIES.map((c) => ({ value: c, label: CAT_LABEL[c], count: stats.data ? counts[c] || 0 : null }))]} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input aria-label="Search messages" placeholder="Search subject, sender" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
         <Select aria-label="Status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}

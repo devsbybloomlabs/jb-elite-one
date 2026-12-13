@@ -9,6 +9,7 @@ import { Alert, Button, Empty, Input, PageHeader, Select } from "@/components/ui
 import DataTable from "@/components/ui/DataTable";
 import { CustomerPicker, FormDialog, Status, useAction } from "@/components/biz";
 import AtSite from "./AtSite";
+import FilterChips from "@/components/ui/FilterChips";
 
 
 const localInput = (d) => {
@@ -114,13 +115,8 @@ export default function Visits() {
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <Input aria-label="Search visits" placeholder="Search customer, rep or number" className="w-full sm:w-72"
           value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by status">
-          {["", ...STATUSES].map((s) => (
-            <Button key={s || "all"} variant={status === s ? "primary" : "ghost"} onClick={() => setStatus(s)}>
-              {s ? STATUS_WORDS[s] : "All"}
-            </Button>
-          ))}
-        </div>
+        <FilterChips aria-label="Filter by status" className="mb-0" value={status} onChange={setStatus}
+          options={["", ...STATUSES].map((s) => ({ value: s, label: s ? STATUS_WORDS[s] : "All" }))} />
       </div>
       <DataTable rows={data?.items} pager={pager} loading={loading} error={null} exportDataset="visits" onRowClick={open}
         empty="No visits yet."
