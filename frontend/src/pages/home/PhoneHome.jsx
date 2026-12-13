@@ -11,8 +11,9 @@ import PhoneComposer from "@/components/feed/PhoneComposer";
 import { ItineraryCtx } from "@/components/feed/ItineraryRows";
 import { openMe } from "@/components/layout/MeSheet";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
-import { useQuickActions } from "@/pages/home/QuickActions";
+import { useQuickActions, useShortcuts } from "@/pages/home/QuickActions";
 import { useApi } from "@/lib/useApi";
+import BookmarkedTags from "@/components/feed/BookmarkedTags";
 import DayCards from "@/pages/home/DayCards";
 import { useClock } from "@/lib/clock";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
@@ -41,16 +42,11 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
   const templates = useMemo(() => tplData?.items || [], [tplData]);
   const t = data?.tiles;
   const openComposer = (key = "") => { setTpl(key); setComposer(true); };
-  const qa = useQuickActions({ templates, onTemplate: openComposer, onChanged: reload });
+  const qa = useQuickActions({ templates, recent: tplData?.recent || [], onTemplate: openComposer, onChanged: reload });
   const itinerary = useMemo(() => (data ? { items: data.itinerary, done: data.itinerary_done, reload, canDone: can("comms", "edit") } : null), [data, reload, can]);
 
-  const short = [
-    can("comms") && { label: "Task", kind: "task" },
-    can("field") && { label: "Event", kind: "event" },
-    can("expenses") && { label: "Expenses", kind: "expense" },
-    { label: "Templates", kind: "templates" },
-  ].filter(Boolean);
-  const link = "inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
+  const short = useShortcuts(qa.open);
+  const link = "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[15px] font-semibold text-jb-soft transition active:bg-white/10";
 
   return (
     <ItineraryCtx.Provider value={itinerary}>
@@ -68,8 +64,8 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
               What's happening?
             </button>
           </div>
-          <div className="mt-1 flex items-center justify-between px-0.5" role="group" aria-label="Shortcuts">
-            {short.map((s) => <button key={s.label} type="button" onClick={() => qa.open(s.kind)} className={link}>{s.label}</button>)}
+          <div className="-mx-1 mt-1 flex items-center justify-between gap-1 overflow-x-auto px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Shortcuts">
+            {short.map((s) => <button key={s.label} type="button" onClick={s.run} className={link}>{s.label}</button>)}
           </div>
         </section>
 
@@ -82,6 +78,8 @@ const PhoneHome = forwardRef(function PhoneHome({ user, data, reload, can, scope
             <Tile n={t.expense_approvals} label="Claims to approve" to={can("expenses") ? "/expenses/approvals" : "/approvals"} />
           </ul>
         )}
+
+        <BookmarkedTags className="mt-3" />
 
         {/* P21 H2: a Rubber Segment of pressed buttons that scrolls sideways */}
         <div style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%)" }}

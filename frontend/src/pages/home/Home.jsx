@@ -17,10 +17,11 @@ import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { recall, remember } from "@/lib/offline";
 import { Box, rowMeta, tickable, useTaskTicks } from "@/components/feed/ItineraryRows";
 import PhoneHome from "@/pages/home/PhoneHome";
+import BookmarkedTags from "@/components/feed/BookmarkedTags";
 import DayCards from "@/pages/home/DayCards";
 import ClockFeedCard from "@/components/attendance/ClockFeedCard";
 import FeedFinder, { EMPTY_FIND, FindToggle, findActive, findParams } from "@/components/feed/FeedFinder";
-import { useQuickActions } from "@/pages/home/QuickActions";
+import { useQuickActions, useShortcuts } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useLive } from "@/lib/live";
@@ -178,7 +179,8 @@ export default function Home() {
   const phone = usePhone();
   const { data: tplData } = useApi("/activity/templates");
   const [preset, setPreset] = useState(null);
-  const qa = useQuickActions({ templates: tplData?.items || [], onTemplate: (key) => { setPreset({ key, n: Date.now() }); document.getElementById("composer-body")?.focus(); }, onChanged: reload });
+  const qa = useQuickActions({ templates: tplData?.items || [], recent: tplData?.recent || [], onTemplate: (key) => { setPreset({ key, n: Date.now() }); document.getElementById("composer-body")?.focus(); }, onChanged: reload });
+  const shortcuts = useShortcuts(qa.open);
   if (phone) {
     return <PhoneHome ref={feed} user={user} data={data} reload={reload} can={can} scope={scope} setScope={setScope} params={feedParams(scope, find)} finder={finder} />;
   }
@@ -202,11 +204,12 @@ export default function Home() {
           <ClockFeedCard />
           <Composer user={user} presetTemplate={preset} onPosted={(p) => feed.current?.prepend(p)} />
           <div role="group" aria-label="Shortcuts" className="-mt-2 flex flex-wrap gap-1">
-            {[can("comms") && ["Task", "task"], can("field") && ["Event", "event"], can("expenses") && ["Expenses", "expense"], ["Templates", "templates"]].filter(Boolean).map(([label, kind]) => (
-              <button key={kind} type="button" onClick={() => qa.open(kind)}
-                      className="rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-jb-soft transition hover:bg-white/[0.06] active:scale-[0.97]">{label}</button>
+            {shortcuts.map((x) => (
+              <button key={x.label} type="button" onClick={x.run}
+                      className="rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-jb-soft transition hover:bg-white/[0.06] active:scale-[0.97]">{x.label}</button>
             ))}
           </div>
+          <BookmarkedTags />
           <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0 flex-1"><FeedFilter value={scope} onChange={setScope} /></div>
             <FindToggle open={findOpen} active={finding} onClick={() => setFindOpen((o) => !o)} />

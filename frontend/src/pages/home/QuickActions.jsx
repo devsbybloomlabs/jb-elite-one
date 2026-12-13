@@ -3,7 +3,9 @@
  * dialog on the desktop, with the same forms the pages use. Closing or saving leaves you on the feed; a toast names
  * what was created and links to it. Nothing navigates unless the person taps that link.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { useClock } from "@/lib/clock";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
@@ -14,8 +16,31 @@ import { ClaimForm } from "@/pages/expenses/NewClaim";
 
 const FORM_ID = "home-claim-form";
 
-export function useQuickActions({ templates = [], onTemplate, onChanged }) {
+/** The Home shortcuts in Squadzip's order and words: Templates, Task, Event, Expense Report, Attendance. */
+export function useShortcuts(open) {
+  const { can } = useAuth();
+  const { state, begin } = useClock();
+  const inNow = !!state?.time_in && !state?.time_out;
+  const attendance = !!state?.has_employee && state.status !== "leave" && !state.time_out;
+  return useMemo(() => [
+    { label: "Templates", run: () => open("templates") },
+    can("comms") && { label: "Task", run: () => open("task") },
+    can("field") && { label: "Event", run: () => open("event") },
+    can("expenses") && { label: "Expense Report", run: () => open("expense") },
+    attendance && { label: "Attendance", run: () => begin(inNow ? "out" : "in") },
+  ].filter(Boolean), [can, open, attendance, inNow, begin]);
+}
+
+export function useQuickActions({ templates = [], recent = [], onTemplate, onChanged }) {
   const nav = useNavigate();
+  const [find, setFind] = useState("");
+  const needle = find.trim().toLowerCase();
+  const shown = useMemo(() => {
+    const hit = (t) => !needle || `${t.label} ${t.tag}`.toLowerCase().includes(needle);
+    const rec = recent.map((k) => templates.find((t) => t.key === k)).filter(Boolean);
+    const seen = new Set(rec.map((t) => t.key));
+    return { rec: needle ? [] : rec, rest: templates.filter((t) => !seen.has(t.key) || needle).filter(hit) };
+  }, [templates, recent, needle]);
   const [kind, setKind] = useState(null);
   const [claimBusy, setClaimBusy] = useState(false);
   const close = useCallback((o) => { if (o === false || o === undefined) setKind(null); }, []);
@@ -41,18 +66,26 @@ export function useQuickActions({ templates = [], onTemplate, onChanged }) {
       </AdaptiveSheet>
       <AdaptiveSheet open={kind === "templates"} onOpenChange={close} title="Report templates"
         description="A two-minute report for your team. Ticked options become ziptags.">
-        <ul className="grid gap-2 pb-2">
-          {templates.map((x) => (
-            <li key={x.key}>
-              <button type="button" onClick={() => { setKind(null); onTemplate?.(x.key); }}
-                className="flex min-h-14 w-full items-center justify-between rounded-2xl bg-ink-700 px-4 py-3.5 text-left transition active:scale-[0.98]">
-                <span className="text-[16px] font-semibold text-white">{x.label}</span>
-                <span className="text-[13px] font-medium text-jb-soft">#{x.tag}</span>
-              </button>
-            </li>
-          ))}
-          {!templates.length && <li className="py-4 text-[14px] text-white/60">No templates yet.</li>}
-        </ul>
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search templates" placeholder="Search templates"
+          className="mb-3 h-11 w-full rounded-full bg-ink-700 px-4 text-[15px] text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-jb" />
+        {[["Recently used", shown.rec], [shown.rec.length ? "All templates" : "", shown.rest]].map(([title, list]) => list.length > 0 && (
+          <section key={title || "all"} aria-label={title || "Templates"}>
+            {title && <h3 className="mb-1.5 mt-1 text-[13px] font-semibold uppercase tracking-wide text-white/55">{title}</h3>}
+            <ul className="mb-3 grid gap-2">
+              {list.map((x) => (
+                <li key={x.key}>
+                  <button type="button" onClick={() => { setKind(null); setFind(""); onTemplate?.(x.key); }}
+                    className="flex min-h-14 w-full items-center justify-between rounded-2xl bg-ink-700 px-4 py-3.5 text-left transition active:scale-[0.98]">
+                    <span className="text-[16px] font-semibold text-white">{x.label}</span>
+                    <span className="text-[13px] font-medium text-jb-soft">#{x.tag}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {!templates.length && <p className="py-4 text-[14px] text-white/60">No templates yet.</p>}
+        {templates.length > 0 && !shown.rec.length && !shown.rest.length && <p className="py-3 text-[14px] text-white/60">No template matches "{find}".</p>}
         <Link to="/templates" onClick={() => setKind(null)} className="mb-2 inline-block min-h-11 py-2 text-[14px] font-semibold text-jb-soft hover:underline">All templates, with search and recently used</Link>
       </AdaptiveSheet>
     </>

@@ -160,7 +160,10 @@ export default function Composer({ user, onPosted, customer: fixedCustomer, pres
   const fileRef = useRef(null);
   const textRef = useRef(null);
   const template = useMemo(() => templates.find((t) => t.key === templateKey), [templates, templateKey]);
-  useEffect(() => { if (presetTemplate?.key) { setTemplateKey(presetTemplate.key); setAnswers({}); } }, [presetTemplate]);
+  useEffect(() => {
+    if (presetTemplate?.key) { setTemplateKey(presetTemplate.key); setAnswers({}); }
+    if (presetTemplate?.body) setBody((b) => b || presetTemplate.body);  // a tag page starts the post with its #tag
+  }, [presetTemplate]);
   const hashQ = hashAt(body, caret);
   const suggestions = useTagSearch(hashQ, "activity");
 
