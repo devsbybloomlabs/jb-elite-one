@@ -16,6 +16,7 @@ from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import require, scope_filter
 from app.modules.common import actor, out, page
+from app.modules.service import parts as parts_flow
 from app.modules.service import pm
 from app.modules.service.common import OPEN_STATUSES, WO_OPEN, is_manager
 from app.modules.service.text import invalid, stripped
@@ -197,6 +198,7 @@ async def file_report(wid: str, body: ReportIn, user: dict = Depends(require("se
     await audit.log(user, "service_report.filed", "service_report", rid,
                     after={"number": rpt["number"], "work_order": wo["number"], "fixed": body.fixed,
                            "severity": body.severity, "parts": len(parts)}, company_id=wo["company_id"])
+    await parts_flow.settle(rpt, user)  # P28 (FLOW4-2): stock, cost and a draft invoice
     if wo.get("ticket_id"):
         await _resolve_ticket(wo, rpt, user)
     if body.fixed and wo.get("serial_no") and wo["type"] in ("repair", "pm"):

@@ -301,3 +301,65 @@ async def sync(full: bool = False) -> dict:
         {"resolved": False, "at": {"$lt": started}, **({"$nor": again} if again else {})},
         {"$set": {"resolved": True, "resolved_at": now()}})
     return n
+
+
+async def service_parts_used(rpt: dict, issued: list[dict], by: dict | None = None) -> dict:
+    """P28 (FLOW4-2): parts an engineer used on a service report. `issued` = [{sku, qty}] that really left stock. Posts the
+    cost of those parts (Dr COGS / Cr Inventory at item cost, once per report) and, unless a service contract covers the
+    machine, puts the priced parts on a draft invoice for Treasury. Never raises; returns what it did."""
+    from app.modules.sales.pricing import list_price
+    from app.modules.service.common import active_contract
+    res: dict = {"cost_posted": False, "invoice_id": None, "covered": False, "unpriced": []}
+    if not issued:
+        return res
+
+    async def cost():
+        func_cur = (await inv_mod.company(rpt["company_id"]))["currency"]
+        lines, total = [], 0
+        for p in issued:
+            item = await db.inventory_items.find_one({"sku": p["sku"], "unit_cost": {"$gt": 0}}, {"unit_cost": 1, "currency": 1})
+            if not item:
+                continue
+            f = (await fx.convert(item["unit_cost"] * p["qty"], item.get("currency") or "USD", func_cur,
+                                  local_today()))["amount_minor"]
+            if f:
+                lines.append({"account": ACC["cogs"], "debit_minor": f, "dims": {"customer": rpt["customer_code"]}})
+                total += f
+        if not total:
+            return False
+        lines.append({"account": ACC["inventory"], "credit_minor": total, "dims": {"customer": rpt["customer_code"]}})
+        await ledger.post(company_id=rpt["company_id"], on=local_today().isoformat(), lines=lines,
+                          memo=f"Parts used on service report {rpt['number']}",
+                          source={"type": "service_report", "id": rpt["_id"], "number": rpt["number"]},
+                          idempotency_key=f"svcparts:{rpt['_id']}")
+        return True
+
+    res["cost_posted"] = bool(await _safe("service_parts_cost", rpt["_id"], cost()))
+
+    async def bill():
+        contract = await active_contract(rpt["customer_code"], rpt.get("serial_no"))
+        if contract:
+            res["covered"] = True
+            return None
+        cust = await db.customers.find_one({"code": rpt["customer_code"], "company_id": rpt["company_id"]}) or {}
+        cur = cust.get("currency") or (await inv_mod.company(rpt["company_id"]))["currency"]
+        lines = []
+        for p in issued:
+            lp = await list_price(p["sku"], cur, rpt["company_id"])
+            if not lp or not lp["minor"]:
+                res["unpriced"].append(p["sku"])
+                continue
+            desc = next((x.get("description") for x in rpt["parts_used"] if x["sku"] == p["sku"]), None) or p["sku"]
+            lines.append({"sku": p["sku"], "description": f"{desc} (service report {rpt['number']})", "category": None,
+                          "account": ACC["service"], "qty": p["qty"], "unit_price_minor": lp["minor"],
+                          "amount_minor": p["qty"] * lp["minor"]})
+        if not lines:
+            return None
+        inv = await inv_mod._new_invoice(company_id=rpt["company_id"], customer_code=rpt["customer_code"],
+                                         customer_name=rpt["customer_name"], currency=cur, lines=lines, so=None,
+                                         milestone={"key": "service_parts", "label": f"Parts used, service report {rpt['number']}",
+                                                 "report_id": rpt["_id"]}, by=by or SYSTEM)
+        return inv["_id"]
+
+    res["invoice_id"] = await _safe("service_parts_invoice", rpt["_id"], bill())
+    return res

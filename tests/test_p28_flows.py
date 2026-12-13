@@ -49,3 +49,44 @@ def test_flow4_3_role_notifications_stay_inside_the_company():
     items = after.get("items", after) if isinstance(after, dict) else after
     assert not any(t in (n.get("title") or "") for n in items)
     assert before is not None
+
+
+def _on_hand(sku: str, company: str = "JBE-PH") -> int:
+    return sum(r.get("qty_on_hand", 0) for r in MONGO.inventory_items.find({"sku": sku, "company_id": company}))
+
+
+def test_flow4_2_report_parts_leave_stock_post_cost_and_reach_a_draft_invoice():
+    from p1_helpers import add_stock
+    from test_service_ops import ok as _ok, on_site, report
+    add_stock("SPR-VAC-PAD", 10)
+    before = _on_hand("SPR-VAC-PAD")
+    from test_service_ops import new_machine
+    covered = {c["customer_code"] for c in MONGO.service_contracts.find({"status": "active"}, {"customer_code": 1})}
+    cust = MONGO.customers.find_one({"company_id": "JBE-PH", "lat": {"$ne": None}, "code": {"$regex": "^CUS-", "$nin": list(covered)}})
+    m, t, wo = on_site(new_machine(cust))
+    r = _ok(report(wo["id"], parts_used=[{"sku": "SPR-VAC-PAD", "qty": 2}]))
+    assert _on_hand("SPR-VAC-PAD") == before - 2
+    row = MONGO.service_reports.find_one({"_id": r["id"]})
+    assert row["parts_issued"] == [{"sku": "SPR-VAC-PAD", "qty": 2}] and row["parts_short"] == []
+    assert MONGO.stock_movements.count_documents({"ref_type": "service_report", "ref_id": r["id"]}) >= 1
+    assert row["parts_billing"]["cost_posted"] is True
+    inv = MONGO.invoices.find_one({"milestone.report_id": r["id"]})
+    assert inv and inv["status"] == "draft" and inv["lines"][0]["qty"] == 2 and inv["so_id"] is None
+    # a contract-covered machine is not billed for parts
+    from test_service_ops import ph_customer
+    c2 = MONGO.service_contracts.find_one({"status": "active"})
+    if c2:
+        cu = MONGO.customers.find_one({"code": c2["customer_code"], "company_id": "JBE-PH", "lat": {"$ne": None}})
+        if cu and not c2.get("serials"):
+            m2, t2, wo2 = on_site(new_machine(cu))
+            r2 = _ok(report(wo2["id"], parts_used=[{"sku": "SPR-VAC-PAD", "qty": 1}]))
+            assert MONGO.service_reports.find_one({"_id": r2["id"]})["parts_billing"]["covered"] is True
+            assert not MONGO.invoices.find_one({"milestone.report_id": r2["id"]})
+
+
+def test_flow4_2_short_stock_never_fails_the_report():
+    from test_service_ops import ok as _ok, on_site, report
+    m, t, wo = on_site()
+    r = _ok(report(wo["id"], parts_used=[{"sku": "SPR-VAC-PAD", "qty": 9999}]))
+    row = MONGO.service_reports.find_one({"_id": r["id"]})
+    assert row["parts_short"] and row["parts_short"][0]["short"] > 0
