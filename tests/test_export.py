@@ -27,9 +27,10 @@ def test_export_needs_permission():
     assert "users" not in names
 
 
-def test_token_query_param_for_downloads(admin):
-    # P24: a download URL carries the short media token, never the access token
+def test_exports_take_no_url_token(admin):
+    # P25 (SEC-B2-5): exports download with the header only; neither the access token nor a media token in the URL works
     access = admin["Authorization"].split()[1]
     assert requests.get(f"{BASE}/export/approvals", params={"token": access}).status_code == 401
     media = requests.post(f"{BASE}/auth/media-token", headers=admin).json()["token"]
-    assert requests.get(f"{BASE}/export/approvals", params={"token": media}).status_code == 200
+    assert requests.get(f"{BASE}/export/approvals", params={"token": media}).status_code == 401
+    assert requests.get(f"{BASE}/export/approvals", headers=admin).status_code == 200
