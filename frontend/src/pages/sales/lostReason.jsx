@@ -17,15 +17,17 @@ export default function LostReason({ onChange }) {
     <div className="grid gap-3">
       <fieldset>
         <legend className="mb-1.5 text-[13px] text-white/60">Why was it lost?</legend>
+        {/* real radio inputs: one tab stop, arrow keys move the choice, and the browser's own "pick one" bubble shows on submit */}
         <div role="radiogroup" aria-label="Reason for loss" className="flex flex-wrap gap-1.5">
-          {(data?.items || []).map((r) => (
-            <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(r)} data-testid={`loss-${r}`}
-                    className={`min-h-11 rounded-full px-3.5 py-1.5 text-[14px] transition active:scale-[0.97] ${reason === r ? "bg-jb text-black" : "bg-white/[0.07] text-white/85 hover:bg-white/[0.12]"}`}>
+          {(data?.items || []).map((r, i) => (
+            <label key={r} className={`relative inline-flex min-h-11 cursor-pointer items-center rounded-full px-3.5 py-1.5 text-[14px] transition focus-within:ring-2 focus-within:ring-jb active:scale-[0.97] ${reason === r ? "bg-jb text-black" : "bg-white/[0.07] text-white/85 hover:bg-white/[0.12]"}`}>
+              <input type="radio" name="loss-reason" value={r} required={i === 0} checked={reason === r} onChange={() => setReason(r)} data-testid={`loss-${r}`}
+                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
               {r}
-            </button>
+            </label>
           ))}
         </div>
-        <input aria-hidden tabIndex={-1} required value={reason} onChange={() => {}} className="pointer-events-none h-0 w-0 opacity-0" />
+        {!reason && <p className="mt-1.5 text-[12px] text-white/55" data-testid="loss-hint">Pick a reason to continue.</p>}
       </fieldset>
       <Input label={other ? "What happened?" : "Anything to add? (optional)"} required={other} minLength={other ? 3 : undefined} value={note}
              onChange={(e) => setNote(e.target.value)} placeholder="e.g. They went with a lower quote from a local supplier" />
