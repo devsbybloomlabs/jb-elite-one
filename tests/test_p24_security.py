@@ -75,3 +75,9 @@ def test_sec_b6_colleague_cannot_open_someone_elses_receipt():
     assert requests.get(f"{BASE}/files/{fid}", headers=headers_for("qa@jbelite.demo")).status_code == 200
     assert requests.get(f"{BASE}/files/{fid}", headers=headers_for("rep.ph@jbelite.demo")).status_code == 403
     assert requests.get(f"{BASE}/files/{fid}", headers=headers_for("finance@jbelite.demo")).status_code == 200
+
+
+def test_sec_b5_staff_cannot_queue_forged_ai_reviews():
+    r = requests.post(f"{BASE}/ai/decide", headers=headers_for("qa@jbelite.demo"),
+                      json={"action": "collection_reminder", "confidence": 0.1, "proposed": {"to": "x@example.com"}})
+    assert r.status_code == 403

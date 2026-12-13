@@ -108,8 +108,9 @@ class DecideIn(BaseModel):
 
 
 @router.post("/decide")
-async def decide(body: DecideIn, user: dict = Depends(require("ai", "create"))):
-    """Run an action through the gateway (used by modules; exposed for admin testing)."""
+async def decide(body: DecideIn, user: dict = Depends(require("admin", "edit"))):
+    """Run an action through the gateway (used by modules; exposed for admin testing only: the caller chooses the payload,
+    so anyone else could queue a forged AI review whose resolve handler then acts on it)."""
     return await gateway.decide(body.action, confidence=body.confidence, proposed=body.proposed, context=body.context,
                                 within_rulebook=body.within_rulebook, summary=body.summary)
 
