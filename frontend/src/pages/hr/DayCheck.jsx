@@ -11,6 +11,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { fmtTime } from "@/lib/format";
+import { TeamTabs } from "@/pages/home/Team";
 
 const time = fmtTime;
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -66,6 +67,7 @@ export default function DayCheck() {
       <PageHeader title="Day check" info="day check"
         sub="Who followed the day as the company process asks: plan, clock in with a photo, post and file reports, update tasks and deals, clock out."
         actions={data && <Button variant="ghost" onClick={() => csv(rows, date)}><Download size={15} aria-hidden /> Export</Button>} />
+      <TeamTabs active="day" />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Input label="Day" type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-44" />
         <Input label="Find a person" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or department" className="w-60" />

@@ -130,6 +130,25 @@ export async function downloadExport(dataset, format = "csv") {
   }
 }
 
+/** Download a report file from any endpoint with the header token (P26F: ranking, monitoring sheet, Report Grid). */
+export async function downloadFile(path, params, fallback = "report.xlsx") {
+  const { toast } = await import("sonner");
+  try {
+    const r = await api.get(path, { params, responseType: "blob" });
+    const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers["content-disposition"] || "")?.[1];
+    const url = URL.createObjectURL(r.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name ? decodeURIComponent(name) : fallback;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    toast.error(e?.response?.status === 403 ? "You can't export this." : "The export didn't download. Try again.");
+  }
+}
+
 /** A stored file (photo, attachment) the browser opens directly, so the token rides in the query string. */
 export const fileUrl = (id) => `${API}/files/${id}?token=${q()}`;
 

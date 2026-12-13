@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { Camera, ClipboardList, Search } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
+import { Link } from "react-router-dom";
 import { Alert, Input, PageHeader } from "@/components/ui";
 import Composer from "@/components/feed/Composer";
 import PhoneComposer from "@/components/feed/PhoneComposer";
@@ -62,7 +63,8 @@ export default function Templates() {
   };
   return (
     <div className="mx-auto max-w-[860px] pb-16">
-      <PageHeader title="Templates" info="templates" sub="Pick the template for what you did, fill in every required field and photo, then post." />
+      <PageHeader title="Templates" info="templates" sub="Pick the template for what you did, fill in every required field and photo, then post."
+        actions={<Link to="/templates/grid" className="inline-flex min-h-11 items-center text-[14px] font-semibold text-jb-soft hover:underline">Open as a table</Link>} />
       <div ref={top} className="scroll-mt-24">
         {!phone && preset && <div className="mb-6"><Composer user={user} presetTemplate={preset} onPosted={() => setPreset(null)} /></div>}
       </div>

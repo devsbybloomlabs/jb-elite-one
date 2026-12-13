@@ -11,6 +11,7 @@ import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
 import MfaSetup from "@/pages/MfaSetup";
 import { ForgotPassword, ResetPassword } from "@/pages/PasswordReset";
+import TeamsTab from "@/pages/TeamsTab"; // P26D: the Teams personal tab
 import Welcome from "@/components/arrival/Welcome";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -22,6 +23,8 @@ const Account = lazy(() => import("@/pages/account/Account"));
 const Itinerary = lazy(() => import("@/pages/itinerary/Itinerary"));
 const Templates = lazy(() => import("@/pages/home/Templates"));
 const DayCheck = lazy(() => import("@/pages/hr/DayCheck"));
+const Team = lazy(() => import("@/pages/home/Team"));
+const ReportGrid = lazy(() => import("@/pages/home/ReportGrid"));
 const Admin = lazy(() => import("@/pages/admin/Admin"));
 const Sales = lazy(() => import("@/pages/sales/Sales"));
 const Inventory = lazy(() => import("@/pages/inventory/Inventory"));
@@ -117,6 +120,7 @@ export default function App() {
             <Route path="/mfa-setup" element={<MfaSetup />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />{/* P24 (FLOW-7) */}
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/teams-tab" element={<TeamsTab />} />{/* P26D */}
             {/* CSX-01 customer portal: its own shell, sign-in and token (P8a) */}
             <Route path="/portal/*" element={<Portal />} />
             <Route element={<Protected />}>
@@ -128,6 +132,9 @@ export default function App() {
               <Route path="itinerary" element={<Itinerary />} />
               <Route path="templates" element={<Templates />} />
               <Route path="day-check" element={<DayCheck />} />
+              <Route path="team" element={<Team />} />
+              <Route path="team/:view" element={<Team />} />
+              <Route path="templates/grid" element={<ReportGrid />} />
               <Route path="dashboard" element={<Guard module="dashboard"><Dashboard /></Guard>} />
               <Route path="sales/*" element={<Guard module="sales"><Sales /></Guard>} />
               <Route path="inventory/*" element={<Guard module="inventory"><Inventory /></Guard>} />

@@ -67,7 +67,7 @@ async def _team(user: dict, department: str | None = None) -> list[dict]:
     if department and "department" not in scope:
         q["department"] = department
     q["_id"] = {"$in": [u for u in await db.employees.distinct("user_id", {"status": {"$ne": "inactive"}}) if u]}
-    return await db.users.find(q, {"name": 1, "department": 1, "company_ids": 1}).sort("name", 1).to_list(2000)
+    return await db.users.find(q, {"name": 1, "department": 1, "company_ids": 1, "role_ids": 1}).sort("name", 1).to_list(2000)
 
 
 @router.get("/ranking")
@@ -107,8 +107,7 @@ async def _ranking(user: dict, days: int, department: str | None) -> dict:
         c, s = counts[p["_id"]], by_rep.get(p["_id"], {"quotes": 0, "pos": 0, "po_php_minor": 0})
         c["quote"], c["po"] = s["quotes"], s["pos"]
         points = round(sum(w[k] * c[k] for k in w), 1)
-        monthly = await m.sales_target(p["_id"], 1)
-        target = int(monthly * days / 30) if "sales_rep" in await _roles(p["_id"]) else None
+        target = int(await m.sales_target(p["_id"], 1) * days / 30) if "sales_rep" in (p.get("role_ids") or []) else None
         att = pct(s["po_php_minor"], target) if target else None
         group = GROUPS[(points >= split, att >= float(rule["target_split_pct"]))] if att is not None else None
         rows.append({"user_id": p["_id"], "name": p.get("name"), "department": p.get("department"), "points": points,
@@ -120,11 +119,6 @@ async def _ranking(user: dict, days: int, department: str | None) -> dict:
     return {"days": days, "start": first.isoformat(), "end": today.isoformat(), "weights": w, "activity_split": round(split, 1),
             "target_split_pct": rule["target_split_pct"], "rows": rows,
             "groups": {g: sum(1 for r in rows if r["group"] == g) for g in GROUPS.values()}}
-
-
-async def _roles(uid: str) -> list[str]:
-    u = await db.users.find_one({"_id": uid}, {"role_ids": 1}) or {}
-    return u.get("role_ids") or []
 
 
 @router.get("/ranking/export")
