@@ -62,7 +62,10 @@ def _lead_data(contact: dict, **extra) -> dict:
 
 
 async def _story(cust: dict, title: str, body: str, key: str, contact_id: str | None = None):
-    await activity.post("story", user=CONNECT_USER, module="sales", company_id=cust["company_id"], title=title, body=body[:1000],
+    # P27 (SEC3-12): a customer's private chat text must not reach everyone who can open Sales: team visibility (the
+    # module's approvers), and only the start of the text; the whole chat sits on the customer's Chats tab
+    await activity.post("story", user=CONNECT_USER, module="sales", company_id=cust["company_id"], title=title, body=body[:200],
+                        visibility="team",
                         customer={"code": cust["code"], "name": cust["name"]},
                         refs=[{"type": "connect_chat", "id": contact_id or "", "label": "Open in Connect",
                                "link": f"/sales/customers/{cust['code']}?tab=chats"}],

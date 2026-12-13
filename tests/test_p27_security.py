@@ -474,3 +474,23 @@ def test_sec3_13_header_labels_are_formula_safe(run):
     finally:
         team.can = orig
     assert b"'=HYPERLINK" in res.body
+
+
+# ---------- SEC3-12: Connect chat stories ----------
+
+def test_sec3_12_customer_chat_story_is_team_visible_only():
+    from pymongo import MongoClient
+    import os
+    db = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))[os.environ.get("DB_NAME", "jb_elite_p27test")]
+    cust = db.customers.find_one({"phone": {"$ne": None}}) or db.customers.find_one({})
+    contact = db.contacts.find_one({"customer_code": cust["code"], "email": {"$ne": None}}) or {}
+    mid = f"p27m{time.time_ns()}"
+    body = {"event": "new_message", "contact": {"id": "c-p27", "first_name": "P27", "email": contact.get("email") or cust.get("email"),
+                                                 "phone_number": cust.get("phone")},
+            "message": {"id": mid, "direction": "inbound", "body": "private words " + "x" * 400, "channel": "whatsapp"}}
+    r = _connect_post(body, f"p27-12-{time.time_ns()}")
+    assert r.status_code == 200, r.text
+    post = db.activity.find_one({"key": f"connect_msg:{mid}"})
+    if post is None:
+        pytest.skip("the demo contact did not match a customer")
+    assert post["visibility"] == "team" and len(post["body"]) <= 200
