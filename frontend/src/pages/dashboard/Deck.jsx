@@ -185,7 +185,8 @@ function OperationsSlide({ data, tiles }) {
   const d = data.operations.delayed_orders, machines = data.performance.machines || [];
   return (
     <div className="grid gap-3">
-      <Tiles tiles={tiles} />
+      {/* nine tiles (the no-approver tile showing) take two rows of five, so the slide still fits the screen */}
+      <Tiles tiles={tiles} className={tiles.length > 8 ? "grid-cols-2 lg:grid-cols-5" : "grid-cols-2 lg:grid-cols-4"} />
       <div className="grid gap-3 max-md:hidden md:grid-cols-2">
         <section className="card min-w-0 p-4" aria-label="Delayed orders">
           <h2 className="card-title">Delayed orders ({d.count})</h2>
