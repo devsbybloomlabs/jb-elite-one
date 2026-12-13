@@ -129,6 +129,46 @@ async def change_commit(sid: str, body: CommitIn, user: dict = Depends(require("
     return out(await change_committed_date(so, body.committed_date, reason=body.reason, by=actor(user), audit_by=user))
 
 
+class CancelOrderIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+
+
+@router.post("/orders/{sid}/cancel")
+async def cancel_order(sid: str, body: CancelOrderIn, user: dict = Depends(require("logistics", "approve"))):
+    """P25 (FLOW2-2): cancel an order before anything shipped or was billed (a wrong PO number, a cancelled customer
+    order). Its stock goes back, open purchase requests raised for it are cancelled, and sales is told."""
+    so = await get_scoped("sales_orders", sid, user, "Sales order")
+    if so["status"] in ("delivered", "closed", "cancelled"):
+        raise HTTPException(409, f"Order is {so['status']}")
+    if so.get("shipment_ids") or so.get("payment_ids"):
+        raise HTTPException(409, "Something already shipped or was paid on this order. Close those first.")
+    if await db.invoices.find_one({"so_id": sid, "status": {"$nin": ["void", "cancelled", "draft"]}}, {"_id": 1}):
+        raise HTTPException(409, "Treasury has invoiced this order. Ask them to void the invoice first.")
+    res = await db.sales_orders.update_one({"_id": sid, "status": so["status"]},
+                                           {"$set": {"status": "cancelled", "cancel_reason": body.reason.strip(),
+                                                     "cancelled_at": now(), "cancelled_by": actor(user), "updated_at": now()}})
+    if not res.modified_count:
+        raise HTTPException(409, "The order changed meanwhile; reload it")
+    released = await stock.release(so.get("reservation_ref") or so.get("quotation_id") or sid, by=actor(user), reason="order_cancelled")
+    from app.core import approvals
+    for pr_id in so.get("purchase_request_ids") or []:
+        r = await db.purchase_requests.update_one({"_id": pr_id, "status": {"$in": ["submitted", "approved", "rfq"]}},
+                                                  {"$set": {"status": "cancelled", "updated_at": now(),
+                                                            "cancel_reason": f"Order {so['number']} cancelled"}})
+        if r.modified_count:
+            await approvals.withdraw(pr_id, user, "sales order cancelled")
+    await db.invoices.update_many({"so_id": sid, "status": "draft"}, {"$set": {"status": "void", "balance_minor": 0}})
+    await add_event(sid, "status", f"Cancelled: {body.reason.strip()}", actor(user))
+    await audit.log(user, "sales_order.cancelled", "sales_order", sid, before={"status": so["status"]},
+                    after={"status": "cancelled", "released_units": released}, reason=body.reason, company_id=so["company_id"])
+    owner = await db.quotations.find_one({"_id": so.get("quotation_id")}, {"created_by": 1}) or {}
+    await notify(title=f"Sales order {so['number']} cancelled", body=f"{so['customer_name']}: {body.reason.strip()}",
+                 user_ids=[(owner.get("created_by") or {}).get("id")] if (owner.get("created_by") or {}).get("id") else None,
+                 roles=["purchasing_manager"] if so.get("purchase_request_ids") else None,
+                 link=f"/logistics/orders/{sid}", entity="sales_order", entity_id=sid)
+    return out(await db.sales_orders.find_one({"_id": sid}))
+
+
 # ---------- customer updates (LOG-04) ----------
 
 

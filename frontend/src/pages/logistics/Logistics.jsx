@@ -200,18 +200,29 @@ function OrderDetail() {
   const waiting = o.lines.some((l) => l.shortfall > 0);
   const partial = waiting && o.lines.some((l) => l.reserved_qty > 0);
   const openPo = o.purchase_orders.find((p) => !["received", "closed", "cancelled"].includes(p.status));
-  const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !["delivered", "closed"].includes(o.status);
+  const done = ["delivered", "closed", "cancelled"].includes(o.status);
+  const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !done;
+  // P25 (FLOW2-2): an order can be cancelled until something ships or is paid
+  const canCancel = can("logistics", "approve") && !done && !(o.shipments || []).length && !(o.payments || []).length;
   return (
     <>
       <PageHeader title={<>Order <span className="whitespace-nowrap">{o.number}</span></>} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
         actions={<>
           {canShip && <Button info="Dispatch" variant={waiting ? "ghost" : undefined} onClick={() => setDlg({ kind: "ship" })}>{partial ? "Dispatch partial" : "Dispatch"}</Button>}
-          {edit && !["delivered", "closed"].includes(o.status) && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
+          {edit && !done && <Button variant="ghost" busy={busy === "upd"} onClick={async () => {
             const r = await run("upd", () => api.post(`/logistics/orders/${id}/customer-update`), (res) => (res.data.held ? "Update sent (status held: no new supplier news)" : "Customer update sent"));
             if (r) reload();
           }}>Send customer update</Button>}
-          {payer && <Button variant="ghost" onClick={() => setDlg({ kind: "pay" })}>Record payment</Button>}
+          {payer && !done && <Button variant="ghost" onClick={() => setDlg({ kind: "pay" })}>Record payment</Button>}
+          {canCancel && <Button variant="danger" onClick={() => setDlg({ kind: "cancel", reason: "" })}>Cancel order</Button>}
         </>} />
+      {dlg?.kind === "cancel" && (
+        <FormDialog open onOpenChange={() => setDlg(null)} title={`Cancel order ${o.number}?`} submitLabel="Cancel order" hold busy={busy === "cancel"}
+          description="Its reserved stock goes back, open purchase requests for it are cancelled and the sales rep is told. This can't be undone."
+          onSubmit={async () => { if (await run("cancel", () => api.post(`/logistics/orders/${id}/cancel`, { reason: dlg.reason }), "Order cancelled")) { setDlg(null); reload(); } }}>
+          <Input label="Reason" required value={dlg.reason} onChange={(e) => setDlg({ ...dlg, reason: e.target.value })} placeholder="e.g. Customer cancelled their PO" />
+        </FormDialog>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2"><Status value={o.status} />{dateBadge(o)}
         {waiting && openPo && can("purchasing") && <span className="text-xs text-white/55">Waiting on <Link className="text-jb-soft hover:underline" to={`/purchasing/orders/${openPo.id}`}>{openPo.number}</Link> ({statusLabel(openPo.status)})</span>}</div>
       <Card className="mb-4">
@@ -227,7 +238,7 @@ function OrderDetail() {
         </ol>
       </Card>
       <Card className="mb-4">
-        <KeyVals items={[["Committed delivery", <span className="inline-flex flex-wrap items-center gap-2">{fmtDay(o.committed_date)}{edit && !["delivered", "closed"].includes(o.status) && <button type="button" className="text-xs text-jb-soft hover:underline" onClick={() => setDlg({ kind: "commit" })}>Change date</button>}</span>], ["Originally committed", fmtDay(o.original_committed_date)],
+        <KeyVals items={[["Committed delivery", <span className="inline-flex flex-wrap items-center gap-2">{fmtDay(o.committed_date)}{edit && !done && <button type="button" className="text-xs text-jb-soft hover:underline" onClick={() => setDlg({ kind: "commit" })}>Change date</button>}</span>], ["Originally committed", fmtDay(o.original_committed_date)],
           ["Supplier ETA", o.predicted_date ? `${fmtDay(o.predicted_date)}${o.eta_buffer?.days ? ` (incl. ${o.eta_buffer.days}-day supplier delay buffer)` : ""}` : null], ["Delivered", fmtDay(o.delivered_date)], ["Total", fmtMoney(o.total_minor, o.currency)],
           ["Paid", fmtMoney(o.paid_minor, o.currency)], ["Quotation", o.quotation_id ? <Link className="text-jb-soft hover:underline" to={`/sales/quotations/${o.quotation_id}`}>{o.quotation_number}</Link> : o.quotation_number], ["Last customer update", o.last_customer_update_at ? fmtDateTime(o.last_customer_update_at) : "never"]]} />
       </Card>

@@ -123,3 +123,23 @@ def test_flow2_3_cancelled_rfq_and_po_put_the_request_back_to_approved():
     assert ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("buyer")))["status"] == "ordered"
     ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/cancel", headers=h("purchasing"), json={"approve": False, "comment": "Wrong supplier"}))
     assert ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("buyer")))["status"] == "approved"
+
+
+def test_flow2_2_sales_order_cancel_releases_stock_and_cancels_its_request():
+    from p1_helpers import add_stock, approve_all, h, ok, uniq
+    sku = uniq("P25SO")
+    add_stock(sku, 1)
+    q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0003", "lines": [{"sku": sku, "qty": 3, "unit_price_minor": 100000}]}))
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+    approve_all(q["id"], ["salesmgr", "ceo"])
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/send", headers=h("rep.ph")))
+    so = ok(requests.post(f"{BASE}/quotations/{q['id']}/accept", headers=h("rep.ph"), json={"customer_po": uniq("PO")}))["sales_order"]
+    pr = so["purchase_request_ids"][0]
+    assert requests.post(f"{BASE}/logistics/orders/{so['id']}/cancel", headers=h("rep.ph"), json={"reason": "Wrong PO"}).status_code == 403
+    done = ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/cancel", headers=h("logistics"), json={"reason": "Customer cancelled"}))
+    assert done["status"] == "cancelled"
+    assert ok(requests.get(f"{BASE}/purchasing/requests/{pr}", headers=h("buyer")))["status"] == "cancelled"
+    inv = ok(requests.get(f"{BASE}/inventory/availability/{sku}", headers=h("purchasing")))
+    assert sum(x["reserved"] for x in inv["locations"]) == 0, inv
+    assert requests.post(f"{BASE}/logistics/orders/{so['id']}/cancel", headers=h("logistics"), json={"reason": "Again"}).status_code == 409
