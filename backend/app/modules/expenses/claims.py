@@ -351,14 +351,16 @@ async def withdraw_claim(cid: str, user: dict = Depends(require("expenses", "cre
     c = await db.expense_claims.find_one({"_id": cid, "employee.id": user["_id"]})
     if not c:
         raise HTTPException(404, "Claim not found")
+    # P25 (FLOW2-4): a rejected claim reopens as a draft too, so the employee fixes it instead of typing it again
     res = await db.expense_claims.update_one(
-        {"_id": cid, "status": "submitted"},
+        {"_id": cid, "status": {"$in": ["submitted", "rejected"]}},
         {"$set": {"status": "draft", "updated_at": now()}, "$unset": {"approval_id": ""},
-         "$push": {"history": {"at": now(), "status": "withdrawn", "by": {"id": user["_id"], "name": user.get("name")}}}})
+         "$push": {"history": {"at": now(), "status": "reopened" if c["status"] == "rejected" else "withdrawn",
+                               "by": {"id": user["_id"], "name": user.get("name")}}}})
     if not res.modified_count:
-        raise HTTPException(409, f"Only a claim waiting for sign-off can be withdrawn (this one is {c['status']})")
+        raise HTTPException(409, f"Only a claim waiting for sign-off or rejected can go back to draft (this one is {c['status']})")
     await approvals.withdraw(cid, user, "claim withdrawn by the employee")
-    await audit.log(user, "expense.withdrawn", "expense_claim", cid, before={"status": "submitted"}, after={"status": "draft"},
+    await audit.log(user, "expense.withdrawn", "expense_claim", cid, before={"status": c["status"]}, after={"status": "draft"},
                     company_id=c["company_id"])
     return out(await db.expense_claims.find_one({"_id": cid}))
 

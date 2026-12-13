@@ -40,3 +40,16 @@ def test_flow2_1_employee_links_to_login_by_email_and_by_hand():
     r = requests.post(f"{BASE}/hr/employees/{emp3['id']}/link-login", headers=hr, json={"email": email3})
     assert r.status_code == 200, r.text
     assert requests.get(f"{BASE}/hr/employees/{emp3['id']}", headers=hr).json()["user"]["email"] == email3
+
+
+def test_flow2_4_rejected_claim_reopens_as_a_draft():
+    from test_expenses import new_claim, submit, tag
+    c = new_claim("qa", f"P25 reopen {tag()}", 15_000)
+    s = submit("qa", c["id"])
+    qa = headers_for("qa@jbelite.demo")
+    aid = s.get("approval_id") or requests.get(f"{BASE}/expenses/claims/{c['id']}", headers=qa).json().get("approval_id")
+    r = requests.post(f"{BASE}/approvals/{aid}/decide", headers=_admin(), json={"approve": False, "comment": "Wrong receipt"})
+    assert r.status_code == 200, r.text
+    assert requests.get(f"{BASE}/expenses/claims/{c['id']}", headers=qa).json()["status"] == "rejected"
+    re = requests.post(f"{BASE}/expenses/claims/{c['id']}/withdraw", headers=qa)
+    assert re.status_code == 200 and re.json()["status"] == "draft", re.text
