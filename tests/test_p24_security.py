@@ -314,3 +314,16 @@ def test_flow7_portal_customer_sends_a_po_number_for_a_sent_quote():
     assert r.status_code == 200 and r.json()["po_sent"]["number"] == "PO-P24-1", r.text
     staff = requests.get(f"{BASE}/quotations/{q['id']}", headers=rep).json()
     assert staff["portal_po"]["number"] == "PO-P24-1" and staff["status"] == "sent", "staff still record it"
+
+
+def test_flow17_message_can_be_handed_to_a_colleague():
+    admin = headers_for("admin@jbelite.demo")
+    msgs = requests.get(f"{BASE}/comms/messages", headers=admin, params={"limit": 5}).json()
+    items = msgs.get("items") if isinstance(msgs, dict) else msgs
+    if not items:
+        return
+    mid = items[0]["id"]
+    people = requests.get(f"{BASE}/comms/messages/{mid}/assignees", headers=admin).json()["items"]
+    assert people and all({"id", "name"} <= set(p) for p in people)
+    r = requests.post(f"{BASE}/comms/messages/{mid}/reassign", headers=admin, json={"user_id": people[0]["id"]})
+    assert r.status_code == 200 and r.json()["assigned_to"]["id"] == people[0]["id"]

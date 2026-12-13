@@ -201,7 +201,8 @@ export default function Approvals() {
   const [sp] = useSearchParams();
   const [tab, setTab] = useState(["inbox", "mine", "all"].includes(sp.get("tab")) ? sp.get("tab") : "inbox");
   const { data, loading, error, reload } = useApi(`/approvals/${tab}`);
-  const { data: allPending } = useApi("/approvals/all");
+  const { data: allOther } = useApi(tab === "all" ? null : "/approvals/all");  // the count only; the All tab already has it
+  const allPending = tab === "all" ? data : allOther;
   // OPS-03: a requester who opens their own request from a document has nothing waiting on them, so show their requests
   const flipped = useRef(false);
   useEffect(() => {

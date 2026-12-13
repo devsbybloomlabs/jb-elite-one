@@ -97,6 +97,25 @@ class ReassignIn(BaseModel):
     user_id: str
 
 
+@router.get("/messages/{mid}/assignees")
+async def assignees(mid: str, user: dict = Depends(require("comms", "edit")), q: str | None = Query(None, max_length=60)):
+    """P24 (FLOW-17): the people this message can be handed to: active staff of its company who work the inbox."""
+    import re
+    msg = await get_scoped("messages", mid, user, "Message")
+    f: dict = {"kind": {"$ne": "customer"}, "active": True}
+    if msg.get("company_id"):
+        f["company_ids"] = {"$in": [msg["company_id"], "*"]}
+    if q:
+        f["name"] = {"$regex": re.escape(q.strip()), "$options": "i"}
+    out_ = []
+    async for p in db.users.find(f, {"name": 1, "role_ids": 1, "department": 1}).sort("name", 1).limit(300):
+        if await can(p, "comms", "edit"):
+            out_.append({"id": p["_id"], "name": p.get("name"), "department": p.get("department")})
+        if len(out_) >= 50:
+            break
+    return {"items": out_}
+
+
 @router.post("/messages/{mid}/reassign")
 async def reassign(mid: str, body: ReassignIn, user: dict = Depends(require("comms", "edit"))):
     msg = await get_scoped("messages", mid, user, "Message")

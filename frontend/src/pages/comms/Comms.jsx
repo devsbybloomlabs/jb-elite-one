@@ -197,11 +197,14 @@ function MessageDetail() {
   const { id } = useParams();
   const { can } = useAuth();
   const { data: m, error, reload } = useApi(`/comms/messages/${id}`);
+  const { data: people } = useApi(can("comms", "edit") ? `/comms/messages/${id}/assignees` : null);
   const [cat, setCat] = useState("");
+  const [to, setTo] = useState("");
   const [run, busy] = useAction();
   if (error) return <Alert>{error}</Alert>;
   if (!m) return null;
   const recat = () => run("c", () => api.post(`/comms/messages/${id}/recategorize`, { category: cat }), "Re-sorted and routed").then((r) => r && (setCat(""), reload()));
+  const reassign = () => run("r", () => api.post(`/comms/messages/${id}/reassign`, { user_id: to }), "Handed over; it is on their task list").then((r) => r && (setTo(""), reload()));
   const close = () => run("x", () => api.post(`/comms/messages/${id}/close`), "Closed").then((r) => r && reload());
   const quote = () => run("q", () => api.post(`/comms/messages/${id}/draft-quote`), (r) => (r.data.outcome === "done" ? `Drafted ${r.data.quotation_number}` : `Sent for review: ${r.data.reason}`)).then((r) => r && reload());
   const s = m.sender || {};
@@ -241,6 +244,13 @@ function MessageDetail() {
                 <Select label="Correct the category" className="flex-1" value={cat} onChange={(e) => setCat(e.target.value)} placeholder="Choose"
                   options={CATEGORIES.map((c) => ({ value: c, label: CAT_LABEL[c] }))} />
                 <Button variant="ghost" onClick={recat} disabled={!cat} busy={busy === "c"}>Apply</Button>
+              </div>
+            )}
+            {can("comms", "edit") && m.status !== "closed" && (people?.items || []).length > 0 && (
+              <div className="mt-3 flex items-end gap-2">
+                <Select label="Hand it to" className="flex-1" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Choose a colleague"
+                  options={people.items.filter((p) => p.id !== m.assigned_to?.id).map((p) => ({ value: p.id, label: p.department ? `${p.name} (${p.department})` : p.name }))} />
+                <Button variant="ghost" onClick={reassign} disabled={!to} busy={busy === "r"}>Hand over</Button>
               </div>
             )}
           </Card>
