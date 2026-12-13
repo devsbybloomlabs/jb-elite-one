@@ -10,7 +10,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { API, getMediaToken, getToken, refreshMediaToken } from "@/lib/api";
 
-const TYPES = ["post", "comment", "reaction", "approval", "notification", "presence"];
+const TYPES = ["post", "comment", "reaction", "approval", "notification", "presence", "connect_message"];
 const handlers = new Map();   // type -> Set(fn)
 const stateListeners = new Set();
 let source = null;

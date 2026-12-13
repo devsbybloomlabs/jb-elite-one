@@ -6,6 +6,7 @@ import { ArrowUpRight, Send, UploadCloud } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { useLive } from "@/lib/live";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Alert, Button, Textarea } from "@/components/ui";
@@ -54,12 +55,24 @@ export default function CustomerChats({ code }) {
   const { can } = useAuth();
   const { data, error, reload } = useApi(`/connect/customers/${code}/chats`);
   const [pick, setPick] = useState(null);
+  const [unread, setUnread] = useState([]);  // FLOW3-7: contacts that wrote since you last looked at them
   const [text, setText] = useState("");
   const [run, busy] = useAction();
   const log = useRef(null);
   const rows = data?.contacts || [];
   const cur = rows.find((r) => r.id === pick) || rows.find((r) => r.connect_contact_id) || rows[0];
   const edit = can("sales", "edit");
+  // FLOW3-7: a customer's reply shows up by itself: the webhook publishes `connect_message`, and a light poll covers a dropped stream
+  useLive(["connect_message", "resync"], (e) => {
+    if (e?.customer_code && e.customer_code !== code) return;
+    if (e?.contact_id && e.contact_id !== cur?.connect_contact_id) setUnread((u) => [...new Set([...u, String(e.contact_id)])]);
+    reload();
+  });
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 45000);
+    return () => clearInterval(t);
+  }, [reload]);
+  useEffect(() => { if (cur?.connect_contact_id) setUnread((u) => u.filter((x) => x !== String(cur.connect_contact_id))); }, [cur?.connect_contact_id]);
   // scroll the thread box only (never the page): on a contact switch and when a message arrives
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [cur?.id, cur?.messages?.length]);
 
@@ -83,6 +96,7 @@ export default function CustomerChats({ code }) {
           <button key={r.id} type="button" onClick={() => setPick(r.id)} aria-pressed={cur?.id === r.id}
                   className={cn("hit-44 inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors", cur?.id === r.id ? "bg-jb/15 text-jb-soft" : "text-white/60 hover:bg-white/5 hover:text-white")}>
             {r.name}
+            {unread.includes(String(r.connect_contact_id)) && <span className="h-2 w-2 rounded-full bg-amber-400" role="img" aria-label="New message" />}
             <span className={cn("h-1.5 w-1.5 rounded-full", r.connect_contact_id ? "bg-emerald-400" : "bg-white/25")} aria-label={r.connect_contact_id ? "In Connect" : "Not in Connect"} />
           </button>
         ))}

@@ -120,12 +120,12 @@ function DealUpdate({ deal, stages, onSaved }) {
   );
 }
 
-/** P26A: "Open in Connect" lands on the customer's chat when it is linked, else on Connect's deals board. */
+/** P26A: "Open in Connect" lands on the customer's chat when it is linked, else on the Chats list. */
 function ConnectLink({ dealId, onClose }) {
   const { data } = useApi(`/connect/opportunities/${dealId}/link`);
   if (!data) return null;
   return (
-    <Link to={data.connect_contact_id ? connectRoute("chats", data.connect_contact_id) : connectRoute("deals")} onClick={onClose}
+    <Link to={data.connect_contact_id ? connectRoute("chats", data.connect_contact_id) : connectRoute("chats")} onClick={onClose}
           className="inline-flex items-center gap-1 text-white/60 hover:text-white" data-testid="deal-open-in-connect">
       Open in Connect <ArrowUpRight size={13} />
     </Link>

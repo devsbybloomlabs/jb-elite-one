@@ -18,7 +18,8 @@ from datetime import timedelta
 
 from pymongo.errors import DuplicateKeyError
 
-from app.core import audit
+from app.core import audit, events
+from app.core.rbac import can
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -123,6 +124,14 @@ async def _link_by_identity(c: dict, code: str):
                 break
 
 
+def _announce(cust: dict, contact_id) -> None:
+    """FLOW3-7: tell open customer pages (their Chats tab) that a message arrived. Ids only; the tab refetches through the
+    normal API, and only people who can open Sales hear it."""
+    async def sales_viewer(u: dict) -> bool:
+        return await can(u, "sales", "view") and ("*" in (u.get("company_ids") or []) or cust["company_id"] in (u.get("company_ids") or []))
+    events.publish("connect_message", {"customer_code": cust["code"], "contact_id": contact_id}, check=sales_viewer)
+
+
 async def _on_new_message(p: dict, delivery: str) -> dict:
     c, m = p.get("contact") or {}, p.get("message") or {}
     if m.get("direction") != "inbound":
@@ -133,6 +142,7 @@ async def _on_new_message(p: dict, delivery: str) -> dict:
         cust = await db.customers.find_one({"code": res["matched"]})
         await _link_by_identity(c, cust["code"])
         await _story(cust, f"{d['name']} wrote on {d['channel'].replace('_', ' ').title()}", d["text"], f"connect_msg:{m.get('id') or delivery}", c.get("id"))
+        _announce(cust, c.get("id"))
     return res
 
 

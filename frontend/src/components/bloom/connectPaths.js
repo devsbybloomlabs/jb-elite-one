@@ -1,10 +1,10 @@
 // P26A: where Bloom Connect lives inside JB Elite One. One page, /sales/connect, with a section per Connect area.
-// Connect's own app serves them under /v2 (chats, contacts, deals, tasks); a contact's chat is /v2/chats/<contactId>.
+// Connect's own app serves them under /v2 (chats, contacts; deals and tasks stay out); a contact's chat is /v2/chats/<contactId>.
 export const CONNECT_SECTIONS = [
   { key: "chats", label: "Chats" },
   { key: "contacts", label: "Contacts" },
-  { key: "deals", label: "Deals" },
-  { key: "tasks", label: "Tasks" },
+  // P27 (FLOW3-R2): Connect's Deals and Tasks tabs are gone; JB's Pipeline and The Desk are the source of truth, and a stage
+  // edited in Connect would be overwritten by the next mirror. Old /sales/connect/deals and /tasks links land on Chats.
 ];
 
 /** The address of a Connect section inside JB Elite, optionally a contact's own chat. */

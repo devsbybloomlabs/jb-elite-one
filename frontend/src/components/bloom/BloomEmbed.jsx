@@ -31,7 +31,7 @@ export function PoweredBy({ text = "Powered by Bloom DevLabs", className }) {
 }
 
 /** `fill`: grow to the height of the parent (a modal) instead of the inline 60vh panel. */
-export default function BloomEmbed({ product, path = "", label, poweredBy, className, fill = false }) {
+export default function BloomEmbed({ product, path = "", label, poweredBy, className, fill = false, setup, fallback }) {
   const p = bloomProducts(useRuntime())[product];
   const [state, setState] = useState("loading"); // loading | ready | error
   const [nonce, setNonce] = useState(0);
@@ -79,9 +79,11 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
         {state === "error" && (
           <div role="alert" className={cn("grid place-items-center p-6 text-center", fill ? "absolute inset-0" : "min-h-[180px]")}>
             <div className="max-w-sm">
-              <h3 className="text-base font-semibold">{p.name} couldn't load here</h3>
+              <h3 className="text-base font-semibold">{setup === false ? `${p.name} is not set up yet` : `${p.name} couldn't load here`}</h3>
               <p className="mt-2 text-sm text-white/55">
-                {frameOk === false
+                {setup === false
+                  ? <>No {p.name} key is saved yet. Until an admin adds it (Control Room, Integrations), use the options below.</>
+                  : frameOk === false
                   ? <>{p.name} does not allow itself to be shown inside another site. Open it in a new tab, or ask an admin to set a framing-friendly address (Control Room, Integrations).</>
                   : <>It may refuse to be shown inside another site, or need you to sign in. Open it in a new tab, or ask an
                     admin to allow this site (Control Room, Integrations).</>}
@@ -90,6 +92,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
                 <button type="button" onClick={() => setNonce((n) => n + 1)} className={btn}><RefreshCw size={13} aria-hidden="true" /> Retry</button>
                 <a href={openUrl} target="_blank" rel="noopener noreferrer" className="hit-44 rounded-lg bg-jb px-3 py-1.5 text-xs font-semibold text-black">Open in new tab</a>
               </div>
+              {fallback}
             </div>
           </div>
         )}

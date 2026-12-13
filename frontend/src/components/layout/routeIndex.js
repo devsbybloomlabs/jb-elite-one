@@ -23,8 +23,6 @@ const M = {
     ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
     ["/sales/connect/chats", "Bloom Connect chats", "bloom connect chats inbox messages whatsapp conversations reply customers"],
     ["/sales/connect/contacts", "Bloom Connect contacts", "bloom connect contacts people leads whatsapp numbers"],
-    ["/sales/connect/deals", "Bloom Connect deals", "bloom connect deals pipeline board stages"],
-    ["/sales/connect/tasks", "Bloom Connect tasks", "bloom connect tasks follow up to do reminders"],
     ["/sales?bloom=engage", "Bloom Engage", "campaigns outbound outreach linkedin messaging"],
   ],
   field: [

@@ -3,17 +3,20 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Status, label } from "@/components/biz";
-import BloomEmbed from "@/components/bloom/BloomEmbed";
 import { useApi } from "@/lib/useApi";
 import { timeAgo } from "@/lib/format";
 import { CHANNEL_LABEL } from "./Campaigns";
 
-export default function Inbound({ poweredBy }) {
+export default function Inbound() {
   const { data, loading, error } = useApi("/marketing/inbound", { source: "bloomconnect" });
   return (
     <>
       <PageHeader title="Inbound" sub="Bloom Connect captures leads and messages (WhatsApp, web forms). Known customers sync to Deal Room; messages also reach The Desk." />
-      <BloomEmbed product="connect" path="/v2/chats" label="inbox" poweredBy={poweredBy} className="mb-5" />
+      {/* FLOW3-R1: one Connect embed (Deal Room > Connect); Spotlight links to it instead of a second embed with its own fallback */}
+      <Link to="/sales/connect/chats" className="mb-5 flex items-center justify-between rounded-2xl bg-white/[0.04] p-4 text-sm hover:bg-white/[0.07]" data-testid="inbound-open-connect">
+        <span><b className="text-white">Open the Connect inbox</b><span className="block text-white/55">Chats and contacts live in the Deal Room.</span></span>
+        <span className="text-jb-soft">Open</span>
+      </Link>
       <h2 className="mb-3 text-sm font-semibold text-white/70">Recent inbound</h2>
       <DataTable rows={data?.items} loading={loading} error={error} empty="No inbound yet."
         columns={[

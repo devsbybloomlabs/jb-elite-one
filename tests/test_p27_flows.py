@@ -139,3 +139,22 @@ def test_flow3_5_switched_off_features_read_off_not_failing(monkeypatch):
         st = ok(requests.get(f"{BASE}/admin/integrations/{key}", headers=h("admin")))
         if res.get("skipped"):
             assert res.get("skipped") and st["health"] == "off", (key, st["health"])
+
+
+def test_flow3_7_inbound_connect_message_is_announced_to_sales_viewers_only(run):
+    from app.core import events
+    from app.modules.connect import sync
+    from test_hr import MONGO
+    rep = MONGO.users.find_one({"email": "rep.ph@jbelite.demo"})
+    eng = MONGO.users.find_one({"email": "fse.ph@jbelite.demo"})
+    sub = events.hub.attach(rep)
+    try:
+        async def go():
+            sync._announce({"code": "CUS-0001", "company_id": "JBE-PH"}, "cc-1")
+            ev = sub.queue.get_nowait()
+            return ev, await events.wants(ev, rep), await events.wants(ev, eng)
+        ev, rep_hears, eng_hears = run(go())
+    finally:
+        events.hub.detach(sub)
+    assert ev.type == "connect_message" and ev.data == {"customer_code": "CUS-0001", "contact_id": "cc-1"}
+    assert rep_hears is True and eng_hears is False
