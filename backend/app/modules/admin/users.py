@@ -163,7 +163,7 @@ async def update_user(uid: str, body: UserPatch, user: dict = Depends(require("a
     await _guard_target(user, before)
     changes = body.model_dump(exclude_unset=True, exclude={"reason"})
     await _validate_refs(changes.get("role_ids"), changes.get("company_ids"), changes.get("department"))
-    if uid == user["_id"] and any(k in changes for k in ("role_ids", "company_ids")):
+    if uid == user["_id"] and not _is_super(user) and any(k in changes for k in ("role_ids", "company_ids")):
         raise HTTPException(403, "You can't change your own roles or companies")
     await _guard_grant(user, changes.get("role_ids"), before.get("role_ids"))
     _guard_scope(user, changes.get("company_ids"), before.get("company_ids"))

@@ -80,3 +80,17 @@ def test_sec4_1_super_admin_still_works():
     _, uid, _ = _delegated({"sales": ["view"]})
     assert requests.patch(f"{BASE}/admin/users/{uid}", headers=admin, json={"role_ids": ["ceo"]}).status_code == 200
     assert requests.patch(f"{BASE}/admin/users/{uid}", headers=admin, json={"role_ids": ["staff"], "active": False}).status_code == 200
+
+
+def test_sec4_2_rules_are_super_only_unless_listed():
+    from app.modules.admin.router import DELEGATED_RULES
+    me, _, _ = _delegated()
+    admin = _admin()
+    keys = {r["id"] if "id" in r else r["key"] for r in requests.get(f"{BASE}/admin/rules", headers=admin).json().get("items", [])}
+    assert DELEGATED_RULES <= keys, DELEGATED_RULES - keys  # a typo or a removed rule shows up here
+    for key in ("quote_discount_free_pct", "purchasing_steps", "expense_routing", "payroll_config", "offline_sync"):
+        r = requests.put(f"{BASE}/admin/rules/{key}", headers=me, json={"value": 100, "reason": "x"})
+        assert r.status_code == 403, (key, r.text)
+    cur = requests.get(f"{BASE}/admin/rules/branding", headers=admin).json()
+    r = requests.put(f"{BASE}/admin/rules/branding", headers=me, json={"value": cur.get("value"), "reason": "same value"})
+    assert r.status_code == 200, r.text

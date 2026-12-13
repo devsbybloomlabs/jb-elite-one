@@ -91,17 +91,16 @@ class RuleIn(BaseModel):
     placeholder: bool | None = None
 
 
-# P25 (SEC-B2-3): rules that decide who signs off, how people prove who they are, what the AI may do and what customers
-# see. Only a super admin changes these.
-SUPER_ONLY_RULES = {"authority_matrix", "automation_matrix", "department_heads", "feature_flags", "ai_routing", "ai_redaction",
-                    "ai_confidence_threshold", "clock_reauth", "attendance_capture", "privacy_notice", "clockin_face_check",
-                    "portal_access", "portal_visibility", "website_inquiry", "finance_lock_date", "appearance_backgrounds",
-                    "location_tracking", "support_matrix", "teams_notifications"}
+# P28 (SEC4-2): every rule is super-admin-only unless it is on this short list of harmless ones (labels, targets,
+# templates, reminders). A new rule is therefore locked until someone decides it is safe for a delegated admin.
+DELEGATED_RULES = {"branding", "ceo_targets", "kpi_targets", "sales_targets", "pipeline_stage_labels", "quotation_terms",
+                   "report_templates", "onboarding_template", "quote_follow_up_days", "customer_update_interval_days",
+                   "clockin_reminder", "lead_time_defaults", "scorecard_criteria", "pm_parts_kits", "management_reports"}
 
 
 @router.put("/rules/{key}")
 async def put_rule(key: str, body: RuleIn, user: dict = Depends(require("admin", "edit"))):
-    if key in SUPER_ONLY_RULES and "super_admin" not in (user.get("role_ids") or []):
+    if key not in DELEGATED_RULES and "super_admin" not in (user.get("role_ids") or []):
         raise HTTPException(403, "Only a super admin can change this rule")
     if not body.reason.strip():
         raise HTTPException(422, "Say why you are changing this rule")
