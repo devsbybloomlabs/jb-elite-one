@@ -20,7 +20,7 @@ def test_flow3_1_free_text_is_filed_under_other_with_a_code():
     deal = ok(new_deal("Flow3 free text loss", check_duplicates=False))
     d = ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"),
                           json={"stage": "lost", "lost_reason": "they stopped answering the phone"}))
-    assert d["lost_reason"].startswith("Other: ") and d["lost_reason_code"] == "Other"
+    assert d["lost_reason"] == "they stopped answering the phone" and d["lost_reason_code"] == "Other"
     deal2 = ok(new_deal("Flow3 picker loss", check_duplicates=False))
     d2 = ok(requests.patch(f"{BASE}/opportunities/{deal2['id']}", headers=h("rep.ph"),
                            json={"stage": "lost", "lost_reason": "Price: competitor was cheaper"}))

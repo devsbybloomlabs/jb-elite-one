@@ -133,7 +133,7 @@ async def check_open_quotes_for_backward(opp_id: str, current: str, target: str)
 
 async def loss_fields(text: str | None) -> dict:
     """FLOW3-1: the stored shape of a loss reason. `lost_reason` is "Reason" or "Reason: note" with Reason one of the
-    company's reasons; anything else (free text from an API caller) is filed as "Other: <text>". `lost_reason_code`
+    company's reasons; anything else (free text from an API caller) keeps its words and is filed under "Other". `lost_reason_code`
     is the reason the loss report groups on. Rows without a code (older ones) read "Not recorded"."""
     known = await get("loss_reasons", DEFAULT_LOSS_REASONS) or DEFAULT_LOSS_REASONS
     t = (text or "").strip()
@@ -141,7 +141,7 @@ async def loss_fields(text: str | None) -> dict:
     for k in known:
         if low == k.lower() or low.startswith(k.lower() + ":"):
             return {"lost_reason": t, "lost_reason_code": k}
-    return {"lost_reason": f"Other: {t}" if t else "Other", "lost_reason_code": "Other"}
+    return {"lost_reason": t or "Other", "lost_reason_code": "Other"}
 
 
 async def set_stage(opp_id: str | None, stage: str, by: dict | None, **extra):
