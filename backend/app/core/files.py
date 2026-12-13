@@ -49,7 +49,14 @@ MAGIC = {"image/png": (b"\x89PNG\r\n\x1a\n",), "image/jpeg": (b"\xff\xd8\xff",),
          "image/heic": (b"ftyp",)}
 
 
+OFFICE_ZIP = {"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
+
+
 def looks_like(ctype: str, data: bytes) -> bool:
+    if ctype in OFFICE_ZIP:  # P28 (SEC4-15): .docx and .xlsx are zip containers
+        return data.startswith(b"PK\x03\x04")
     sigs = MAGIC.get(ctype)
     if not sigs:
         return True

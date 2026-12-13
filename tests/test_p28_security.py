@@ -394,3 +394,41 @@ def test_sec4_13_a_backdated_offline_clock_always_goes_to_hr():
     _, me2 = new_person()
     r2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me2), json={"action": "in", "reason": "t"}))
     assert "offline_backdated" not in (r2.get("clock_in_flags") or [])
+
+
+def test_sec4_15_batch_supplier_and_customer_rows_are_validated(run):
+    from app.modules.admin.custom import _validate_customer, _validate_supplier
+    scoped = {"_id": "u", "company_ids": ["JBE-PH"]}
+    name = f"P28 Supplier {uuid.uuid4().hex[:6]}"
+    ok_, err = run(_validate_supplier({"name": name, "lead_time_days": "٣٠"}, scoped))  # Arabic-Indic digits
+    assert ok_ is None and "Lead time" in err
+    ok_, err = run(_validate_supplier({"name": name, "lead_time_days": "30"}, scoped))
+    assert err is None and ok_["lead_time_days"] == 30 and ok_["company_id"] == "JBE-PH"  # blank company defaults to theirs
+    ok_, err = run(_validate_supplier({"name": name, "company_id": "JBE-SG"}, scoped))
+    assert ok_ is None and "can't add" in err
+    ok_, err = run(_validate_customer({"name": f"P28 Cust {uuid.uuid4().hex[:6]}", "payment_terms_days": "-5", "company_id": "JBE-PH"}, scoped))
+    assert ok_ is None and "0 to 365" in err
+
+
+def test_sec4_15_office_files_must_be_zip_containers():
+    from app.core.files import looks_like
+    docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert looks_like(docx, b"PK\x03\x04rest") and not looks_like(docx, b"<html>")
+    assert looks_like("application/pdf", b"anything")  # unchanged: only images and office files are sniffed
+
+
+def test_sec4_15_account_lock_still_lets_a_known_address_in(monkeypatch, run):
+    import pytest
+    from fastapi import HTTPException
+    from app.core import auth, config
+    from app.core.db import db
+    from app.core.ids import now
+    monkeypatch.setattr(config, "DEMO_LOGIN", False)  # loopback is only exempt on demo servers
+    email = f"lock-{uuid.uuid4().hex[:6]}@jbelite.demo"
+    run(db.login_attempts.insert_many([{"email": email, "ok": False, "at": now(), "ip": "10.9.9.9"} for _ in range(auth.MAX_FAILURES)]))
+    run(db.login_attempts.insert_one({"email": email, "ok": True, "at": now(), "ip": "10.1.1.1"}))
+    with pytest.raises(HTTPException) as e:
+        run(auth.check_login_lock(email, "10.9.9.9"))  # a stranger is locked out
+    assert e.value.status_code == 429
+    run(auth.check_login_lock(email, "10.1.1.1"))  # the address that signed in before is not
+    run(db.login_attempts.delete_many({"email": email}))

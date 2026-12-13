@@ -158,10 +158,10 @@ async def _validate_customer(r: dict, user: dict) -> tuple[dict | None, str | No
         return None, f"you can't add customers to {company}"
     if await db.customers.find_one({"name": name, "company_id": company}, {"_id": 1}):
         return None, "a customer with this name already exists"
-    try:
-        terms = int(r.get("payment_terms_days") or 30)
-    except ValueError:
-        return None, "Payment terms must be a whole number of days"
+    raw_terms = str(r.get("payment_terms_days") or "30").strip()
+    if not (raw_terms.isascii() and raw_terms.isdigit()) or not 0 <= int(raw_terms) <= 365:  # P28 (SEC4-15)
+        return None, "Payment terms must be a whole number of days from 0 to 365"
+    terms = int(raw_terms)
     return {"name": name, "company_id": company, "country": (r.get("country") or company.split("-")[-1] or "PH").upper()[:2],
             "industry": r.get("industry") or None, "address": r.get("address") or None, "payment_terms_days": terms,
             "currency": (r.get("currency") or "PHP").upper(), "account_owner_email": r.get("account_owner_email") or None,
@@ -175,10 +175,17 @@ async def _validate_supplier(r: dict, user: dict) -> tuple[dict | None, str | No
     if await db.suppliers.find_one({"name": name}, {"_id": 1}):
         return None, "a supplier with this name already exists"
     company = r.get("company_id") or None
-    if company and "*" not in (user.get("company_ids") or []) and company not in (user.get("company_ids") or []):
-        return None, f"you can't add suppliers to {company}"
+    mine = user.get("company_ids") or []
+    if "*" not in mine:
+        # P28 (SEC4-15): a blank company used to skip the check; a scoped user's suppliers always carry one of their companies
+        company = company or (mine[0] if mine else None)
+        if company not in mine:
+            return None, f"you can't add suppliers to {company}"
+    lead = str(r.get("lead_time_days") or "").strip()
+    if lead and not (lead.isascii() and lead.isdigit() and int(lead) <= 3650):
+        return None, "Lead time must be a whole number of days"
     return {"name": name, "country": (r.get("country") or "PH").upper()[:2], "email": r.get("email") or None,
-            "currency": (r.get("currency") or "USD").upper(), "lead_time_days": int(r["lead_time_days"]) if (r.get("lead_time_days") or "").isdigit() else None,
+            "currency": (r.get("currency") or "USD").upper(), "lead_time_days": int(lead) if lead else None,
             "company_id": company}, None
 
 

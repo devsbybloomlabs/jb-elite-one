@@ -149,10 +149,18 @@ def _ip_counted(ip: str | None) -> bool:
     return bool(ip) and not (config.DEMO_LOGIN and ip in {"127.0.0.1", "::1", "localhost", "testclient"})
 
 
+async def _known_device(email: str, ip: str | None) -> bool:
+    """P28 (SEC4-15): the per-account lock keeps a stranger out, but not the person's own network: an address that already
+    signed in to this account recently (the attempt log keeps a day) may still try, under the per-address limit."""
+    if not ip or not _ip_counted(ip):
+        return False
+    return bool(await db.login_attempts.find_one({"email": email, "ip": ip, "ok": True}, {"_id": 1}))
+
+
 async def check_login_lock(email: str, ip: str | None = None):
     since = now() - timedelta(minutes=LOCK_MINUTES)
     fails = await db.login_attempts.count_documents({"email": email, "ok": False, "at": {"$gte": since}})
-    if fails >= MAX_FAILURES:
+    if fails >= MAX_FAILURES and not await _known_device(email, ip):
         raise HTTPException(429, f"Too many failed attempts. Try again in {LOCK_MINUTES} minutes.")
     if _ip_counted(ip):
         by_ip = await db.login_attempts.count_documents({"ip": ip, "ok": False, "at": {"$gte": since}})
