@@ -10,6 +10,7 @@ JB to Connect: customer contacts are pushed (found by phone or email first, so n
 the customer's Chats tab, visit minutes are logged as Connect notes, and a deal's stage is mirrored. Every outbound hook
 is best effort: it logs and returns, it never fails the JB write that triggered it."""
 
+import hashlib
 import json
 import logging
 import re
@@ -29,7 +30,7 @@ from app.modules.marketing import credits, sync as mkt
 
 log = logging.getLogger(__name__)
 
-DEV_SECRET = "whsec_jb_dev_connect_secret"  # accepted only on DEMO_LOGIN hosts in mock mode
+DEV_SECRET = "whsec_jb_dev_connect_secret"  # accepted only on demo (DEMO_LOGIN, not hosted) servers in mock mode
 CONNECT_USER = {"_id": "connect-sync", "name": "Bloom Connect", "kind": "integration", "role_ids": [], "company_ids": ["*"]}
 WEBHOOK_NAME = "JB Elite One"
 SUBSCRIBE = ["Contact Created", "New Message", "Human Alerted", "Appointment Booked", "Task Created", "Task Completed",
@@ -236,8 +237,11 @@ async def process(body: bytes, headers) -> dict:
     except ValueError:
         raise ValueError("Body must be a JSON object")
     code = p.get("event") or headers.get("X-Webhook-Event") or ""
-    delivery = headers.get("X-Webhook-Delivery") or new_id("dlv")
-    row = {"_id": new_id("cev"), "delivery_id": delivery, "event": code, "label": EVENT_CODES.get(code), "received_at": now(),
+    # P27 (SEC3-7): the delivery id header is not signed, so dedupe on the signed content (timestamp + body) as well: a
+    # captured delivery replayed with a fresh id (or none) is the same delivery
+    sig_key = hashlib.sha256(f"{headers.get('X-Webhook-Timestamp')}.".encode() + body).hexdigest()
+    delivery = headers.get("X-Webhook-Delivery") or f"sig-{sig_key[:24]}"
+    row = {"_id": new_id("cev"), "delivery_id": delivery, "sig_key": sig_key, "event": code, "label": EVENT_CODES.get(code), "received_at": now(),
            "status": "received"}
     try:
         await db.connect_events.insert_one(row)

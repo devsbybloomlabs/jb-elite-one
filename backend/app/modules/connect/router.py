@@ -27,6 +27,7 @@ router = APIRouter(prefix="/connect", tags=["connect"])
 @register_indexes
 async def _indexes():
     await db.connect_events.create_index("delivery_id", unique=True)
+    await db.connect_events.create_index("sig_key", unique=True, partialFilterExpression={"sig_key": {"$type": "string"}})
     await db.connect_events.create_index("received_at", expireAfterSeconds=90 * 86400)
     await db.tasks.create_index("connect_key", unique=True, partialFilterExpression={"connect_key": {"$type": "string"}})
 
