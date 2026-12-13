@@ -6,6 +6,7 @@ import { RefreshCw, Trash2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/shadcn/switch";
 import { useConfirm } from "@/components/biz";
 
@@ -44,7 +45,7 @@ export default function McpTools({ it, refreshKey, onRemoved }) {
           {!it.builtin && key !== "connect" && key !== "m365" && <Button variant="ghost" onClick={remove} aria-label="Remove server"><Trash2 size={15} aria-hidden /> Remove</Button>}
         </div>
       </div>
-      {!data && <p className="mt-3 text-sm text-white/45">Loading</p>}
+      {!data && <SkeletonRows rows={3} className="mt-3" />}
       {data && !data.ok && <p className="mt-3 text-sm text-white/55">{data.error === "Switched off" ? "This server is switched off. Set Mode to mock or live and press Save." : `No tools yet: ${data.error}. Check the address and key, then press Test.`}</p>}
       {data?.ok && policy && (
         <>

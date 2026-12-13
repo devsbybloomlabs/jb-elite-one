@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { Check, Copy, Plug, Trash2 } from "lucide-react";
 import { API, api, errorText } from "@/lib/api";
 import { timeAgo, fmtDate } from "@/lib/format";
-import { Button, Input } from "@/components/ui";
+import { Alert, Button, Input } from "@/components/ui";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { useConfirm } from "@/components/biz";
 import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
@@ -26,7 +27,7 @@ function CopyBox({ text, label, mono = true, multiline = false }) {
     <div className="flex items-start gap-2 rounded-xl bg-ink-900 p-2.5">
       <pre aria-label={label} className={`min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all text-[13px] leading-relaxed text-white/85 ${mono ? "font-mono" : ""} ${multiline ? "" : "py-1"}`}>{text}</pre>
       <button type="button" onClick={copy} aria-label={`Copy ${label}`}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/55 transition hover:bg-white/10 hover:text-white active:scale-95">
+              className="hit-44 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/55 transition hover:bg-white/10 hover:text-white active:scale-95">
         {done ? <Check size={16} className="text-emerald-300" /> : <Copy size={16} />}
       </button>
     </div>
@@ -72,13 +73,14 @@ const STATUS = { active: "text-emerald-300", expired: "text-amber-300", revoked:
 
 export default function ConnectedApps() {
   const [items, setItems] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [form, setForm] = useState(null); // null = closed
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState(null); // the token just made, with its value
   const [app, setApp] = useState("claude");
   const [confirmUi, ask] = useConfirm();
   const url = useMemo(() => new URL(`${API}/mcp`, window.location.origin).href, []);
-  const load = useCallback(() => api.get("/mcp-tokens").then((r) => setItems(r.data.items)).catch(() => setItems([])), []);
+  const load = useCallback(() => api.get("/mcp-tokens").then((r) => { setItems(r.data.items); setLoadError(null); }).catch((e) => setLoadError(errorText(e, "Could not load your tokens."))), []);
   useEffect(() => { load(); }, [load]);
 
   const make = async () => {
@@ -107,7 +109,7 @@ export default function ConnectedApps() {
     <div className="space-y-5" data-testid="connected-apps">
       {confirmUi}
       <p className="text-sm leading-relaxed text-white/65">
-        Let another app, such as Claude, a Bloom Connect bot or a Copilot Studio agent, use JB Elite One as you. It sees only what your roles allow, every call is logged, and you can revoke a token any time.
+        Let another app, such as Claude, a Bloom Connect bot or a Copilot Studio agent, use JB Elite One as you (this uses MCP, the standard way apps give AI tools to work with other apps). It sees only what your roles allow, every call is logged, and you can revoke a token any time.
       </p>
       <div>
         <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Server address</p>
@@ -123,7 +125,8 @@ export default function ConnectedApps() {
       )}
 
       <div className="space-y-1">
-        {items === null && <p className="px-1 py-3 text-sm text-white/40">Loading</p>}
+        {loadError && <Alert action={<Button variant="ghost" onClick={load}>Try again</Button>}>{loadError}</Alert>}
+        {items === null && !loadError && <SkeletonRows rows={2} />}
         {(items || []).filter((t) => t.status !== "revoked").map((t) => (
           <div key={t.id} className="flex items-center gap-3 rounded-xl px-1 py-2" data-testid="mcp-token-row">
             <Plug size={18} aria-hidden className="shrink-0 text-white/40" />
@@ -136,10 +139,10 @@ export default function ConnectedApps() {
                 {" · "}{t.last_used_at ? `used ${timeAgo(t.last_used_at)}` : "not used yet"}
               </p>
             </div>
-            <button type="button" onClick={() => revoke(t)} aria-label={`Revoke ${t.name}`} className="grid h-9 w-9 place-items-center rounded-full text-red-300 transition hover:bg-red-500/10 active:scale-95"><Trash2 size={16} /></button>
+            <button type="button" onClick={() => revoke(t)} aria-label={`Revoke ${t.name}`} className="hit-44 grid h-9 w-9 shrink-0 place-items-center rounded-full text-red-300 transition hover:bg-red-500/10 active:scale-95"><Trash2 size={16} /></button>
           </div>
         ))}
-        {items && live === 0 && !form && <p className="px-1 py-2 text-sm text-white/55">No tokens yet.</p>}
+        {items && !loadError && live === 0 && !form && <p className="px-1 py-2 text-sm text-white/55">No tokens yet.</p>}
       </div>
 
       {form ? (

@@ -22,7 +22,7 @@ export default function AddMcpServer({ onAdded }) {
   };
   if (!open) return <Button variant="ghost" onClick={() => setOpen(true)} data-testid="mcp-add-open"><Plus size={16} aria-hidden /> Add MCP server</Button>;
   return (
-    <div className="space-y-3 rounded-2xl border border-white/[0.05] bg-ink-800 p-4 sm:p-5" data-testid="mcp-add-form">
+    <div className="space-y-3 rounded-2xl bg-ink-800 p-4 sm:p-5" data-testid="mcp-add-form">
       <h3 className="text-base font-semibold">Add an MCP server</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Name" placeholder="For example: Shopify" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })}
