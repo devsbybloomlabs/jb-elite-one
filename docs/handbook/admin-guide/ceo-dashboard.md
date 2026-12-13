@@ -10,7 +10,7 @@ How-to for users: [CEO Dashboard guide](../help-center/ceo-dashboard.md).
 - **Route:** `/dashboard`.
 - **Roles:** CEO, Finance Manager, Sales Manager, Super Admin.
 - **Module:** `dashboard`
-- **Code:** `backend/app/modules/dashboard/ceo.py` (`GET /api/dashboard/ceo`, `/ceo/options`), `common.py`, `frontend/src/pages/Dashboard.jsx`, `frontend/src/pages/dashboard/CeoView.jsx`
+- **Code:** `backend/app/modules/dashboard/ceo.py` (`GET /api/dashboard/ceo`, `/ceo/options`), `common.py`, `frontend/src/pages/Dashboard.jsx`, `frontend/src/pages/dashboard/deckParts.jsx`
 - **What:** headline numbers with filters (company, product line, supplier), an operations panel, a performance panel and a live "today" section. Targets come from `ceo_targets`, `sales_targets` and the forecast seam `intel/forecast.forecast_totals` ([intelligence.md](intelligence.md)). Cash alerts use `finance_alerts` ([finance.md](finance.md)).
 - **Rules:** `ceo_targets`, `forecast_policy`, `finance_alerts`, `sales_targets` (PLACEHOLDER; a `ceo_targets` rule, when present, overrides the defaults in `dashboard/common.py`).
 

@@ -10,7 +10,7 @@ import { fmtDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import Simple from "./dashboard/Simple";
 import AskPanel from "./dashboard/AskPanel";
-import { EMPTY_FILTERS, FilterBar, FilterButton } from "./dashboard/CeoView";
+import { EMPTY_FILTERS, FilterBar, FilterButton } from "./dashboard/deckParts";
 import Deck from "./dashboard/Deck";
 import Digest from "./dashboard/Digest";
 import Reports from "./dashboard/Reports";

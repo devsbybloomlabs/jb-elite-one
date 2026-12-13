@@ -28,7 +28,7 @@ import PageLoad from "@/components/ui/motion/PageLoad";
 import { TodayFigure } from "@/components/today";
 import { Badge } from "@/components/ui";
 import { SkeletonCards } from "@/components/ui/Skeleton";
-import { Big, HeadCard, Offices, SeeAll, moduleOf, periodWords } from "./CeoView";
+import { Big, HeadCard, Offices, SeeAll, moduleOf, periodWords } from "./deckParts";
 import { filterParams, pctText, php } from "./util";
 
 export const SLIDE_KEYS = ["sales", "money", "operations", "people"];
