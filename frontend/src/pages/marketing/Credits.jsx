@@ -10,13 +10,13 @@ import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const n = (v) => (v ?? 0).toLocaleString("en-US");
 const projected = (d) => (d ? fmtDate(d) : "Not projected");
-const PRODUCT = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect" };
+const PRODUCT = { bloomengage: "Bloom Engage", bloomconnect: "Bloom Connect" };
 
 export default function Credits({ poweredBy }) {
   const { data: s, error } = useApi("/marketing/credits");
   return (
     <>
-      <PageHeader title="Credits & licence" sub="BloomEngage and BloomConnect usage credits, reloads and the lifetime licence." />
+      <PageHeader title="Credits & licence" sub="Bloom Engage and Bloom Connect usage credits, reloads and the lifetime licence." />
       {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
       {!s && !error && <SkeletonRows rows={3} />}
       {s && (
@@ -50,7 +50,7 @@ export default function Credits({ poweredBy }) {
               <div className="flex items-start gap-3">
                 <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-jb" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold">{s.lifetime_license ? "Lifetime licence" : "Licence"}: BloomConnect and BloomEngage</p>
+                  <p className="font-semibold">{s.lifetime_license ? "Lifetime licence" : "Licence"}: Bloom Connect and Bloom Engage</p>
                   <p className="mt-1 text-sm text-white/65">{s.license_note}</p>
                   <p className="mt-2 text-sm text-white/65">Only usage credits are reloaded; there is no subscription to renew.</p>
                 </div>

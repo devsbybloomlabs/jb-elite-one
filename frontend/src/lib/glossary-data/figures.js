@@ -200,7 +200,7 @@ const DATA = {
   "returned or deducted": ["Part of the advance returned in cash or deducted from pay.", "Adds cash returns and payroll deductions.", "Record any cash returned."],
 
   // ---- Marketing ----
-  "credits left": ["BloomEngage and BloomConnect usage credits remaining.", "Credits bought minus credits used.", "Reload before they run out so campaigns do not pause."],
+  "credits left": ["Bloom Engage and Bloom Connect usage credits remaining.", "Credits bought minus credits used.", "Reload before they run out so campaigns do not pause."],
   "used this month": ["Credits used since the start of the month.", "Counts sends and syncs since the 1st.", "Compare with last month to see the trend."],
   "projected run-out": ["When credits run out at the current rate of use.", "Credits left divided by the average daily use.", "Reload before this date."],
   // ---- Command Deck Full view slides (P21 D); each opens the list filtered to what it counts ----

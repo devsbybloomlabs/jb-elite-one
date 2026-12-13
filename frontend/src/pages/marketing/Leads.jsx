@@ -15,7 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { useMyCompanies } from "@/lib/companies";
 
 const FILTERS = [["pending", "To review"], ["matched", "Matched"], ["converted", "Converted"], ["discarded", "Discarded"], ["all", "All"]];
-const SOURCE = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect", website: "Website" };
+const SOURCE = { bloomengage: "Bloom Engage", bloomconnect: "Bloom Connect", website: "Website" };
 
 function ConvertDialog({ lead, onOpenChange, onDone }) {
   const allowed = useMyCompanies();
@@ -81,7 +81,7 @@ export default function Leads() {
 
   return (
     <>
-      <PageHeader title="Leads" sub="Leads and replies from BloomEngage, BloomConnect and the website that matched no customer. Convert them into Sales or discard them."
+      <PageHeader title="Leads" sub="Leads and replies from Bloom Engage, Bloom Connect and the website that matched no customer. Convert them into Sales or discard them."
         actions={mode.data?.mode === "mock" && canWork && (
           <Button onClick={simulate} busy={busy === "sim"}><Sparkles className="h-4 w-4" aria-hidden="true" /> Simulate lead</Button>)} />
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Lead status">
@@ -95,7 +95,7 @@ export default function Leads() {
         <Input aria-label="Search leads" placeholder="Search name, email, company, campaign" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-80" />
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="marketing_leads"
-        empty={status === "pending" ? "No leads waiting. New ones arrive from BloomEngage campaigns, BloomConnect and the website contact form." : "No leads match."}
+        empty={status === "pending" ? "No leads waiting. New ones arrive from Bloom Engage campaigns, Bloom Connect and the website contact form." : "No leads match."}
         columns={[
           { key: "created_at", label: "Received", className: "min-w-[104px]", render: (r) => <span className="whitespace-nowrap text-xs text-white/60">{timeAgo(r.created_at)}</span> },
           { key: "name", label: "Lead", render: (r) => (

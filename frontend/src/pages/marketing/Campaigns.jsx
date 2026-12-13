@@ -1,4 +1,4 @@
-// MKT-01 outbound outreach (BloomEngage, including LinkedIn auto-messaging) and MKT-03 opened inside JB Elite.
+// MKT-01 outbound outreach (Bloom Engage, including LinkedIn auto-messaging) and MKT-03 opened inside JB Elite.
 import { PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Status, label } from "@/components/biz";
@@ -14,7 +14,7 @@ export default function Campaigns({ poweredBy }) {
   const { data, loading, error } = useApi("/marketing/campaigns", { product: "bloomengage" });
   return (
     <>
-      <PageHeader title="Campaigns" sub="BloomEngage outbound campaigns, including LinkedIn auto-messaging. Replies and leads sync into Sales." />
+      <PageHeader title="Campaigns" sub="Bloom Engage outbound campaigns, including LinkedIn auto-messaging. Replies and leads sync into Sales." />
       <BloomEmbed product="engage" label="campaigns" poweredBy={poweredBy} className="mb-5" />
       <h2 className="mb-3 text-sm font-semibold text-white/70">Campaign results</h2>
       <DataTable rows={data?.items} loading={loading} error={error} empty="No campaigns yet."

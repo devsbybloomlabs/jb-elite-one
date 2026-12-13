@@ -66,7 +66,7 @@ test.describe("PLT-03 super admin", () => {
     expect(b.primary_color.toUpperCase()).toBe("#1F99DD");
     await loginAs(page, request, "usr_admin", "/sales"); // the Bloom launchers live in Sales since P17A
     await expect(page.getByText("JB ELITE ONE").first()).toBeVisible();
-    await expect(page.getByTestId("bloom-connect-open")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Connect", exact: true })).toBeVisible();  // Connect is a Deal Room tab; the header has Engage only
     await page.getByTestId("bloom-engage-open").click();
     await expect(page.getByRole("dialog", { name: "Bloom Engage" }).getByText("Powered by Bloom DevLabs").first()).toBeVisible();
   });

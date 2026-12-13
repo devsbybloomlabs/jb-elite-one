@@ -1,5 +1,5 @@
 // P8a end to end across modules: one new customer gets portal access, its people raise an RFQ and a ticket in the
-// portal, JB Elite staff see both in Sales and Service, a BloomEngage lead and a website inquiry from the same company
+// portal, JB Elite staff see both in Sales and Service, a Bloom Engage lead and a website inquiry from the same company
 // domain land on that customer, and removing the domain cuts the portal users off.
 const { test, expect } = require("@playwright/test");
 const { API, apiAs, loginAs, uid } = require("../support/helpers");
@@ -81,7 +81,7 @@ test.describe("P8a flow", () => {
     expect(t.source).toBe("portal");
     expect(t.customer_code).toBe(cust.code);
 
-    // MKT-04: a BloomEngage lead from the same company domain matches the customer
+    // MKT-04: a Bloom Engage lead from the same company domain matches the customer
     const sim = (await staff.post("/marketing/mock/event", { type: "lead.created", data: {
       source: "bloomengage", lead_id: `flow-${uid()}`, name: "Flow Prospect", email: `new.person.${uid()}@${domain}`,
       company: cust.name, country: "PH", channel: "linkedin", message: "Interested in your handlers" } })).body;

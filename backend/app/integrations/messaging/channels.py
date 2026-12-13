@@ -9,7 +9,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 
 CHANNELS = {"whatsapp": "WhatsApp Business", "viber": "Viber", "wechat": "WeChat",
-            "bloomconnect": "BloomConnect"}  # P8a MKT-02: BloomConnect inbound (WhatsApp etc.) lands in the same inbox
+            "bloomconnect": "Bloom Connect"}  # P8a MKT-02: BloomConnect inbound (WhatsApp etc.) lands in the same inbox
 
 
 async def send(channel: str, to: str, text: str, meta: dict | None = None) -> str:

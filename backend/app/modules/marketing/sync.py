@@ -25,7 +25,7 @@ from app.modules.marketing import credits
 
 log = logging.getLogger(__name__)
 
-SOURCES = {"bloomengage": "BloomEngage", "bloomconnect": "BloomConnect"}  # sources Bloom may sign webhooks for
+SOURCES = {"bloomengage": "Bloom Engage", "bloomconnect": "Bloom Connect"}  # sources Bloom may sign webhooks for
 SOURCE_LABELS = {**SOURCES, "website": "Website"}  # every lead source, incl. the public site form (WEB-05)
 EVENT_TYPES = ("lead.created", "reply.received", "credits.used", "credits.reloaded")
 MAX_AGE_S = 300
@@ -219,7 +219,7 @@ async def sync_reply(d: dict, event_id: str) -> dict:
     if d["source"] == "bloomconnect":  # MKT-02: WhatsApp and other BloomConnect messages land in the inbox
         msg = await inbox.receive({"message_id": d["reply_id"], "from_email": d.get("email") or d.get("phone") or "",
                                    "from_name": d.get("name"),
-                                   "subject": f"BloomConnect {d.get('channel') or 'message'}",
+                                   "subject": f"Bloom Connect {d.get('channel') or 'message'}",
                                    "body": d.get("text") or ""}, channel="bloomconnect")
         res["message_id"] = msg.get("_id")
     cust, by, _con = await match(d.get("email"), d.get("phone"))

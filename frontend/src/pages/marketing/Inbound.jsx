@@ -1,4 +1,4 @@
-// MKT-02 inbound engagement (BloomConnect lead capture and WhatsApp automation) and MKT-03 opened inside JB Elite.
+// MKT-02 inbound engagement (Bloom Connect lead capture and WhatsApp automation) and MKT-03 opened inside JB Elite.
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -12,7 +12,7 @@ export default function Inbound({ poweredBy }) {
   const { data, loading, error } = useApi("/marketing/inbound", { source: "bloomconnect" });
   return (
     <>
-      <PageHeader title="Inbound" sub="BloomConnect captures leads and messages (WhatsApp, web forms). Known customers sync to Deal Room; messages also reach The Desk." />
+      <PageHeader title="Inbound" sub="Bloom Connect captures leads and messages (WhatsApp, web forms). Known customers sync to Deal Room; messages also reach The Desk." />
       <BloomEmbed product="connect" path="/v2/chats" label="inbox" poweredBy={poweredBy} className="mb-5" />
       <h2 className="mb-3 text-sm font-semibold text-white/70">Recent inbound</h2>
       <DataTable rows={data?.items} loading={loading} error={error} empty="No inbound yet."

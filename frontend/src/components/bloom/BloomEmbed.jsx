@@ -1,4 +1,4 @@
-// MKT-03: BloomEngage / BloomConnect opened inside JB Elite. Generalises the old Connect modal's iframe handling (skeleton while
+// MKT-03: Bloom Engage / Bloom Connect opened inside JB Elite. Generalises the old Connect modal's iframe handling (skeleton while
 // loading, timeout to an error state with Retry, always an "Open in new tab" escape) as an inline panel.
 // PLT-11: every Bloom view carries the "Powered by Bloom DevLabs" line.
 import { useEffect, useRef, useState } from "react";
@@ -15,8 +15,8 @@ const trim = (u) => (u || "").replace(/\/$/, "");
 /** Where each product loads from. The saved embed address (Integrations) may point at a framing-friendly origin; "open" is always the real app. */
 export function bloomProducts({ engageEmbed, connectEmbed }) {
   return {
-    engage: { name: "BloomEngage", embed: trim(engageEmbed || ENGAGE_ORIGIN), open: ENGAGE_ORIGIN },
-    connect: { name: "BloomConnect", embed: trim(connectEmbed || CONNECT_ORIGIN), open: CONNECT_ORIGIN },
+    engage: { name: "Bloom Engage", embed: trim(engageEmbed || ENGAGE_ORIGIN), open: ENGAGE_ORIGIN },
+    connect: { name: "Bloom Connect", embed: trim(connectEmbed || CONNECT_ORIGIN), open: CONNECT_ORIGIN },
   };
 }
 
@@ -60,7 +60,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
   return (
     <section aria-label={title} className={cn("card flex flex-col overflow-hidden", className)}>
       <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-2.5">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[12rem] flex-1">
           <h2 className="truncate text-sm font-semibold">{title}</h2>
           <PoweredBy text={poweredBy} />
         </div>

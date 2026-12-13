@@ -1,4 +1,4 @@
-// P8a marketing through the UI: BloomEngage campaigns (MKT-01) and BloomConnect inbound (MKT-02) open inside JB Elite
+// P8a marketing through the UI: Bloom Engage campaigns (MKT-01) and Bloom Connect inbound (MKT-02) open inside JB Elite
 // (MKT-03) with "Powered by Bloom DevLabs" (PLT-11); a simulated lead is converted into Sales (MKT-04); credits and the
 // lifetime licence (MKT-05, MKT-06). Each run makes its own demo lead (unique name and email domain).
 const { test, expect } = require("@playwright/test");
@@ -9,27 +9,27 @@ const MGR = "usr_salesmgr";
 const blocking = (r) => r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
 const describe = (vs) => vs.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target}`).join("\n");
 
-test.describe("P8a marketing (BloomEngage, BloomConnect)", () => {
-  test("MKT-01 MKT-03 PLT-11 campaigns tab embeds BloomEngage with stats and Powered by Bloom DevLabs", async ({ page, request }) => {
+test.describe("P8a marketing (Bloom Engage, Bloom Connect)", () => {
+  test("MKT-01 MKT-03 PLT-11 campaigns tab embeds Bloom Engage with stats and Powered by Bloom DevLabs", async ({ page, request }) => {
     await loginAs(page, request, MGR, "/marketing");
     await expect(page.getByRole("heading", { name: "Campaigns", exact: true })).toBeVisible();
-    const engage = page.getByRole("region", { name: "BloomEngage campaigns" });
+    const engage = page.getByRole("region", { name: "Bloom Engage campaigns" });
     await expect(engage).toBeVisible();
     await expect(engage.getByText("Powered by Bloom DevLabs")).toBeVisible();
-    await expect(engage.locator('iframe[title="BloomEngage campaigns"]')).toBeAttached();
+    await expect(engage.locator('iframe[title="Bloom Engage campaigns"]')).toBeAttached();
     await expect(engage.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /bybloomlabs\.com/);
     await expect(page.getByRole("cell", { name: "LinkedIn: PH test engineering managers" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "LinkedIn", exact: true }).first()).toBeVisible();
   });
 
-  test("MKT-02 MKT-03 PLT-11 inbound tab embeds BloomConnect and lists recent inbound", async ({ page, request }) => {
+  test("MKT-02 MKT-03 PLT-11 inbound tab embeds Bloom Connect and lists recent inbound", async ({ page, request }) => {
     await loginAs(page, request, MGR, "/marketing");
     await page.getByRole("navigation", { name: "Section" }).getByRole("link", { name: "Inbound" }).click();
     await expect(page.getByRole("heading", { name: "Inbound", exact: true })).toBeVisible();
-    const connect = page.getByRole("region", { name: "BloomConnect inbox" });
+    const connect = page.getByRole("region", { name: "Bloom Connect inbox" });
     await expect(connect.getByText("Powered by Bloom DevLabs")).toBeVisible();
     // SALES-14: a product that refuses to be framed (CSP frame-ancestors) shows the error state at once instead of a blank frame
-    await expect(connect.locator('iframe[title="BloomConnect inbox"]').or(connect.getByRole("alert"))).toBeAttached();
+    await expect(connect.locator('iframe[title="Bloom Connect inbox"]').or(connect.getByRole("alert"))).toBeAttached();
     await expect(page.getByRole("heading", { name: "Recent inbound" })).toBeVisible();
   });
 

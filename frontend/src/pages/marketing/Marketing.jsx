@@ -1,4 +1,4 @@
-// MKT-01..06 marketing tab: BloomEngage and BloomConnect inside JB Elite (see docs/plan/p8a-build-brief.md, Agent M).
+// MKT-01..06 marketing tab: Bloom Engage and Bloom Connect inside JB Elite (see docs/plan/p8a-build-brief.md, Agent M).
 import { Route, Routes } from "react-router-dom";
 import { NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
