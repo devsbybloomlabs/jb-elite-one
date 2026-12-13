@@ -35,9 +35,9 @@ Decisions (answers 2026-12-13):
       reply box), notes from visits, deal stage mirror (JB pipeline is the source of truth).
 
 ### P26C MCP both ways
-- [ ] MCP client for JB AI (`app/ai/mcp/`): configured servers (Bloom Connect, Microsoft 365) in the hub; their tools
+- [x] MCP client for JB AI (`app/ai/mcp/`): configured servers (Bloom Connect, Microsoft 365) in the hub; their tools
       join the agent catalog, reads run, writes go through the confirm card; DENY still applies.
-- [ ] JB Elite One MCP server (`/api/mcp`, streamable HTTP): per-user personal access tokens (Account > Settings),
+- [x] JB Elite One MCP server (`/api/mcp`, streamable HTTP): per-user personal access tokens (Account > Settings),
       tools built from the agent catalog, same RBAC and DENY, every call audited; ready for Connect's bot
       ("Connect MCP servers to your bot"), Copilot Studio / Teams agents and Claude.
 
