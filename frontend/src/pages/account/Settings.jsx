@@ -441,7 +441,7 @@ export default function Settings() {
   const [mfaOpen, setMfaOpen] = useState(false);
   const everywhere = async () => {
     try { await api.post("/auth/sessions/end-all"); } catch (e) { toast.error(errorText(e)); return; }
-    logout();
+    await logout({ server: false }); // every session already ended
     nav("/", { replace: true });
   };
   return (

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, getToken, setToken } from "@/lib/api";
 import { adoptFeedback } from "@/lib/haptics";
 import { adoptEffectsPrefs } from "@/lib/effects";
+import { forgetUser } from "@/lib/offline";
 
 const AuthCtx = createContext(null);
 
@@ -40,7 +41,14 @@ export function AuthProvider({ children }) {
   useEffect(() => { load(); }, [load]);
 
   const startSession = useCallback(async (token) => { setToken(token); await load(); }, [load]);
-  const logout = useCallback(() => { setToken(null); setState({ status: "anon" }); }, []);
+  const logout = useCallback(async ({ server = true } = {}) => {
+    const uid = state.user?.id;
+    // the server ends this device's session, so a copied token stops working; offline it simply expires
+    if (server) { try { await api.post("/auth/logout", null, { timeout: 5000 }); } catch { /* signed out locally anyway */ } }
+    if (uid) await forgetUser(uid);
+    setToken(null);
+    setState({ status: "anon" });
+  }, [state.user?.id]);
 
   // P21 G: keep the signed-in person's prefs in step after a PATCH /auth/me/prefs, without a full reload
   const mergePrefs = useCallback((p) => setState((s) => (s.user ? { ...s, user: { ...s.user, prefs: { ...(s.user.prefs || {}), ...p } } } : s)), []);

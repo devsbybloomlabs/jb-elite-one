@@ -295,6 +295,29 @@ export function recall(userId, key) {
   try { return JSON.parse(localStorage.getItem(`jb_last:${userId}:${key}`))?.data ?? null; } catch { return null; }
 }
 
+/** Sign-out on a shared computer: drop this person's unsent changes and saved list copies, and ask the service worker
+ *  to forget cached pages. Returns how many unsent changes were dropped. */
+export async function forgetUser(userId) {
+  let dropped = 0;
+  try {
+    const items = (await tx("readonly", (s) => s.getAll())) || [];
+    const theirs = items.filter((it) => !it.user || it.user === userId);
+    dropped = theirs.length;
+    await Promise.all(theirs.map((it) => del(it.id)));
+  } catch { /* no IndexedDB (private mode) */ }
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith(`jb_last:${userId}:`)).forEach((k) => localStorage.removeItem(k));
+  } catch { /* storage blocked */ }
+  try { navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" }); } catch { /* no worker */ }
+  setOutboxUser(null);
+  return dropped;
+}
+
+/** How many changes this person still has waiting to send. */
+export async function unsentCount() {
+  try { return (await all()).length; } catch { return 0; }
+}
+
 /** Register the service worker that keeps the app itself loadable offline. */
 export function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || process.env.REACT_APP_OFFLINE === "off") return;

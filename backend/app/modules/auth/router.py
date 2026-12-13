@@ -368,6 +368,16 @@ async def end_session(sid: str, user: dict = Depends(current_user_allow_setup)):
     return {"ok": True}
 
 
+@router.post("/logout")
+async def logout(request: Request, user: dict = Depends(current_user_allow_setup)):
+    """Sign out this device: its session ends on the server, so the token (and any copy of it) stops working at once."""
+    sid = getattr(request.state, "sid", None)
+    if sid:
+        await db.auth_sessions.delete_one({"_id": sid, "user_id": user["_id"]})
+    await audit.log(user, "auth.logout", "user", user["_id"])
+    return {"ok": True}
+
+
 @router.post("/sessions/end-others")
 async def end_other_sessions(request: Request, user: dict = Depends(current_user_allow_setup)):
     """Sign out everywhere except this device: older tokens (with or without a device record) stop working."""

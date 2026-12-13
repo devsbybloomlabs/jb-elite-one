@@ -1,15 +1,23 @@
 /* JB Elite One service worker (P11.1): keeps the app itself loadable with no connection.
    Same-origin GETs go to the network first and fall back to the last copy; pages fall back to the cached app shell.
-   API calls (another origin) are never cached here: the app keeps per-person copies itself (lib/offline.js). */
-const CACHE = "jb-shell-v9";  // P22: Find in feed, Confirm it's you before clocking, passkeys
+   API calls are never cached here, even when the API shares the app's origin (/api/), and neither is any URL that carries
+   a token: the app keeps per-person copies itself (lib/offline.js). Signing out empties the cache. */
+const CACHE = "jb-shell-v10";  // P24: never cache /api/ or token URLs, cleared on sign-out
+const SHELL = ["/", "/index.html", "/jb-logo.png", "/manifest.json", "/icon-192.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html", "/jb-logo.png", "/manifest.json", "/icon-192.png"])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+/* P24: on sign-out drop everything cached and keep only the app shell. */
+self.addEventListener("message", (e) => {
+  if (!e.data || e.data.type !== "signed-out") return;
+  e.waitUntil(caches.delete(CACHE).then(() => caches.open(CACHE)).then((c) => c.addAll(SHELL)).catch(() => {}));
 });
 
 /* P18B web push: show the notification, and on a tap open or focus the app at the notification's link. */
@@ -39,6 +47,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/") || url.searchParams.has("token")) return;
   if (url.pathname.includes("hot-update") || url.pathname.startsWith("/sockjs-node") || url.pathname.startsWith("/ws")) return;
   e.respondWith(
     fetch(req).then((res) => {

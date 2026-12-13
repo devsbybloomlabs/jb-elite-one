@@ -179,6 +179,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsent = await outbox.unsentCount();
     if (unsent > 0 && !opts?.discard) return { unsent };
     await forget(); // hooks run while the token still works (push unregister)
+    // end the session on the server too, so a copied token stops working; offline it simply expires
+    try { await request("/auth/logout", { method: "POST", timeoutMs: 5000 }); } catch { /* signed out locally anyway */ }
     setToken(null);
     await secure.remove(TOKEN_KEY);
     setUser(null);

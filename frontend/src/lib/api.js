@@ -24,7 +24,7 @@ api.interceptors.response.use(
   (err) => {
     const status = err.response?.status;
     const onAuthPage = window.location.pathname.startsWith("/login") || window.location.pathname.startsWith("/portal");
-    if (status === 401 && !onAuthPage && !err.config.url.startsWith("/auth/login")) {
+    if (status === 401 && !onAuthPage && !err.config.url.startsWith("/auth/login") && !err.config.url.startsWith("/auth/logout")) {
       setToken(null);
       window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     }

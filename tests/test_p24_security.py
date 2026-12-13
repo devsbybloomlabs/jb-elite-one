@@ -81,3 +81,12 @@ def test_sec_b5_staff_cannot_queue_forged_ai_reviews():
     r = requests.post(f"{BASE}/ai/decide", headers=headers_for("qa@jbelite.demo"),
                       json={"action": "collection_reminder", "confidence": 0.1, "proposed": {"to": "x@example.com"}})
     assert r.status_code == 403
+
+
+def test_sec_c2_logout_ends_the_session_on_the_server():
+    from conftest import login
+    tok = login("qa@jbelite.demo")["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    assert requests.get(f"{BASE}/auth/me", headers=h).status_code == 200
+    assert requests.post(f"{BASE}/auth/logout", headers=h).status_code == 200
+    assert requests.get(f"{BASE}/auth/me", headers=h).status_code == 401, "a copied token stops working after sign-out"

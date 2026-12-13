@@ -25,6 +25,8 @@ import { useTour } from "@/lib/tour";
 import { openOnboarding } from "@/lib/arrival";
 import { useUnread } from "@/lib/unread";
 import { useApi } from "@/lib/useApi";
+import { unsentCount } from "@/lib/offline";
+import { useConfirm } from "@/components/biz";
 
 /** Open the Me sheet from anywhere. `openMyDay` and `openAccount` are the older names, kept so other code keeps working. */
 export const openMe = () => window.dispatchEvent(new Event("jb:open-me"));
@@ -172,13 +174,12 @@ function Today({ open, canDone, phone }) {
   );
 }
 
-function Body({ open, onDone, onReportBug, phone }) {
-  const { logout, can } = useAuth();
+function Body({ open, onDone, onReportBug, phone, onSignOut }) {
+  const { can } = useAuth();
   const { pref, setPref } = useTheme();
   const { start } = useTour();
   const unread = useUnread();
   const install = useInstall();
-  const nav = useNavigate();
   const hasEmployee = !!useClock().state?.has_employee;
   const done = (fn) => () => { onDone(); fn?.(); };
 
@@ -214,7 +215,7 @@ function Body({ open, onDone, onReportBug, phone }) {
         </div>
 
         <Group label="Sign out">
-          <Row icon={LogOut} danger data-testid="me-sign-out" onClick={done(() => { logout(); nav("/", { replace: true }); })}>Sign out</Row>
+          <Row icon={LogOut} danger data-testid="me-sign-out" onClick={done(onSignOut)}>Sign out</Row>
         </Group>
       </div>
     </div>
@@ -231,24 +232,37 @@ export function MeHost({ onReportBug }) {
     return () => window.removeEventListener("jb:open-me", on);
   }, []);
   const close = () => setOpen(false);
+  const { logout } = useAuth();
+  const nav = useNavigate();
+  const [confirmUi, ask] = useConfirm();
+  const signOut = async () => {
+    const go = async () => { await logout(); nav("/", { replace: true }); };
+    const n = await unsentCount();
+    if (!n) return go();
+    ask({ title: "Sign out with unsent changes?", text: `${n} change${n === 1 ? "" : "s"} made offline ${n === 1 ? "hasn't" : "haven't"} been sent yet. Signing out deletes ${n === 1 ? "it" : "them"} from this device.`,
+      action: "Sign out anyway", keep: "Stay signed in" }, go);
+  };
   return (
+    <>
+    {confirmUi}
     <Sheet open={open} onOpenChange={setOpen}>
       {phone ? (
         <SheetContent side="bottom" handle aria-describedby={undefined} data-testid="me-sheet"
                       className="max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] overflow-y-auto rounded-t-[28px] border-white/[0.06] glass px-3.5 pb-0 pt-1.5 text-white">
           <SheetTitle className="sr-only">Me</SheetTitle>
           <SheetDescription className="sr-only">Your clock, today, shortcuts, appearance and sign out</SheetDescription>
-          <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} />
+          <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} onSignOut={signOut} />
         </SheetContent>
       ) : (
         <SheetContent side="right" aria-describedby={undefined} data-testid="me-sheet" overlayClassName="bg-black/30"
                       className="inset-y-3 right-3 h-auto w-[400px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-3xl border border-white/[0.08] glass p-3.5 text-white shadow-2xl sm:max-w-[400px] [&>button.absolute]:hidden">
           <SheetTitle className="sr-only">Me</SheetTitle>
           <SheetDescription className="sr-only">Your clock, today, shortcuts, appearance and sign out</SheetDescription>
-          <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} />
+          <Body open={open} onDone={close} onReportBug={onReportBug} phone={phone} onSignOut={signOut} />
         </SheetContent>
       )}
     </Sheet>
+    </>
   );
 }
 
