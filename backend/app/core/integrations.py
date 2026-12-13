@@ -22,7 +22,7 @@ log = logging.getLogger("integrations")
 
 REGISTRY: dict[str, dict] = {}
 TRANSITION_HOOKS: list[Callable[[dict], Awaitable[None]]] = []
-CATEGORIES = ["AI", "Microsoft", "Messaging", "Money", "Logistics", "Maps", "Data", "Monitoring", "Core"]
+CATEGORIES = ["AI", "Microsoft", "Messaging", "Money", "Logistics", "Maps", "Data", "MCP", "Monitoring", "Core"]
 DEFAULT_MONITORING = {"enabled": True, "interval_minutes": 15, "alert_after_failures": 2}
 SPARK_POINTS = 24
 
@@ -45,7 +45,7 @@ def register(key: str, name: str, category: str, *, mode_fn: Callable[[], Any], 
     """mode_fn returns "mock", "live" or "off" (sync or async). check returns {ok, detail}; latency is measured here.
     inbound (optional) returns {label, last_received, count_24h} for webhook-fed integrations.
     fields (see `field`) are editable on the card and saved through the settings store; steps are the numbered setup
-    instructions; links are {label, url} buttons; optional marks an integration the business can do without;
+    instructions; links are {label, url} buttons (url may be a function, e.g. a link built from saved settings); optional marks an integration the business can do without;
     frontend_env lists build-time variables of the web app (shown read-only; the browser reports their state)."""
     fields = fields or []
     for f in fields:
@@ -216,7 +216,7 @@ async def status(key: str) -> dict:
     return {
         "key": key, "name": spec["name"], "category": spec["category"], "icon": spec["icon"], "blurb": spec["blurb"],
         "docs": spec["docs"], "mode": mode, "health": health, "config": cfg, "fields": fields, "steps": spec["steps"],
-        "links": spec["links"], "optional": spec["optional"], "frontend_env": spec["frontend_env"],
+        "links": [l for l in ({**l, "url": l["url"]()} if callable(l["url"]) else l for l in spec["links"]) if l["url"]], "optional": spec["optional"], "frontend_env": spec["frontend_env"],
         "fields_saved": filled, "fields_total": total,
         "config_missing": [c["name"] for c in cfg if not c["set"]],
         "last_check": last, "last_success": last_ok["at"] if last_ok else None,

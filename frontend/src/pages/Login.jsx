@@ -4,10 +4,10 @@
  * phone), grouped by department. A successful sign-in queues the welcome (components/arrival/Welcome.jsx).
  * Light and Off: everything is simply there (index.css "Arrival").
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { api, errorText } from "@/lib/api";
+import { api, API, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { groupByDepartment, queueWelcome } from "@/lib/arrival";
 import { Alert, Input } from "@/components/ui";
@@ -29,9 +29,30 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState([]);
   const groups = useMemo(() => groupByDepartment(demo), [demo]);
+  const [msOn, setMsOn] = useState(false); // P26D: Sign in with Microsoft, shown only when an admin switched it on
+  const finishRef = useRef(null);
 
   useEffect(() => {
     api.get("/auth/demo-users").then((r) => setDemo(r.data.items)).catch(() => {});
+    api.get("/auth/microsoft/config").then((r) => setMsOn(!!r.data.enabled)).catch(() => {});
+  }, []);
+
+  // coming back from Microsoft: /login?ms=<one-time code> trades for the session, ?ms_error= says why not
+  useEffect(() => {
+    const one = params.get("ms");
+    const why = params.get("ms_error");
+    if (why) setError(why);
+    if (!one) return;
+    window.history.replaceState(null, "", "/login");
+    setBusy("microsoft");
+    api.post("/auth/microsoft/exchange", { code: one })
+      .then(async ({ data }) => {
+        if (data.mfa_required) setMfaToken(data.mfa_token);
+        else await finishRef.current(data);
+      })
+      .catch((err) => setError(errorText(err)))
+      .finally(() => setBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // only a path inside this app: "//evil.example" or "https://..." would leave it (P24, SEC-C-7)
@@ -43,6 +64,7 @@ export default function Login() {
     await startSession(data.access_token);
     nav(data.mfa_setup_required ? "/mfa-setup" : next, { replace: true });
   };
+  finishRef.current = finish;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -112,6 +134,13 @@ export default function Login() {
               {busy === true && <Loader2 size={17} aria-hidden className="animate-spin motion-reduce:animate-none" />}
               {mfaToken ? "Verify" : "Sign in"}
             </SpecularButton>
+            {!mfaToken && msOn && (
+              <a href={`${API}/auth/microsoft/start?app=${encodeURIComponent(window.location.origin)}`} data-testid="ms-signin"
+                 className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-[14px] font-semibold text-white transition hover:bg-white/10">
+                <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden><rect width="10" height="10" fill="#f25022" /><rect x="11" width="10" height="10" fill="#7fba00" /><rect y="11" width="10" height="10" fill="#00a4ef" /><rect x="11" y="11" width="10" height="10" fill="#ffb900" /></svg>
+                Sign in with Microsoft
+              </a>
+            )}
             {!mfaToken && <p className="text-center text-xs"><Link to="/forgot-password" className="text-white/60 hover:text-white hover:underline">Forgot your password?</Link></p>}
             {mfaToken && (
               <button type="button" onClick={() => { setMfaToken(null); setCode(""); }} className="w-full text-xs text-white/60 hover:text-white">

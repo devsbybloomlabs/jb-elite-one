@@ -696,3 +696,6 @@ register("backups", "Backups", "Core", mode_fn=_backup_mode, check=_check_backup
                 "Type the folder the script writes to. A relative path starts at the project folder.",
                 "Keep FIELD_ENCRYPTION_KEY somewhere safe and separate: encrypted fields (MFA secrets and every key saved on this page) cannot be restored without it.",
                 "Test passes when the newest archive is under 36 hours old."])
+
+
+from app.integrations import registrations_m365 as _registrations_m365  # noqa: E402,F401  P26D cards

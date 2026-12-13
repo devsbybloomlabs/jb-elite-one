@@ -12,9 +12,12 @@ from app.modules.admin.users import router as admin_users_router
 from app.modules.admin.integrations import router as admin_integrations_router
 from app.modules.ai.router import router as ai_router
 from app.modules.ai.agent import router as ai_agent_router
+from app.modules.mcp.router import router as mcp_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.auth.router import router as auth_router
 from app.modules.auth.passkeys import router as passkeys_router
+from app.modules.m365.sso import router as m365_sso_router
+from app.modules.m365.router import router as m365_router
 from app.modules.comms.router import router as comms_router
 from app.modules.support.router import router as support_router
 from app.modules.field.router import router as field_router
@@ -96,6 +99,8 @@ def create_app() -> FastAPI:
 
     api.include_router(auth_router)
     api.include_router(passkeys_router)  # P22 passkeys and step-up
+    api.include_router(m365_sso_router)  # P26D sign in with Microsoft
+    api.include_router(m365_router)
     api.include_router(meta_router)
     api.include_router(admin_router)
     api.include_router(admin_users_router)
@@ -108,6 +113,7 @@ def create_app() -> FastAPI:
     api.include_router(approvals_router)
     api.include_router(ai_router)
     api.include_router(ai_agent_router)
+    api.include_router(mcp_router)  # P26C MCP server, tokens and admin
     api.include_router(export_router)
     api.include_router(imports_router)
     api.include_router(files_router)
