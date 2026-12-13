@@ -7,7 +7,9 @@ Posting into a chat as an app needs either a Teams bot (Bot Framework) or a dele
 account; which route is used is decided by the feasibility test (TMS-01/TMS-07, docs/feasibility-report.md).
 """
 
+import re
 import time
+from urllib.parse import quote
 
 import httpx
 
@@ -15,6 +17,16 @@ from app.core.settings_store import get_setting, on_change
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 _token: dict = {"value": None, "exp": 0.0}
+
+
+_UPN = re.compile(r"^[^@/\\?#%\s]+@[^@/\\?#%\s]+$")
+
+
+def user_path(upn: str) -> str:
+    """P27 (SEC3-15): an address that goes into a Graph URL path must be a plain email, encoded."""
+    if not _UPN.match(upn or ""):
+        raise GraphError("That is not a valid mailbox address")
+    return quote(upn, safe="@")
 
 
 class GraphError(Exception):
@@ -80,7 +92,7 @@ class GraphMail:
     async def send(self, to: str, subject: str, body: str, *, reply_to_id: str | None = None,
                    meta: dict | None = None, sender: str | None = None) -> str:
         # `sender` (P26D "send as me"): a person's own address; needs Mail.Send for that mailbox, else the shared one
-        await _call("POST", f"/users/{sender or self.mailbox}/sendMail", json={"message": {
+        await _call("POST", f"/users/{user_path(sender or self.mailbox)}/sendMail", json={"message": {
             "subject": subject, "body": {"contentType": "Text", "content": body},
             "toRecipients": [{"emailAddress": {"address": to}}]}, "saveToSentItems": True})
         return f"graph:{int(time.time())}"

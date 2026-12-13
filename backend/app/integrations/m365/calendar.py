@@ -2,6 +2,8 @@
 Calendars.ReadWrite application permission (admin consent), restricted to the staff group with an application access
 policy. UNPROVEN until it runs on a tenant."""
 
+from urllib.parse import quote
+
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.integrations import m365
@@ -27,13 +29,13 @@ class GraphCalendar:
     name = "graph"
 
     async def create(self, upn: str, event: dict) -> str:
-        from app.integrations.m365.graph import _call
-        return (await _call("POST", f"/users/{upn}/events", json=event))["id"]
+        from app.integrations.m365.graph import _call, user_path
+        return (await _call("POST", f"/users/{user_path(upn)}/events", json=event))["id"]
 
     async def update(self, upn: str, event_id: str, event: dict) -> bool:
-        from app.integrations.m365.graph import GraphError, _call
+        from app.integrations.m365.graph import GraphError, _call, user_path
         try:
-            await _call("PATCH", f"/users/{upn}/events/{event_id}", json=event)
+            await _call("PATCH", f"/users/{user_path(upn)}/events/{quote(event_id, safe='')}", json=event)
             return True
         except GraphError as e:
             if "(404)" in str(e):  # the person deleted it in Outlook: the caller makes a fresh one
@@ -41,9 +43,9 @@ class GraphCalendar:
             raise
 
     async def delete(self, upn: str, event_id: str) -> None:
-        from app.integrations.m365.graph import GraphError, _call
+        from app.integrations.m365.graph import GraphError, _call, user_path
         try:
-            await _call("DELETE", f"/users/{upn}/events/{event_id}")
+            await _call("DELETE", f"/users/{user_path(upn)}/events/{quote(event_id, safe='')}")
         except GraphError as e:
             if "(404)" not in str(e):
                 raise

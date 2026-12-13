@@ -77,7 +77,8 @@ async def save(body: SaveIn, user: dict = Depends(current_user)):
         rec, data, name, ctype, module = await _render(body.kind, body.id, user)
         entity, entity_id, company_id = body.kind, body.id, rec.get("company_id")
         ref = await _store(user, entity=entity, entity_id=entity_id, name=name, data=data, ctype=ctype, module=module)
-    row = {"_id": new_id("spl"), "entity": entity, "entity_id": entity_id, "name": name, "web_url": ref.get("web_url"),
+    row = {"_id": new_id("spl"), "entity": entity, "entity_id": entity_id, "file_id": body.id if body.kind == "file" else None,
+           "name": name, "web_url": ref.get("web_url"),
            "item_id": ref.get("item_id"), "drive_id": ref.get("drive_id"), "company_id": company_id, "module": module,
            "saved_by": actor(user), "saved_at": now()}
     await db.sharepoint_links.insert_one(row)
@@ -94,5 +95,21 @@ async def links(entity: str, entity_id: str, user: dict = Depends(current_user))
     module = RECORDS.get(entity, (None, None))[1] or (rows[0].get("module") if rows else None)
     if rows and (not module or not await can(user, module, "view") or not in_scope(user, rows[0])):
         raise HTTPException(403, "You don't have access to these links")
+    # P27 (SEC3-15): a link to an uploaded file is listed only to people who may open that file (receipts: the uploader, approvers
+    # and finance), not to everyone who can view the record. Links saved before this kept no file id: those of personal file
+    # kinds are hidden from everyone but their saver.
+    from app.modules.files.router import OWN_ROUTE, PERSONAL, may_open
+    keep = []
+    for r in rows:
+        if r.get("file_id"):
+            try:
+                if not await may_open(user, (await files.find(r["file_id"])).get("metadata") or {}):
+                    continue
+            except HTTPException:
+                continue
+        elif (r["entity"] in PERSONAL or r["entity"] in OWN_ROUTE) and (r.get("saved_by") or {}).get("id") != user["_id"]:
+            continue
+        keep.append(r)
+    rows = keep
     return {"items": [{"id": r["_id"], "name": r["name"], "url": r["web_url"], "saved_at": r["saved_at"],
                        "saved_by": (r.get("saved_by") or {}).get("name")} for r in rows]}

@@ -121,7 +121,7 @@ def _clear_tokens(hd):
 
 @pytest.fixture(autouse=True)
 def _tidy():
-    for who in ("rep.ph", "salesmgr"):
+    for who in ("rep.ph", "salesmgr", "shipping"):
         _clear_tokens(h(who))
     yield
     while _MADE:
@@ -139,7 +139,9 @@ def _tools(token):
 
 
 def test_sec3_2_token_dies_when_sessions_are_ended():
-    hd = headers_for("rep.ph@jbelite.demo")
+    import p1_helpers
+    hd = headers_for("shipping@jbelite.demo")  # ending every session of a person also ends the cached sign-ins of other tests
+    p1_helpers._cache.pop("shipping", None)
     t = _mint(hd)
     assert _rpc(t["token"], "ping").status_code == 200
     ok(requests.post(f"{BASE}/auth/sessions/end-all", headers=hd, timeout=15))
@@ -494,3 +496,49 @@ def test_sec3_12_customer_chat_story_is_team_visible_only():
     if post is None:
         pytest.skip("the demo contact did not match a customer")
     assert post["visibility"] == "team" and len(post["body"]) <= 200
+
+
+# ---------- SEC3-15: SharePoint, files, calendar ----------
+
+def test_sec3_15_graph_user_path_is_a_plain_encoded_email():
+    from app.integrations.m365.graph import GraphError, user_path
+    assert user_path("a.b@jbelite.demo") == "a.b@jbelite.demo"
+    for bad in ("../admin@x.com", "a@b.com/../c", "a b@x.com", "x@y.com?$filter=1", "nobody", "", "a%2f@b.com"):
+        with pytest.raises(GraphError):
+            user_path(bad)
+
+
+def test_sec3_15_upload_keeps_real_size_and_checksum(run):
+    import io
+    from starlette.datastructures import Headers, UploadFile
+    from app.core import files
+    data = b"%PDF-1.4\n" + b"p27" * 100 + b"\n%%EOF"
+    up = UploadFile(io.BytesIO(data), filename="p27.pdf", headers=Headers({"content-type": "application/pdf"}))
+    ref = run(files.save(up, user={"_id": "usr_admin", "name": "A"}, module="sales", entity="p27", entity_id="x", kind="doc", company_id=None))
+    assert ref["size"] == len(data)
+    doc = run(files.find(ref["id"]))
+    assert doc["metadata"]["size"] == len(data) and doc["metadata"]["sha256"] == hashlib.sha256(data).hexdigest()
+    assert run(files.read(ref["id"])) == data
+
+
+def test_sec3_15_sharepoint_link_list_hides_links_to_files_the_caller_may_not_open(run):
+    from app.core.db import db
+    from app.modules.m365 import sharepoint
+    from app.core import files
+    import io
+    from starlette.datastructures import Headers, UploadFile
+    data = b"%PDF-1.4\nreceipt\n%%EOF"
+    up = UploadFile(io.BytesIO(data), filename="r.pdf", headers=Headers({"content-type": "application/pdf"}))
+    uploader = {"_id": "usr_rep_ph", "name": "Rep"}
+    ref = run(files.save(up, user=uploader, module="sales", entity="visit", entity_id="vis-p27", kind="receipt", company_id="JBE-PH"))
+    run(db.sharepoint_links.insert_one({"_id": "spl_p27", "entity": "visit", "entity_id": "vis-p27", "file_id": ref["id"], "name": "r.pdf",
+                                         "web_url": "https://sp.example/r", "module": "sales", "company_id": "JBE-PH",
+                                         "saved_by": {"id": "usr_rep_ph"}, "saved_at": __import__("datetime").datetime.utcnow()}))
+    try:
+        # the uploader sees it; another sales person with expense view but no approval right does not
+        r = requests.get(f"{BASE}/m365/sharepoint/links", params={"entity": "visit", "entity_id": "vis-p27"}, headers=h("rep.ph"), timeout=15)
+        assert r.status_code == 200 and len(r.json()["items"]) == 1, r.text
+        r2 = requests.get(f"{BASE}/m365/sharepoint/links", params={"entity": "visit", "entity_id": "vis-p27"}, headers=h("purchasing"), timeout=15)
+        assert r2.status_code in (200, 403) and not (r2.status_code == 200 and r2.json()["items"]), r2.text
+    finally:
+        run(db.sharepoint_links.delete_one({"_id": "spl_p27"}))

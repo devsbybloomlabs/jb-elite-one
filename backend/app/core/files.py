@@ -4,6 +4,8 @@ Kept in Mongo so Emergent needs no outside bucket. Each file records the module 
 downloading it needs view access to that module and the owning document's company.
 """
 
+import hashlib
+
 from bson import ObjectId
 from fastapi import HTTPException, UploadFile
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
@@ -93,6 +95,8 @@ async def save(upload: UploadFile, *, user: dict, module: str, entity: str, enti
         raise HTTPException(415, f"That file is not a real {ctype.split('/')[1].upper()} image")
     meta = {"module": module, "entity": entity, "entity_id": entity_id, "kind": kind, "company_id": company_id,
             "content_type": ctype, "uploaded_by": {"id": user["_id"], "name": user.get("name")}, "uploaded_at": now()}
+    meta["size"] = len(data)  # P27 (SEC3-15): the real size and a checksum, kept even when the bytes live in SharePoint
+    meta["sha256"] = hashlib.sha256(data).hexdigest()
     if backend() == "sharepoint":
         from app.integrations.m365.sharepoint import sharepoint
         key = new_id("sp")
@@ -103,7 +107,7 @@ async def save(upload: UploadFile, *, user: dict, module: str, entity: str, enti
         else:
             data = b""  # the row stays here, the bytes live in SharePoint
     fid = await bucket.upload_from_stream(upload.filename or "file", data, metadata=meta)
-    ref = {"id": str(fid), "name": upload.filename or "file", "kind": kind, "size": len(data), "content_type": ctype,
+    ref = {"id": str(fid), "name": upload.filename or "file", "kind": kind, "size": meta["size"], "content_type": ctype,
            "uploaded_at": meta["uploaded_at"], "uploaded_by": meta["uploaded_by"]}
     await audit.log(user, "file.uploaded", entity, entity_id, after=ref, company_id=company_id)
     return ref
@@ -126,10 +130,14 @@ async def read(file_id: str) -> bytes:
     if sp and not doc.get("length"):  # the bytes are in SharePoint
         from app.integrations.m365.sharepoint import sharepoint
         try:
-            return await sharepoint().get(sp["item_id"], sp.get("drive_id"))
+            body = await sharepoint().get(sp["item_id"], sp.get("drive_id"))
         except FileNotFoundError:
             raise HTTPException(404, "File not found")
         except Exception:
             raise HTTPException(502, "The file store is not answering. Try again in a moment.")
+        want = (doc.get("metadata") or {}).get("sha256")
+        if want and hashlib.sha256(body).hexdigest() != want:
+            raise HTTPException(502, "The stored file does not match its checksum")
+        return body
     stream = await bucket.open_download_stream(ObjectId(file_id))
     return await stream.read()
