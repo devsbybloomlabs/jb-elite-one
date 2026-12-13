@@ -401,7 +401,10 @@ register("couriers", "Courier tracking", "Logistics", mode_fn=lambda: "mock" if 
 async def _check_tiles():
     url = tiles_url() or TILE_FALLBACK
     url = url.replace("{z}", "0").replace("{x}", "0").replace("{y}", "0").replace("{s}", "a").replace("{r}", "")
-    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "jb-elite-one-healthcheck"}) as c:
+    from app.core.netguard import public_url
+    if not await public_url(url):
+        return {"ok": False, "detail": "The tile address must be a public http(s) address"}
+    async with httpx.AsyncClient(timeout=10, follow_redirects=False, headers={"User-Agent": "jb-elite-one-healthcheck"}) as c:
         r = await c.get(url)
     return {"ok": r.status_code == 200 and r.headers.get("content-type", "").startswith("image"),
             "detail": f"Tile request answered {r.status_code}"}

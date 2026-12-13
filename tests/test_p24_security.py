@@ -194,3 +194,18 @@ def test_sec_b22_teams_webhook_rejects_malformed_bodies():
     assert requests.post(f"{BASE}/support/teams/webhook", json={"value": "x"}).status_code == 400
     r = requests.post(f"{BASE}/support/teams/webhook", json={"value": [1, {"clientState": 5}]})
     assert r.status_code in (200, 202)
+
+
+def test_sec_c5_inquiry_ack_carries_no_caller_text():
+    import inspect
+    from app.modules.public import router as public
+    src = inspect.getsource(public.inquiry)
+    assert "Hello {d['name']}" not in src and "max_total" in inspect.getsource(public._over_limit)
+
+
+def test_sec_b24_admin_urls_must_be_public():
+    import asyncio
+    from app.core.netguard import public_url
+    assert not asyncio.run(public_url("http://localhost:8001/api/health"))
+    assert not asyncio.run(public_url("http://169.254.169.254/latest/meta-data"))
+    assert not asyncio.run(public_url("file:///etc/passwd"))

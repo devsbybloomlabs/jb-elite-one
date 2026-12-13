@@ -70,7 +70,7 @@ export default function Markets() {
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-white/45">
                   <span>{s.company} · {s.country}</span><span>{fmtDate(s.at)}</span>
                   {s.est_value_minor ? <span>Est. {fmtMoney(s.est_value_minor, s.currency)}</span> : null}
-                  {s.url && <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-jb-soft hover:underline">Source <ExternalLink size={11} /></a>}
+                  {/^https?:\/\//i.test(s.url || "") && <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-jb-soft hover:underline">Source <ExternalLink size={11} /></a>}
                 </p>
               </li>
             ))}

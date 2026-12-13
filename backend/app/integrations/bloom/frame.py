@@ -75,8 +75,11 @@ async def check(product: str, app_origin: str | None) -> dict:
     hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < TTL_S:
         return hit[1]
+    from app.core.netguard import public_url
+    if not await public_url(url):
+        return {"frameable": None, "reason": "", "url": url}
     try:
-        async with httpx.AsyncClient(timeout=5, follow_redirects=True) as http:
+        async with httpx.AsyncClient(timeout=5, follow_redirects=True, max_redirects=3) as http:
             async with http.stream("GET", url, headers={"User-Agent": "JB Elite One embed check"}) as r:
                 res = {**verdict(r.headers, app_origin, _origin(str(r.url)) or _origin(url)), "url": url}
     except httpx.HTTPError:

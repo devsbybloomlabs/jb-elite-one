@@ -86,6 +86,9 @@ async def _over_limit(ip: str, email: str, cfg: dict) -> bool:
         return True
     if await db.public_inquiry_hits.count_documents({"key": f"email:{email}", "at": {"$gte": since}}) >= int(cfg.get("max_per_email") or 5):
         return True
+    # P24 (SEC-C-5): a ceiling across every sender, so rotating addresses can't flood the leads queue or the mail server
+    if await db.public_inquiry_hits.count_documents({"key": {"$regex": "^ip:"}, "at": {"$gte": since}}) >= int(cfg.get("max_total") or 200):
+        return True
     return False
 
 
@@ -135,8 +138,9 @@ async def inquiry(request: Request, raw: dict = Body(...)):
     await notify(title=title, body=f"{d['name']} ({d['email']})", roles=list(cfg.get("notify_roles") or ["sales_manager"]),
                  link=link, entity="marketing_lead", entity_id=result.get("lead_id"))
     if cfg.get("ack_email", True):
+        # no caller-supplied text in the acknowledgement: it goes to an address nobody has verified (P24, SEC-C-5)
         await send_email(d["email"], "We received your message - JB Elite",
-                         f"Hello {d['name']},\n\nThank you for contacting JB Elite. We received your "
+                         f"Hello,\n\nThank you for contacting JB Elite. We received your "
                          f"{'request for quotation' if body.kind == 'rfq' else 'message'} and a member of our team will "
                          f"reply shortly.\n\nJB Elite",
                          {"kind": "website_ack", "lead_id": result.get("lead_id")})

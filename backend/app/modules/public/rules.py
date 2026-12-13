@@ -7,6 +7,7 @@ DEFAULT_INQUIRY = {
     "window_minutes": 60,      # abuse window for the public form
     "max_per_ip": 10,          # inquiries per IP address per window; more are dropped silently
     "max_per_email": 5,        # inquiries per sender email per window
+    "max_total": 200,          # inquiries from everyone together per window (P24)
     "notify_roles": ["sales_manager"],
     "ack_email": True,         # send the sender a "we got your message" email
 }
