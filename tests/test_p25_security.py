@@ -62,3 +62,22 @@ def test_sec_b2_3_delegated_admin_cannot_take_over_a_super_admin():
     assert r.status_code == 403
     # clean up
     requests.patch(f"{BASE}/admin/users/{my_id}", headers=admin, json={"active": False})
+
+
+def _uid(h):
+    me = requests.get(f"{BASE}/auth/me", headers=h).json()
+    return me["user"]["id"]
+
+
+def test_sec_b2_7_presence_and_day_check_stay_inside_the_callers_companies():
+    th = _uid(headers_for("rep.th@jbelite.demo"))  # JBE-TH
+    ph_mgr = headers_for("salesmgr@jbelite.demo")  # JBE-PH only
+    items = requests.get(f"{BASE}/activity/presence", headers=ph_mgr, params={"ids": th}).json()["items"]
+    assert th not in {i["id"] for i in items}
+    assert requests.get(f"{BASE}/activity/presence/photo/{th}", headers=ph_mgr).status_code == 404
+    assert requests.get(f"{BASE}/itinerary/day-check/{th}", headers=ph_mgr).status_code in (403, 404)
+
+
+def test_flow2_12_day_check_flag_on_auth_me():
+    assert requests.get(f"{BASE}/auth/me", headers=headers_for("salesmgr@jbelite.demo")).json()["user"]["day_check"] is True
+    assert requests.get(f"{BASE}/auth/me", headers=headers_for("rep.ph@jbelite.demo")).json()["user"]["day_check"] is False

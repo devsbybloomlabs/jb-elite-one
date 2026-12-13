@@ -10,7 +10,14 @@ router = APIRouter(prefix="/files", tags=["files"])
 PERSONAL = {"expense_receipt", "attendance", "visit"}
 
 
+# P25 (SEC-B2-4): files whose own route checks the record (post audience, task scope). The generic route serves them
+# only to the uploader, so a guessed id never opens a private story photo or someone else's task file.
+OWN_ROUTE = {"activity", "activity_comment", "task"}
+
+
 async def may_open(user: dict, meta: dict) -> bool:
+    if meta.get("entity") in OWN_ROUTE:
+        return (meta.get("uploaded_by") or {}).get("id") == user["_id"]
     module = meta.get("module", "admin")
     if not await can(user, module, "view") or not in_scope(user, meta):
         return False
