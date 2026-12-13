@@ -1,6 +1,6 @@
 import LossReport from "@/pages/sales/pipeline/LossReport";
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, downloadBlob, errorText } from "@/lib/api";
@@ -62,7 +62,7 @@ function NewOpportunity({ open, onOpenChange, onDone, stage }) {
             {dupes.matches.map((m) => (
               <li key={m.id} className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate">{m.number} · {m.title} <span className="text-amber-100/60">({m.owner || "no owner"})</span></span>
-                <a href={`/sales?deal=${m.id}`} className="shrink-0 font-semibold text-jb-soft underline underline-offset-2">Open</a>
+                <Link to={`/sales?deal=${m.id}`} onClick={() => onOpenChange(false)} className="shrink-0 font-semibold text-jb-soft underline underline-offset-2">Open</Link>
               </li>
             ))}
           </ul>
