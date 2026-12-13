@@ -233,3 +233,57 @@ def test_sec3_5_custom_server_needs_admin_module_by_default(run):
         assert run(servers.policy_of("connect"))["module"] == "ai"
     finally:
         servers.CUSTOM.pop("p27x", None)
+
+
+# ---------- SEC3-6: Teams channels ----------
+
+def test_sec3_6_personal_hr_notifications_never_go_to_a_channel():
+    from app.modules.m365 import teams
+    assert "leave" not in teams.ENTITY_MODULE and "payroll" not in teams.ENTITY_MODULE
+    assert {"leave", "payroll", "expense"} <= teams.PERSONAL_ENTITIES
+    assert set(teams.ENTITY_MODULE.values()) <= {"approvals", "finance", "sales", "service", "logistics", "purchasing", "hr"}
+
+
+def test_sec3_6_channel_address_is_a_secret_setting_not_in_the_rule():
+    from app.core import settings_store
+    import app.integrations.registrations  # noqa: F401  (defines the settings)
+    assert settings_store.FIELDS["TEAMS_CHANNEL_HR_WEBHOOK"]["secret"] is True
+    cur = ok(requests.get(f"{BASE}/admin/rules/teams_notifications", headers=h("admin"), timeout=15))
+    value = cur.get("value", cur)
+    assert not any((c or {}).get("webhook_url") for c in value["channels"].values())
+    bad = {**value, "channels": {**value["channels"], "hr": {"enabled": True, "webhook_url": "https://hooks.example.com/x", "tiers": ["urgent"]}}}
+    r = requests.put(f"{BASE}/admin/rules/teams_notifications", headers=h("admin"), json={"value": bad, "reason": "p27 test"}, timeout=15)
+    assert r.status_code in (400, 422), r.text
+
+
+# ---------- SEC3-9: addresses the server calls ----------
+
+def test_sec3_9_saved_url_must_be_public_https_on_hosted(monkeypatch, run):
+    from app.core import config, settings_store
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setenv("APP_ENV", "staging")
+    for bad in ("http://example.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://10.0.0.5/x"):
+        with pytest.raises(ValueError):
+            run(settings_store.check_url(bad))
+    monkeypatch.setenv("APP_ENV", "")  # a demo server may use local addresses
+    run(settings_store.check_url("http://localhost:3000"))
+
+
+def test_sec3_9_connect_key_not_sent_to_private_or_clear_text_hosts(run):
+    from app.integrations.bloom_connect.base import ConnectError
+    from app.integrations.bloom_connect.live import LiveConnect
+    c = LiveConnect()
+    c.key = "k"
+    for base in ("http://api.example.com", "https://127.0.0.1", "https://192.168.1.4/api"):
+        c.base = base
+        with pytest.raises(ConnectError):
+            run(c._call("GET", "/credits"))
+
+
+def test_sec3_9_mcp_live_server_needs_https(monkeypatch, run):
+    from app.ai.mcp import servers
+    from app.ai.mcp.client import McpError
+    monkeypatch.setattr(servers, "mode_of", lambda k: "live")
+    monkeypatch.setattr(servers, "url_of", lambda k: "http://example.com/mcp")
+    with pytest.raises(McpError):
+        run(servers._live_url_ok("connect"))

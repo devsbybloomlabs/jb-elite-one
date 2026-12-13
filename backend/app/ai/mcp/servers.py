@@ -110,8 +110,8 @@ def client_for(key: str) -> McpClient:
 
 
 async def _live_url_ok(key: str) -> None:
-    if mode_of(key) == "live" and not await netguard.public_url(url_of(key)):
-        raise McpError("The server address must be a public https address")
+    if mode_of(key) == "live" and not (url_of(key).lower().startswith("https://") and await netguard.public_url(url_of(key))):
+        raise McpError("The server address must be a public https address")  # P27 (SEC3-9): https, so a bearer is never clear text
 
 
 # ---------- discovery and policy ----------

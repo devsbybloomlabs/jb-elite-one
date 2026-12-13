@@ -43,10 +43,17 @@ class LiveConnect:
         self.key = get_setting("BLOOM_CONNECT_API_KEY")
         self.base = (get_setting("BLOOM_CONNECT_BASE_URL") or DEFAULT_BASE).rstrip("/")
 
+    async def _check_base(self) -> None:
+        """P27 (SEC3-9): the API key goes only to a public https address (the default or the saved one)."""
+        from app.core import netguard
+        if not self.base.lower().startswith("https://") or not await netguard.public_url(self.base):
+            raise ConnectError("The Bloom Connect API address must be a public https address", 0)
+
     async def _call(self, method: str, path: str, *, params: dict | None = None, json: dict | None = None,
                     ok_404: bool = False) -> dict:
         if not self.key:
             raise ConnectError("Bloom Connect API key is not saved yet (Control Room, Integrations)", 0)
+        await self._check_base()
         for attempt in range(2):
             try:
                 async with httpx.AsyncClient(timeout=15) as http:

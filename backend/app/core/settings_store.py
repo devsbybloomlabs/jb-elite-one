@@ -111,6 +111,17 @@ async def load() -> None:
     _replace(new)
 
 
+async def check_url(value: str) -> None:
+    """P27 (SEC3-9): an address the server will call (or send a key to) must be https on a public host. Demo servers
+    (DEMO_LOGIN, not hosted) may use local addresses. Raises ValueError."""
+    from app.core import netguard
+    from app.core.startup_checks import mock_allowed
+    if mock_allowed():
+        return
+    if not value.lower().startswith("https://") or not await netguard.public_url(value):
+        raise ValueError("Use a public https address (not this server or a private network)")
+
+
 async def save(name: str, value: str, user: dict | None = None) -> None:
     if name not in FIELDS:
         raise KeyError(name)
@@ -120,6 +131,8 @@ async def save(name: str, value: str, user: dict | None = None) -> None:
     if len(value) > MAX_LEN:
         raise ValueError("That value is too long")
     secret = FIELDS[name]["secret"]
+    if FIELDS[name]["kind"] == "url":
+        await check_url(value)
     await db[COLLECTION].update_one(
         {"_id": name},
         {"$set": {"value": security.encrypt(value) if secret else value, "secret": secret, "updated_at": now(),
