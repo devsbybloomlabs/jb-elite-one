@@ -98,10 +98,11 @@ async def _ranking(user: dict, days: int, department: str | None) -> dict:
     counts: dict[str, dict] = {i: dict.fromkeys(w, 0) for i in ids}
     async for r in db.activity.aggregate([
             {"$match": {"actor.id": {"$in": ids}, "at": {"$gte": since, "$lt": until},
-                        "kind": {"$in": ["story", "visit_report", "visit_checkin", "opp_stage", "task"]}}},
+                        "kind": {"$in": ["story", "visit_checkin", "opp_stage", "task"]}}},
             {"$group": {"_id": {"a": "$actor.id", "k": "$kind", "r": {"$cond": [{"$ifNull": ["$report", False]}, 1, 0]}}, "n": {"$sum": 1}}}]):
         a, k, rep = r["_id"]["a"], r["_id"]["k"], r["_id"]["r"]
-        key = {"story": "report" if rep else "story", "visit_report": "visit", "visit_checkin": "visit",
+        # FLOW3-11: a visit is its check-in; the minutes post (`visit_report`) of the same visit is not a second visit
+        key = {"story": "report" if rep else "story", "visit_checkin": "visit",
                "opp_stage": "deal_update", "task": "task"}[k]
         counts[a][key] += r["n"]
     cids = None if "*" in (user.get("company_ids") or []) else list(user.get("company_ids") or [])
@@ -143,11 +144,23 @@ async def ranking_export(user: dict = Depends(current_user), days: int = Query(3
     return await _file(user, rows, cols, "Ranking", fmt, f"ranking-{data['end']}")
 
 
+@router.get("/matrix/export")
+async def matrix_export(user: dict = Depends(current_user), days: int = Query(30, ge=1, le=366),
+                        department: str | None = None, fmt: str = Query("xlsx", pattern="^(csv|xlsx)$")):
+    """FLOW3-R4: the Sales x Activity matrix itself (who sits in which group), not the ranking table."""
+    data = await _ranking(user, days, department)
+    cols = [("group", "Matrix group"), ("name", "Name"), ("department", "Department"), ("points", "Points"),
+            ("attainment_pct", "Target achieved %")]
+    order = list(GROUPS.values())
+    rows = sorted([r for r in data["rows"] if r["group"]], key=lambda r: (order.index(r["group"]), -r["points"]))
+    return await _file(user, rows, cols, "Matrix", fmt, f"matrix-{data['end']}")
+
+
 # ---------- Monitoring sheet: planned itinerary against actual activity ----------
 
-async def _monitoring(user: dict, start: date, end: date, department: str | None) -> list[dict]:
+async def _monitoring(user: dict, start: date, end: date, department: str | None, include_empty: bool = True) -> list[dict]:
     if end < start or (end - start).days > 30:
-        raise HTTPException(422, "Pick a range of at most 31 days")
+        raise HTTPException(422, "Pick a range of at most 31 days (the From date is on or before To)")
     people = await _team(user, department)
     ids = [p["_id"] for p in people]
     emps = {e["user_id"]: e["_id"] async for e in db.employees.find({"user_id": {"$in": ids}}, {"user_id": 1})}
@@ -167,17 +180,34 @@ async def _monitoring(user: dict, start: date, end: date, department: str | None
     from app.core.dates import TZ
     async for r in db.activity.aggregate([
             {"$match": {"actor.id": {"$in": ids}, "at": {"$gte": since, "$lt": until},
-                        "kind": {"$in": ["story", "visit_report", "visit_checkin"]}}},
+                        "kind": {"$in": ["story", "visit_checkin"]}}},  # FLOW3-11: one visit counts once
             {"$group": {"_id": {"u": "$actor.id", "d": {"$dateToString": {"format": "%Y-%m-%d", "date": "$at", "timezone": str(TZ)}},
                                 "k": "$kind"}, "n": {"$sum": 1}}}]):
         a = actual.setdefault((r["_id"]["u"], r["_id"]["d"]), {"stories": 0, "visits": 0})
         a["visits" if r["_id"]["k"] != "story" else "stories"] += r["n"]
+    # FLOW3-10: a working day (Monday to Friday, up to today) with no plan, no post and no clock-in is the case a
+    # manager most needs to see, so it is listed as "No record" unless the person was on approved leave that day
+    on_leave: set[tuple] = set()
+    if include_empty:
+        async for lv in db.leave_requests.find({"employee_id": {"$in": list(emps.values())}, "status": "approved",
+                                                "start": {"$lte": e}, "end": {"$gte": s}}, {"employee_id": 1, "start": 1, "end": 1}):
+            by_emp = next((u for u, eid in emps.items() if eid == lv["employee_id"]), None)
+            a, b = max(date.fromisoformat(lv["start"][:10]), start), min(date.fromisoformat(lv["end"][:10]), end)
+            for k in range((b - a).days + 1):
+                on_leave.add((by_emp, (a + timedelta(days=k)).isoformat()))
+    today = local_today()
     rows = []
     for p in people:
         for i in range((end - start).days + 1):
-            d = (start + timedelta(days=i)).isoformat()
+            day = start + timedelta(days=i)
+            d = day.isoformat()
             pl, ac, at = plan.get((p["_id"], d)), actual.get((p["_id"], d)), atts.get((emps.get(p["_id"]), d))
             if not (pl or ac or at):
+                if not include_empty or day.weekday() > 4 or day > today or (p["_id"], d) in on_leave:
+                    continue
+                rows.append({"date": d, "user_id": p["_id"], "name": p.get("name"), "department": p.get("department"),
+                             "submitted": "No", "planned": 0, "done": 0, "open": 0, "stories": 0, "visits": 0,
+                             "clock_in": None, "clock_out": None, "gap": "No record"})
                 continue
             planned, done = (pl or {}).get("planned", 0), (pl or {}).get("done", 0)
             rows.append({"date": d, "user_id": p["_id"], "name": p.get("name"), "department": p.get("department"),
@@ -185,7 +215,8 @@ async def _monitoring(user: dict, start: date, end: date, department: str | None
                          "open": planned - done, "stories": (ac or {}).get("stories", 0), "visits": (ac or {}).get("visits", 0),
                          "clock_in": (at or {}).get("time_in"), "clock_out": (at or {}).get("time_out"),
                          "gap": ("Planned but nothing done" if planned and not done else "")})
-    rows.sort(key=lambda r: (r["date"], (r["name"] or "").lower()))
+    rows.sort(key=lambda r: ((r["name"] or "").lower()))
+    rows.sort(key=lambda r: r["date"], reverse=True)  # FLOW3-10: today first
     return rows
 
 
@@ -200,9 +231,10 @@ def _range(start: date | None, end: date | None) -> tuple[date, date]:
 
 
 @router.get("/monitoring")
-async def monitoring(user: dict = Depends(current_user), start: date | None = None, end: date | None = None, department: str | None = None):
+async def monitoring(user: dict = Depends(current_user), start: date | None = None, end: date | None = None, department: str | None = None,
+                     include_empty: bool = True):
     s, e = _range(start, end)
-    rows = await _monitoring(user, s, e, department)
+    rows = await _monitoring(user, s, e, department, include_empty)
     return {"start": s.isoformat(), "end": e.isoformat(), "rows": rows,
             "totals": {"planned": sum(r["planned"] for r in rows), "done": sum(r["done"] for r in rows),
                        "stories": sum(r["stories"] for r in rows), "visits": sum(r["visits"] for r in rows)}}
@@ -210,12 +242,15 @@ async def monitoring(user: dict = Depends(current_user), start: date | None = No
 
 @router.get("/monitoring/export")
 async def monitoring_export(user: dict = Depends(current_user), start: date | None = None, end: date | None = None,
-                            department: str | None = None, fmt: str = Query("xlsx", pattern="^(csv|xlsx)$")):
+                            department: str | None = None, include_empty: bool = True, fmt: str = Query("xlsx", pattern="^(csv|xlsx)$")):
     s, e = _range(start, end)
-    return await _file(user, await _monitoring(user, s, e, department), MON_COLS, "Monitoring sheet", fmt, f"monitoring-{s}-{e}")
+    return await _file(user, await _monitoring(user, s, e, department, include_empty), MON_COLS, "Monitoring sheet", fmt, f"monitoring-{s}-{e}")
 
 
 # ---------- Report Grid: one template's posts as a table ----------
+
+GRID_LIMIT = 500
+
 
 async def _grid(user: dict, template: str, days: int, customer: str | None, limit: int = 500) -> tuple[dict, list[dict]]:
     from app.modules.activity.rules import DEFAULT_TEMPLATES
@@ -234,7 +269,7 @@ async def _grid(user: dict, template: str, days: int, customer: str | None, limi
             if f["type"] in ("company", "photo"):
                 continue
             v = vals.get(f["key"])
-            row[f"f_{f['key']}"] = ", ".join(v) if isinstance(v, list) else (v or "")
+            row[f"f_{f['key']}"] = ", ".join(v) if isinstance(v, list) else ("" if v is None else v)  # FLOW3-18: a 0 is a value
         rows.append(row)
     return tpl, rows
 
@@ -245,8 +280,10 @@ def _grid_cols(tpl: dict) -> list[dict]:
 
 @router.get("/report-grid")
 async def report_grid(template: str, user: dict = Depends(current_user), days: int = Query(30, ge=1, le=366), customer: str | None = None):
-    tpl, rows = await _grid(user, template, days, customer)
-    return {"template": {"key": tpl["key"], "label": tpl["label"], "tag": tpl["tag"]}, "columns": _grid_cols(tpl), "rows": rows}
+    tpl, rows = await _grid(user, template, days, customer, limit=GRID_LIMIT + 1)
+    capped = len(rows) > GRID_LIMIT  # FLOW3-18: say when the grid stopped, so nobody reads 500 as "all"
+    return {"template": {"key": tpl["key"], "label": tpl["label"], "tag": tpl["tag"]}, "columns": _grid_cols(tpl), "rows": rows[:GRID_LIMIT],
+            "capped": capped, "limit": GRID_LIMIT}
 
 
 @router.get("/report-grid/export")

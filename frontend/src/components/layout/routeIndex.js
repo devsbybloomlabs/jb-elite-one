@@ -192,7 +192,7 @@ export function pageTitle(path) {
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
   ["home", "/home", "Find in feed", "find search filter feed posts customer person tag dates anything about"],
-  ["home", "/day-check", "Day check", "sop compliance who followed the process itinerary clock in out stories reports managers team day", "dayCheck"],
+  ["home", "/team/day-check", "Day check", "sop compliance who followed the process itinerary clock in out stories reports managers team day", "dayCheck"],
   ["home", "/team/ranking", "Team ranking", "ranking leaderboard points top performers team scores gamification", "dayCheck"],
   ["home", "/team/matrix", "Sales x Activity matrix", "matrix quota achievers underutilized hard workers target achievement activity points managers", "dayCheck"],
   ["home", "/team/monitoring", "Monitoring sheet", "planned itinerary versus actual activity monitoring sheet export managers team", "dayCheck"],

@@ -131,7 +131,8 @@ export default function App() {
               <Route path="tags/:slug" element={<TagPage />} />
               <Route path="itinerary" element={<Itinerary />} />
               <Route path="templates" element={<Templates />} />
-              <Route path="day-check" element={<DayCheck />} />
+              <Route path="day-check" element={<Navigate to="/team/day-check" replace />} />{/* P27 (FLOW3-R4): Day check is a Team tab */}
+              <Route path="team/day-check" element={<DayCheck />} />
               <Route path="team" element={<Team />} />
               <Route path="team/:view" element={<Team />} />
               <Route path="templates/grid" element={<ReportGrid />} />

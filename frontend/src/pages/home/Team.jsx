@@ -21,7 +21,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export function TeamTabs({ active }) {
   return (
     <TabRow as="div" plain role="navigation" aria-label="Team views" className="mb-5">
-      <Link to="/day-check" className={tabClass(active === "day")}>Day check</Link>
+      <Link to="/team/day-check" className={tabClass(active === "day")}>Day check</Link>
       {TABS.map(([k, label]) => <Link key={k} to={`/team/${k}`} className={tabClass(active === k)}>{label}</Link>)}
     </TabRow>
   );
@@ -99,10 +99,11 @@ function Monitoring({ data }) {
           <li key={`${r.date}-${r.user_id}`} className="grid items-center gap-x-4 gap-y-1 rounded-2xl bg-ink-800 p-4 md:grid-cols-[110px_200px_1fr_1fr]" data-testid="monitoring-row">
             <span className="text-[14px] tabular-nums text-white/65">{r.date}</span>
             <span className="min-w-0"><span className="block truncate text-[15px] font-semibold text-white">{r.name}</span><span className="text-[13px] text-white/55">{r.department}</span></span>
+            {r.gap === "No record" ? <span className="text-[14px] font-semibold text-amber-300 md:col-span-2" data-testid="monitoring-no-record">No record: no plan, no post and no clock-in</span> : <>
             <span className="text-[14px] text-white/85">Planned {r.planned}, done {r.done}{r.open > 0 && <span className="text-amber-300">, {r.open} not done</span>}
               <span className="block text-[13px] text-white/55">Plan {r.submitted === "Yes" ? "submitted" : "not submitted"}</span></span>
             <span className="text-[14px] text-white/85">{plural(r.stories, "story", "stories")}, {plural(r.visits, "visit")}
-              <span className="block text-[13px] text-white/55">{r.clock_in ? `In ${fmtTime(r.clock_in)}` : "No clock-in"}{r.clock_out ? `, out ${fmtTime(r.clock_out)}` : ""}</span></span>
+              <span className="block text-[13px] text-white/55">{r.clock_in ? `In ${fmtTime(r.clock_in)}` : "No clock-in"}{r.clock_out ? `, out ${fmtTime(r.clock_out)}` : ""}</span></span></>}
           </li>
         ))}
       </ul>
@@ -123,12 +124,12 @@ export default function Team() {
     <div className="mx-auto max-w-[1000px] pb-16">
       <PageHeader title={TABS.find(([k]) => k === tab)[1]} info={tab === "monitoring" ? "monitoring sheet" : tab === "matrix" ? "sales x activity matrix" : "ranking"}
         sub="Your team's activity at a glance, from the posts, itineraries and sales records people already make."
-        actions={data && <ExportButtons path={monitoring ? "/activity/monitoring/export" : "/activity/ranking/export"} params={params} />} />
+        actions={data && <ExportButtons path={monitoring ? "/activity/monitoring/export" : tab === "matrix" ? "/activity/matrix/export" : "/activity/ranking/export"} params={params} />} />
       <TeamTabs active={tab} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         {monitoring ? (
           <>
-            <Input label="From" type="date" value={start} max={end} onChange={(e) => e.target.value && setStart(e.target.value)} className="w-44" />
+            <Input label="From" type="date" value={start} max={end} onChange={(e) => e.target.value && setStart(e.target.value)} className="w-44" hint="Up to 31 days" />
             <Input label="To" type="date" value={end} max={companyToday()} onChange={(e) => e.target.value && setEnd(e.target.value)} className="w-44" />
           </>
         ) : <Select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)} options={PERIODS} className="w-48" />}

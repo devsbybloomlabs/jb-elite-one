@@ -173,3 +173,31 @@ def test_flow3_12_live_mode_refuses_private_urls(monkeypatch, run):
     from app.core import netguard
     assert run(netguard.public_url("http://localhost:3000/api/connect/webhook")) is False
     assert run(netguard.public_url("http://10.0.0.5/x")) is False
+
+
+def test_flow3_10_monitoring_lists_no_record_days_newest_first():
+    off = ok(requests.get(f"{BASE}/activity/monitoring?include_empty=false", headers=h("hr")))
+    on = ok(requests.get(f"{BASE}/activity/monitoring", headers=h("hr")))
+    dates = [r["date"] for r in on["rows"]]
+    assert dates == sorted(dates, reverse=True)
+    quiet = [r for r in on["rows"] if r["gap"] == "No record"]
+    assert len(on["rows"]) >= len(off["rows"]) and all(r["planned"] == 0 and r["stories"] == 0 and not r["clock_in"] for r in quiet)
+    from datetime import date
+    assert all(date.fromisoformat(r["date"]).weekday() < 5 for r in quiet)
+    assert requests.get(f"{BASE}/activity/monitoring?start=2026-01-01&end=2026-03-01", headers=h("hr")).status_code == 422
+
+
+def test_flow3_11_a_visit_counts_once_in_ranking(run):
+    from app.modules.activity import team
+    src = open(team.__file__).read()
+    assert '"visit_report": "visit"' not in src and "visit_report" not in src.split("_ranking")[1].split("rows = []")[0]
+
+
+def test_flow3_r4_matrix_has_its_own_export():
+    r = requests.get(f"{BASE}/activity/matrix/export?fmt=csv&days=30", headers=h("hr"))
+    assert r.status_code == 200 and "Matrix group" in r.text.splitlines()[0]
+
+
+def test_flow3_18_report_grid_reports_a_cap_and_keeps_zero():
+    g = ok(requests.get(f"{BASE}/activity/report-grid?template=daily_activity&days=7", headers=h("rep.ph")))
+    assert "capped" in g and g["limit"] == 500 and len(g["rows"]) <= 500

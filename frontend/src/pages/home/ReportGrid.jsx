@@ -33,6 +33,7 @@ export default function ReportGrid() {
       {error && <Alert>{error}</Alert>}
       {loading && !data && <SkeletonRows rows={4} label="Loading the grid" />}
       {data && !data.rows.length && <Empty>No {data.template.label.toLowerCase()} reports in this period.</Empty>}
+      {data?.capped && <p className="mb-2 text-[13px] text-amber-300" data-testid="grid-capped">Showing the newest {data.limit} reports. Choose a shorter period to see the rest (an export holds up to 5,000).</p>}
       {data && data.rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl bg-ink-800">
           <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-[14px]" data-testid="report-grid">
