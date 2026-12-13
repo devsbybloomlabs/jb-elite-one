@@ -135,6 +135,11 @@ def enforce():
         # the default JWT secret cannot mint a sign-in, but a hosted server should still say what it is.
         log.warning("APP_ENV is unset with DEMO_LOGIN on: startup checks are relaxed. Set APP_ENV=local here, or "
                     "staging/production on a hosted server")
+    if config.DEMO_LOGIN and app_env() in HOSTED_ENVS:
+        # P28 (SEC4-3): one-click demo sign-in and the mock mailbox are off on a hosted server (mock_allowed()), so the
+        # demo buttons stop working; DEMO_LOGIN on a hosted server only keeps seeded demo accounts alive.
+        log.warning("DEMO_LOGIN is on with APP_ENV=%s: demo sign-in, mock mailboxes and mock webhooks are refused here; "
+                    "switch DEMO_LOGIN off and deactivate or re-password the seeded demo accounts", app_env())
     found = problems(jwt_secret=config.JWT_SECRET, demo_login=config.DEMO_LOGIN)
     if found:
         for p in found:

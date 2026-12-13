@@ -94,3 +94,34 @@ def test_sec4_2_rules_are_super_only_unless_listed():
     cur = requests.get(f"{BASE}/admin/rules/branding", headers=admin).json()
     r = requests.put(f"{BASE}/admin/rules/branding", headers=me, json={"value": cur.get("value"), "reason": "same value"})
     assert r.status_code == 200, r.text
+
+
+def test_sec4_3_demo_and_mock_mail_routes_are_dead_on_hosted(monkeypatch, run):
+    import pytest
+    from fastapi import HTTPException
+    from app.core import config
+    from app.modules.auth import router as auth_router
+    from app.modules.portal import access as portal_access
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setenv("APP_ENV", "staging")
+    assert run(auth_router.demo_users()) == {"items": []}
+    assert run(portal_access.demo_users()) == {"items": []}
+    with pytest.raises(HTTPException) as e:
+        auth_router._demo_enabled()
+    assert e.value.status_code == 404
+    with pytest.raises(HTTPException) as e:
+        run(portal_access.demo_login(portal_access.DemoIn(email="portal.purchasing@cus-0003.example")))
+    assert e.value.status_code == 404
+    for fn, args in ((portal_access.mock_invite_mail, {"email": "x@y.z", "user": {"role_ids": ["super_admin"], "company_ids": ["*"]}}),
+                     (auth_router.mock_reset_mail, {"email": "x@y.z", "user": {"role_ids": ["super_admin"]}})):
+        with pytest.raises(HTTPException) as e:
+            run(fn(**args))
+        assert e.value.status_code == 404
+    monkeypatch.setenv("APP_ENV", "local")
+    assert run(auth_router.demo_users())["items"]
+
+
+def test_sec4_3_invite_mail_is_scoped_to_the_reps_companies():
+    rep = headers_for("rep.ph@jbelite.demo")
+    r = requests.get(f"{BASE}/portal/admin/mock/invite-mail", headers=rep, params={"email": "nobody@nowhere.example"})
+    assert r.status_code == 404

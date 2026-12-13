@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app import rules
-from app.core import audit, config
+from app.core import audit, config, startup_checks
 from app.core.auth import check_login_lock, client_ip, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -353,14 +353,14 @@ class DemoIn(BaseModel):
 
 
 def _demo_enabled():
-    if not config.DEMO_LOGIN:
+    if not startup_checks.mock_allowed():
         raise HTTPException(404, "Not found")
 
 
 @router.get("/demo-users")
 async def demo_users():
-    """Seeded demo accounts for one-click sign-in. Empty unless DEMO_LOGIN=true."""
-    if not config.DEMO_LOGIN:
+    """Seeded demo accounts for one-click sign-in. Empty unless DEMO_LOGIN=true on a demo server (P28: not hosted)."""
+    if not startup_checks.mock_allowed():
         return {"items": []}
     users = {u["_id"]: u async for u in db.users.find({"_id": {"$in": DEMO_ACCOUNTS}, "active": True})}
     roles = {r["_id"]: r["name"] async for r in db.roles.find({}, {"name": 1})}
@@ -503,7 +503,7 @@ async def reset_password(body: ResetIn):
 async def mock_reset_mail(email: str, user: dict = Depends(current_user_allow_setup)):
     """Demo and E2E only (DEMO_LOGIN with the mock mailbox, super admin): the newest reset link sent to an address."""
     from app.integrations.m365 import mode as m365_mode
-    if not config.DEMO_LOGIN or m365_mode() != "mock" or "super_admin" not in (user.get("role_ids") or []):
+    if not startup_checks.mock_allowed() or m365_mode() != "mock" or "super_admin" not in (user.get("role_ids") or []):
         raise HTTPException(404, "Not found")
     m = await db.outbox.find_one({"channel": "email", "to": email.strip().lower(), "meta.kind": "password_reset"}, sort=[("at", -1)])
     if not m:

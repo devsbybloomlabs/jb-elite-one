@@ -15,12 +15,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from app.core import audit, config
+from app.core import audit, config, startup_checks
 from app.core.auth import _ip_counted, check_login_lock, client_ip, email_domain, portal_user, record_login_attempt
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
-from app.core.rbac import require, scope_filter
+from app.core.rbac import in_scope, require, scope_filter
 from app.core.security import hash_password, verify_password
 from app.core.settings_store import get_setting
 from app.integrations.messaging import send_email
@@ -362,7 +362,7 @@ class DemoIn(BaseModel):
 
 @router.get("/demo-users")
 async def demo_users():
-    if not config.DEMO_LOGIN:
+    if not startup_checks.mock_allowed():
         return {"items": []}
     return {"items": [{"email": u["email"], "name": u.get("name"), "portal_role": u.get("portal_role"),
                        "role_label": pc.ROLE_LABELS.get(u.get("portal_role"))}
@@ -371,8 +371,8 @@ async def demo_users():
 
 @router.post("/demo-login")
 async def demo_login(body: DemoIn):
-    """Password-free sign-in for seeded portal users, only with DEMO_LOGIN=true (E2E and demos)."""
-    if not config.DEMO_LOGIN:
+    """Password-free sign-in for seeded portal users, only on a demo server (E2E and demos; P28: never a hosted one)."""
+    if not startup_checks.mock_allowed():
         raise HTTPException(404, "Not found")
     user = await db.users.find_one({"email": body.email.strip().lower(), "kind": "customer", "seed": "p8a", "active": True})
     if not user:
@@ -592,8 +592,12 @@ async def admin_resend(uid: str, request: Request, user: dict = Depends(require(
 async def mock_invite_mail(email: str = Query(..., max_length=254), user: dict = Depends(require("sales", "edit"))):
     """Demo and E2E only (DEMO_LOGIN=true with the mock mailbox): the newest invite email sent to an address."""
     from app.integrations.m365 import mode as m365_mode
-    if not config.DEMO_LOGIN or m365_mode() != "mock":
+    if not startup_checks.mock_allowed() or m365_mode() != "mock":
         raise HTTPException(404, "Not found")
+    target = await db.users.find_one({"email": email.strip().lower(), "kind": "customer"}, {"customer_code": 1})
+    cust = await db.customers.find_one({"_id": (target or {}).get("customer_code")}, {"company_id": 1}) if target else None
+    if not target or not cust or not in_scope(user, cust):
+        raise HTTPException(404, "No invite email")  # P28: a rep only reads invites for customers in their own companies
     m = await db.outbox.find_one({"channel": "email", "to": email.strip().lower(), "meta.kind": "portal_invite"},
                                  sort=[("at", -1)])
     if not m:
