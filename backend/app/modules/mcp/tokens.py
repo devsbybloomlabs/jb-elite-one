@@ -25,6 +25,8 @@ SCOPES = ("read", "write")
 EXPIRY_DAYS = (30, 90, 365)
 WRITE_MAX_DAYS = 90  # P27 (SEC3-3): a read and write token lives at most 90 days
 MAX_ACTIVE = 10
+HIDE_AFTER_DAYS = 30
+WARN_DAYS = 7  # FLOW3-19: the owner is told this long before a token stops working
 
 
 @register_indexes
@@ -60,9 +62,15 @@ class TokenIn(BaseModel):
     messages: bool = False  # P27 (SEC3-4): a write token may send messages to customers only when this is set
 
 
+def listed(extra: dict | None = None) -> dict:
+    """FLOW3-19: tokens that were revoked or expired more than 30 days ago drop out of the lists (the audit trail keeps them)."""
+    cut = now() - timedelta(days=HIDE_AFTER_DAYS)
+    return {**(extra or {}), "$and": [{"$or": [{"revoked_at": None}, {"revoked_at": {"$gte": cut}}]}, {"expires_at": {"$gte": cut}}]}
+
+
 @router.get("")
 async def mine(user: dict = Depends(mcp_user)):
-    rows = await db.mcp_tokens.find({"user_id": user["_id"]}).sort("created_at", -1).to_list(100)
+    rows = await db.mcp_tokens.find(listed({"user_id": user["_id"]})).sort("created_at", -1).to_list(100)
     return {"items": [public(t) for t in rows]}
 
 
@@ -118,3 +126,25 @@ async def revoke_token(token_id: str, user: dict, *, owner_only: bool = True) ->
 @router.delete("/{token_id}")
 async def revoke(token_id: str, user: dict = Depends(mcp_user)):
     return await revoke_token(token_id, user)
+
+
+async def warn_expiring() -> dict:
+    """Daily: tell each owner once when one of their tokens will stop working within WARN_DAYS, so a connected Claude or
+    Connect bot never just starts answering 401."""
+    t = now()
+    sent = 0
+    async for tk in db.mcp_tokens.find({"revoked_at": None, "expires_at": {"$gt": t, "$lte": t + timedelta(days=WARN_DAYS)},
+                                        "expiry_warned_at": {"$exists": False}}):
+        res = await db.mcp_tokens.update_one({"_id": tk["_id"], "expiry_warned_at": {"$exists": False}}, {"$set": {"expiry_warned_at": t}})
+        if not res.modified_count:
+            continue
+        await notify(title=f"Connected-app token '{tk['name']}' expires soon",
+                     body="It stops working on " + tk["expires_at"].strftime("%b %-d") + ". Make a new token in Account > Settings and update the app that uses it.",
+                     tier="urgent", user_ids=[tk["user_id"]], link="/account/settings", entity="mcp_token", entity_id=tk["_id"])
+        sent += 1
+    return {"warned": sent}
+
+
+from app.core import jobs  # noqa: E402
+
+jobs.register("mcp_token_expiry", warn_expiring, description="Warn owners 7 days before an MCP token expires (P27)", hour=8, minute=15)

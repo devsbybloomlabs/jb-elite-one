@@ -242,3 +242,27 @@ def test_flow3_16_failed_mirror_is_marked_on_the_deal_and_in_history(run, monkey
     doc = MONGO.opportunities.find_one({"_id": deal["id"]})
     assert doc["connect_sync"]["status"] == "failed" and "down" in doc["connect_sync"]["error"]
     assert MONGO.integration_checks.count_documents({"key": "bloom_connect_api", "by": "deal mirror"}) == before + 1
+
+
+def test_flow3_19_old_dead_tokens_are_hidden_and_expiry_is_warned_once(run):
+    from datetime import timedelta
+    from app.core.ids import now
+    from app.modules.mcp import tokens
+    from test_hr import MONGO
+    uid = MONGO.users.find_one({"email": "rep.ph@jbelite.demo"})["_id"]
+    docs = [
+        {"_id": "mtk-flow3-old", "user_id": uid, "name": "Flow3 old", "hash": "h-flow3-1", "prefix": "jbmcp_x", "scope": "read", "modules": [],
+         "created_at": now() - timedelta(days=80), "expires_at": now() + timedelta(days=5), "revoked_at": now() - timedelta(days=40), "uses": 0},
+        {"_id": "mtk-flow3-soon", "user_id": uid, "name": "Flow3 soon", "hash": "h-flow3-2", "prefix": "jbmcp_y", "scope": "read", "modules": [],
+         "created_at": now() - timedelta(days=80), "expires_at": now() + timedelta(days=3), "revoked_at": None, "uses": 0},
+    ]
+    MONGO.mcp_tokens.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})
+    MONGO.mcp_tokens.insert_many(docs)
+    try:
+        names = [t["name"] for t in ok(requests.get(f"{BASE}/mcp-tokens", headers=h("rep.ph")))["items"]]
+        assert "Flow3 old" not in names and "Flow3 soon" in names
+        run(tokens.warn_expiring())
+        assert MONGO.mcp_tokens.find_one({"_id": "mtk-flow3-soon"}).get("expiry_warned_at")
+        assert not MONGO.mcp_tokens.find_one({"_id": "mtk-flow3-old"}).get("expiry_warned_at")
+    finally:
+        MONGO.mcp_tokens.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})

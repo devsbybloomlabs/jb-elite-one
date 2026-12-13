@@ -111,7 +111,8 @@ async def remove_server(key: str, user: dict = Depends(require("admin", "edit"))
 
 @router.get("/tokens")
 async def all_tokens(user: dict = Depends(require("admin", "view"))):
-    rows = await db.mcp_tokens.find({}).sort("created_at", -1).to_list(300)
+    from app.modules.mcp.tokens import listed  # FLOW3-19: revoked or expired for over 30 days drop out
+    rows = await db.mcp_tokens.find(listed()).sort("created_at", -1).to_list(300)
     names = {u["_id"]: u.get("name") or u.get("email") async for u in db.users.find({"_id": {"$in": list({r["user_id"] for r in rows})}}, {"name": 1, "email": 1})}
     return {"items": [public({**t, "user_name": names.get(t["user_id"], "Unknown")}) for t in rows]}
 
