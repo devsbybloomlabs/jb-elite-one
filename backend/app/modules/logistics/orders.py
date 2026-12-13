@@ -108,6 +108,9 @@ async def create_from_quote(quote: dict, *, customer_po: str, po_date: str | Non
           "purchase_request_ids": [], "shipment_ids": [], "payment_ids": [], "delayed": False,
           "last_customer_update_at": None, "last_status_change_at": t, "created_by": by, "created_at": t, "updated_at": t}
     await db.sales_orders.insert_one(so)
+    # P28 (FLOW4-16): a customer made from a lead stops being a prospect with its first order
+    await db.customers.update_many({"code": quote["customer_code"], "company_id": quote["company_id"], "prospect": True},
+                                   {"$set": {"prospect": False, "prospect_cleared_at": now()}})
     await audit.log(by, "sales_order.created", "sales_order", so["_id"], after={"number": so["number"], "customer_po": customer_po},
                     company_id=so["company_id"])
     if shortfall_lines:

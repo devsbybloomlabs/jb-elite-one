@@ -12,7 +12,9 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app.core import audit
+from datetime import timedelta
+
+from app.core import audit, jobs
 from app.core.auth import current_user
 from app.core.db import db
 from app.core.export import Dataset, register
@@ -201,6 +203,9 @@ async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(
     company = await db.companies.find_one({"_id": company_id})
     if not company:
         raise HTTPException(400, "Unknown company")
+    made = await db.customers.find_one({"marketing_lead_id": lid}, {"code": 1})
+    if made:  # P28 (FLOW4-15): an interrupted conversion already made the customer; attach to it instead of making another
+        raise HTTPException(409, f"A customer was already made from this lead ({made['code']}). Attach the lead to it.")
     claim = await db.marketing_leads.update_one({"_id": lid, "status": "pending"},
                                                 {"$set": {"status": "converting", "claimed_by": actor(user),
                                                           "updated_at": now()}})
@@ -241,6 +246,27 @@ async def convert(lid: str, body: ConvertIn | None = None, user: dict = Depends(
     await audit.log(user, "marketing.lead_converted", "marketing_lead", lid, before=lead, after=after,
                     company_id=company_id)
     return {**out(after), "customer": out(cust), "opportunity_id": opp["_id"], "opportunity_number": opp["number"]}
+
+
+CLAIM_STALE_MINUTES = 10
+
+
+async def restore_stale_claims() -> dict:
+    """P28 (FLOW4-15): `convert` and `attach` claim a lead (converting, attaching) and restore it only when they fail in
+    process. A restart in that window left a status outside STATUSES: hidden from the queue and not retryable. A claim older
+    than a few minutes goes back to pending; `convert` then refuses to make a second customer from it."""
+    cutoff = now() - timedelta(minutes=CLAIM_STALE_MINUTES)
+    n = 0
+    async for lead in db.marketing_leads.find({"status": {"$in": ["converting", "attaching"]}, "updated_at": {"$lt": cutoff}}):
+        res = await db.marketing_leads.update_one(
+            {"_id": lead["_id"], "status": lead["status"], "updated_at": lead["updated_at"]},
+            {"$set": {"status": "pending", "claim_restored_at": now(), "updated_at": now()}, "$unset": {"claimed_by": ""}})
+        n += res.modified_count
+    return {"restored": n}
+
+
+jobs.register("marketing_restore_claims", restore_stale_claims, hour="*", minute="*/10",
+              description="Put leads stuck in converting or attaching back in the queue (FLOW4-15)")
 
 
 class AttachIn(BaseModel):

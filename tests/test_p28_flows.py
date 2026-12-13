@@ -359,3 +359,26 @@ def test_flow4_19_in_progress_ticket_can_be_cancelled_and_a_done_task_reopened()
     assert requests.post(f"{BASE}/comms/tasks/{task['id']}/reopen", headers=h("rep.ph"), json={}).status_code == 409
     ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/status", headers=h("rep.ph"), json={"status": "abandoned"}))
     assert ok(requests.post(f"{BASE}/comms/tasks/{task['id']}/reopen", headers=h("rep.ph"), json={}))["status"] == "open"
+
+
+def test_flow4_15_stale_lead_claims_return_to_the_queue_and_flow4_16_first_order_clears_prospect():
+    from datetime import datetime, timedelta
+    from p1_helpers import run_job
+    lid = f"mkl_p28_{uuid.uuid4().hex[:8]}"
+    old = datetime.utcnow() - timedelta(minutes=30)
+    MONGO.marketing_leads.insert_one({"_id": lid, "external_id": lid, "status": "converting", "source": "website", "name": "P28 Lead",
+                                      "company_id": "JBE-PH", "created_at": old, "updated_at": old})
+    fresh = f"mkl_p28_{uuid.uuid4().hex[:8]}"
+    MONGO.marketing_leads.insert_one({"_id": fresh, "external_id": fresh, "status": "attaching", "source": "website", "name": "P28 Fresh",
+                                      "company_id": "JBE-PH", "created_at": datetime.utcnow(), "updated_at": datetime.utcnow()})
+    run_job("marketing_restore_claims")
+    assert MONGO.marketing_leads.find_one({"_id": lid})["status"] == "pending"
+    assert MONGO.marketing_leads.find_one({"_id": fresh})["status"] == "attaching"  # a claim in flight is left alone
+    MONGO.marketing_leads.delete_many({"_id": {"$in": [lid, fresh]}})
+    # FLOW4-16
+    from p1_helpers import add_stock
+    from test_finance import accepted_order
+    MONGO.customers.update_one({"code": "CUS-0003"}, {"$set": {"prospect": True}})
+    add_stock("SPR-SUCTION", 1)
+    accepted_order("SPR-SUCTION", 1)
+    assert MONGO.customers.find_one({"code": "CUS-0003"})["prospect"] is False
