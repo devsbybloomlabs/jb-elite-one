@@ -53,7 +53,8 @@ export default function MfaSetup({ embedded = false }) {
       </ol>
       {setup && (
         <div className="flex flex-col items-center gap-3">
-          <div className="rounded-xl bg-[#fff] p-2" dangerouslySetInnerHTML={{ __html: setup.qr_svg }} />
+          {/* white behind the QR so any scanner reads it; rendered as an image so the SVG can never run script */}
+          <img alt="Authenticator QR code" className="h-44 w-44 rounded-xl bg-[#fff] p-2" src={setup.qr_data_uri} />
           <code className="break-all rounded-lg bg-ink-900 px-3 py-2 text-xs text-white/70">{setup.secret}</code>
         </div>
       )}

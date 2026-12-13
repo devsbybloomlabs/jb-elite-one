@@ -19,7 +19,7 @@ function Steps({ it }) {
       </ol>
       {it.links.length > 0 && (
         <div className="mt-5 flex flex-wrap gap-2">
-          {it.links.map((l) => (
+          {it.links.filter((l) => /^https?:\/\//i.test(l.url || "")).map((l) => (
             <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"
                className="inline-flex items-center gap-1.5 rounded-full bg-ink-700 px-3.5 py-2 text-sm text-white/85 transition hover:bg-ink-600 hover:text-white">
               {l.label}<ExternalLink size={14} aria-hidden />

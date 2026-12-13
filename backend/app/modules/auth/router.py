@@ -276,8 +276,11 @@ async def mfa_setup(user: dict = Depends(current_user_allow_setup)):
         await db.users.update_one({"_id": user["_id"]},
                                   {"$set": {"mfa_pending_secret_enc": encrypt(secret), "mfa_pending_at": now()}})
     uri = pyotp.TOTP(secret).provisioning_uri(name=user["email"], issuer_name=config.MFA_ISSUER)
-    qr_svg = segno.make(uri).svg_inline(scale=5, dark="#000", light="#fff")
-    return {"secret": secret, "otpauth_uri": uri, "qr_svg": qr_svg}
+    qr = segno.make(uri)
+    qr_svg = qr.svg_inline(scale=5, dark="#000", light="#fff")
+    # data URI for an <img>, so the page never injects markup
+    return {"secret": secret, "otpauth_uri": uri, "qr_svg": qr_svg,
+            "qr_data_uri": qr.svg_data_uri(scale=5, dark="#000", light="#fff")}
 
 
 @router.post("/mfa/enable")

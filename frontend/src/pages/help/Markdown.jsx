@@ -34,8 +34,10 @@ function A({ href = "", children }) {
   const guide = href.match(/^(?:\.\/)?([a-z0-9-]+)\.md(#.*)?$/);
   if (guide) return <Link to={`/help/${guide[1]}${guide[2] || ""}`} className="text-jb-soft underline underline-offset-2 hover:text-white">{children}</Link>;
   if (href.startsWith("/")) return <Link to={href} className="text-jb-soft underline underline-offset-2 hover:text-white">{children}</Link>;
-  const external = /^https?:/.test(href);
-  return <a href={href} className="text-jb-soft underline underline-offset-2 hover:text-white" {...(external ? { target: "_blank", rel: "noreferrer" } : {})}>{children}</a>;
+  const external = /^https?:/i.test(href);
+  // Only web, mail and phone links; anything else (javascript:, data:) renders as plain text.
+  if (!external && !/^(mailto|tel):/i.test(href) && !href.startsWith("#")) return <span>{children}</span>;
+  return <a href={href} className="text-jb-soft underline underline-offset-2 hover:text-white" {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{children}</a>;
 }
 
 const heading = (Tag, cls) => function H({ children }) {
