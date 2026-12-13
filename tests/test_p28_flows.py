@@ -262,3 +262,14 @@ def test_flow4_9_withdraw_a_cash_advance_a_supplier_payment_and_a_journal_reques
     assert jr["status"] == "pending_approval"
     w = ok(requests.post(f"{BASE}/finance/journal-requests/{jr['id']}/withdraw", headers=h("accountant"), json={}))
     assert w["status"] == "cancelled" and MONGO.approvals.find_one({"doc_id": jr["id"]})["status"] == "cancelled"
+
+
+def test_flow4_10_overdue_figure_says_where_the_count_sits_and_opens_one_business():
+    from datetime import date
+    inv = {"status": {"$in": ["issued", "partially_paid"]}, "due_date": {"$lt": date.today().isoformat()}}
+    per = list(MONGO.invoices.aggregate([{"$match": inv}, {"$group": {"_id": "$company_id", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}]))
+    assert len(per) > 1, "seed has overdue invoices in several businesses"
+    fig = ok(requests.get(f"{BASE}/today/sections/team_overdue_invoices", headers=h("finance")))
+    data = fig.get("data") or fig
+    assert data["count"] == sum(p["n"] for p in per)
+    assert f"company={per[0]['_id']}" in data["link"] and str(per[1]["n"]) in data["sub"]

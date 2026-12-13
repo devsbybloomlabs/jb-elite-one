@@ -119,8 +119,18 @@ async def team_open_orders(user: dict, day: date):
 async def team_overdue_invoices(user: dict, day: date):
     from app.modules.finance import queries as books
     n, rows = await books.overdue_invoices(scope_filter(user), day.isoformat(), limit=1)
-    return {"count": n, "sub": f"oldest due {_days(_late_by(day, rows[0]['due_date']))}" if rows else "none overdue",
-            "tone": "red" if n else None, "link": "/finance/sales-invoices?status=overdue"}
+    sub_text = f"oldest due {_days(_late_by(day, rows[0]['due_date']))}" if rows else "none overdue"
+    link = "/finance/sales-invoices?status=overdue"
+    # P28 (FLOW4-10): Treasury lists one business at a time, so over several businesses the figure says where the count
+    # sits and the link opens the business with the most, so the list is never shorter than the number without saying so
+    per = [(r["_id"], r["n"]) async for r in db.invoices.aggregate([
+        {"$match": books.overdue_filter(scope_filter(user), day.isoformat())},
+        {"$group": {"_id": "$company_id", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}])]
+    if len(per) > 1:
+        names = {c["_id"]: c.get("country") or c["_id"] async for c in db.companies.find({}, {"country": 1})}
+        sub_text += "; " + ", ".join(f"{names.get(cid, cid)} {k}" for cid, k in per)
+        link += f"&company={per[0][0]}"
+    return {"count": n, "sub": sub_text, "tone": "red" if n else None, "link": link}
 
 
 # ---------- needs: the department's issues, one record each ----------
