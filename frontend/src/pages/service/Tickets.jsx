@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, plural } from "@/lib/format";
 import { useApi, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -89,7 +89,7 @@ export default function Tickets() {
           options={[{ value: "", label: "Any SLA state" }, { value: "breached", label: "Past SLA" }, { value: "at_risk", label: "About to miss SLA" }]} />
         {serial && <p className="pb-2 text-xs text-jb-soft">Machine {serial}</p>}
         {company && <p className="pb-2 text-xs text-jb-soft">{company}</p>}
-        {data && <p className="pb-2 text-xs text-white/55" role="status" data-testid="ticket-count" data-count={data.total ?? rows?.length}>{data.total ?? rows?.length} ticket(s){breached && !sla ? `, ${breached} past SLA on this page` : ""}</p>}
+        {data && <p className="pb-2 text-xs text-white/55" role="status" data-testid="ticket-count" data-count={data.total ?? rows?.length}>{plural(data.total ?? rows?.length ?? 0, "ticket")}{breached && !sla ? `, ${breached} past SLA on this page` : ""}</p>}
       </div>
       <DataTable rows={rows} pager={pager} loading={loading} exportDataset={can("service", "export") ? "service_tickets" : undefined} onRowClick={open}
         empty={status === "active" ? "No open tickets." : "No tickets match."}

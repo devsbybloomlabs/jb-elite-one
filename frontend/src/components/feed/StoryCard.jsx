@@ -212,7 +212,7 @@ export function Comments({ post, onCount }) {
             <p className="whitespace-pre-line text-[14px] text-white/90"><TagText text={it.local.body} /></p>
             {it.status === "failed" && (
               <p className="mt-1 text-[13px] text-red-300">{it.reason}{" "}
-                <button type="button" onClick={() => retryItem(it.id)} className="min-h-11 font-semibold underline">Retry</button>{" "}
+                <button type="button" onClick={() => retryItem(it.id)} className="min-h-11 font-semibold underline">Try again</button>{" "}
                 <button type="button" onClick={() => removeItem(it.id)} className="min-h-11 font-semibold underline">Remove</button></p>
             )}
           </div>

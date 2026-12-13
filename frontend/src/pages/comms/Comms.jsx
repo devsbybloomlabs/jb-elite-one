@@ -3,7 +3,7 @@ import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { fmtDateTime, fmtMoney, plural, timeAgo } from "@/lib/format";
 import { fmtDay } from "../service/common";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -87,7 +87,7 @@ function Inbox() {
         <label className="flex items-center gap-2 text-sm text-white/70">
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-jb" /> Assigned to me
         </label>
-        {stats.data && <span className="ml-auto text-xs text-white/40">{stats.data.my_open_tasks} open task(s) for you</span>}
+        {stats.data && <span className="ml-auto text-xs text-white/40">{plural(stats.data.my_open_tasks, "open task")} for you</span>}
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="messages" onRowClick={(m) => nav(`/comms/${m.id}`)}
         empty="No messages match."

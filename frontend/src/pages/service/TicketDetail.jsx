@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertTriangle, BookOpen, Bot, CalendarPlus, Pencil, RefreshCw, UserCheck } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime, timeAgo, plural } from "@/lib/format";
+import { fmtDateTime, plural, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
@@ -133,7 +133,7 @@ function DispatchCard({ t, reload, onAssigned }) {
           );
         })}
       </ul>
-      {data?.hidden_other_company > 0 && <p className="mt-2 text-xs text-white/55">{data.hidden_other_company} engineer(s) from other companies are not listed.</p>}
+      {data?.hidden_other_company > 0 && <p className="mt-2 text-xs text-white/55">{plural(data.hidden_other_company, "engineer")} from other companies {data.hidden_other_company === 1 ? "is" : "are"} not listed.</p>}
       <FormDialog open={!!override} onOpenChange={(o) => !o && setOverride(null)} title={`Assign ${override?.name}?`}
         description={top ? `${top.name} is the best available match. Say why you are choosing someone else; it is kept in the audit log.` : "Nobody is available right now. Give a reason to assign this engineer anyway; it is kept in the audit log."}
         submitLabel="Assign anyway" busy={busy === `a-${override?.user_id}`} onSubmit={() => assign(override, reason)}>
@@ -198,7 +198,7 @@ export function ScheduleWo({ open, onOpenChange, ticket, onDone, defaultEngineer
         <Input label="End" type="datetime-local" required value={f.scheduled_end} onChange={set("scheduled_end")} />
       </div>
       {late && <Alert kind="warning">This start is after the SLA deadline ({fmtDateTime(dueIso)}). Pick an earlier slot or expect a breach.</Alert>}
-      {clashes.length > 0 && <Alert kind="warning">{eng?.name || "The engineer"} already has {clashes.length} visit(s) in this window: {clashes.slice(0, 3).map((w) => `${w.number} at ${fmtDateTime(w.scheduled_start)}`).join(", ")}.</Alert>}
+      {clashes.length > 0 && <Alert kind="warning">{eng?.name || "The engineer"} already has {plural(clashes.length, "visit")} in this window: {clashes.slice(0, 3).map((w) => `${w.number} at ${fmtDateTime(w.scheduled_start)}`).join(", ")}.</Alert>}
       <TextArea label="Notes for the engineer" rows={3} value={f.notes} onChange={set("notes")} />
     </FormDialog>
   );

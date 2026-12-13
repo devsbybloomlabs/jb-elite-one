@@ -1,7 +1,7 @@
 /**
  * The offline banner and the outbox (P11.1, P20). The banner shows a tappable count ("2 waiting to send") that opens a
  * sheet listing everything the person did offline: what, when it was done, and where it stands. Waiting items send
- * themselves, in the order they were done, when the connection is back. A refused one ("Not accepted") has Retry and
+ * themselves, in the order they were done, when the connection is back. A refused one ("Not accepted") has Try again and
  * Remove; a conflict ("Needs a look") is already on the server, kept for a manager or HR to check, so it only has Got it.
  * The same phrases are used in the banner, the count, the sheet and every "pending" chip (`OutboxChip`).
  * P21 H2: each row in the sheet leads with a Status Mark (queued: dashed ring, sending: turning arc, delivered: drawn
@@ -78,7 +78,7 @@ export function OutboxSheet({ open, onOpenChange }) {
             {it.status === "failed" && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => retryItem(it.id, refused)} disabled={!online}
-                  className="h-11 rounded-xl bg-jb text-[14px] font-semibold text-black active:scale-[0.97] disabled:opacity-40">Retry</button>
+                  className="h-11 rounded-xl bg-jb text-[14px] font-semibold text-black active:scale-[0.97] disabled:opacity-40">Try again</button>
                 <button type="button" onClick={() => removeItem(it.id)}
                   className="h-11 rounded-xl bg-white/[0.08] text-[14px] font-semibold text-white active:scale-[0.97]">Remove</button>
               </div>

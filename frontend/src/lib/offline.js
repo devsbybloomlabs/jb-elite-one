@@ -3,7 +3,7 @@
  * work order, expense) goes through `sendOrQueue`. With no connection it waits in this browser (IndexedDB, photos
  * included), stamped with `captured_at` (the moment the person did it) and an Idempotency-Key, and sends itself in
  * capture order when the connection is back. Nothing is dropped silently: a refusal (4xx) or a conflict reply (200 with
- * `conflict`) keeps the item in the outbox as "failed" with the plain reason and Retry / Remove.
+ * `conflict`) keeps the item in the outbox as "failed" with the plain reason and Try again / Remove.
  *
  * Optimistic apply: an item carries `kind` and a small `local` description. Screens read `usePending(kinds)` and merge
  * those in, so the action shows at once with a "Waiting to send" chip. When it is sent the item is deleted and

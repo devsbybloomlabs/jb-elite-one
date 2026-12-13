@@ -48,7 +48,7 @@ export default function DispatchMap() {
   const markers = useMemo(() => {
     const e = (show !== "tickets" ? data?.engineers || [] : []).map((x) => ({
       key: `e-${x.user_id}`, lat: x.lat, lng: x.lng, color: ENG_COLOR[x.status] || "#1F99DD", radius: 9, ring: "#ffffff",
-      popup: <div className="space-y-0.5 text-xs"><p className="text-sm font-semibold">{x.name}</p><p>{label(x.status)} · {x.open_jobs} open job(s)</p></div>,
+      popup: <div className="space-y-0.5 text-xs"><p className="text-sm font-semibold">{x.name}</p><p>{label(x.status)} · {plural(x.open_jobs, "open job")}</p></div>,
     }));
     const t = (show !== "engineers" ? data?.tickets || [] : []).map((x) => ({
       key: `t-${x.id}`, lat: x.lat, lng: x.lng, color: TICKET_COLOR[x.priority] || "#E5E7EB", radius: 5,

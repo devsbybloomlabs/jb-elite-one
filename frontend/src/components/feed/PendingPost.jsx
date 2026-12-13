@@ -3,7 +3,7 @@
  * it was written and a status chip. It is laid out exactly like the delivered card (StoryCard on a laptop, PhonePost
  * on a phone: same header lines, same content column, same footer height), so when it is delivered and the feed swaps
  * in the server's record nothing moves: "Saved on this device" becomes "Sent offline, delivered ..." and the chip row
- * becomes the reactions row. A refused one shows why, with Retry and Remove.
+ * becomes the reactions row. A refused one shows why, with Try again and Remove.
  */
 import { FileText, Globe, Lock, Monitor, Smartphone, Users } from "lucide-react";
 import { Avatar, Report, TagText, WhereMap, snippet, whenShort } from "@/components/feed/StoryCard";
@@ -86,7 +86,7 @@ function Photos({ item }) {
   );
 }
 
-/** Chip, and for a refused post Retry and Remove; sits where the reactions will be. */
+/** Chip, and for a refused post Try again and Remove; sits where the reactions will be. */
 function Actions({ item, online }) {
   return (
     <>
@@ -94,7 +94,7 @@ function Actions({ item, online }) {
       {item.status === "failed" && (
         <span className="ml-auto flex gap-2">
           <button type="button" disabled={!online} onClick={() => retryItem(item.id)}
-            className="h-11 rounded-full bg-jb px-5 text-[14px] font-semibold text-black active:scale-[0.97] disabled:opacity-40">Retry</button>
+            className="h-11 rounded-full bg-jb px-5 text-[14px] font-semibold text-black active:scale-[0.97] disabled:opacity-40">Try again</button>
           <button type="button" onClick={() => removeItem(item.id)}
             className="h-11 rounded-full bg-white/[0.08] px-5 text-[14px] font-semibold text-white active:scale-[0.97]">Remove</button>
         </span>

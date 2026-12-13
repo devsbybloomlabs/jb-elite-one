@@ -43,7 +43,7 @@ function AuthorityEditor({ value, onChange, roles }) {
                     ) : t.always ? (
                       <p className="w-44 pb-2.5 text-sm text-white/60">Signs at every amount</p>
                     ) : (
-                      <Input className="w-44" type="number" min="0" step="any" label={doc === "discount" ? "Up to %" : "Up to (PHP)"}
+                      <Input className="w-44" type="number" min="0" step="any" label={doc === "discount" ? "Up to %" : t[key] ? `Up to ${fmtWhole(Math.round(t[key] * 100), "PHP")}` : "Up to (PHP)"}
                              value={t[key] ?? ""} onChange={(e) => setTier(doc, i, { [key]: e.target.value === "" ? null : Number(e.target.value) })} />
                     )}
                     <Select className="min-w-[220px] flex-1" label={i === 0 ? "Approver" : undefined} aria-label={`${DOC_LABEL[doc]} tier ${i + 1} approver`} options={roleOpts}

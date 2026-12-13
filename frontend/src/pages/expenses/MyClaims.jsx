@@ -59,7 +59,7 @@ export default function MyClaims() {
                     {it.reason && <p className="mt-1.5 break-words text-xs text-red-300">{it.reason}</p>}
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button type="button" disabled={!online} onClick={() => retryItem(it.id)}
-                        className="h-11 rounded-xl bg-jb px-5 text-[14px] font-semibold text-black active:scale-[0.97] disabled:opacity-40">Retry</button>
+                        className="h-11 rounded-xl bg-jb px-5 text-[14px] font-semibold text-black active:scale-[0.97] disabled:opacity-40">Try again</button>
                       <button type="button" onClick={() => removeItem(it.id)}
                         className="h-11 rounded-xl bg-white/[0.08] px-5 text-[14px] font-semibold text-white active:scale-[0.97]">Remove</button>
                     </div>

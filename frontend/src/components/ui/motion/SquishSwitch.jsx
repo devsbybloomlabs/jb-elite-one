@@ -37,7 +37,7 @@ const SquishSwitch = forwardRef(function SquishSwitch(
             className={cn("pointer-events-none block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)] light:bg-ink-950",
               sm ? "h-3.5 w-3.5" : "h-5 w-5", on ? (sm ? "translate-x-4" : "translate-x-5") : "translate-x-0")}>
         {/* the squash rides on an inner span so it never fights the travel transform */}
-        <span key={moves} className={cn("block h-full w-full rounded-full bg-white", moves > 0 && !reduced && "jb-squish")} />
+        <span key={moves} className={cn("block h-full w-full rounded-full bg-white light:bg-ink-950", moves > 0 && !reduced && "jb-squish")} />
       </span>
     </button>
   );

@@ -175,7 +175,7 @@ export default function Pipeline() {
 
   return (
     <>
-      <PageHeader title="Sales pipeline" sub="Leads, customer RFQs, quotations and POs in one place. Drag a deal to move it to another stage."
+      <PageHeader title="Sales pipeline" sub={<>Leads, customer RFQs, quotations and POs in one place. <span className="max-sm:hidden">Drag a deal to move it to another stage.</span></>}
         // SALES-31: on a phone the actions wrap (New opportunity on its own row, the two Bloom buttons side by side)
         // instead of scrolling off the right edge with nothing to say there is more
         actions={<div className="flex w-full flex-wrap gap-2 sm:w-auto max-sm:[&>button:first-child]:basis-full max-sm:[&>button]:flex-1">

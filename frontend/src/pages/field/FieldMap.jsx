@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtWhole } from "@/lib/format";
+import { fmtWhole, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -120,7 +120,7 @@ export default function FieldMap() {
           {data && !points.length && <p role="status" className="text-sm text-white/50">No customers match these filters.</p>}
           <p className="text-xs text-white/40">
             Dot size is 12-month revenue, colour is territory, a red ring marks a flagged account.
-            {data?.unpinned ? ` ${data.unpinned} customer(s) have no map pin yet; the first on-site check-in places them.` : ""}
+            {data?.unpinned ? ` ${plural(data.unpinned, "customer")} ${data.unpinned === 1 ? "has" : "have"} no map pin yet; the first on-site check-in places them.` : ""}
           </p>
         </div>
         <div className="space-y-5">

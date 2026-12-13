@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, plural } from "@/lib/format";
 import { Alert, Badge, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Stat, Stats, num } from "./common";
@@ -44,7 +44,7 @@ export default function Machines() {
         <Select aria-label="Risk" className="w-full sm:w-44" value={risk} onChange={(e) => setRisk(e.target.value)}
           options={[{ value: "", label: "Any risk" }, { value: "high", label: "High risk" }, { value: "medium", label: "Medium risk" },
             { value: "low", label: "Low risk" }, ...(deb ? [{ value: "unknown", label: "No data" }] : [])]} />
-        {data && <p className="pb-2 text-xs text-white/55" role="status">{data.total} machine(s){deb ? " found" : " with data"}</p>}
+        {data && <p className="pb-2 text-xs text-white/55" role="status">{plural(data.total, "machine")}{deb ? " found" : " with data"}</p>}
       </div>
       <DataTable rows={data?.items} loading={loading} rowKey="serial_no" onRowClick={(m) => nav(`/service/machines/${encodeURIComponent(m.serial_no)}`)}
         exportDataset={can("service", "export") ? "machine_health" : undefined}

@@ -89,7 +89,7 @@ export default function BloomEmbed({ product, path = "", label, poweredBy, class
                     admin to allow this site (Control Room, Integrations).</>}
               </p>
               <div className="mt-4 flex justify-center gap-2">
-                <button type="button" onClick={() => setNonce((n) => n + 1)} className={btn}><RefreshCw size={13} aria-hidden="true" /> Retry</button>
+                <button type="button" onClick={() => setNonce((n) => n + 1)} className={btn}><RefreshCw size={13} aria-hidden="true" /> Try again</button>
                 <a href={openUrl} target="_blank" rel="noopener noreferrer" className="hit-44 rounded-lg bg-jb px-3 py-1.5 text-xs font-semibold text-black">Open in new tab</a>
               </div>
               {fallback}
