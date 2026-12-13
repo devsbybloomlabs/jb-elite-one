@@ -37,6 +37,7 @@ export const LANDING = [
   // P21 C: HR lands on People Hub's Overview
   ["hr_officer", { path: "/hr", module: "hr" }],
   ["sales_rep", { path: "/today" }],  // P21 A: the rep's day
+  ["service_engineer", { path: "/today", module: "service" }],  // P27 (FLOW3-4): the engineer's day is their jobs
 ];
 export const HOME = "/home";
 

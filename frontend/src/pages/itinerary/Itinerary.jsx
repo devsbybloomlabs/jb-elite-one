@@ -104,7 +104,7 @@ function Row({ it, editable, onTick, onEdit, onStatus, onDelete, submitted, wait
         </p>
         <p className="mt-0.5 text-[13.5px] text-white/60">
           {it.kind_label} · {span(it)}{it.customer_name && it.kind !== "visit" ? ` · ${it.customer_name}` : ""}
-          {it.source === "visit" && " · planned in Fieldwork"}{it.source === "task" && " · task"}
+          {it.source === "visit" && " · planned in Fieldwork"}{it.source === "task" && " · task"}{it.source === "work_order" && " · from Service"}
         </p>
         {it.location && <p className="mt-0.5 flex items-center gap-1 text-[13.5px] text-white/60"><MapPin size={13} aria-hidden /> {it.location}</p>}
         {it.description && <p className="mt-1.5 whitespace-pre-line text-[14px] leading-snug text-white/80">{it.description}</p>}

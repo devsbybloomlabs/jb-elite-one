@@ -56,6 +56,15 @@ async def day_items(uid: str, d: date) -> list[dict]:
                       "customer_name": v.get("customer_name"), "start": _hhmm(v.get("planned_at")),
                       "description": v.get("purpose"), "status": "done" if done else "planned", "done": done,
                       "visit_id": v["_id"], "visit_status": v["status"], "link": f"/field/visits/{v['_id']}"})
+    # FLOW3-4: an engineer's jobs for the day are part of the plan (a day with jobs is a planned day)
+    async for w in db.work_orders.find({"engineer.id": uid, "scheduled_start": {"$gte": start, "$lt": end},
+                                        "status": {"$ne": "cancelled"}}).sort("scheduled_start", 1).limit(100):
+        done = w["status"] == "completed"
+        items.append({"id": w["_id"], "source": "work_order", "kind": "job", "kind_label": "Service job",
+                      "title": w.get("customer_name") or w["number"], "customer_code": w.get("customer_code"),
+                      "customer_name": w.get("customer_name"), "start": _hhmm(w.get("scheduled_start")),
+                      "description": f"{w['number']} · {w.get('type') or 'job'}", "status": "done" if done else "planned",
+                      "done": done, "link": f"/service/work-orders/{w['_id']}"})
     from app.modules.comms.tasks import missing_for_done  # late import: comms imports activity, which reads this module
     async for t in db.tasks.find({"assigned_to.id": uid, "due_at": {"$gte": start, "$lt": end},
                                   "status": {"$ne": "abandoned"}}).sort("due_at", 1).limit(100):

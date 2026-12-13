@@ -9,7 +9,7 @@ from app.core.dates import TZ
 from app.core.db import db
 from app.core.ids import now
 from app.core.rbac import scope_filter
-from app.modules.today.registry import section
+from app.modules.today.registry import register_screen, section, shortcut
 
 APPROVAL_KIND = {"expense": "Expense claim", "cash_advance": "Cash advance", "leave": "Leave", "overtime": "Overtime",
                  "purchase": "Purchase order", "payment": "Payment", "discount": "Discount", "journal": "Journal entry",
@@ -20,6 +20,11 @@ APPROVAL_KIND = {"expense": "Expense claim", "cash_advance": "Cash advance", "le
 def _day(day: date) -> tuple[datetime, datetime]:
     start = datetime.combine(day, datetime.min.time(), TZ)
     return start, start + timedelta(days=1)
+
+
+def _time(dt) -> str:
+    from datetime import timezone
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(TZ).strftime("%-I:%M %p") if dt else ""
 
 
 def _n(n: int, one: str, many: str | None = None) -> str:
@@ -83,15 +88,38 @@ async def my_visits_today(user: dict, day: date):
             "tone": "red" if late else None, "link": "/field"}
 
 
-@section("my_open_jobs", "My open jobs", "figure", "service", help="Work orders assigned to you that are not finished",
+@section("my_open_jobs", "My open jobs", "figure", "service", help="Your open jobs: tickets assigned to you and work orders without a ticket",
          keywords=("job", "jobs", "work order", "service"))
 async def my_open_jobs(user: dict, day: date):
     from app.modules.service.common import WO_OPEN
+    from app.modules.service.dispatch import open_jobs  # FLOW3-4: the one definition of an engineer's open jobs
     start, end = _day(day)
-    q = {"engineer.id": user["_id"], "status": {"$in": list(WO_OPEN)}}
-    n = await db.work_orders.count_documents(q)
-    today = await db.work_orders.count_documents({**q, "scheduled_start": {"$gte": start, "$lt": end}})
+    n = await open_jobs(user["_id"])
+    today = await db.work_orders.count_documents({"engineer.id": user["_id"], "status": {"$in": list(WO_OPEN)},
+                                                  "scheduled_start": {"$gte": start, "$lt": end}})
     return {"count": n, "sub": f"{today} today", "link": "/service/my"}
+
+
+@section("jobs_today", "Jobs today", "list", "service", help="Work orders scheduled for you today",
+         keywords=("job", "jobs", "work order", "today"))
+async def jobs_today(user: dict, day: date):
+    from app.modules.service.common import WO_OPEN
+    start, end = _day(day)
+    rows = [w async for w in db.work_orders.find({"engineer.id": user["_id"], "status": {"$in": list(WO_OPEN)},
+                                                  "scheduled_start": {"$gte": start, "$lt": end}}).sort("scheduled_start", 1).limit(8)]
+    items = [{"key": f"wo:{w['_id']}", "meta": _time(w["scheduled_start"]), "title": w.get("customer_name") or w["number"],
+              "detail": f"{w['number']} · {w.get('type') or 'job'}", "link": f"/service/work-orders/{w['_id']}"} for w in rows]
+    return {"items": items, "empty": "No jobs scheduled for today.", "more_link": "/service/my", "more_label": "All my jobs"}
+
+
+@section("jobs_need_report", "Jobs waiting for your report", "needs", "service",
+         help="Jobs you checked in to that still need the after-work report", keywords=("report", "after-work"), more="/service/my")
+async def jobs_need_report(user: dict, day: date):
+    rows = [w async for w in db.work_orders.find({"engineer.id": user["_id"], "status": "on_site", "report_id": None}).sort("scheduled_start", 1).limit(3)]
+    return [{"key": f"wo-report:{w['_id']}", "title": f"{w['number']}: file the report", "detail": w.get("customer_name"),
+             "link": f"/service/work-orders/{w['_id']}", "urgency": 1,
+             "source": {"type": "work_order", "id": w["_id"], "label": w["number"], "link": f"/service/work-orders/{w['_id']}"}}
+            for w in rows]
 
 
 # ---------- needs you ----------
@@ -130,3 +158,15 @@ async def overdue_visits(user: dict, day: date):
              "detail": "Planned time has passed and nobody checked in", "link": f"/field/visits/{v['_id']}", "urgency": 0,
              "source": {"type": "visit", "id": v["_id"], "label": v.get("customer_name") or "Visit", "link": f"/field/visits/{v['_id']}"}}
             for v in rows]
+
+
+# FLOW3-4: the service engineer's day is their jobs (staff priority; a manager's own screen wins for people who hold both)
+register_screen(("service_engineer",), {
+    "title": "Your day",
+    "figures": ["my_open_jobs", "my_open_tasks"],
+    "needs": ["jobs_need_report", "overdue_tasks", "approvals_waiting"],
+    "lists": ["jobs_today", "tasks_due"],
+    "shortcuts": [shortcut("clock", "Clock in", None, do="clock"),
+                  shortcut("my_jobs", "My jobs", "service", link="/service/my"),
+                  shortcut("search", "Search", None, do="search")],
+}, priority=50)
