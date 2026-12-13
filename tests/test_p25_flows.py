@@ -143,3 +143,26 @@ def test_flow2_2_sales_order_cancel_releases_stock_and_cancels_its_request():
     inv = ok(requests.get(f"{BASE}/inventory/availability/{sku}", headers=h("purchasing")))
     assert sum(x["reserved"] for x in inv["locations"]) == 0, inv
     assert requests.post(f"{BASE}/logistics/orders/{so['id']}/cancel", headers=h("logistics"), json={"reason": "Again"}).status_code == 409
+
+
+def test_flow2_11_portal_ticket_conversation():
+    r = requests.post(f"{BASE}/portal/demo-login", json={"email": "portal.engineer@cus-0003.example"})
+    if r.status_code != 200:
+        import pytest
+        pytest.skip("portal demo login off")
+    ph = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    t = requests.post(f"{BASE}/portal/tickets", headers=ph, json={"subject": "P25 conveyor noise", "description": "Rattles"})
+    if t.status_code == 403:
+        import pytest
+        pytest.skip("tickets section hidden for this portal role")
+    assert t.status_code == 200, t.text
+    tid = t.json()["id"]
+    d = requests.post(f"{BASE}/portal/tickets/{tid}/replies", headers=ph, json={"text": "It started after the belt change"})
+    assert d.status_code == 200, d.text
+    assert d.json()["messages"][-1]["from_customer"] is True
+    svc = headers_for("service@jbelite.demo")
+    requests.post(f"{BASE}/service/tickets/{tid}/notes", headers=svc, json={"text": "Internal: check belt tension"})
+    requests.post(f"{BASE}/service/tickets/{tid}/notes", headers=svc, json={"text": "We'll visit Thursday", "public": True})
+    msgs = requests.get(f"{BASE}/portal/tickets/{tid}", headers=ph).json()["messages"]
+    texts = [m["text"] for m in msgs]
+    assert "We'll visit Thursday" in texts and "Internal: check belt tension" not in texts

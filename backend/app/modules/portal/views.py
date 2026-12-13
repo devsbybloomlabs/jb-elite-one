@@ -26,7 +26,7 @@ router = APIRouter()
 
 QUOTE_VISIBLE = ("sent", "accepted", "lost", "expired")  # never drafts or internal approval states
 RFQ_STAGE = {"lead": "Received", "rfq": "Received", "quoted": "Quoted", "won": "Ordered", "lost": "Closed"}
-TICKET_OPEN = ("open", "triaged", "assigned", "in_progress", "on_hold")
+from app.modules.service.common import OPEN_STATUSES as TICKET_OPEN  # noqa: E402  one definition of an open ticket
 
 
 async def _can(user: dict, name: str) -> bool:
@@ -298,6 +298,11 @@ async def _ticket_detail(t: dict) -> dict:
     d["description"] = t.get("description")
     d["raised_by"] = pc.first_name(t.get("created_by"))
     d["events"] = _public_events(t)
+    # P25 (FLOW2-11): the conversation the customer sees: their replies and notes staff shared with them
+    d["messages"] = [{"at": n["at"], "text": n["text"], "from_customer": bool(n.get("from_customer")),
+                      "by": pc.first_name(n.get("by")) if not n.get("from_customer") else (n.get("by") or {}).get("name")}
+                     for n in t.get("notes") or [] if n.get("public") or n.get("from_customer")]
+    d["can_reply"] = t.get("status") in TICKET_OPEN
     d["visits"] = [{"scheduled_start": w.get("scheduled_start"), "status": w.get("status"),
                     "engineer": pc.first_name(w.get("engineer"))}
                    async for w in db.work_orders.find({"ticket_id": t["_id"]}).sort("scheduled_start", -1).limit(10)]
@@ -327,6 +332,34 @@ async def ticket(tid: str, user: dict = Depends(portal_user)):
     if not t:
         raise HTTPException(404, "Ticket not found")
     return await _ticket_detail(t)
+
+
+class ReplyIn(BaseModel):
+    text: str = Field(..., min_length=2, max_length=4000)
+
+
+@router.post("/tickets/{tid}/replies")
+async def reply_ticket(tid: str, body: ReplyIn, user: dict = Depends(portal_user)):
+    """P25 (FLOW2-11): the customer adds to an open ticket; the engineer (or the service managers) are told."""
+    await pc.section(user, "tickets")
+    t = await db.tickets.find_one({"_id": tid, "customer_code": user["customer_code"]})
+    if not t:
+        raise HTTPException(404, "Ticket not found")
+    if t.get("status") not in TICKET_OPEN:
+        raise HTTPException(409, "This ticket is closed. Open a new one if you need more help.")
+    text = body.text.strip()
+    if len(text) < 2:
+        raise HTTPException(400, "Write a message first")
+    n = now()
+    note = {"at": n, "by": {"id": user["_id"], "name": user.get("name")}, "text": text, "from_customer": True}
+    await db.tickets.update_one({"_id": tid}, {"$push": {"notes": note, "events": {"at": n, "by": note["by"], "type": "customer_reply"}},
+                                               "$set": {"updated_at": n}})
+    eng = (t.get("assigned_to") or {}).get("id")
+    await notify(title=f"Customer replied on {t.get('number')}", body=text[:200], user_ids=[eng] if eng else None,
+                 roles=None if eng else ["service_manager"], link=f"/service/tickets/{tid}", entity="ticket", entity_id=tid)
+    from app.core import audit
+    await audit.log(user, "ticket.customer_reply", "ticket", tid, company_id=t.get("company_id"))
+    return await _ticket_detail(await db.tickets.find_one({"_id": tid}))
 
 
 class TicketIn(BaseModel):

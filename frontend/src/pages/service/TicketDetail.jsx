@@ -225,18 +225,22 @@ function EditTicket({ open, onOpenChange, t, onDone }) {
 
 function Notes({ t, reload, canWrite }) {
   const [text, setText] = useState("");
+  const [share, setShare] = useState(false);  // P25 (FLOW2-11): the customer sees shared notes in the portal
   const [run, busy] = useAction();
   const add = async () => {
-    const r = await run("note", () => api.post(`/service/tickets/${t.id}/notes`, { text }), "Note added");
-    if (r) { setText(""); reload(); }
+    const r = await run("note", () => api.post(`/service/tickets/${t.id}/notes`, { text, public: share }), share ? "Reply shared with the customer" : "Note added");
+    if (r) { setText(""); setShare(false); reload(); }
   };
   const notes = [...(t.notes || [])].reverse();
   return (
     <Card title="Notes">
       {canWrite && (
         <form onSubmit={(e) => { e.preventDefault(); add(); }} className="mb-4 space-y-2">
-          <TextArea label="Add a note" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Update for the team or the customer record" />
-          <Button type="submit" variant="ghost" disabled={text.trim().length < 2} busy={busy === "note"}>Add note</Button>
+          <TextArea label="Add a note" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Update for the team, or a reply to the customer" />
+          <label className="flex items-center gap-2 text-sm text-white/75">
+            <input type="checkbox" className="accent-jb" checked={share} onChange={(e) => setShare(e.target.checked)} /> Share with the customer in the portal
+          </label>
+          <Button type="submit" variant="ghost" disabled={text.trim().length < 2} busy={busy === "note"}>{share ? "Send reply" : "Add note"}</Button>
         </form>
       )}
       {!notes.length && <p className="text-sm text-white/55">No notes yet.</p>}
@@ -244,7 +248,7 @@ function Notes({ t, reload, canWrite }) {
         {notes.map((n, i) => (
           <li key={`${n.at}-${i}`} className="rounded-xl bg-ink-900 p-3">
             <p className="whitespace-pre-wrap text-white/85">{n.text}</p>
-            <p className="mt-1 text-xs text-white/55">{n.by?.name} · {fmtDateTime(n.at)}</p>
+            <p className="mt-1 text-xs text-white/55">{n.by?.name}{n.from_customer ? " (customer)" : n.public ? " · shared with the customer" : ""} · {fmtDateTime(n.at)}</p>
           </li>
         ))}
       </ul>

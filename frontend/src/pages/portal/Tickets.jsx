@@ -85,9 +85,49 @@ function NewTicket() {
   );
 }
 
+/** P25 (FLOW2-11): the customer and the service team write back and forth on an open ticket. */
+function Conversation({ t, onSent }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await portalApi.post(`/tickets/${t.id}/replies`, { text });
+      setText("");
+      toast.success("Sent to the service team");
+      onSent();
+    } catch (err) {
+      toast.error(errorText(err));  // the text stays in the box so nothing is lost
+    } finally {
+      setBusy(false);
+    }
+  };
+  const msgs = t.messages || [];
+  return (
+    <Panel title="Messages">
+      {!msgs.length && <p className="text-sm text-white/60">No messages yet.{t.can_reply ? " Add details or ask a question below." : ""}</p>}
+      <ul className="space-y-3">
+        {msgs.map((m, i) => (
+          <li key={i} className={`rounded-xl p-3 text-sm ${m.from_customer ? "bg-jb/10" : "bg-ink-900"}`}>
+            <p className="whitespace-pre-wrap text-white/90">{m.text}</p>
+            <p className="mt-1 text-xs text-white/60">{m.from_customer ? m.by || "You" : `${m.by || "JB Elite"} (JB Elite service)`} · {fmtDateTime(m.at)}</p>
+          </li>
+        ))}
+      </ul>
+      {t.can_reply ? (
+        <form onSubmit={send} className="mt-4 space-y-2">
+          <TextArea label="Your message" rows={3} required value={text} onChange={(e) => setText(e.target.value)} placeholder="Add details, photos you can describe, or ask a question" />
+          <Button type="submit" busy={busy} disabled={text.trim().length < 2} className="w-full sm:w-auto">Send</Button>
+        </form>
+      ) : <p className="mt-3 text-xs text-white/55">This ticket is closed. Raise a new ticket if you need more help.</p>}
+    </Panel>
+  );
+}
+
 function TicketDetail() {
   const { id } = useParams();
-  const { data: t, error } = usePortalApi(`/tickets/${id}`);
+  const { data: t, error, reload } = usePortalApi(`/tickets/${id}`);
   if (error) return <><BackLink to="/portal/tickets">Back to tickets</BackLink><Alert>{error}</Alert></>;
   if (!t) return null;
   const due = t.sla?.resolution_due_at;
@@ -115,6 +155,7 @@ function TicketDetail() {
             </ul>
           </Panel>
         )}
+        <Conversation t={t} onSent={reload} />
         <Panel title="Updates">
           <ol className="space-y-2 border-l border-white/15 pl-4">
             {t.events.map((e, i) => (

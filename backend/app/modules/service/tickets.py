@@ -387,6 +387,7 @@ async def set_status(tid: str, body: StatusIn, user: dict = Depends(require("ser
 
 class NoteIn(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
+    public: bool = False  # P25 (FLOW2-11): shared with the customer in the portal
 
     @field_validator("text", mode="before")
     @classmethod
@@ -398,7 +399,7 @@ class NoteIn(BaseModel):
 async def add_note(tid: str, body: NoteIn, user: dict = Depends(require("service", "edit"))):
     t = await common.get_ticket(tid, user)
     n = now()
-    note = {"at": n, "by": actor(user), "text": body.text.strip()}
+    note = {"at": n, "by": actor(user), "text": body.text.strip(), **({"public": True} if body.public else {})}
     await db.tickets.update_one({"_id": tid}, {"$push": {"notes": note, "events": ai.event(user, "note")},
                                                "$set": {"updated_at": n}})
     await db.tickets.update_one({"_id": tid, "first_response_at": None}, {"$set": {"first_response_at": n}})
