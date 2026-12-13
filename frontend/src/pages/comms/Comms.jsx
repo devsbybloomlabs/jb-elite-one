@@ -10,7 +10,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import Tasks from "./Tasks";
-import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
+import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction, useConfirm } from "@/components/biz";
 import FilterChips from "@/components/ui/FilterChips";
 
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
@@ -196,6 +196,7 @@ function MessageDetail() {
   const [cat, setCat] = useState("");
   const [to, setTo] = useState("");
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   if (error) return <Alert>{error}</Alert>;
   if (!m) return null;
   const recat = () => run("c", () => api.post(`/comms/messages/${id}/recategorize`, { category: cat }), "Re-sorted and routed").then((r) => r && (setCat(""), reload()));
@@ -205,11 +206,12 @@ function MessageDetail() {
   const s = m.sender || {};
   return (
     <>
+      {confirmUi}
       <PageHeader title={m.subject || "(no subject)"}
         sub={<>From {m.from_name ? `${m.from_name} <${m.from_email}>` : m.from_email} · {fmtDateTime(m.received_at)}{m.channel !== "email" ? ` · via ${m.channel}` : ""}</>}
         actions={<>
           <Link to="/comms"><Button variant="ghost">Back to inbox</Button></Link>
-          {can("comms", "edit") && m.status !== "closed" && <Button variant="ghost" onClick={close} busy={busy === "x"}>Mark as closed</Button>}
+          {can("comms", "edit") && m.status !== "closed" && <Button variant="ghost" onClick={() => ask({ title: "Close this message?", text: "It leaves the open inbox. You can still find it under Closed.", action: "Close it", keep: "Keep it open" }, close)} busy={busy === "x"}>Mark as closed</Button>}
         </>} />
       {m.injection_flags?.length > 0 && (
         <Alert kind="warning">Possible instructions hidden in this message ({m.injection_flags.join("; ")}). The AI did not act on it; a person decides.</Alert>

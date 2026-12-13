@@ -81,7 +81,7 @@ export default function PortalAccessCard({ customer }) {
                               onClick={() => act(`a${r.id}`, () => api.post(`/portal/admin/requests/${r.id}/approve`, { portal_role: roleFor[r.id] }),
                                 `Approved. Invite sent to ${r.email}`)}>Approve</Button>
                       <Button variant="ghost" disabled={!!busy}
-                              onClick={() => act(`r${r.id}`, () => api.post(`/portal/admin/requests/${r.id}/reject`, {}), "Request declined")}>Decline</Button>
+                              onClick={() => ask({ title: `Decline ${r.name}?`, text: "Nothing is sent to them. They can ask for access again.", action: "Decline", keep: "Keep it pending" }, () => act(`r${r.id}`, () => api.post(`/portal/admin/requests/${r.id}/reject`, {}), "Request declined"))}>Decline</Button>
                     </div>
                   </>
                 )}

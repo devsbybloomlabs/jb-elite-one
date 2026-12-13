@@ -11,11 +11,13 @@ import { api, errorText } from "@/lib/api";
 import { Button } from "@/components/ui";
 import { msErrorText } from "@/lib/msErrors";
 import MicrosoftLogo from "@/components/ui/MicrosoftLogo";
+import { useConfirm } from "@/components/biz";
 import { Row, Section, Toggle } from "./kit";
 
 export default function MicrosoftSettings() {
   const [me, setMe] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirmUi, ask] = useConfirm();
   const load = useCallback(() => api.get("/m365/me").then((r) => setMe(r.data)).catch(() => setMe(false)), []);
 
   useEffect(() => {
@@ -51,11 +53,12 @@ export default function MicrosoftSettings() {
 
   return (
     <div data-testid="ms-settings">
+      {confirmUi}
       <Section title="Linked Microsoft account">
         <Row icon={MicrosoftLogo} title={me.linked ? "Linked" : "Not linked"} tone={me.linked ? "good" : undefined}
              value={me.linked ? me.upn : "Link it once to sign in with Microsoft and use the Teams app."}
              action={me.linked
-               ? <Button variant="ghost" disabled={busy} onClick={unlink}>Unlink</Button>
+               ? <Button variant="ghost" disabled={busy} onClick={() => ask({ title: "Unlink your Microsoft account?", text: "Calendar sync, sending as you and Teams briefs stop until you link it again. Signing in with Microsoft stops working too.", action: "Unlink", keep: "Keep it linked" }, unlink)}>Unlink</Button>
                : <Button disabled={busy} onClick={start} data-testid="ms-link">Link Microsoft</Button>} />
         {me.linked && me.features?.calendar && (
           <Toggle icon={CalendarDays} label="Outlook calendar" checked={me.calendar_sync} onChange={(v) => set({ calendar_sync: v })}

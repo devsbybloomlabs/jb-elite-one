@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import SearchPicker from "@/components/SearchPicker";
-import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
+import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction, useConfirm } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { SkeletonCards } from "@/components/ui/Skeleton";
 
@@ -121,6 +121,7 @@ function Bubble({ m }) {
 function LinkContact({ conv, onOpenChange, onDone }) {
   const [picked, setPicked] = useState(null);
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const contact = picked?.id || "";
   const submit = async () => {
     if (await run("l", () => api.post(`/support/conversations/${conv.id}/link-contact`, { contact_id: contact }), "Sender verified")) { onOpenChange(false); onDone(); }
@@ -141,9 +142,10 @@ function LinkContact({ conv, onOpenChange, onDone }) {
       {picked?.teams_linked && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
           <span className="min-w-0 flex-1">{picked.name} is already linked to a Teams account. Unlink it first to link this sender instead.</span>
-          <Button type="button" variant="ghost" busy={busy === "u"} onClick={unlink}>Unlink Teams account</Button>
+          <Button type="button" variant="ghost" busy={busy === "u"} onClick={() => ask({ title: `Unlink ${picked.name} from Teams?`, text: "The AI will stop recognising them by their Teams account until a sender is verified again.", action: "Unlink", keep: "Keep it linked" }, unlink)}>Unlink Teams account</Button>
         </div>
       )}
+      {confirmUi}
     </FormDialog>
   );
 }

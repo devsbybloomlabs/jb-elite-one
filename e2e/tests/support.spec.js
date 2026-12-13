@@ -52,6 +52,7 @@ test.describe("Teams support agent", () => {
     await page.getByRole("option", { name: new RegExp(`${con.name}.*linked to a Teams account`) }).click();
     await expect(dlg.getByText(/already linked to a Teams account. Unlink it first/)).toBeVisible();
     await dlg.getByRole("button", { name: "Unlink Teams account" }).click();
+    await page.getByRole("dialog").last().getByRole("button", { name: "Unlink", exact: true }).click();  // UI4-7: asks first
     await expect(page.getByText(`${con.name} unlinked from their Teams account`)).toBeVisible();
     await dlg.getByRole("button", { name: "Verify and link" }).click();
     await expect(page.getByText(/^Verified client:/).locator('a[href$="/sales/customers/CUS-0003"]')).toBeVisible();  // the customer shows by name, linked
