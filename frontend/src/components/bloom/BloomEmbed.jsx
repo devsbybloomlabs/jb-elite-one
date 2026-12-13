@@ -1,13 +1,14 @@
-// MKT-03: BloomEngage / BloomConnect opened inside JB Elite. Generalises ConnectModal's iframe handling (skeleton while
+// MKT-03: BloomEngage / BloomConnect opened inside JB Elite. Generalises the old Connect modal's iframe handling (skeleton while
 // loading, timeout to an error state with Retry, always an "Open in new tab" escape) as an inline panel.
 // PLT-11: every Bloom view carries the "Powered by Bloom DevLabs" line.
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
-import { CONNECT_ORIGIN } from "@/components/connect/ConnectModal";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useRuntime } from "@/lib/runtimeConfig";
 
+// Connect's real app. The embed may load from a framing-friendly origin saved in Control Room > Integrations (P26A).
+export const CONNECT_ORIGIN = "https://app.connect.bybloomlabs.com";
 export const ENGAGE_ORIGIN = "https://app.engage.bybloomlabs.com";
 const trim = (u) => (u || "").replace(/\/$/, "");
 

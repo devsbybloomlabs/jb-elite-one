@@ -9,6 +9,7 @@ import QuoteBuilder from "./QuoteBuilder";
 import QuoteDetail from "./QuoteDetail";
 import QuotePrint from "./QuotePrint";
 import EquipmentDue from "./EquipmentDue";
+import Connect from "./Connect";
 
 export default function Sales() {
   return (
@@ -18,6 +19,7 @@ export default function Sales() {
         { to: "/sales/quotations", label: "Quotations" },
         { to: "/sales/customers", label: "Customers" },
         { to: "/sales/equipment", label: "Equipment due" },
+        { to: "/sales/connect", label: "Connect" },
       ]} />
       <Routes>
         <Route index element={<Pipeline />} />
@@ -29,6 +31,9 @@ export default function Sales() {
         <Route path="quotations/:id/print" element={<QuotePrint />} />
         <Route path="quotations/:id" element={<QuoteDetail />} />
         <Route path="equipment" element={<EquipmentDue />} />
+        <Route path="connect" element={<Connect />} />
+        <Route path="connect/:section" element={<Connect />} />
+        <Route path="connect/:section/:id" element={<Connect />} />
         {/* old addresses with saved links */}
         <Route path="pipeline" element={<Moved to="/sales" />} />
         <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}

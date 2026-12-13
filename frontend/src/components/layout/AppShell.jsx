@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePresenceHeartbeat } from "@/lib/presence";
 import ClockButton from "@/components/attendance/ClockButton";
 import { ClockProvider } from "@/lib/clock";
 import OfflineBar from "@/components/layout/OfflineBar";
 import { TourProvider } from "@/lib/tour";
 import { useTheme } from "@/lib/theme";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { KeyRound, Search } from "lucide-react";
-import ConnectModal from "@/components/connect/ConnectModal";
+import { fromLegacy } from "@/components/bloom/connectPaths";
 import Breadcrumb from "@/components/layout/Breadcrumb";
 import AceLauncher from "@/components/layout/AceLauncher";
 import CommandPalette, { openSearch } from "@/components/layout/CommandPalette";
@@ -42,6 +42,7 @@ function Shell() {
   const { user, modules } = useAuth();
   const [drawer, setDrawer] = useState(false);
   const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
   const sections = useMemo(() => buildSections(modules), [modules]);
   const navState = useSidebarState(sections, pathname, modules);
   const { collapsed, setCollapsed } = navState;
@@ -60,25 +61,12 @@ function Shell() {
   // Content enters when the module changes (first path segment), never on sub-tab switches.
   const contentRef = useRouteEnter(pathname.split("/")[1] || "");
 
-  // Connect modal state lives in the URL hash (#connect=/contacts) so it survives refresh.
-  const readHash = () => window.location.hash.match(/^#connect=(\/[a-z]*)/)?.[1] ?? null;
-  const [connectPath, setConnectPath] = useState(readHash);
-  const openConnect = useCallback((p) => { window.location.hash = `connect=${p}`; }, []);
-  // Memoised so sidebar toggles, the palette and the badge polling re-render the shell without re-rendering the page
-  // (Outlet reads the route from context itself, so navigation still updates it).
-  const outletCtx = useMemo(() => ({ openConnect }), [openConnect]);
-  const outlet = useMemo(() => <Outlet context={outletCtx} />, [outletCtx]);
-
-  const closeConnect = useCallback(() => {
-    window.history.pushState(null, "", window.location.pathname + window.location.search);
-    setConnectPath(null);
-  }, []);
-  useEffect(() => { setConnectPath(readHash()); }, [hash]);  // search results navigate to /sales#connect=...
+  // P26A: Bloom Connect is the page /sales/connect now. Old links (#connect=/contacts) are forwarded to it.
   useEffect(() => {
-    const onHash = () => setConnectPath(readHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+    const m = hash.match(/^#connect=(\/[a-z]*)/);
+    if (m) { window.history.replaceState(null, "", window.location.pathname + window.location.search); navigate(fromLegacy(m[1]), { replace: true }); }
+  }, [hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  const outlet = useMemo(() => <Outlet />, []);
 
   // BugSmash review widget (staff only; no-op unless enabled). Its floating button is hidden; the
   // sidebar's "Report a bug" opens a short form that can send the report or start pinning on the page.
@@ -144,7 +132,6 @@ function Shell() {
       <MeHost onReportBug={reportBug} />
       <OnboardingHost />{/* P21 G: first-login onboarding, and its replay */}
       <StepUpHost />{/* P22: "Confirm it's you" (passkey or password) before a clock or adding a passkey */}
-      {connectPath && <ConnectModal path={connectPath} onClose={closeConnect} />}
       {reportBug && <ReportBugDialog open={reportOpen} onOpenChange={setReportOpen} user={user} />}
     </div>
   );

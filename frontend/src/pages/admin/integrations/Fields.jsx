@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Activity, CheckCircle2, CircleAlert, CircleDashed, Eye, EyeOff, KeyRound, Loader2, Save, Wand2 } from "lucide-react";
+import { Activity, CheckCircle2, CircleAlert, CircleDashed, Eye, EyeOff, KeyRound, Loader2, Save, Wand2, Webhook } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -228,6 +228,23 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
     }
   };
 
+  // P26B: Bloom Connect creates its webhook subscription for us and keeps the signing secret
+  const [registering, setRegistering] = useState(false);
+  const registerHook = async () => {
+    setRegistering(true);
+    try {
+      const { data } = await api.post("/connect/webhook/register");
+      const st = await api.get(`/admin/integrations/${it.key}`);
+      onStatus(st.data);
+      setResult(null);
+      toast.success("Webhook registered", { description: `Connect now sends events to ${data.url}. Press Test to check it.` });
+    } catch (e) {
+      toast.error("Could not register the webhook", { description: errorText(e) });
+    } finally {
+      setRegistering(false);
+    }
+  };
+
   const modeField = it.fields.find((f) => f.kind === "choice" && !f.readonly);
   const modeNow = modeField && (draft[modeField.name] ?? (modeField.value || modeField.default));
   const goLive = modeField?.choices[modeField.choices.length - 1];
@@ -253,6 +270,11 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
         {it.key === "web_push" && (
           <Button variant="ghost" onClick={generateKeys} disabled={generating} data-testid="generate-vapid">
             {generating ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}{it.fields.some((f) => f.set) ? "Generate new keys" : "Generate keys"}
+          </Button>
+        )}
+        {it.key === "bloom_connect_api" && (
+          <Button variant="ghost" onClick={registerHook} disabled={registering} data-testid="register-connect-webhook">
+            {registering ? <Loader2 size={16} className="animate-spin" /> : <Webhook size={16} />}Register webhook
           </Button>
         )}
         {!it.frontend_env?.length && (

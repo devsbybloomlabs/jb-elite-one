@@ -1,23 +1,23 @@
 /**
  * Bloom Connect and Bloom Engage, opened from the Sales module (P17A; they used to sit at the bottom of the sidebar).
- * Two buttons for the Deal Room header. Connect opens the existing full-screen Connect window (AppShell watches the
- * `#connect=` hash); Engage opens the existing BloomEmbed in a modal. Search sends people here with `?bloom=connect` or
- * `?bloom=engage`, which opens the same thing and tidies the address.
+ * Two buttons for the Deal Room header. Connect goes to its own page, /sales/connect (P26A; AppShell also forwards the old
+ * `#connect=` links); Engage opens the existing BloomEmbed in a modal. Old links with `?bloom=connect` go to the Connect
+ * page, `?bloom=engage` opens the Engage modal and tidies the address.
  */
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Megaphone, MessageSquare, X } from "lucide-react";
 import BloomEmbed from "@/components/bloom/BloomEmbed";
+import { connectRoute } from "@/components/bloom/connectPaths";
 import { api } from "@/lib/api";
 import { ScrollLock } from "@/lib/scrollLock";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui";
 
-export const openConnect = (path = "/chats") => { window.location.hash = `connect=${path}`; };
-
 export default function BloomLaunchers() {
   const { can } = useAuth();
+  const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [engage, setEngage] = useState(false);
   const [poweredBy, setPoweredBy] = useState();
@@ -27,12 +27,12 @@ export default function BloomLaunchers() {
   useEffect(() => {
     const want = params.get("bloom");
     if (!want) return;
-    if (want === "connect" && showConnect) openConnect();
+    if (want === "connect" && showConnect) { nav(connectRoute("chats"), { replace: true }); return; }
     if (want === "engage" && showEngage) setEngage(true);
     const next = new URLSearchParams(params);
     next.delete("bloom");
     setParams(next, { replace: true });
-  }, [params, setParams, showConnect, showEngage]);
+  }, [params, setParams, showConnect, showEngage, nav]);
 
   useEffect(() => {
     if (!engage || poweredBy) return;
@@ -42,7 +42,7 @@ export default function BloomLaunchers() {
   if (!showConnect && !showEngage) return null;
   return (
     <>
-      {showConnect && <Button variant="ghost" data-testid="bloom-connect-open" title="Bloom Connect: chats, contacts, deals and tasks" onClick={() => openConnect()}><MessageSquare size={15} /> Bloom Connect</Button>}
+      {showConnect && <Button variant="ghost" data-testid="bloom-connect-open" title="Bloom Connect: chats, contacts, deals and tasks" onClick={() => nav(connectRoute("chats"))}><MessageSquare size={15} /> Bloom Connect</Button>}
       {showEngage && <Button variant="ghost" data-testid="bloom-engage-open" title="Bloom Engage: outbound campaigns" onClick={() => setEngage(true)}><Megaphone size={15} /> Bloom Engage</Button>}
       <Dialog.Root open={engage} onOpenChange={setEngage}>
         <Dialog.Portal>

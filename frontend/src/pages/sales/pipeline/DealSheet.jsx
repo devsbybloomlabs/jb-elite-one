@@ -13,6 +13,8 @@ import { Button, Input } from "@/components/ui";
 import NativeSelect from "@/components/ui/NativeSelect";
 import { isClosedStage } from "../deals";
 import { useMedia } from "@/lib/useMedia";
+import { useApi } from "@/lib/useApi";
+import { connectRoute } from "@/components/bloom/connectPaths";
 
 const useWide = () => useMedia("(min-width: 768px)");
 
@@ -111,6 +113,18 @@ function DealUpdate({ deal, stages, onSaved }) {
         <Button type="submit" busy={busy} disabled={nothing} className="ml-auto" data-testid="deal-save-update">Save update</Button>
       </div>
     </form>
+  );
+}
+
+/** P26A: "Open in Connect" lands on the customer's chat when it is linked, else on Connect's deals board. */
+function ConnectLink({ dealId, onClose }) {
+  const { data } = useApi(`/connect/opportunities/${dealId}/link`);
+  if (!data) return null;
+  return (
+    <Link to={data.connect_contact_id ? connectRoute("chats", data.connect_contact_id) : connectRoute("deals")} onClick={onClose}
+          className="inline-flex items-center gap-1 text-white/60 hover:text-white" data-testid="deal-open-in-connect">
+      Open in Connect <ArrowUpRight size={13} />
+    </Link>
   );
 }
 
@@ -288,6 +302,7 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, canEd
 
                 <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[14px]">
                   <Link to={`/sales/customers/${deal.customer_code}`} onClick={onClose} className="text-jb-soft underline-offset-2 hover:underline">View {deal.customer_name}</Link>
+                  <ConnectLink dealId={deal.id} onClose={onClose} />
                   {canIntel && (
                     <Link to={`/intel/deals?opp=${deal.id}`} onClick={onClose} className="inline-flex items-center gap-1 text-white/60 hover:text-white">Deal analysis <ArrowUpRight size={13} /></Link>
                   )}
