@@ -25,14 +25,14 @@ test.describe("HR and payroll", () => {
     const hr = await apiAs(request, "usr_fin");
     const emp = (await hr.get("/hr/employees?q=Arnel")).body.items[0];
     await loginAs(page, request, "usr_ceo", `/hr/employees/${emp.id}`);
-    await expect(page.getByText("Masked. Only HR can see the full values.")).toBeVisible();
+    await expect(page.getByText("Masked. Only People Hub (HR) can see the full values.")).toBeVisible();
   });
 
   test("HR-01 finance sees bank details for payment but government IDs stay masked", async ({ page, request }) => {
     const fin = await apiAs(request, "usr_fin");
     const emp = (await fin.get("/hr/employees?q=Arnel")).body.items[0];
     await loginAs(page, request, "usr_fin", `/hr/employees/${emp.id}`);
-    await expect(page.getByText("Bank details shown for salary payment. Government IDs are masked; only HR can see them in full.")).toBeVisible();
+    await expect(page.getByText("Bank details shown for salary payment. Government IDs are masked; only People Hub (HR) can see them in full.")).toBeVisible();
   });
 
   test("HR-03 HR-04 off-cycle payroll run for chosen employees, cancelled with a reason", async ({ page, request }) => {

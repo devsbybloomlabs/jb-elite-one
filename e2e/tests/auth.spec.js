@@ -12,7 +12,7 @@ test.describe("PLT-08 sign-in and security", () => {
   test("demo sign-in buttons sign in and sign out", async ({ page }) => {
     await page.goto("/login");
     await page.getByRole("button", { name: /^CEO/ }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(/\/dashboard$/);  // P24: the CEO lands on Command Deck
     await expect(page.getByTestId("sidebar-profile")).toContainText("J. Briones Jr.");
     await page.getByTestId("sidebar-profile").click();       // one Me sheet holds sign out
     await page.getByTestId("me-sign-out").click();
