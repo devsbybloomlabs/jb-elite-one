@@ -65,7 +65,7 @@ async def raise_request(*, company_id: str, lines: list[dict], source: str, by: 
     await notify(title=f"Purchase request {doc['number']} ({source.replace('_', ' ')})", body=skus,
                  tier="urgent" if source == "sales_order" else "standard",
                  roles=["purchasing_manager", "purchasing_officer"], link=f"/purchasing/requests/{doc['_id']}",
-                 entity="purchase_request", entity_id=doc["_id"])
+                 entity="purchase_request", entity_id=doc["_id"], company_id=company_id)
     return doc
 
 
@@ -128,6 +128,7 @@ async def apply_supplier_update(po: dict, body: SupplierUpdateIn, user: dict) ->
         if body.committed_date and entry["committed_date"] > entry["old_committed_date"]:
             await notify(title=f"Supplier pushed {po['number']} to {entry['committed_date']}",
                          body=body.note, tier="urgent", roles=["logistics_manager", "sales_manager"],
-                         link=f"/logistics/orders/{so_id}", entity="sales_order", entity_id=so_id)
+                         link=f"/logistics/orders/{so_id}", entity="sales_order", entity_id=so_id,
+                         company_id=po["company_id"])
     await audit.log(user, "purchase_order.supplier_update", "purchase_order", pid, after=entry, company_id=po["company_id"])
     return await db.purchase_orders.find_one({"_id": pid})

@@ -26,13 +26,19 @@ async def _push_entities() -> list[str]:
     return list(((rule or {}).get("value") or {}).get("entities") or [])
 
 
-async def resolve(user_ids: list[str] | None = None, roles: list[str] | None = None) -> list[dict]:
+async def resolve(user_ids: list[str] | None = None, roles: list[str] | None = None,
+                  company_id: str | None = None) -> list[dict]:
+    """P28 (FLOW4-3): people named by id always count; people reached through a role count only when they cover
+    `company_id` (their company_ids hold it or "*"), so one business's documents do not ping another's heads."""
     q: dict = {"active": True}
     ors = []
     if user_ids:
         ors.append({"_id": {"$in": user_ids}})
     if roles:
-        ors.append({"role_ids": {"$in": roles}})
+        r = {"role_ids": {"$in": roles}}
+        if company_id:
+            r["company_ids"] = {"$in": [company_id, "*"]}
+        ors.append(r)
     if not ors:
         return []
     q["$or"] = ors
@@ -50,10 +56,11 @@ async def notify(
     entity: str | None = None,
     entity_id: str | None = None,
     channels: list[str] | None = None,
+    company_id: str | None = None,
 ) -> int:
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS}")
-    recipients = await resolve(user_ids, roles)
+    recipients = await resolve(user_ids, roles, company_id)
     chans = list(channels or await _channels(tier))
     if "push" not in chans and entity and entity in await _push_entities():  # MOB-04: these always reach the phone
         chans.append("push")

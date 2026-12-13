@@ -43,6 +43,27 @@ def describe(doc_type: str):
     return wrap
 
 
+ESCALATION_ROLE = "ceo"  # who may decide a step nobody else can reach (matches the matrix's escalate_to_role default)
+
+
+def _step_role_ok(doc: dict, step: dict, roles: list[str]) -> bool:
+    """Whether `roles` may decide this step: its own role, super admin, or (P28, FLOW4-1) the escalation role once the
+    step is overdue (`escalated_at`) or was found to have no holder in the document's company (`no_holder`)."""
+    if step["role"] in roles or "super_admin" in roles:
+        return True
+    return bool(doc.get("escalated_at") or step.get("no_holder")) and (doc.get("escalation_role") or ESCALATION_ROLE) in roles
+
+
+async def has_holder(role: str, company_id: str | None, exclude_user: str | None = None) -> bool:
+    """An active staff member holds `role` and covers `company_id` (a "*" scope covers any)."""
+    q: dict = {"role_ids": role, "active": True, "kind": {"$ne": "customer"}}
+    if company_id:
+        q["company_ids"] = {"$in": [company_id, "*"]}
+    if exclude_user:
+        q["_id"] = {"$ne": exclude_user}
+    return bool(await db.users.count_documents(q, limit=1))
+
+
 async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,
                   currency: str = "PHP", pct: float | None = None, company_id: str | None = None,
                   reason: str | None = None, link: str | None = None, extra_roles: list[str] | None = None,
@@ -55,6 +76,9 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     another holder of the same role decides when there is one); False keeps the chain as the matrix gives it."""
     plan = await chain(doc_type, amount_minor=amount_minor, currency=currency, pct=pct,
                        department=department or requester.get("department"))
+    if not company_id:
+        companies = [c for c in requester.get("company_ids", []) if c != "*"]
+        company_id = companies[0] if companies else None
     for role in extra_roles or []:
         if role and role not in [s["role"] for s in plan["steps"]]:
             plan["steps"].append({"role": role})
@@ -67,9 +91,20 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
                 {"role_ids": r, "active": True, "kind": {"$ne": "customer"}, "_id": {"$ne": requester["_id"]}}, limit=1)}
             own -= others
         plan["steps"] = [s for s in plan["steps"] if s["role"] not in own] or [{"role": "ceo"}]
-    if not company_id:
-        companies = [c for c in requester.get("company_ids", []) if c != "*"]
-        company_id = companies[0] if companies else None
+    # P28 (FLOW4-1): a tier whose role nobody active holds for this company is skipped (the next tier decides) and the
+    # skip is kept on the approval; when no tier is reachable the last one stays, marked `no_holder`, so the CEO can decide.
+    skipped = []
+    if company_id:
+        reachable = []
+        for s in plan["steps"]:
+            if await has_holder(s["role"], company_id, requester["_id"]):
+                reachable.append(s)
+            else:
+                skipped.append(s["role"])
+        if not reachable:
+            reachable = [{**plan["steps"][-1], "no_holder": True}]
+            skipped = skipped[:-1]
+        plan["steps"] = reachable
     t = now()
     steps = [{**s, "status": "pending", "decided_by": None, "decided_at": None, "comment": None} for s in plan["steps"]]
     doc = {
@@ -77,6 +112,7 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
         "currency": currency, "pct": pct, "basis": plan["basis"], "company_id": company_id,
         "requester": {"id": requester["_id"], "name": requester.get("name")}, "reason": reason, "link": link,
         "steps": steps, "current": 0, "status": "pending" if steps else "approved",
+        "skipped_roles": skipped, "escalation_role": ESCALATION_ROLE,
         "created_at": t, "step_started_at": t, "reminded_at": None, "escalated_at": None,
     }
     try:
@@ -88,8 +124,9 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     if steps:
         events.publish("approval", {"id": doc["_id"], "status": "pending", "why": "created"},
                        roles=[steps[0]["role"]], users=[requester["_id"]])
-        await notify(title=f"Approval needed: {title}", body=reason or "", roles=[steps[0]["role"]],
-                     link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
+        await notify(title=f"Approval needed: {title}", body=reason or "",
+                     roles=[steps[0]["role"], *([ESCALATION_ROLE] if steps[0].get("no_holder") else [])],
+                     link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"], company_id=company_id)
     return doc
 
 
@@ -99,7 +136,7 @@ async def waiting_on(user: dict, scope: dict) -> list[dict]:
     roles = user.get("role_ids", [])
     out = []
     async for d in db.approvals.find({"status": "pending", **scope}).sort("created_at", 1):
-        if (d["steps"][d["current"]]["role"] in roles or "super_admin" in roles) and d["requester"]["id"] != user["_id"]:
+        if _step_role_ok(d, d["steps"][d["current"]], roles) and d["requester"]["id"] != user["_id"]:
             out.append(d)
     return out
 
@@ -111,7 +148,7 @@ def can_decide(doc: dict | None, user: dict) -> bool:
         return False
     roles = user.get("role_ids") or []
     step = doc["steps"][doc["current"]]
-    return (step["role"] in roles or "super_admin" in roles) and (doc.get("requester") or {}).get("id") != user["_id"]
+    return _step_role_ok(doc, step, roles) and (doc.get("requester") or {}).get("id") != user["_id"]
 
 
 async def withdraw(doc_id: str, user: dict | None = None, reason: str = "withdrawn") -> int:
@@ -135,7 +172,7 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
     if doc["status"] != "pending":
         raise HTTPException(409, f"Already {doc['status']}")
     step = doc["steps"][doc["current"]]
-    if step["role"] not in user.get("role_ids", []) and "super_admin" not in user.get("role_ids", []):
+    if not _step_role_ok(doc, step, user.get("role_ids", [])):
         role = {"ceo": "the CEO", "hr_officer": "an HR officer"}.get(step["role"], "a " + step["role"].replace("_", " "))
         raise HTTPException(403, f"This step needs {role}")
     if doc["requester"]["id"] == user["_id"]:
@@ -144,6 +181,8 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
         raise HTTPException(400, "Give a reason when rejecting")
     before = {"status": doc["status"], "current": doc["current"]}
     t = now()
+    if step["role"] not in user.get("role_ids", []) and "super_admin" not in user.get("role_ids", []):
+        step["as_escalation"] = True  # decided by the escalation role because the step's own role could not
     step.update(status="approved" if approve else "rejected", decided_by={"id": user["_id"], "name": user.get("name")},
                 decided_at=t, comment=comment)
     if not approve:
@@ -166,7 +205,7 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
     if doc["status"] == "pending":
         nxt = doc["steps"][doc["current"]]["role"]
         await notify(title=f"Approval needed: {doc['title']}", roles=[nxt], link=f"/approvals/{approval_id}",
-                     entity="approval", entity_id=approval_id)
+                     entity="approval", entity_id=approval_id, company_id=doc.get("company_id"))
     else:
         await notify(title=f"{doc['title']} was {doc['status']}", body=comment or "", user_ids=[doc["requester"]["id"]],
                      link=f"/approvals/{approval_id}", entity="approval", entity_id=approval_id)
@@ -182,16 +221,26 @@ async def sweep() -> dict:
     reminded = escalated = 0
     async for doc in db.approvals.find({"status": "pending"}):
         role = doc["steps"][doc["current"]]["role"]
+        if not doc["steps"][doc["current"]].get("no_holder") and doc.get("company_id") and not await has_holder(
+                role, doc["company_id"], doc["requester"]["id"]):
+            await db.approvals.update_one({"_id": doc["_id"], "status": "pending", "current": doc["current"]},
+                                          {"$set": {f"steps.{doc['current']}.no_holder": True,
+                                                    "escalation_role": ESCALATION_ROLE}})
+            await notify(title=f"No approver: {doc['title']}", tier="urgent", roles=[ESCALATION_ROLE],
+                         body=f"Nobody holds {role.replace('_', ' ')} for this company; you can decide it",
+                         link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
+            doc["steps"][doc["current"]]["no_holder"] = True
         age = t - doc["step_started_at"]
         if age >= timedelta(hours=cfg["escalate_after_hours"]) and not doc.get("escalated_at"):
             await notify(title=f"Overdue approval: {doc['title']}", tier="urgent", roles=[cfg["escalate_to_role"]],
                          body=f"Waiting on {role.replace('_', ' ')} for {int(age.total_seconds() // 3600)}h",
                          link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
-            await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"escalated_at": t}})
+            await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"escalated_at": t, "escalation_role": cfg["escalate_to_role"]}})
             escalated += 1
         elif age >= timedelta(hours=cfg["remind_after_hours"]) and not doc.get("reminded_at"):
             await notify(title=f"Reminder: approval waiting: {doc['title']}", roles=[role],
-                         link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"])
+                         link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"],
+                         company_id=doc.get("company_id"))
             await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"reminded_at": t}})
             reminded += 1
     return {"reminded": reminded, "escalated": escalated}
