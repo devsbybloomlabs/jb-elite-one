@@ -123,3 +123,39 @@ JB Elite's advantages: ERP depth (RFQ to delivery, finance ledger, payroll), AI 
 - Homepage: https://squadzip.com (images in `images/site/`, converted from WebP to PNG).
 - Google Play: https://play.google.com/store/apps/details?id=com.digitalspaceexplorer.squadzip (`images/play-store/`: app icon plus 3 screenshots).
 - Explainer: https://www.youtube.com/watch?v=qPz5V_qVShI (transcript in `transcript.md`; 22 selected frames in `images/video/`, named `NN-t<seconds>s-<content>.png`). Fetched with Apify `starvibe/youtube-video-transcript` (transcript) and `streamers/youtube-video-downloader` (video, frames cut locally with ffmpeg).
+
+## 7. Online research 2026-12-13
+
+Public material found beyond sections 1 to 6. No account or live app was used. Squadzip publishes no help center or how-to pages, so screen layouts below that are not in the earlier frames come from changelogs and press text and are marked **inferred** where the source gives no layout. Screenshots in `images/online/android-0..2.png` (from the soft112 Android listing) repeat the Play Store set: View Story (service activity report), the `#Meeting` ziptag page and the analytics tablet view.
+
+Sources: App Store listing https://apps.apple.com/us/app/squadzip/id1190063387 (version history 19.0.2 to 20.2.6); Android listing https://squadzip.soft112.com/ (changelog 15.0.5 to 20.2.12); Inquirer, "Customer relationship management goes high tech" https://business.inquirer.net/265481/customer-relationship-management-goes-high-tech; Plug and Play APAC, "Using Squadzip to Better Implement Strategy" https://www.plugandplayapac.com/post/using-squadzip-to-better-implement-strategy; Squadzip LinkedIn playbook "The Sales x Activity Matrix"; Manila Standard (403, not readable); Kickstart Ventures and Dealroom profiles (company facts only).
+
+### 7.1 Version history facts (what the product added, in order)
+- 15.0.5 (2023): redesign; template search; **recently used templates**; recent searches; auto-deletion of offline items and drafts; upgraded camera; story box; post earmarking; **itinerary creation**; bookmarking of ziptags.
+- 18.0.0 (Dec 2024): **Report Grid** (reports as a table).
+- 19.0.0 (Apr 2025): **attendance photo now required**.
+- 19.2.0 (Oct 2025): image editing options; continuous photo scrolling from post to comments.
+- 20.0.0 (Dec 2025): **cloud backup for offline posts**.
+- 20.1.0 (Apr 2026): **Required Remarks**, **Auto-Approve Target Ziptag Fields**, **Quicktags in comments**.
+- Traditional Chinese (Taiwan) localization (19.1.0).
+
+### 7.2 Screens, layout, fields, buttons
+- **Home (mobile):** tiles (Unfinished Tasks, deals not updated, Expenses for approval), clock card (Clock-In / Clock-Out, last clock-out, last location with accuracy, View Attendance Log), itinerary progress "n/N Itineraries Completed Today", then the composer "What's happening?" with quick links **Templates, Task, Event, Expense Report, Attendance**, a **Filter Feed** pill and the feed. Bottom or top nav: Search, Notifications, Squads, More. Search opens with recent searches (15.0.5).
+- **Story card:** avatar, name (role - department), "wrote a story", lock icon (visibility), timestamp, "Near <address> (accuracy: Nm)", "Tagged: <person> and N others", "via Android/iOS"; ziptag header chip, a checked-option list, key-value fields, Remarks block, "Tagging:" list of people; a caret menu on the header; likes, comments below. **Quicktags** in comments (type to tag in a reply).
+- **Composer:** title is the template or post type; toolbar Documents, Photos, Tag User, Ink, Events/Tasks; "Preview Location"; visibility dropdown; Story/Post button; template picker has search and a "recently used" list. Required fields (including Remarks, when the admin marks it so) block posting.
+- **Attendance:** type Attendance; photo required (selfie); location resolved first ("Updating your location"); optional message; visibility. After posting the feed shows the "Clocked-In" post.
+- **Itinerary:** a day plan the user creates ahead (visits, meetings, calls); items are checkable, progress counted on Home, an event has a "View Event" button; managers compare planned itineraries with actual activity (LinkedIn playbook "Monitoring sheet export").
+- **Ziptag page:** header (icon by type, name, created at, created by, posts and comments counts, bookmark and gear), tabs Posts and User Dash, composer and quick links, Filter Feed. Types: Person, Company, Product, Group, Deal (Opportunity or Project), Event, Regular. Tagging a person makes that person's page. Bookmarked ziptags are a user shortcut list.
+- **Pipeline:** Kanban per stage, Won / Lost / Active strip, pass-through rate per stage, stale highlight, a **reason for loss** prompt when a deal is marked lost (40% pricing in the example), targets entered per individual and rolled up to team and organization.
+- **Team and manager views:** team dashboards of key activities, individual user profile pages with a User Dash, **Ranking dashboard** (points per key activity, higher value for proposals and orders than visits), leaderboard podium, loss reports by team or person, the **Sales x Activity Matrix** (target achievement vs activity points; four groups: Underutilized, Ineffective Hard Workers, Quota Achievers, Low Effort High Achievers), a monitoring sheet export (planned vs actual), an XLS export, managers see where reps are.
+- **Report Grid (18.0):** the reports of one template as a table, one row per post (inferred).
+- **Notifications:** bell with tagged-in, comment and mention items (inferred; the web app has the bell in the dark top bar).
+- **Profile:** user page like a ziptag (name, role, department, posts, User Dash); settings from the More tab (inferred).
+
+### 7.3 Flows step by step
+1. **Start of day:** open Home, see tiles and "0/N Itineraries Completed". Create today's itinerary if empty (itinerary creation, 15.0.5), then tap Clock-In. Photo is required (19.0), the app waits for the location ("Updating your location"), the person adds an optional message and posts; the feed gets a Clocked-In story.
+2. **Doing a visit:** tick the itinerary item; tap Templates (recent ones first, or search), pick e.g. `#Sales_Activity`; fill the checkboxes (Touchpoint Type), company ziptag, contact person ziptag, progress, remarks (required when marked), add photos and tag users; Post. Offline: an orange banner says posting still works; the post is backed up to the cloud (20.0) and sent later; drafts and sent offline items auto-delete.
+3. **Feed and stories:** everyone with access sees the story; people like and comment, with quicktags in comments; tapping any blue ziptag opens its page with every related story and a User Dash.
+4. **Tasks:** Task quick link opens a create form (status Not Started, optional start and due date, company ziptag, assignee tags); the task shows as a post, assignee updates its status; Unfinished Tasks screen with the Task Score Card.
+5. **Pipeline:** open or create an opportunity ziptag (deal), move it through stages, when marked lost choose a reason; the pass-through rate and loss report update.
+6. **End of day / manager review:** clock out (photo, location), managers open the team dashboard, ranking and matrix, compare plan and actual, export the monitoring sheet.
