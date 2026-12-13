@@ -54,9 +54,36 @@ function QuoteList() {
   );
 }
 
+/** P24 (FLOW-7): accept a sent quotation by giving the PO number; the account manager records it. */
+function SendPo({ quote, sent, onSent }) {
+  const [f, setF] = useState({ number: "", note: "" });
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (sent) {
+    return <p className="mt-3 rounded-xl bg-jb/10 px-3 py-2 text-sm text-white/80" role="status">PO {sent.number} sent on {fmtDate(sent.at)}. Your account manager will confirm the order.</p>;
+  }
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try { onSent((await portalApi.post(`/quotes/${quote.id}/po`, f)).data.po_sent); } catch (e2) { setErr(errorText(e2)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl bg-white/[0.03] p-4" data-testid="portal-send-po">
+      <p className="text-sm font-semibold text-white">Accept this quotation</p>
+      <p className="text-xs text-white/60">Enter your purchase order number. Your JB Elite account manager confirms the order.</p>
+      <Input label="Your PO number" required value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} />
+      <Input label="Note (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+      <Alert>{err}</Alert>
+      <Button type="submit" busy={busy}>Send PO number</Button>
+    </form>
+  );
+}
+
 function QuoteDetail() {
   const { id } = useParams();
   const { data: x, error } = usePortalApi(`/quotes/${id}`);
+  const [sent, setSent] = useState(null);
   if (error) return <><BackLink to="/portal/quotes">Back to quotations</BackLink><Alert>{error}</Alert></>;
   if (!x) return null;
   return (
@@ -82,8 +109,7 @@ function QuoteDetail() {
               </li>
             ))}
           </ul>
-          {!["lost", "expired"].includes(x.status) && (
-            <p className="mt-3 text-xs text-white/60">To accept, send your purchase order to your JB Elite account manager quoting {x.number}.</p>)}
+          {x.status === "sent" && <SendPo quote={x} onSent={setSent} sent={sent || x.po_sent} />}
         </Panel>
       </div>
     </>

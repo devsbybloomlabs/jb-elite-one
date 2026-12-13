@@ -117,7 +117,8 @@ async def order(oid: str, user: dict = Depends(portal_user)):
 
 def _quote(qt: dict, lines: bool = False) -> dict:
     d = {**pc.pick(qt, "number", "status", "currency", "total_minor", "valid_until", "sent_at", "accepted_at",
-                   "lead_time_days", "customer_po", "created_at"), "id": qt["_id"]}
+                   "lead_time_days", "customer_po", "created_at"), "id": qt["_id"],
+         "po_sent": pc.pick(qt["portal_po"], "number", "at") if qt.get("portal_po") else None}
     if lines:
         d["lines"] = [pc.pick(ln, "sku", "description", "qty", "unit_price_minor", "discount_pct", "line_total_minor",
                               "lead_time_days", "eta") for ln in qt.get("lines") or []]
@@ -144,6 +145,31 @@ async def quote(qid: str, user: dict = Depends(portal_user)):
     qt = await db.quotations.find_one({"_id": qid, "customer_code": user["customer_code"], "status": {"$in": list(QUOTE_VISIBLE)}})
     if not qt:
         raise HTTPException(404, "Quotation not found")
+    return _quote(qt, lines=True)
+
+
+class PortalPoIn(BaseModel):
+    number: str = Field(..., min_length=2, max_length=60)
+    note: str | None = Field(None, max_length=1000)
+
+
+@router.post("/quotes/{qid}/po")
+async def send_po(qid: str, body: PortalPoIn, user: dict = Depends(portal_user)):
+    """P24 (FLOW-7): the customer accepts a sent quotation by giving its PO number here. The sales rep is told and
+    records it (which raises the sales order) with the number already filled in; nothing is ordered until they do."""
+    await pc.section(user, "pricing")
+    t = now()
+    who = {"id": user["_id"], "name": user.get("name"), "email": user["email"]}
+    qt = await db.quotations.find_one_and_update(
+        {"_id": qid, "customer_code": user["customer_code"], "status": "sent"},
+        {"$set": {"portal_po": {"number": body.number.strip(), "note": (body.note or "").strip() or None, "by": who, "at": t}}},
+        return_document=True)
+    if not qt:
+        raise HTTPException(409, "This quotation can't take a purchase order now. Contact your JB Elite account manager.")
+    owner = (qt.get("created_by") or {}).get("id")
+    await notify(title=f"Customer PO {body.number.strip()} for {qt['number']}", body=f"{user.get('name')} ({qt.get('customer_name')}) sent it from the portal",
+                 user_ids=[owner] if owner else None, roles=None if owner else ["sales_manager"],
+                 link=f"/sales/quotations/{qid}", entity="quotation", entity_id=qid)
     return _quote(qt, lines=True)
 
 

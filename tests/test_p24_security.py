@@ -299,3 +299,18 @@ def test_flow7_portal_forgot_and_change_password():
     h2 = {"Authorization": f"Bearer {r.json()['access_token']}"}
     back = requests.post(f"{BASE}/portal/me/password", headers=h2, json={"current_password": "temp-portal-pass-1", "new_password": PASSWORD})
     assert back.status_code == 200, "restored for the other tests"
+
+
+def test_flow7_portal_customer_sends_a_po_number_for_a_sent_quote():
+    from conftest import PASSWORD
+    rep = headers_for("rep.ph@jbelite.demo")
+    q = requests.post(f"{BASE}/quotations", headers=rep, json={"customer_code": "CUS-0003", "lines": [{"sku": "SPR-BELT-TH", "qty": 1}]}).json()
+    assert requests.post(f"{BASE}/quotations/{q['id']}/send", headers=rep).status_code == 200
+    s = requests.post(f"{BASE}/portal/login", json={"email": "portal.purchasing@cus-0003.example", "password": PASSWORD})
+    if s.status_code != 200:
+        return
+    ph = {"Authorization": f"Bearer {s.json()['access_token']}"}
+    r = requests.post(f"{BASE}/portal/quotes/{q['id']}/po", headers=ph, json={"number": "PO-P24-1"})
+    assert r.status_code == 200 and r.json()["po_sent"]["number"] == "PO-P24-1", r.text
+    staff = requests.get(f"{BASE}/quotations/{q['id']}", headers=rep).json()
+    assert staff["portal_po"]["number"] == "PO-P24-1" and staff["status"] == "sent", "staff still record it"

@@ -54,7 +54,7 @@ export default function QuoteDetail() {
           {edit && editable && <Button variant="ghost" onClick={() => nav(`/sales/quotations/${id}/edit`)}>Edit</Button>}
           {edit && q.status === "draft" && q.needs_approval && <Button busy={busy === "apr"} onClick={() => act("apr", "request-approval", "Sent for approval")}>Request approval</Button>}
           {edit && ((q.status === "draft" && !q.needs_approval) || q.status === "approved") && <Button busy={busy === "send"} onClick={() => act("send", "send", "Quotation sent to the customer")}>Send to customer</Button>}
-          {edit && q.status === "sent" && <Button onClick={() => setDlg("accept")}>Record customer PO</Button>}
+          {edit && q.status === "sent" && <Button onClick={() => { if (q.portal_po) setPo({ customer_po: q.portal_po.number, po_date: (q.portal_po.at || "").slice(0, 10) }); setDlg("accept"); }}>Record customer PO</Button>}
           {edit && ["draft", "pending_approval", "approved", "sent", "rejected"].includes(q.status) && <Button variant="danger" onClick={() => setDlg("lost")}>Mark lost</Button>}
           <Button variant="ghost" busy={pdfBusy} onClick={pdf} title="Download the quotation as a PDF for the customer"><FileDown size={14} /> PDF</Button>
           <Button variant="ghost" onClick={() => nav(`/sales/quotations/${id}/print`)} title="Open the printable page"><Printer size={14} /> Print</Button>
@@ -70,7 +70,7 @@ export default function QuoteDetail() {
         <KeyVals items={[["Total", fmtMoney(q.total_minor, q.currency)], ["Total with VAT", fmtMoney(doc.totals.total_minor, q.currency)], q.discount_minor > 0 && ["Discount vs list", fmtMoney(q.discount_minor, q.currency)],
           ["Contact", q.contact ? `${q.contact.name} (${q.contact.email})` : null], ["Prepared by", q.created_by?.name],
           ["Lead time", q.lead_time_days ? `${q.lead_time_days} days` : "ex-stock"], ["Valid until", q.valid_until || (["draft", "pending_approval", "approved", "rejected"].includes(q.status) ? "Set when sent" : null)],
-          ["Sent", q.sent_at ? fmtDateTime(q.sent_at) : null], ["Customer PO", q.customer_po]]} />
+          ["Sent", q.sent_at ? fmtDateTime(q.sent_at) : null], ["Customer PO", q.customer_po || (q.portal_po ? `${q.portal_po.number} (sent from the portal ${fmtDateTime(q.portal_po.at)}, not recorded yet)` : null)]]} />
         {q.notes && <p className="mt-4 whitespace-pre-wrap text-sm text-white/70"><span className="text-white/45">Notes for the customer: </span>{q.notes}</p>}
         {q.approval && (
           <p className="mt-4 text-sm text-white/60">Approval: <Link className="text-jb-soft hover:underline" to={`/approvals/${q.approval.id}`}>{q.approval.status}</Link>
