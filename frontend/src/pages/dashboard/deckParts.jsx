@@ -36,7 +36,8 @@ export function Offices({ companies, className = "" }) {
     <section className={`card p-4 ${className}`} aria-label="Our offices">
       <h2 className="card-title">Our offices</h2>
       <div className="mx-auto mt-2 aspect-[800/434] w-full max-w-[420px]">
-        <Suspense fallback={<RouteFallback />}>
+        {/* the fallback stays inside the map box, so the slide does not grow while the map loads */}
+        <Suspense fallback={<div className="h-full w-full overflow-hidden"><RouteFallback rows={3} /></div>}>
           <WorldMap places={shown} links={shown.filter((o) => o.key !== "PH").map((o) => ["PH", o.key])} />
         </Suspense>
       </div>
