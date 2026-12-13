@@ -80,14 +80,25 @@ IDs: SEC-B (backend security), SEC-C (client security), FLOW (user flows), UX (U
 - [x] FLOW-18 search lists `/purchasing/lead-times`, which only redirects
 - FLOW-8 (manual milestone invoice UI), FLOW-13, FLOW-14, FLOW-15: noted, low; revisit with the client
 
-## Phase F: UI consistency
+## Phase F: UI consistency (done 2026-12-13)
 
-- [ ] UX-33, UX-34, UX-35 pages with no loading/error state and swallowed errors (privacy notice load blocks clock-in silently)
-- [ ] UX-17, UX-18 dates follow the browser zone and mixed locales: one formatter in company `TIMEZONE`
-- [ ] UX-19 money formatted by hand: `fmtMoney`
-- [ ] UX-26 plain module names in visible copy where brand names are the rule
-- [ ] UX-4, UX-5 hex accent checkboxes, `bg-white` surfaces
-- [ ] UX-11, UX-12 unlabelled inputs
-- [ ] UX-15 unused `openMyDay`/`openAccount` aliases
+- [x] UX-33, UX-34, UX-35 pages with no loading/error state and swallowed errors (privacy notice load blocks clock-in silently)
+- [x] UX-17, UX-18 dates follow the browser zone and mixed locales: one formatter in company `TIMEZONE`
+- UX-19 reviewed: the remaining hand-rolled sites are print/export layouts and form-input conversions (`fromMinor`), and the Command Deck compact figure is deliberate; no change
+- [x] UX-26 plain module names in visible copy where brand names are the rule
+- [x] UX-4, UX-5 hex accent checkboxes, `bg-white` surfaces
+- [x] UX-11 unlabelled inputs (UX-12 file inputs already sit inside labelled labels)
+- [x] UX-15 unused `openMyDay`/`openAccount` aliases
 - Later, larger refactors: UX-14 CeoView rename, UX-16 Composer/PhoneComposer duplication, UX-20 portal ui duplicates,
   UX-21 to UX-24 duplicate Avatar/Empty/status maps, UX-25 Moved alias sunset
+
+## Not fixed here (environment, noted for the next pass)
+
+- The dev database has real AI providers and keys saved in Control Room > Integrations (`AI_PROVIDER` and keys in
+  `integration_settings`), so API tests that assume the keyword mock fail locally: JB AI agent, receipt OCR, visit
+  minutes, machine diagnosis, Teams agent, Lead studio planner, CEO Ask. Clear the saved AI settings (or use a fresh dev
+  DB) before a full test run.
+- Accumulated test geofences make offline clock-in tests fail with "outside your office"; `scripts.demo_reset` clears them.
+- `test_managers_own_request_skips_their_own_step` expects the CEO step first, but the seeded budgets sit below actuals, so
+  the claim is over budget and the finance manager is added before the CEO.
+- The QA demo user's name was changed to Dana in this database; `p21-arrival.spec.js` expects "QA".
