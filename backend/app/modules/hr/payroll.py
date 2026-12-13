@@ -368,10 +368,11 @@ async def _decided(apr: dict):
             return
         await db.payslips.update_many({"run_id": run["_id"]}, {"$set": {"status": "approved"}})
         await hooks.payroll_approved(run["_id"], by=last)
+        # P25 (FLOW2-10): finance opens the books (the accountant has no People Hub access); the journal is there
         await notify(title=f"Payroll {run['number']} approved and posted", roles=FINANCE_ROLES,
                      body=f"{run['company_id']} {run['period']}: net pay {run['currency']} "
                           f"{run['totals']['net_minor'] / 100:,.2f} is due on {run['pay_date']}.",
-                     link=f"/hr/payroll/{run['_id']}", entity="payroll_run", entity_id=run["_id"])
+                     link="/finance/journal-entries", entity="payroll_run", entity_id=run["_id"])
     else:
         res = await db.payroll_runs.update_one({"_id": run["_id"], "status": "pending_approval"}, {"$set": {
             "status": "rejected", "updated_at": now(), "input_ids": [],
@@ -411,7 +412,7 @@ async def mark_paid(run_id: str, user: dict, paid_on: str | None = None) -> dict
     await audit.log(user, "payroll.paid", "payroll_run", run_id, before={"status": "approved"},
                     after={"status": "paid", "paid_on": on}, company_id=run["company_id"])
     await notify(title=f"Payroll {run['number']} paid", roles=FINANCE_ROLES,
-                 body=f"{run['company_id']} {run['period']} net pay released on {on}.", link=f"/hr/payroll/{run_id}",
+                 body=f"{run['company_id']} {run['period']} net pay released on {on}.", link="/finance/journal-entries",
                  entity="payroll_run", entity_id=run_id)
     for uid in [s["user_id"] async for s in db.payslips.find({"run_id": run_id, "user_id": {"$ne": None}}, {"user_id": 1})]:
         await notify(title=f"Your payslip for {run['period']} is ready", user_ids=[uid], link="/me/payslips",

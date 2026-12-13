@@ -214,8 +214,12 @@ async def _send(qid: str, p: dict) -> str:
         await send_quote(qid, user=PM_BOT)
         return "sent"
     except HTTPException as e:  # e.g. a pricing exception that needs a person first
-        await notify(title=f"PM parts quotation needs review: {p['customer_name']}", roles=["service_manager"],
+        # P25 (FLOW2-6): sales can open and fix the quotation; service follows it from the PM schedule
+        await notify(title=f"PM parts quotation needs review: {p['customer_name']}", roles=["sales_manager"],
                      body=str(e.detail), link=f"/sales/quotations/{qid}", entity="quotation", entity_id=qid)
+        await notify(title=f"PM parts quotation needs review: {p['customer_name']}", roles=["service_manager"],
+                     body=f"{e.detail} Sales has been asked to review it.", link=f"/service/pm?q={p['serial_no']}",
+                     entity="pm_schedule", entity_id=p["_id"])
         return "needs_review"
 
 

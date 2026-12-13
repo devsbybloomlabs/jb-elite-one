@@ -17,6 +17,8 @@ import { AiVerdict, BudgetPanel, settleLabel, useCategories } from "./expenses/c
 import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import Timeline from "@/components/ui/motion/Timeline";
+import { useAuth } from "@/lib/auth";
+import { canOpenPath } from "@/lib/access";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
 const STATUS_TEXT = { pending: "Pending", approved: "Approved", rejected: "Rejected", skipped: "Skipped" };
@@ -119,6 +121,7 @@ function ExpenseFacts({ id }) {
 
 function Detail({ id, onDecide }) {
   const { data: a, error } = useApi(`/approvals/${id}`);
+  const { can } = useAuth();
   const [comment, setComment] = useState("");
   const [err, setErr] = useState("");
   const [fused, setFused] = useState(null);   // "approve" | "reject" while its fuse burns
@@ -176,7 +179,7 @@ function Detail({ id, onDecide }) {
       )}
       {a.document?.facts && <Facts doc={a.document} />}
       {a.doc_type === "expense" && <ExpenseFacts id={a.doc_id} />}
-      {a.link && <Link className="text-sm text-jb-soft underline" to={a.link}>Open the document</Link>}
+      {a.link && canOpenPath(a.link, can) && <Link className="text-sm text-jb-soft underline" to={a.link}>Open the document</Link>}
       {a.status === "pending" && a.can_decide === false && (
         <p className="border-t border-white/[0.06] pt-4 text-sm text-white/60">Waiting for {roleLabel(a.steps[a.current]?.role || "")} to decide this step.</p>
       )}

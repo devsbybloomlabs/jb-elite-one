@@ -10,6 +10,8 @@ import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Alert, Badge, Button, Empty, PageHeader } from "@/components/ui";
 import AnimatedList from "@/components/ui/motion/AnimatedList";
 import { SkeletonRows } from "@/components/ui/Skeleton";
+import { useAuth } from "@/lib/auth";
+import { canOpenPath } from "@/lib/access";
 
 const TONE = { admin: "blue", urgent: "red" };
 const TIERS = [["", "All"], ["admin", "Admin"], ["urgent", "Urgent"], ["standard", "Standard"]];
@@ -21,6 +23,7 @@ export default function Notifications() {
   const [shown, setShown] = useState(STEP);
   const { data, loading, error, reload } = useApi("/notifications", { tier: tier || undefined, limit: 200 });
   const nav = useNavigate();
+  const { can } = useAuth();
   usePullToRefresh(() => Promise.all([reload(), refreshUnread()]));
   useLive(["notification", "resync"], reload);  // a new alert slides in without a refresh (P18A)
   // SVC-20: the same alert sent twice shows once, and unread urgent ones come first (the rest stay newest first)
@@ -38,7 +41,7 @@ export default function Notifications() {
   const unread = items.filter((n) => !n.read).length;
   const open = async (n) => {
     if (!n.read) await api.post(`/notifications/${n.id}/read`).catch(() => {});
-    if (n.link) nav(n.link); else reload();
+    if (n.link && canOpenPath(n.link, can)) nav(n.link); else reload();
   };
   const readAll = () => api.post("/notifications/read-all").then(() => { toast.success("All caught up"); reload(); }, (e) => toast.error(errorText(e)));
   return (

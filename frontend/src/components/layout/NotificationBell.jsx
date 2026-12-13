@@ -8,6 +8,8 @@ import { refreshUnread, useUnread } from "@/lib/unread";
 import { Badge } from "@/components/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import AnimatedList from "@/components/ui/motion/AnimatedList";
+import { useAuth } from "@/lib/auth";
+import { canOpenPath } from "@/lib/access";
 
 const TIER_TONE = { admin: "blue", urgent: "red", standard: "neutral" };
 
@@ -17,6 +19,7 @@ export default function NotificationBell() {
   const [items, setItems] = useState([]);
   const [failed, setFailed] = useState(false);
   const nav = useNavigate();
+  const { can } = useAuth();
   const refresh = refreshUnread;
 
   useEffect(() => {
@@ -28,7 +31,7 @@ export default function NotificationBell() {
     if (!n.read) await api.post(`/notifications/${n.id}/read`).catch(() => {});
     setOpen(false);
     refresh();
-    if (n.link) nav(n.link);
+    if (n.link && canOpenPath(n.link, can)) nav(n.link);
   };
 
   return (
