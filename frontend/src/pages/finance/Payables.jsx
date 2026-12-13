@@ -12,6 +12,7 @@ import { money, rateText, today } from "./common";
 import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
 import ReleasePayment from "./ReleasePayment";
+import CancelPayment from "./CancelPayment";
 
 function PayableDetail({ id }) {
   const { can } = useAuth();
@@ -51,6 +52,7 @@ function PayableDetail({ id }) {
                   {x.status === "approved" && can("finance", "edit") && (
                     <ReleasePayment payment={x} payee={p.supplier_name} onDone={reload} />
                   )}
+                  {["pending_approval", "approved"].includes(x.status) && can("finance", "create") && <CancelPayment payment={x} onDone={reload} />}
                 </span>
               </li>
             ))}

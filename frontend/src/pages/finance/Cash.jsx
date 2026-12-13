@@ -14,6 +14,7 @@ import { CustomerPicker, FormDialog, toMinor, useAction } from "@/components/biz
 import { amt, Panel, PaperSheet, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
 import ReleasePayment from "./ReleasePayment";
+import CancelPayment from "./CancelPayment";
 import { NotFound } from "@/components/layout/RouteNotice";
 import "./document.css";
 
@@ -341,8 +342,11 @@ function PaymentList() {
             ? <Link to={`/approvals/${r.approval_id}`}><Badge tone="amber">{PAY_LABEL[r.status]}</Badge></Link>
             : <Badge tone={PAY_TONE[r.status]}>{PAY_LABEL[r.status] || r.status}</Badge>) },
           { key: "amount", label: "Amount", className: "text-right tabular-nums whitespace-nowrap", render: (r) => fmtMoney(r.amount_minor, r.currency) },
-          { key: "act", label: "", render: (r) => r.status === "approved" && can("finance", "edit") && (
-            <ReleasePayment payment={r} onDone={reload} />
+          { key: "act", label: "", render: (r) => (
+            <span className="flex items-center justify-end gap-1">
+              {r.status === "approved" && can("finance", "edit") && <ReleasePayment payment={r} onDone={reload} />}
+              {["pending_approval", "approved"].includes(r.status) && r.supplier_invoice_id && can("finance", "create") && <CancelPayment payment={r} onDone={reload} />}
+            </span>
           ) },
         ]} />
     </>

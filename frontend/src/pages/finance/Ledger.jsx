@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
+import { FormDialog, Status, toMinor, useAction, useConfirm } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
@@ -149,6 +149,10 @@ function Adjustments({ company, startOpen }) {
   const blank = { account: "", debit: "", credit: "", department: "" };
   const [f, setF] = useState({ date: today(), memo: "", reason: "", lines: [blank, blank] });
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
+  const { user } = useAuth();
+  const mayWithdraw = (r) => r.status === "pending_approval" && can("finance", "create")
+    && (r.requested_by?.id === user?.id || (user?.role_ids || []).some((x) => x === "finance_manager" || x === "super_admin"));
   const dr = f.lines.reduce((s, l) => s + (toMinor(l.debit || 0) || 0), 0);
   const cr = f.lines.reduce((s, l) => s + (toMinor(l.credit || 0) || 0), 0);
   const setLine = (i, k, v) => setF({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) });
@@ -174,7 +178,13 @@ function Adjustments({ company, startOpen }) {
         { key: "by", label: "Requested by", render: (r) => r.requested_by?.name },
         { key: "status", label: "Status", className: "whitespace-nowrap", render: (r) => <><Status value={r.status} />{r.entry_number ? ` ${r.entry_number}` : ""}{r.error ? ` ${r.error}` : ""}</> },
         { key: "total", label: "Amount", className: "whitespace-nowrap text-right tabular-nums", render: (r) => money(r.total_minor, r.currency) },
+        { key: "act", label: "", render: (r) => mayWithdraw(r) && (
+          <Button variant="ghost" data-testid="withdraw-journal" busy={busy === `w-${r.id}`}
+            onClick={() => ask({ title: "Withdraw this journal?", text: "It has not been posted. It leaves the approvers' queue and the books stay as they are.", action: "Withdraw", keep: "Keep it" },
+              async () => { if (await run(`w-${r.id}`, () => api.post(`/finance/journal-requests/${r.id}/withdraw`, {}), "Journal withdrawn")) reload(); })}>Withdraw</Button>
+        ) },
       ]} />
+      {confirmUi}
       <FormDialog open={open} onOpenChange={setOpen} wide title="New manual journal" busy={busy === "j"} onSubmit={save} submitLabel="Send for approval"
         description={`${company} · amounts in the company's currency`}>
         <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
