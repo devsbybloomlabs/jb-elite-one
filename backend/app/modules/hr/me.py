@@ -222,9 +222,6 @@ async def _keep_conflict(emp: dict, user: dict, body: ClockIn, occ, reason: str,
     return {**res, "id": res.get("id"), "conflict": reason, "offline": ev["offline"]}
 
 
-QUEUED_AFTER_S = 30  # a clock captured this long before it arrived came from the outbox, not a live tap
-
-
 async def _clock_reauth(request: Request, user: dict, occ, body: ClockIn) -> tuple[dict | None, str | None]:
     """P22 rule `clock_reauth`: (step-up proof to consume, how it was verified). A clock with no fresh passkey or
     password check is refused with 428, except one sent offline (kept, `not_verified`, HR checks it) and, while the
@@ -239,7 +236,9 @@ async def _clock_reauth(request: Request, user: dict, occ, body: ClockIn) -> tup
         sess = await db.auth_sessions.find_one({"_id": request.state.sid}, {"device": 1})
         if (sess or {}).get("device") == "JB Elite One app":
             return None, "app_session"
-    if occ.offline or (occ.age_s or 0) >= QUEUED_AFTER_S:
+    # P25 (SEC-B2-2): only a clock truly sent offline (older than offline.OFFLINE_AFTER_S) skips the check. A clock a
+    # minute or two old is a live tap or a quick outbox replay, and the outbox carries the step-up it was taken with.
+    if occ.offline:
         return None, "not_verified"
     raise HTTPException(428, {"code": "reauth_required", "message": "Confirm it's you with your passkey or password to clock in or out.",
                               "methods": ra["methods"]})

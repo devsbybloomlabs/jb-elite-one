@@ -112,7 +112,9 @@ def test_clock_needs_a_fresh_single_use_check():
 
 def test_queued_clock_without_a_check_is_kept_and_goes_to_hr():
     emp, me = new_person()
-    queued = (datetime.now(timezone.utc) - timedelta(seconds=60)).isoformat()
+    # P25 (SEC-B2-2): a slightly old captured_at no longer skips the check; only a truly offline clock does
+    assert clock(me, captured_at=(datetime.now(timezone.utc) - timedelta(seconds=60)).isoformat()).status_code == 428
+    queued = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
     ok(clock(me, captured_at=queued))
     att = row(emp["id"])
     assert att["clock_in_verified"] == "not_verified" and "not_verified" in att["clock_in_flags"]
