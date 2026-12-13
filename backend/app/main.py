@@ -78,7 +78,11 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="JB Elite One", lifespan=lifespan)
+    from app.core.startup_checks import app_env
+    # P25 (SEC-B2-18): the API map is for local dev and demos, not a hosted server
+    docs = config.DEMO_LOGIN and app_env() not in ("staging", "production", "prod")
+    app = FastAPI(title="JB Elite One", lifespan=lifespan, docs_url="/docs" if docs else None,
+                  redoc_url="/redoc" if docs else None, openapi_url="/openapi.json" if docs else None)
     api = APIRouter(prefix="/api")
 
     @api.get("/health")

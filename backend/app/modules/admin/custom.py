@@ -174,9 +174,12 @@ async def _validate_supplier(r: dict, user: dict) -> tuple[dict | None, str | No
         return None, "name is required"
     if await db.suppliers.find_one({"name": name}, {"_id": 1}):
         return None, "a supplier with this name already exists"
+    company = r.get("company_id") or None
+    if company and "*" not in (user.get("company_ids") or []) and company not in (user.get("company_ids") or []):
+        return None, f"you can't add suppliers to {company}"
     return {"name": name, "country": (r.get("country") or "PH").upper()[:2], "email": r.get("email") or None,
             "currency": (r.get("currency") or "USD").upper(), "lead_time_days": int(r["lead_time_days"]) if (r.get("lead_time_days") or "").isdigit() else None,
-            "company_id": r.get("company_id") or None}, None
+            "company_id": company}, None
 
 
 BATCH = {"customer": (_validate_customer, "sales"), "supplier": (_validate_supplier, "purchasing")}
@@ -189,7 +192,9 @@ async def batch_create(entity: str, body: BatchIn, user: dict = Depends(current_
     validate, module = BATCH[entity]
     if not await can(user, module, "create"):
         raise HTTPException(403, "You can't create these records")
-    rows = _rows(body)
+    # P25 (SEC-B2-16): every cell is plain text; a pasted object or list never reaches a query or a document
+    rows = [{_header(str(k)): (str(v).strip() if isinstance(v, (str, int, float)) and not isinstance(v, bool) else "")
+             for k, v in r.items()} for r in _rows(body) if isinstance(r, dict)]
     if len(rows) > 1000:
         raise HTTPException(422, "Paste at most 1000 rows at a time")
     checked = []

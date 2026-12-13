@@ -48,6 +48,25 @@ async def check(request: Request, user: dict, purpose: str, *, token: str | None
     return {"jti": data.get("jti"), "method": data.get("method"), "exp": data.get("exp")}
 
 
+async def claim(proof: dict | None) -> None:
+    """P25 (SEC-B2-21): take the step-up before the write, atomically, so two requests can't share one. A second
+    request with the same token gets the same 403 as a used one. `release` gives it back when the write is refused."""
+    if not proof or not proof.get("jti"):
+        return
+    from datetime import datetime, timezone
+    exp = proof.get("exp")
+    expires = datetime.fromtimestamp(exp, tz=timezone.utc) if isinstance(exp, (int, float)) else now()
+    try:
+        await db.stepup_used.insert_one({"_id": proof["jti"], "at": now(), "expires_at": expires})
+    except DuplicateKeyError:
+        raise HTTPException(403, {"code": "reauth_expired", "message": "That check was already used. Confirm it's you again."})
+
+
+async def release(proof: dict | None) -> None:
+    if proof and proof.get("jti"):
+        await db.stepup_used.delete_one({"_id": proof["jti"]})
+
+
 async def consume(proof: dict | None) -> None:
     """Mark a checked step-up used. Called after the protected write went through, so a refusal (a missing reason, say)
     leaves it usable for the retry."""

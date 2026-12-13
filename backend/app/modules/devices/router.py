@@ -69,8 +69,9 @@ class WebPushIn(BaseModel):
 
 
 # P24 (SEC-B-9): the server posts to every subscription, so only the browsers' own push services are accepted
-PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com")
-PUSH_HOST_SUFFIXES = (".notify.windows.com", ".push.apple.com", ".googleapis.com")
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com",
+              "push.services.mozilla.com", "web.push.apple.com")
+PUSH_HOST_SUFFIXES = (".notify.windows.com", ".push.apple.com")  # P25 (SEC-B2-15): not every *.googleapis.com host
 
 
 def push_endpoint_ok(endpoint: str) -> bool:

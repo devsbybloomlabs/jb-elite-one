@@ -246,12 +246,23 @@ async def _clock_reauth(request: Request, user: dict, occ, body: ClockIn) -> tup
 
 @router.post("/clock")
 async def my_clock(request: Request, user: dict = Depends(current_user)):
+    request.state.clock_stepup = None  # the sync batch shares one state across its items
+    try:
+        return await _my_clock(request, user)
+    except Exception:
+        await stepup.release(getattr(request.state, "clock_stepup", None))  # refused: the check stays usable for the retry
+        raise
+
+
+async def _my_clock(request: Request, user: dict):
     body, photo = await _clock_body(request)
     if body.action not in ("in", "out"):
         raise HTTPException(400, "action must be in or out")
     emp = await my_employee(user)
     occ = await offline.when(body.captured_at, f"clock_{body.action}")  # P20: a queued clock keeps the time it happened
     proof, verified = await _clock_reauth(request, user, occ, body)
+    await stepup.claim(proof)
+    request.state.clock_stepup = proof
     cfg = await capture_rule()
     field_role = bool(set(user.get("role_ids") or []) & set(cfg["photo_required_roles"]))
     from app.modules.itinerary.rules import sop_rule

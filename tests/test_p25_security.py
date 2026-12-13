@@ -93,3 +93,28 @@ def test_sec_b2_8_review_edits_keep_recipient_tool_and_ids():
     assert _final(p, None) == p
     with pytest.raises(HTTPException):
         _final(p, "not a dict")
+
+
+def test_sec_b2_15_push_hosts_exact():
+    from app.modules.devices.router import push_endpoint_ok
+    assert push_endpoint_ok("https://fcm.googleapis.com/fcm/send/abc")
+    assert not push_endpoint_ok("https://storage.googleapis.com/bucket/x")
+
+
+def test_sec_b2_16_batch_rows_are_plain_text():
+    h = headers_for("admin@jbelite.demo")
+    r = requests.post(f"{BASE}/batch/customer", headers=h,
+                      json={"dry_run": True, "rows": [{"name": {"$ne": None}, "company_id": "JBE-PH"}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["valid"] == 0
+
+
+def test_sec_b2_20_free_standing_request_runs_no_document_handler():
+    h = headers_for("rep.ph@jbelite.demo")
+    r = requests.post(f"{BASE}/approvals", headers=h, json={"doc_type": "payment", "title": "P25 free", "amount_minor": 100,
+                                                             "company_id": "JBE-PH"})
+    assert r.status_code == 200, r.text
+    import os
+    from pymongo import MongoClient
+    mongo = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))[os.environ.get("DB_NAME", "jb_elite")]
+    assert mongo.approvals.find_one({"_id": r.json()["id"]})["free_standing"] is True

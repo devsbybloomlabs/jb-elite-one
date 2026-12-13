@@ -57,6 +57,9 @@ async def create(body: RequestIn, user: dict = Depends(current_user)):
                                       pct=body.pct, company_id=body.company_id, reason=body.reason)
     except (ValueError, LookupError) as e:
         raise HTTPException(400, str(e))
+    if not body.doc_id:  # P25 (SEC-B2-20): a free-standing request never runs a document's decision handler
+        await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"free_standing": True}})
+        doc["free_standing"] = True
     return out(doc)
 
 

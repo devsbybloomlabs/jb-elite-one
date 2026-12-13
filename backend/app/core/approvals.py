@@ -170,7 +170,7 @@ async def decide(approval_id: str, user: dict, approve: bool, comment: str | Non
     else:
         await notify(title=f"{doc['title']} was {doc['status']}", body=comment or "", user_ids=[doc["requester"]["id"]],
                      link=f"/approvals/{approval_id}", entity="approval", entity_id=approval_id)
-        if doc["doc_type"] in ON_DECIDED:
+        if doc["doc_type"] in ON_DECIDED and not doc.get("free_standing"):  # P25 (SEC-B2-20): no document behind it
             await ON_DECIDED[doc["doc_type"]](doc)
     return doc
 
