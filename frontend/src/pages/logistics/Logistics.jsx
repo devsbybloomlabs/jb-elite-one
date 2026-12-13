@@ -226,7 +226,7 @@ function OrderDetail() {
             const r = await run("upd", () => api.post(`/logistics/orders/${id}/customer-update`), (res) => (res.data.held ? "Update sent (status held: no new supplier news)" : "Customer update sent"));
             if (r) reload();
           }}>Send customer update</Button>}
-          {payer && !done && <Button variant="ghost" onClick={() => setDlg({ kind: "pay" })}>Record payment</Button>}
+          {payer && !["closed", "cancelled"].includes(o.status) && <Button variant="ghost" onClick={() => setDlg({ kind: "pay" })}>Record payment</Button>}  {/* a delivered order still takes payments: the last one closes it (FLOW4-17) */}
           {canCancel && <Button variant="danger" onClick={() => setDlg({ kind: "cancel", reason: "" })}>Cancel order</Button>}
         </>} />
       {dlg?.kind === "cancel" && (
