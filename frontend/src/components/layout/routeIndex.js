@@ -40,7 +40,6 @@ const M = {
     ["/purchasing/orders", "Purchase orders", "po orders suppliers receiving"],
     ["/purchasing/invoices", "Supplier invoices", "supplier invoices bills payable three way match"],
     ["/purchasing/suppliers", "Suppliers", "supplier list vendors contacts add supplier"],
-    ["/purchasing/lead-times", "Lead times", "delivery delay buffer supplier days"],
     ["/purchasing/scorecards", "Scorecards", "supplier rating performance reliability"],
   ],
   logistics: [
@@ -183,7 +182,7 @@ export function pageTitle(path) {
 const OWN = [
   ["home", "/home", "Home", "feed posts stories today clock composer"],
   ["home", "/home", "Find in feed", "find search filter feed posts customer person tag dates anything about"],
-  ["home", "/day-check", "Day check", "sop compliance who followed the process itinerary clock in out stories reports managers team day"],
+  ["home", "/day-check", "Day check", "sop compliance who followed the process itinerary clock in out stories reports managers team day", "dayCheck"],
   ["home", "/templates", "Templates", "report templates forms daily activity report sales activity service report meeting minutes recently used"],
   ["home", "/itinerary", "Itinerary", "plan my day daily itinerary schedule visits meetings activities submit sop"],
   ["home", "/today", "Today", "my day first screen what needs me numbers shortcuts my department team workload kpis late"],
@@ -221,7 +220,11 @@ const ROLE_CHECKS = {
   seesAll: (c) => c.roles.some((r) => ["finance_manager", "accountant", "super_admin", "ceo"].includes(r)),
   manager: (c) => c.can("service", "approve"),
   engineer: (c) => !c.can("service", "approve"),
+  // P24 (FLOW-4): same rule as the server's Day check scope (HR, or a sales, field or service approver)
+  dayCheck: (c) => canDayCheck(c.can),
 };
+
+export const canDayCheck = (can) => can("hr") || ["field", "service", "sales"].some((m) => can(m, "approve"));
 
 const words = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9&]+/g, " ").trim();
 
@@ -255,7 +258,7 @@ export function staticEntries({ modules, can, roles }) {
       out.push(makeEntry({ to, title, module, group: "Pages", keys, icon: module }));
     });
   });
-  OWN.forEach(([module, to, title, keys]) => out.push(makeEntry({ to, title, module, group: module === "me" ? "My work" : "Pages", keys, icon: module })));
+  OWN.forEach(([module, to, title, keys, when]) => (when && !ROLE_CHECKS[when]?.(ctx)) || out.push(makeEntry({ to, title, module, group: module === "me" ? "My work" : "Pages", keys, icon: module })));
   return out;
 }
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CalendarCheck, CalendarDays, Check, ChevronDown, GitBranch, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
+import { CalendarCheck, CalendarDays, Check, ClipboardCheck, ChevronDown, GitBranch, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Star } from "lucide-react";
 import { MODULE_META, buildSections, isModuleActive, modulePath } from "@/components/layout/nav";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -9,6 +9,7 @@ import { brandName, plainOf } from "@/lib/brand";
 import { ProfileRow } from "@/components/layout/MeSheet";
 import { useAuth } from "@/lib/auth";
 import { landingPath } from "@/lib/landing";
+import { canDayCheck } from "@/components/layout/routeIndex";
 import BranchedNav from "@/components/layout/BranchedNav";
 import { useEffects } from "@/lib/effects";
 
@@ -273,6 +274,8 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
             {landing === "/today" && <PersonalLink to={landing} label="Today" plain="Your first screen" icon={CalendarCheck} rail={rail} onNavigate={onNavigate} />}
             <PersonalLink to="/home" label={brandName("home")} plain={plainOf("home")} icon={House} rail={rail} onNavigate={onNavigate} />
             <PersonalLink to="/itinerary" label="Itinerary" plain="Plan your day" icon={CalendarDays} rail={rail} onNavigate={onNavigate} />
+            {/* P24 (FLOW-4): team managers without People Hub reach their Day check here; HR has it as a People Hub tab */}
+            {!can("hr") && canDayCheck(can) && <PersonalLink to="/day-check" label="Day check" plain="Your team's day" icon={ClipboardCheck} rail={rail} onNavigate={onNavigate} />}
           </div>
           {compact ? <BranchedNav sections={sections} state={state} onNavigate={onNavigate} /> : (
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>
