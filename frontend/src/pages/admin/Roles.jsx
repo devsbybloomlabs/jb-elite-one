@@ -61,7 +61,7 @@ export default function Roles() {
     <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
       <div className="card p-2">
         {roles.data.items.map((r) => (
-          <button key={r.id} onClick={() => setSel(r.id)}
+          <button type="button" key={r.id} onClick={() => setSel(r.id)}
                   className={`block w-full rounded-lg px-3 py-2 text-left text-sm transition ${sel === r.id ? "bg-jb/15 text-jb-soft" : "text-white/70 hover:bg-white/5"}`}>
             {r.name}
           </button>

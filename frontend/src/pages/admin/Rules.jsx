@@ -256,7 +256,7 @@ export default function Rules() {
     <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
       <div className="card h-fit p-2">
         {items.map((r) => (
-          <button key={r.id} onClick={() => nav(`/admin/rules/${r.id}`)}
+          <button type="button" key={r.id} onClick={() => nav(`/admin/rules/${r.id}`)}
                   className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${key === r.id ? "bg-jb/15 text-jb-soft" : "text-white/70 hover:bg-white/5"}`}>
             <span className="flex-1">{withoutFeatureIds(r.label)}</span>
             {r.placeholder && <span className="h-2 w-2 rounded-full bg-amber-400" title="Placeholder" />}

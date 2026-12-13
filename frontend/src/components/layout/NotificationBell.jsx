@@ -33,7 +33,7 @@ export default function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button aria-label={`Notifications${count ? `, ${count} unread` : ""}`}
+        <button type="button" aria-label={`Notifications${count ? `, ${count} unread` : ""}`}
                 className="relative rounded-full p-2 text-white/70 transition hover:bg-white/10 active:scale-95">
           <Bell size={18} />
           {count > 0 && (
@@ -46,7 +46,7 @@ export default function NotificationBell() {
       <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] rounded-2xl border-white/[0.06] bg-ink-800 p-0 text-white">
         <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
           <p className="text-sm font-semibold">Notifications</p>
-          <button className="text-xs text-white/50 hover:text-white"
+          <button type="button" className="text-xs text-white/50 hover:text-white"
                   onClick={() => api.post("/notifications/read-all").then(() => { setItems((i) => i.map((n) => ({ ...n, read: true }))); refresh(); },
                     (e) => toast.error(errorText(e)))}>
             Mark all read
@@ -58,7 +58,7 @@ export default function NotificationBell() {
           <AnimatedList kind="list" aria-label="Latest notifications" maxHeight={384} items={items} getKey={(n) => n.id}
             className="gap-0"
             renderItem={(n) => (
-              <button onClick={() => openItem(n)} className={`block w-full px-4 py-3 text-left transition hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline-none ${n.read ? "opacity-60" : ""}`}>
+              <button type="button" onClick={() => openItem(n)} className={`block w-full px-4 py-3 text-left transition hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline-none ${n.read ? "opacity-60" : ""}`}>
                 <div className="flex items-center gap-2">
                   <Badge tone={TIER_TONE[n.tier]}>{n.tier}</Badge>
                   <span className="ml-auto text-[11px] text-white/40">{timeAgo(n.created_at)}</span>

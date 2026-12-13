@@ -137,7 +137,7 @@ function OrgNode({ n, depth = 0 }) {
     <li className="min-w-0">
       <div className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]">
         {n.reports.length ? (
-          <button aria-label={open ? `Collapse ${n.name}` : `Expand ${n.name}`} onClick={() => setOpen(!open)} className="rounded p-0.5 text-white/50 hover:text-white">
+          <button type="button" aria-label={open ? `Collapse ${n.name}` : `Expand ${n.name}`} onClick={() => setOpen(!open)} className="rounded p-0.5 text-white/50 hover:text-white">
             <ChevronRight size={15} className={open ? "rotate-90 transition" : "transition"} />
           </button>
         ) : <span className="w-5" />}

@@ -77,7 +77,7 @@ export default function ConnectModal({ path, onClose }) {
             JB Elite / <b className="font-semibold text-white">Bloom Connect</b>
           </p>
           <a className={iconBtn} href={`${CONNECT_ORIGIN}/v2${section.path}`} target="_blank" rel="noopener noreferrer" aria-label="Open in new tab"><ExternalLink size={15} /></a>
-          <button className={iconBtn} aria-label="Close" onClick={onClose}><X size={16} /></button>
+          <button type="button" className={iconBtn} aria-label="Close" onClick={onClose}><X size={16} /></button>
         </div>
 
         <div className="relative min-h-0 flex-1 bg-black">
@@ -98,7 +98,7 @@ export default function ConnectModal({ path, onClose }) {
                   or ask your administrator to allow it here.
                 </p>
                 <div className="mt-4 flex justify-center gap-2">
-                  <button onClick={() => setNonce((n) => n + 1)} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm hover:bg-white/10"><RefreshCw size={14} />Retry</button>
+                  <button type="button" onClick={() => setNonce((n) => n + 1)} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm hover:bg-white/10"><RefreshCw size={14} />Retry</button>
                   <a href={`${CONNECT_ORIGIN}/v2${section.path}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-jb px-4 py-2 text-sm font-semibold text-black">Open in new tab</a>
                 </div>
               </div>

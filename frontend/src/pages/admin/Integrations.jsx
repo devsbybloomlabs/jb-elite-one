@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Alert, Button } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 import Card from "./integrations/Card";
+import { tabClass } from "@/lib/tabs";
 import { CATEGORY_ALL, summarize } from "./integrations/status";
 
 function Skeleton() {
@@ -99,8 +100,7 @@ export default function Integrations() {
         <div role="tablist" aria-label="Integration categories" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:pb-0">
           {categories.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={cat === c} onClick={() => setCat(c)}
-                    className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-medium transition active:scale-[0.97]",
-                      cat === c ? "bg-white text-ink-900" : "bg-ink-700 text-white/65 hover:text-white")}>
+                    className={tabClass(cat === c, "shrink-0")}>
               {c}
             </button>
           ))}

@@ -24,7 +24,7 @@ export const MODULE_META = {
   admin: { icon: Shield, path: "/admin" },
 };
 
-export const modulePath = (key) => MODULE_META[key]?.path || `/m/${key}`;
+export const modulePath = (key) => MODULE_META[key]?.path || "/home";
 
 // Sidebar sections. Each groups modules; a section renders only when the user can open one of them.
 export const NAV_SECTIONS = [

@@ -47,7 +47,7 @@ function Matrix({ company, onEdit }) {
                 <td className="sticky left-0 whitespace-nowrap bg-ink-800 px-4 py-2"><span className="text-white">{r.name}</span><span className="block text-xs text-white/45">{r.department}</span></td>
                 {skills.map((s) => (
                   <td key={s} className="px-2 py-2 text-center">
-                    <button onClick={() => onEdit({ employee_id: r.employee_id, name: r.name, skill: s, level: String(r.levels[s] || 0) })}
+                    <button type="button" onClick={() => onEdit({ employee_id: r.employee_id, name: r.name, skill: s, level: String(r.levels[s] || 0) })}
                       aria-label={`${r.name} ${s} level ${r.levels[s] || 0}`}
                       className={`h-8 w-8 rounded-lg text-base font-bold tabular-nums hover:bg-white/5 ${LEVEL_TONE[r.levels[s] || 0]}`}>{r.levels[s] || "·"}</button>
                   </td>
@@ -123,7 +123,7 @@ export default function Skills() {
                   {t.attendees.map((a) => (
                     <li key={a.id} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-1 text-xs">
                       {a.name} <Badge tone={a.status === "completed" ? "green" : "neutral"}>{a.status}</Badge>
-                      {edit && a.status === "registered" && <button className="text-jb-soft hover:underline" disabled={busy === t.id + a.id} onClick={() => complete(t, a)}>complete</button>}
+                      {edit && a.status === "registered" && <button type="button" className="text-jb-soft hover:underline" disabled={busy === t.id + a.id} onClick={() => complete(t, a)}>complete</button>}
                     </li>
                   ))}
                 </ul>

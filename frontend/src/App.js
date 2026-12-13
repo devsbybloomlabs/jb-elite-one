@@ -13,7 +13,6 @@ import MfaSetup from "@/pages/MfaSetup";
 import Welcome from "@/components/arrival/Welcome";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const ModulePlaceholder = lazy(() => import("@/pages/ModulePlaceholder"));
 const Notifications = lazy(() => import("@/pages/Notifications"));
 const Approvals = lazy(() => import("@/pages/Approvals"));
 const Ace = lazy(() => import("@/pages/assistant/Ace"));
@@ -144,7 +143,6 @@ export default function App() {
               <Route path="service/*" element={<Guard module="service"><Service /></Guard>} />
               <Route path="intel/*" element={<Guard module="intel"><Intel /></Guard>} />
               <Route path="marketing/*" element={<Guard module="marketing"><Marketing /></Guard>} />
-              <Route path="m/:key" element={<ModulePlaceholder />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
               <Route path="assistant" element={<Guard module="ai"><Ace /></Guard>} />

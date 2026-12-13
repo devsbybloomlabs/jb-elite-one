@@ -13,13 +13,16 @@ export default function FxRates() {
   const [c, setC] = useState({ amount: "1000", from: "USD", to: "PHP", on: "" });
   const [res, setRes] = useState(null);
   const [err, setErr] = useState("");
+  const [converting, setConverting] = useState(false);
   const convert = async (e) => {
     e.preventDefault();
+    if (converting) return;
     setErr("");
+    setConverting(true);
     try {
       const { data } = await api.get("/fx/convert", { params: { amount_minor: Math.round(Number(c.amount) * 100), from: c.from, to: c.to, on: c.on || undefined } });
       setRes(data);
-    } catch (e2) { setErr(errorText(e2)); }
+    } catch (e2) { setErr(errorText(e2)); } finally { setConverting(false); }
   };
   const [pulling, setPulling] = useState(false);
   const refresh = async () => {
@@ -34,7 +37,7 @@ export default function FxRates() {
         <Select label="From" options={CUR} value={c.from} onChange={(e) => setC({ ...c, from: e.target.value })} />
         <Select label="To" options={CUR} value={c.to} onChange={(e) => setC({ ...c, to: e.target.value })} />
         <Input label="On date" type="date" value={c.on} onChange={(e) => setC({ ...c, on: e.target.value })} />
-        <Button type="submit">Convert</Button>
+        <Button type="submit" busy={converting}>Convert</Button>
         <Button type="button" variant="ghost" onClick={refresh} busy={pulling}>Pull latest rates</Button>
         {res && <p className="w-full pt-2 text-sm">= <b>{fmtMoney(res.amount_minor, res.currency)}</b> <span className="text-white/45">at {res.rate} (BSP rate of {res.rate_date})</span></p>}
         <div className="w-full"><Alert>{err}</Alert></div>
