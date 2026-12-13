@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
+import { useConfirm } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
 
 const ENTITIES = [["customer", "Customers"], ["supplier", "Suppliers"], ["invoice", "Invoices"], ["opportunity", "Deals"], ["fixed_asset", "Fixed assets"]];
@@ -30,12 +31,13 @@ export default function CustomFields() {
       reload();
     } catch (e2) { setErr(errorText(e2)); } finally { setBusy(false); }
   };
-  const remove = async (row) => {
-    if (!window.confirm(`Remove the field "${row.label}"? Values already saved stay on the records but are no longer shown.`)) return;
+  const [confirmUi, ask] = useConfirm();
+  const remove = (row) => ask({ title: `Remove the field "${row.label}"?`, text: "Values already saved stay on the records but are no longer shown.", action: "Remove", hold: true }, async () => {
     try { await api.delete(`/custom-fields/${row.id}`); toast.success("Field removed"); reload(); } catch (e2) { setErr(errorText(e2)); }
-  };
+  });
   return (
     <div className="space-y-5">
+      {confirmUi}
       <form onSubmit={add} className="card space-y-3 p-5">
         <p className="text-sm text-white/55">Add a field to a record type. People with edit rights fill it in on the record. For bulk creation, use Paste from spreadsheet on the Customers list.</p>
         <div className="grid gap-3 sm:grid-cols-2">

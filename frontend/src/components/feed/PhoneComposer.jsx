@@ -133,7 +133,9 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
   const companyMissing = !!template?.fields.some((f) => f.type === "company" && f.required) && !company;
   const missing = templateMissing(template, { answers, company, photos });
   const images = photos.filter((p) => (p.type || "").startsWith("image/")).length;
-  const back = () => { if (hasContent && !window.confirm("Discard this post?")) return; reset(); onClose(); };
+  const [discarding, setDiscarding] = useState(false);
+  const discard = () => { setDiscarding(false); reset(); onClose(); };
+  const back = () => { if (hasContent) setDiscarding(true); else discard(); };
   const set = (k, v) => setAnswers((a) => ({ ...a, [k]: v }));
 
   const insertTag = (label) => {
@@ -184,6 +186,13 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
         <button type="button" onClick={submit} disabled={busy || !hasContent || companyMissing || missing.length > 0}
                 className="rounded-full px-4 py-2 text-[17px] font-bold text-jb-soft transition active:bg-white/10 disabled:text-white/35">{busy ? "Posting" : "Post"}</button>
       </header>
+      {discarding && (
+        <div role="alertdialog" aria-label="Discard this post?" className="flex items-center gap-2 bg-ink-700 px-4 py-3" data-testid="composer-discard">
+          <p className="flex-1 text-[15px] font-semibold">Discard this post?</p>
+          <button type="button" onClick={() => setDiscarding(false)} className="min-h-11 rounded-full px-4 text-[15px] text-white/80 active:bg-white/10">Keep editing</button>
+          <button type="button" onClick={discard} className="min-h-11 rounded-full bg-red-500/15 px-4 text-[15px] font-semibold text-red-300 active:bg-red-500/25">Discard</button>
+        </div>
+      )}
       {!online && (
         <p role="status" className="flex items-start gap-2.5 bg-amber-400 px-4 py-3 text-[14.5px] font-medium leading-snug text-black">
           <WifiOff size={18} className="mt-0.5 shrink-0" aria-hidden />

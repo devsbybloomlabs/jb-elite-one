@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { locate } from "@/lib/geo";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { FormDialog, useAction } from "@/components/biz";
+import { FormDialog, useAction, useConfirm } from "@/components/biz";
 
 const TYPES = [{ value: "office", label: "Office" }, { value: "warehouse", label: "Warehouse" }, { value: "customer_site", label: "Customer site" }];
 const ROLES = ["sales_rep", "sales_manager", "service_engineer", "service_manager", "logistics_officer", "staff"];
@@ -25,9 +25,12 @@ export default function Geofences() {
     if (r) { setF(null); reload(); }
   };
   const here = async () => { try { const g = await locate(); setF((x) => ({ ...x, lat: g.lat.toFixed(6), lng: g.lng.toFixed(6) })); } catch { /* ignore */ } };
-  const remove = async (g) => { if (await run(`d-${g.id}`, () => api.delete(`/geofences/${g.id}`), "Area turned off")) reload(); };
+  const [confirmUi, ask] = useConfirm();
+  const remove = (g) => ask({ title: `Turn off ${g.name}?`, text: "Clock-ins are no longer checked against this area.", action: "Turn off", keep: "Keep it on" },
+    async () => { if (await run(`d-${g.id}`, () => api.delete(`/geofences/${g.id}`), "Area turned off")) reload(); });
   return (
     <>
+      {confirmUi}
       <PageHeader title="Geofences" sub="Areas where people should clock in. Outside every area that applies to them, a clock-in is flagged and asks for a reason."
         actions={can("hr", "edit") && <Button onClick={() => setF({ ...blank, company_id: companies[0] || "JBE-PH" })}><Plus size={15} /> New area</Button>} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No areas yet. Add your offices and warehouses."

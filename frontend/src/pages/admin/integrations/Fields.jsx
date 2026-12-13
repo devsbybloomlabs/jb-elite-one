@@ -5,6 +5,7 @@ import { api, errorText } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
+import { useConfirm } from "@/components/biz";
 import { Chip, bugsmashOn } from "./status";
 
 const INPUT = "h-11 w-full rounded-xl border border-transparent bg-ink-900 px-3.5 text-sm text-white placeholder:text-white/35 transition focus-visible:border-jb focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb/30 disabled:opacity-60 [&:-webkit-autofill]:[-webkit-text-fill-color:rgb(var(--fg))] [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_rgb(var(--ink-900))]";
@@ -208,8 +209,11 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
   };
 
   const [generating, setGenerating] = useState(false);
-  const generateKeys = async () => {
-    if (it.fields.some((f) => f.set) && !window.confirm("Replace the saved keys? Everyone will be asked to allow notifications again.")) return;
+  const [confirmUi, ask] = useConfirm();
+  const generateKeys = () => (it.fields.some((f) => f.set)
+    ? ask({ title: "Replace the saved keys?", text: "Everyone will be asked to allow notifications again.", action: "Replace keys", hold: true }, makeKeys)
+    : makeKeys());
+  const makeKeys = async () => {
     setGenerating(true);
     try {
       const { data } = await api.post("/admin/integrations/web_push/generate-keys");
@@ -232,6 +236,7 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
 
   return (
     <div>
+      {confirmUi}
       {it.frontend_env?.length ? <FrontendEnv it={it} /> : (
         <div className="space-y-5">
           {it.fields.length === 0 && <p className="text-sm text-white/55">Nothing to enter here. You can still press Test.</p>}

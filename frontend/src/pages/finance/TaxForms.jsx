@@ -15,7 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import InfoTip from "@/components/ui/InfoTip";
-import { FormDialog, toMinor, useAction } from "@/components/biz";
+import { FormDialog, toMinor, useAction, useConfirm } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
@@ -138,6 +138,7 @@ function Register({ companyId }) {
   const { data, loading, error, reload } = useApi(companyId ? `${BASE}/ewt` : null, { company_id: companyId });
   const [f, setF] = useState(null);
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const blank = () => ({ date: localToday(), payee_name: "", tin: "", address: "", atc: "WC158", nature: "", income: "", rate_pct: "1", tax: "", reference: "" });
   const save = async () => {
     const body = { company_id: companyId, date: f.date, payee_name: f.payee_name, tin: f.tin, address: f.address, atc: f.atc, nature: f.nature || null,
@@ -145,7 +146,8 @@ function Register({ companyId }) {
       ...(f.tax ? { tax_withheld_minor: toMinor(f.tax) } : {}) };
     if (await run("save", () => api.post(`${BASE}/ewt`, body), "Entry added")) { setF(null); reload(); }
   };
-  const remove = async (id) => { if (await run(`del-${id}`, () => api.delete(`${BASE}/ewt/${id}`), "Entry removed")) reload(); };
+  const remove = (r) => ask({ title: `Remove the entry for ${r.payee_name}?`, text: "It drops out of the 0619-E, 1601-EQ and 2307 drafts. Filed forms keep their figures.", action: "Remove", hold: true },
+    async () => { if (await run(`del-${r.id}`, () => api.delete(`${BASE}/ewt/${r.id}`), "Entry removed")) reload(); });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   return (
     <>
@@ -162,8 +164,9 @@ function Register({ companyId }) {
           { key: "tax_withheld_minor", label: "Tax withheld", className: "whitespace-nowrap text-right tabular-nums", render: (r) => amt(r.tax_withheld_minor) },
           { key: "reference", label: "Reference" },
           { key: "x", label: "", render: (r) => can("finance", "edit") && (
-            <button type="button" aria-label={`Remove entry for ${r.payee_name}`} disabled={busy === `del-${r.id}`} onClick={() => remove(r.id)} className="text-white/40 hover:text-red-300"><Trash2 size={15} /></button>) },
+            <button type="button" aria-label={`Remove entry for ${r.payee_name}`} disabled={busy === `del-${r.id}`} onClick={() => remove(r)} className="text-white/40 hover:text-red-300"><Trash2 size={15} /></button>) },
         ]} />
+      {confirmUi}
       <FormDialog open={!!f} onOpenChange={(o) => !o && setF(null)} title="Add a withholding entry" busy={busy === "save"} onSubmit={save}
         description="One supplier payment where you withheld tax. The tax is the income payment times the rate unless you type it.">
         {f && (
@@ -287,6 +290,7 @@ function FormPage({ form, period, subject, companyId }) {
   const { data: v, loading, error, reload } = useApi(`${BASE}/forms/${form}`, q);
   const [pending, setPending] = useState({});
   const [filing, setFiling] = useState(null);
+  const [reopening, setReopening] = useState(null);
   const [run, busy] = useAction();
   const [steps, track] = useSteps();  // rebuilding a form walks through where its figures come from
   useEffect(() => { setPending({}); }, [form, period, subject, companyId]);
@@ -311,8 +315,8 @@ function FormPage({ form, period, subject, companyId }) {
   };
   const markFiled = async () => { if (await post("file", { filed_on: filing.filed_on, reference_no: filing.reference_no }, "Marked as filed")) { setFiling(null); reload(); } };
   const reopen = async () => {
-    const reason = window.prompt("Why reopen this filed form? (kept in the audit trail)");
-    if (reason && await post("reopen", { reason }, "Form reopened")) reload();
+    const reason = reopening?.trim();
+    if (reason && await post("reopen", { reason }, "Form reopened")) { setReopening(null); reload(); }
   };
   const hasEdits = Object.keys(v.overrides || {}).length > 0;
   return (
@@ -336,7 +340,7 @@ function FormPage({ form, period, subject, companyId }) {
           <Button busy={busy === "draft"} disabled={!dirty && v.status !== "not_started"} onClick={save}>{v.status === "not_started" ? "Save as draft" : "Save draft"}</Button>
         </>}
         {!frozen && can("finance", "approve") && <Button variant="ghost" onClick={() => setFiling({ filed_on: localToday(), reference_no: "" })}>Mark as filed</Button>}
-        {frozen && can("finance", "approve") && <Button variant="ghost" onClick={reopen}>Reopen</Button>}
+        {frozen && can("finance", "approve") && <Button variant="ghost" onClick={() => setReopening("")}>Reopen</Button>}
       </div>
       {v.gaps.length > 0 && !frozen && (
         <Panel title="To fix before filing" className="mb-5 print:hidden" aside={<Badge tone="amber">{v.gaps.length}</Badge>}>
@@ -357,6 +361,10 @@ function FormPage({ form, period, subject, companyId }) {
       </p>
       <Working parts={v.parts} />
       <Attachments schedules={v.schedules.filter((s) => !s.on_sheet)} onCsv={(key) => ex("csv", key)} />
+      <FormDialog open={reopening !== null} onOpenChange={(o) => !o && setReopening(null)} title={`Reopen ${form}`} busy={busy === "reopen"} onSubmit={reopen}
+        submitLabel="Reopen" submitDisabled={!reopening?.trim()} description="The filed figures unfreeze so you can amend the return. The reason is kept in the audit trail.">
+        <Input label="Why reopen it?" value={reopening || ""} onChange={(e) => setReopening(e.target.value)} required autoFocus />
+      </FormDialog>
       <FormDialog hold open={!!filing} onOpenChange={(o) => !o && setFiling(null)} title={`Mark ${form} as filed`} busy={busy === "file"} onSubmit={markFiled}
         submitLabel="Mark as filed" description="Enter what BIR gave you. The figures are frozen as filed; reopen the form to amend it.">
         {filing && <div className="space-y-3">

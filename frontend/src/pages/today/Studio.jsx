@@ -7,6 +7,7 @@
  * one folded line such as "Picked 3 sections, 0.4 s" that opens to the list). The summary under the preview follows the
  * view's period; its Rubber Segment changes the period that is saved with the view.
  */
+import { useConfirm } from "@/components/biz";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Pin, PinOff, Sparkles, Star, Trash2 } from "lucide-react";
@@ -99,14 +100,16 @@ export default function Studio() {
   const patch = async (v, body, msg) => {
     try { await api.patch(`/today/studio/views/${v.id}`, body); toast.success(msg); reload(); } catch (e) { toast.error(errorText(e)); }
   };
-  const remove = async (v) => {
+  const [confirmUi, ask] = useConfirm();
+  const remove = (v) => ask({ title: `Delete ${v.name}?`, text: v.first ? "Your role's screen comes back as your first screen." : undefined, action: "Delete", hold: true }, async () => {
     try { await api.delete(`/today/studio/views/${v.id}`); toast.success("View deleted"); if (openId === v.id) setSp({}, { replace: true }); reload(); }
     catch (e) { toast.error(errorText(e)); }
-  };
+  });
 
   if (suggErr) return <><PageHeader title="Lead studio" /><Alert>{suggErr}</Alert></>;
   return (
     <div className="mx-auto max-w-6xl space-y-5" data-testid="studio-page">
+      {confirmUi}
       <PageHeader title="Lead studio" sub="Say what you need to see today. The layout is made for you; the numbers come from the same records as everywhere else." />
       <form onSubmit={plan} className="card space-y-3 p-5">
         <label htmlFor="studio-prompt" className="text-[15px] font-semibold text-white">What do you need to see today?</label>

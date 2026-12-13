@@ -185,9 +185,10 @@ function Devices() {
   const [items, setItems] = useState(null);
   const load = useCallback(() => api.get("/auth/sessions").then((r) => setItems(r.data.items)).catch(() => setItems([])), []);
   useEffect(() => { load(); }, [load]);
-  const end = async (id) => {
+  const [confirmUi, ask] = useConfirm();
+  const end = (id) => ask({ title: "Sign out of that device?", text: "Whoever uses it will have to sign in again.", action: "Sign out" }, async () => {
     try { await api.delete(`/auth/sessions/${id}`); toast.success("Signed out of that device"); load(); } catch (e) { toast.error(errorText(e)); }
-  };
+  });
   const endOthers = async () => {
     try {
       const { data } = await api.post("/auth/sessions/end-others");
@@ -199,6 +200,7 @@ function Devices() {
   const others = (items || []).filter((s) => !s.current).length;
   return (
     <div className="space-y-1">
+      {confirmUi}
       {items === null && <p className="px-1 py-3 text-sm text-white/40">Loading</p>}
       {(items || []).map((s) => {
         const Icon = /iPhone|iPad|Android/.test(s.device) ? Smartphone : Laptop;
@@ -302,13 +304,14 @@ function Notifications() {
   const prefs = user?.prefs?.notify || {};
   const [devices, setDevices] = useState([]);
   useEffect(() => { api.get("/devices/mine").then((r) => setDevices(r.data.items)).catch(() => {}); }, []);
-  const removeDevice = async (d) => {
+  const [confirmDevice, askDevice] = useConfirm();
+  const removeDevice = (d) => askDevice({ title: "Remove this phone?", text: "It stops getting alerts until you allow notifications on it again.", action: "Remove" }, async () => {
     try {
       await api.delete(`/devices/${d.id}`);
       setDevices((cur) => cur.filter((x) => x.id !== d.id));
       toast.success("Phone removed. It will stop getting alerts.");
     } catch (e) { toast.error(errorText(e)); }
-  };
+  });
   const set = async (tier, ch, on) => {
     try {
       await api.patch("/auth/me/prefs", { notify: { ...prefs, [tier]: { ...(prefs[tier] || {}), [ch]: on } } });
@@ -317,6 +320,7 @@ function Notifications() {
   };
   return (
     <Section title="Notifications" note="Everything always lands in your Notifications list in the app. These choices only change email and phone alerts.">
+      {confirmDevice}
       {TIERS.map((t) => (
         <Row key={t.key} icon={Bell} title={t.title} value={t.note} defaultOpen>
           <div className="flex flex-col">

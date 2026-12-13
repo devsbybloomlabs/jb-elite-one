@@ -11,7 +11,7 @@ import { api, errorText, getToken, API } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { Button, Input, Select } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
-import { CustomerPicker, FormDialog, KeyVals, Status, TextArea, label, useAction } from "@/components/biz";
+import { CustomerPicker, FormDialog, KeyVals, Status, TextArea, label, useAction, useConfirm } from "@/components/biz";
 
 const STATUS_OPTS = [
   { value: "open", label: "Not started" }, { value: "in_progress", label: "In progress" }, { value: "on_hold", label: "On hold" },
@@ -82,6 +82,7 @@ export default function TaskSheet({ id, onClose, onChanged }) {
   const [status, setStatus] = useState("");
   const [remarks, setRemarks] = useState("");
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const fileRef = useRef(null);
   const load = useCallback(async () => {
     try { const r = await api.get(`/comms/tasks/${id}`); setT(r.data); setStatus(r.data.status); } catch (e) { setErr(errorText(e) || "This task could not be opened."); }
@@ -100,7 +101,8 @@ export default function TaskSheet({ id, onClose, onChanged }) {
     const r = await run("files", () => api.post(`/comms/tasks/${id}/files`, fd), `${list.length === 1 ? "File" : "Files"} attached`);
     if (r) setT(r.data);
   };
-  const removeFile = (f) => run(`x-${f.id}`, () => api.delete(`/comms/tasks/${id}/files/${f.id}`)).then((x) => x && setT(x.data));
+  const removeFile = (f) => ask({ title: `Remove ${f.name}?`, action: "Remove", hold: true },
+    () => run(`x-${f.id}`, () => api.delete(`/comms/tasks/${id}/files/${f.id}`)).then((x) => x && setT(x.data)));
   const saveUpdate = async () => {
     const changed = status !== t.status;
     if (!changed && !remarks.trim()) { toast.error("Change the status or write a remark."); return; }
@@ -114,6 +116,8 @@ export default function TaskSheet({ id, onClose, onChanged }) {
   };
 
   return (
+    <>
+    {confirmUi}
     <AdaptiveSheet open onOpenChange={(o) => !o && onClose()} title={t?.title || "Task"}
       description={err || (t ? `${STATUS_WORDS[t.status] || t.status_label} · owner ${t.assigned_to?.name || "-"}` : "Loading")}
       footer={can && (
@@ -203,5 +207,6 @@ export default function TaskSheet({ id, onClose, onChanged }) {
         </div>
       )}
     </AdaptiveSheet>
+    </>
   );
 }

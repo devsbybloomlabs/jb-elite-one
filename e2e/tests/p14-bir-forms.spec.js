@@ -102,8 +102,9 @@ test("P14C BIR forms: register to 1601-EQ draft, edit, export, file, reopen and 
 
   // reopen to amend
   await page.getByRole("row").filter({ hasText: `Q1 ${year}` }).filter({ hasText: "1601-EQ" }).click();
-  page.once("dialog", (d) => d.accept("E2E amended return"));
   await page.getByRole("button", { name: "Reopen" }).click();
+  await page.getByLabel("Why reopen it?").fill("E2E amended return");
+  await page.getByRole("dialog").getByRole("button", { name: "Reopen" }).click();
   await expect(page.getByText("Form reopened")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
 

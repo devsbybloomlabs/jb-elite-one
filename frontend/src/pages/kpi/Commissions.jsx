@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
-import { Card, FormDialog, Status, TextArea, label as human, toMinor, useAction } from "@/components/biz";
+import { Card, FormDialog, Status, TextArea, label as human, toMinor, useAction, useConfirm } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { Figure, Loading, lastMonth, money, pct } from "./common";
 import { fmtDay } from "../dayText";
@@ -183,9 +183,12 @@ export function RunDetail() {
   const [reason, setReason] = useState("");
   const canEdit = can("kpi", "edit") && r?.status === "draft";
   const act = async (key, path, msg, body) => { if (await go(key, () => api.post(`/kpi/commissions/runs/${id}/${path}`, body), msg)) reload(); };
-  const remove = async (a) => { if (await go(a.id, () => api.delete(`/kpi/commissions/runs/${id}/adjustments/${a.id}`), "Adjustment removed")) reload(); };
+  const [confirmUi, ask] = useConfirm();
+  const remove = (a) => ask({ title: "Remove this adjustment?", text: "The rep's total goes back to the computed figure.", action: "Remove", hold: true },
+    async () => { if (await go(a.id, () => api.delete(`/kpi/commissions/runs/${id}/adjustments/${a.id}`), "Adjustment removed")) reload(); });
   return (
     <>
+      {confirmUi}
       <Link to="/kpi/commissions" className="mb-3 inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} /> Commission runs</Link>
       <Loading data={r} error={error} />
       {r && (

@@ -5,7 +5,9 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
-import { Card } from "@/components/biz";
+import { toast } from "sonner";
+import { errorText } from "@/lib/api";
+import { Card, useConfirm } from "@/components/biz";
 import AceChat, { AceTitle } from "./AceChat";
 
 /** /assistant: JB AI, the global assistant (P14E). Chat on the left, earlier chats and the review queue link beside it. */
@@ -15,15 +17,18 @@ export default function Ace() {
   const [sid, setSid] = useState(params.get("s")); // opened from the popup's "Open full page"
   const { data, reload } = useApi("/ai/agent/sessions");
   const sessions = data?.items || [];
-  const remove = async (s) => {
-    if (!window.confirm(`Delete the chat “${s.title}”? This cannot be undone.`)) return;
-    const id = s.id;
-    await api.delete(`/ai/agent/sessions/${id}`);
-    if (id === sid) setSid(null);
-    reload?.();
-  };
+  const [confirmUi, ask] = useConfirm();
+  const remove = (s) => ask({ title: `Delete the chat "${s.title}"?`, text: "This cannot be undone.", action: "Delete", hold: true }, async () => {
+    try {
+      await api.delete(`/ai/agent/sessions/${s.id}`);
+      if (s.id === sid) setSid(null);
+      toast.success("Chat deleted");
+      reload?.();
+    } catch (e) { toast.error(errorText(e)); }
+  });
   return (
     <>
+      {confirmUi}
       <div className="hidden lg:block">{/* on a phone the chat starts at the top; the bottom bar already names JB AI */}
         <PageHeader title={<AceTitle />} sub="Ask in plain words. JB AI looks things up as you and prepares changes for you to confirm."
           actions={can("ai") && <Link to="/ai/reviews" className="rounded-full bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">AI review queue</Link>} />
