@@ -412,6 +412,27 @@ async def _on_journal(apr: dict):
         await db.journal_requests.update_one({"_id": jr["_id"]}, {"$set": {"status": "rejected"}})
 
 
+class WithdrawJournalIn(BaseModel):
+    reason: constr(strip_whitespace=True, min_length=3, max_length=300) | None = None
+
+
+@router.post("/journal-requests/{jid}/withdraw")
+async def withdraw_journal_request(jid: str, body: WithdrawJournalIn | None = None, user: dict = Depends(require("finance", "create"))):
+    """P28 (FLOW4-9): the requester (or a finance manager) takes back a manual journal still waiting for approval."""
+    jr = await db.journal_requests.find_one({"_id": jid, **scope_filter(user)})
+    if not jr or not (jr["requested_by"]["id"] == user["_id"] or "finance_manager" in (user.get("role_ids") or [])
+                      or "super_admin" in (user.get("role_ids") or [])):
+        raise HTTPException(404, "Journal request not found")
+    reason = (body.reason if body and body.reason else "withdrawn")
+    res = await db.journal_requests.update_one({"_id": jid, "status": "pending_approval"}, {"$set": {
+        "status": "cancelled", "cancelled_at": now(), "cancel_reason": reason}})
+    if not res.modified_count:
+        raise HTTPException(409, f"Only a journal waiting for approval can be withdrawn (this one is {jr['status'].replace('_', ' ')})")
+    await approvals.withdraw(jid, user, "journal withdrawn")
+    await audit.log(user, "journal_request.withdrawn", "journal_request", jid, reason=reason, company_id=jr["company_id"])
+    return out(await db.journal_requests.find_one({"_id": jid}))
+
+
 class ReverseIn(BaseModel):
     reason: constr(strip_whitespace=True, min_length=5, max_length=500)
 

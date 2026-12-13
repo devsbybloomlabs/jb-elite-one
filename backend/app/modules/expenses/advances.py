@@ -292,6 +292,28 @@ async def list_advances(user: dict = Depends(require("expenses")), scope: str = 
     return {"items": items, "blocked": bool(await blocked(user["_id"]))}
 
 
+class WithdrawIn(BaseModel):
+    reason: str | None = Field(None, max_length=300)
+
+
+@router.post("/advances/{aid}/withdraw")
+async def withdraw_advance(aid: str, body: WithdrawIn | None = None, user: dict = Depends(require("expenses", "create"))):
+    """P28 (FLOW4-9): the employee (or Finance) calls off an advance that is waiting for sign-off or approved but not yet
+    released. One conditional update; its approval leaves the approvers' queue; nothing was paid, so nothing is reversed."""
+    adv = await db.cash_advances.find_one({"_id": aid})
+    if not adv or not (adv["employee"]["id"] == user["_id"] or is_finance(user)):
+        raise HTTPException(404, "Advance not found")
+    reason = ((body.reason if body else None) or "withdrawn").strip()
+    res = await db.cash_advances.update_one({"_id": aid, "status": {"$in": ["requested", "approved"]}}, {"$set": {
+        "status": "cancelled", "cancelled_at": now(), "cancel_reason": reason, "updated_at": now()}})
+    if not res.modified_count:
+        raise HTTPException(409, f"Only an advance waiting for sign-off or not yet released can be withdrawn (this one is {adv['status']})")
+    await approvals.withdraw(aid, user, "advance withdrawn")
+    await audit.log(user, "cash_advance.withdrawn", "cash_advance", aid, before={"status": adv["status"]},
+                    after={"status": "cancelled"}, reason=reason, company_id=adv["company_id"])
+    return out(await db.cash_advances.find_one({"_id": aid}))
+
+
 async def _visible_advance(aid: str, user: dict) -> dict:
     adv = await db.cash_advances.find_one({"$and": [{"_id": aid}, await visibility(user)]})
     if not adv:

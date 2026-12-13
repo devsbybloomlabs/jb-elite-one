@@ -852,15 +852,40 @@ async def _on_payment(apr: dict):
         await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"status": "approved", "approved_at": now()}})
     else:
         await db.ap_payments.update_one({"_id": pmt["_id"]}, {"$set": {"status": "rejected"}})
-        if not pmt.get("supplier_invoice_id"):  # a direct payment (P12) holds nothing on an invoice
-            return
-        await db.supplier_invoices.update_one({"_id": pmt["supplier_invoice_id"]},
-                                              {"$inc": {"ap.scheduled_minor": -pmt["amount_minor"]}})
-        inv = await db.supplier_invoices.find_one({"_id": pmt["supplier_invoice_id"]})
-        if inv and inv["ap"]["status"] == "scheduled" and not await db.ap_payments.find_one(
-                {"supplier_invoice_id": inv["_id"], "status": {"$in": ["pending_approval", "approved"]}}):
-            await db.supplier_invoices.update_one({"_id": inv["_id"]}, {"$set": {
-                "ap.status": "partially_paid" if inv["ap"]["paid_minor"] else "open"}})
+        await _release_hold(pmt)
+
+
+async def _release_hold(pmt: dict):
+    """A payment that will not be made gives back the amount it held on its invoice."""
+    if not pmt.get("supplier_invoice_id"):  # a direct payment (P12) holds nothing on an invoice
+        return
+    await db.supplier_invoices.update_one({"_id": pmt["supplier_invoice_id"]},
+                                          {"$inc": {"ap.scheduled_minor": -pmt["amount_minor"]}})
+    inv = await db.supplier_invoices.find_one({"_id": pmt["supplier_invoice_id"]})
+    if inv and inv["ap"]["status"] == "scheduled" and not await db.ap_payments.find_one(
+            {"supplier_invoice_id": inv["_id"], "status": {"$in": ["pending_approval", "approved"]}}):
+        await db.supplier_invoices.update_one({"_id": inv["_id"]}, {"$set": {
+            "ap.status": "partially_paid" if inv["ap"]["paid_minor"] else "open"}})
+
+
+class CancelPaymentIn(BaseModel):
+    reason: constr(strip_whitespace=True, min_length=3, max_length=300)
+
+
+@router.post("/ap-payments/{pid}/cancel")
+async def cancel_ap_payment(pid: str, body: CancelPaymentIn, user: dict = Depends(require("finance", "create"))):
+    """P28 (FLOW4-9): a supplier payment scheduled in error (waiting for approval, or approved but not paid) is cancelled:
+    the amount it held on the invoice is given back and its approval leaves the queue."""
+    pmt = await get_scoped("ap_payments", pid, user, "Payment")
+    res = await db.ap_payments.update_one({"_id": pid, "status": {"$in": ["pending_approval", "approved"]}}, {"$set": {
+        "status": "cancelled", "cancelled_at": now(), "cancel_reason": body.reason, "cancelled_by": actor(user)}})
+    if not res.modified_count:
+        raise HTTPException(409, f"Only a payment not yet paid can be cancelled (this one is {pmt['status'].replace('_', ' ')})")
+    await approvals.withdraw(pid, user, "payment cancelled")
+    await _release_hold(pmt)
+    await audit.log(user, "ap_payment.cancelled", "ap_payment", pid, before={"status": pmt["status"]}, reason=body.reason,
+                    company_id=pmt["company_id"])
+    return out(await db.ap_payments.find_one({"_id": pid}))
 
 
 class PaidIn(BaseModel):

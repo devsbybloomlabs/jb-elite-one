@@ -233,3 +233,32 @@ def test_flow4_7_a_portal_po_keeps_the_quote_alive_and_expired_quotes_reopen(run
     assert MONGO.quotations.find_one({"_id": q["id"]})["status"] == "expired"
     back = ok(requests.post(f"{BASE}/quotations/{q['id']}/reopen", headers=h("rep.ph")))
     assert back["status"] == "draft"
+
+
+def test_flow4_9_withdraw_a_cash_advance_a_supplier_payment_and_a_journal_request():
+    # (a) cash advance
+    adv = ok(requests.post(f"{BASE}/expenses/advances", headers=h("qa"), json={"purpose": "FLOW4-9 test", "amount_minor": 500_000}))
+    assert requests.post(f"{BASE}/expenses/advances/{adv['id']}/withdraw", headers=h("rep.ph"), json={}).status_code == 404
+    done = ok(requests.post(f"{BASE}/expenses/advances/{adv['id']}/withdraw", headers=h("qa"), json={"reason": "Not needed"}))
+    assert done["status"] == "cancelled"
+    assert MONGO.approvals.find_one({"doc_id": adv["id"]})["status"] == "cancelled"
+    assert requests.post(f"{BASE}/expenses/advances/{adv['id']}/withdraw", headers=h("qa"), json={}).status_code == 409
+    # (b) supplier payment gives its hold back
+    from test_finance import _matched_payable
+    si = _matched_payable()
+    pmt = ok(requests.post(f"{BASE}/finance/payables/{si['id']}/payments", headers=h("accountant"), json={"amount_minor": 100_000}))
+    assert MONGO.supplier_invoices.find_one({"_id": si["id"]})["ap"]["scheduled_minor"] == 100_000
+    assert requests.post(f"{BASE}/finance/ap-payments/{pmt['id']}/cancel", headers=h("accountant"), json={"reason": "x"}).status_code in (200, 422)
+    ok(requests.post(f"{BASE}/finance/ap-payments/{pmt['id']}/cancel", headers=h("accountant"), json={"reason": "Scheduled in error"}))
+    inv = MONGO.supplier_invoices.find_one({"_id": si["id"]})
+    assert inv["ap"]["scheduled_minor"] == 0 and inv["ap"]["status"] == "open"
+    assert requests.post(f"{BASE}/finance/ap-payments/{pmt['id']}/cancel", headers=h("accountant"), json={"reason": "again"}).status_code == 409
+    # (c) journal request
+    accs = [a["code"] for a in ok(requests.get(f"{BASE}/finance/accounts?company_id=JBE-PH", headers=h("accountant")))["items"]
+            if a.get("type") in ("expense", "asset") and a.get("active", True)][:2]
+    jr = ok(requests.post(f"{BASE}/finance/journals", headers=h("accountant"), json={
+        "company_id": "JBE-PH", "date": __import__("datetime").date.today().isoformat(), "memo": "FLOW4-9 adjust", "reason": "Test withdraw",
+        "lines": [{"account": accs[0], "debit_minor": 1000}, {"account": accs[1], "credit_minor": 1000}]}))
+    assert jr["status"] == "pending_approval"
+    w = ok(requests.post(f"{BASE}/finance/journal-requests/{jr['id']}/withdraw", headers=h("accountant"), json={}))
+    assert w["status"] == "cancelled" and MONGO.approvals.find_one({"doc_id": jr["id"]})["status"] == "cancelled"
