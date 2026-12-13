@@ -221,7 +221,7 @@ export default function PhoneComposer({ open, onClose, user, templates, initialT
                       className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] text-white active:bg-white/10">
                 <span className="flex items-center gap-2"><MapPin size={16} aria-hidden /> Add my location</span>
                 <span className={`relative h-[26px] w-[44px] rounded-full transition ${useLocation ? "bg-jb" : "bg-white/20"}`}>
-                  <span className={`absolute top-[3px] h-5 w-5 rounded-full bg-white transition-transform ${useLocation ? "translate-x-[21px]" : "translate-x-[3px]"}`} />
+                  <span className={`absolute top-[3px] h-5 w-5 rounded-full bg-panel shadow transition-transform ${useLocation ? "translate-x-[21px]" : "translate-x-[3px]"}`} />
                 </span>
               </button>
             </PopoverContent>

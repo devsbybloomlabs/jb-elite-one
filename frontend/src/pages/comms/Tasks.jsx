@@ -157,7 +157,7 @@ export default function Tasks() {
         <Select aria-label="Task status" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "open", label: "Unfinished" }, { value: "not_started", label: "Not started" }, ...STATUS_OPTS.slice(1), { value: "", label: "All" }]} />
         <label className="flex items-center gap-2 text-sm text-white/70">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Mine only
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-jb" /> Mine only
         </label>
       </div>
       <DataTable rows={data?.items} pager={pager} loading={loading} error={error} exportDataset="tasks" empty="No tasks."

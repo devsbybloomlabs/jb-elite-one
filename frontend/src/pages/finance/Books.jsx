@@ -83,7 +83,7 @@ export function FixedAssets() {
             <Input label="Acquired on" required type="date" value={f.acquired_on} onChange={(e) => setF({ ...f, acquired_on: e.target.value })} />
           </div>
           <label className="flex items-center gap-2 text-sm text-white/80">
-            <input type="checkbox" checked={f.post_acquisition} onChange={(e) => setF({ ...f, post_acquisition: e.target.checked })} className="accent-[#1F99DD]" />
+            <input type="checkbox" checked={f.post_acquisition} onChange={(e) => setF({ ...f, post_acquisition: e.target.checked })} className="accent-jb" />
             Post the purchase now (paid from Cash in bank). Leave off if a purchase invoice already recorded it.
           </label>
         </>}

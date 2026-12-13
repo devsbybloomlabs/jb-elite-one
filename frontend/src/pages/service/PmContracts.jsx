@@ -47,7 +47,7 @@ function NewContract({ open, onOpenChange, onDone }) {
             {!listOf(machines).length && <p className="p-1 text-sm text-white/55">No machines on record for this customer.</p>}
             {listOf(machines).map((m) => (
               <label key={m.serial_no} className="flex items-center gap-2 text-sm text-white/80">
-                <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={f.serials.includes(m.serial_no)} onChange={() => toggle(m.serial_no)} />
+                <input type="checkbox" className="h-4 w-4 accent-jb" checked={f.serials.includes(m.serial_no)} onChange={() => toggle(m.serial_no)} />
                 {m.serial_no} <span className="text-white/55">{m.model}</span>
               </label>
             ))}

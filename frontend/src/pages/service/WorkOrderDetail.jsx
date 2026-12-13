@@ -138,7 +138,7 @@ function ReportForm({ wo, reload }) {
           </div>
         </fieldset>
         <label className="flex items-center gap-2 text-sm text-white/85">
-          <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={f.fixed} onChange={(e) => setF({ ...f, fixed: e.target.checked })} />
+          <input type="checkbox" className="h-4 w-4 accent-jb" checked={f.fixed} onChange={(e) => setF({ ...f, fixed: e.target.checked })} />
           The machine is fixed (resolves the ticket)
         </label>
         {f.fixed && <p className="-mt-2 text-xs text-white/55">Filing this report will mark the ticket resolved. Untick it if the machine still needs work.</p>}

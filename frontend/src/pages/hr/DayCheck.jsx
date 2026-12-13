@@ -70,7 +70,7 @@ export default function DayCheck() {
         <Input label="Day" type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-44" />
         <Input label="Find a person" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or department" className="w-60" />
         <label className="flex min-h-11 items-center gap-2 text-[14px] text-white/80">
-          <input type="checkbox" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)} className="h-5 w-5 accent-[#1F99DD]" /> Only people with gaps
+          <input type="checkbox" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)} className="h-5 w-5 accent-jb" /> Only people with gaps
         </label>
       </div>
       {error && <Alert>{error}</Alert>}

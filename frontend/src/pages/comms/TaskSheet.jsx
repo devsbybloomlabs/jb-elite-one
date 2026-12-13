@@ -68,7 +68,7 @@ export function RequirementsFields({ f, setF }) {
       <TextArea label="Requirements (optional, one per line)" rows={3} value={f.requirements} onChange={(e) => setF({ ...f, requirements: e.target.value })}
         placeholder={"e.g. Check the socket\nRun the test program"} />
       <label className="flex min-h-11 items-center gap-2 text-[14px] text-white/80">
-        <input type="checkbox" checked={f.needs_photo} onChange={(e) => setF({ ...f, needs_photo: e.target.checked })} className="h-5 w-5 accent-[#1F99DD]" />
+        <input type="checkbox" checked={f.needs_photo} onChange={(e) => setF({ ...f, needs_photo: e.target.checked })} className="h-5 w-5 accent-jb" />
         A photo is needed to complete it
       </label>
     </>
@@ -147,7 +147,7 @@ export default function TaskSheet({ id, onClose, onChanged }) {
                 {t.requirements.map((r) => (
                   <li key={r.id}>
                     <label className="flex min-h-11 items-center gap-3 rounded-xl bg-inset px-3 py-2 text-[14.5px] text-white">
-                      <input type="checkbox" checked={!!r.done} disabled={!can || busy === `r-${r.id}`} onChange={() => tickReq(r)} className="h-5 w-5 accent-[#1F99DD]" />
+                      <input type="checkbox" checked={!!r.done} disabled={!can || busy === `r-${r.id}`} onChange={() => tickReq(r)} className="h-5 w-5 accent-jb" />
                       <span className={r.done ? "text-white/55 line-through" : ""}>{r.text}</span>
                     </label>
                   </li>

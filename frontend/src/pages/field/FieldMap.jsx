@@ -49,7 +49,7 @@ function NewTerritory({ open, onOpenChange, onDone }) {
         <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl bg-ink-900 p-2">
           {list.map((c) => (
             <label key={c.code} className="flex items-center gap-2 text-sm text-white/80">
-              <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={f.codes.includes(c.code)} onChange={() => toggle(c.code)} />
+              <input type="checkbox" className="h-4 w-4 accent-jb" checked={f.codes.includes(c.code)} onChange={() => toggle(c.code)} />
               {c.name} <span className="text-white/40">{c.code}</span>
             </label>
           ))}

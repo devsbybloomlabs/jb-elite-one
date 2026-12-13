@@ -39,9 +39,9 @@ function FieldEditor({ f, i, n, set, move, remove }) {
             <input type="number" min={1} max={6} value={f.min || 1} onChange={(e) => upd({ min: Math.max(1, Math.min(6, Number(e.target.value) || 1)) })}
               className="w-16 rounded-lg bg-ink-900 px-2 py-1.5 text-white" aria-label="Photos needed" /> photos</label>
         ) : f.type !== "checkbox_group" && (
-          <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={!!f.required} onChange={(e) => upd({ required: e.target.checked })} className="h-5 w-5 accent-[#1F99DD]" /> Required</label>
+          <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={!!f.required} onChange={(e) => upd({ required: e.target.checked })} className="h-5 w-5 accent-jb" /> Required</label>
         )}
-        {f.type === "text" && <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={!!f.long} onChange={(e) => upd({ long: e.target.checked })} className="h-5 w-5 accent-[#1F99DD]" /> Long answer</label>}
+        {f.type === "text" && <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={!!f.long} onChange={(e) => upd({ long: e.target.checked })} className="h-5 w-5 accent-jb" /> Long answer</label>}
         <span className="ml-auto flex gap-1">
           <button type="button" disabled={i === 0} onClick={() => move(-1)} aria-label={`Move ${f.label || "field"} up`} className="grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06] disabled:opacity-30"><ArrowUp size={15} /></button>
           <button type="button" disabled={i === n - 1} onClick={() => move(1)} aria-label={`Move ${f.label || "field"} down`} className="grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/[0.06] disabled:opacity-30"><ArrowDown size={15} /></button>

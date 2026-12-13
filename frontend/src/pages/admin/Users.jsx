@@ -127,7 +127,7 @@ export default function Users() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        <Input className="min-w-[220px] flex-1" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="min-w-[220px] flex-1" aria-label="Search users" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
         <Button onClick={() => setEditing("new")}>Add user</Button>
       </div>
       {editing && ready && (

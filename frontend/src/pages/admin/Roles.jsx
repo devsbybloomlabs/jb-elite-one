@@ -67,7 +67,7 @@ export default function Roles() {
           </button>
         ))}
         <form onSubmit={create} className="mt-2 flex gap-1 border-t border-white/[0.06] p-1 pt-3">
-          <Input placeholder="New role name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <Input aria-label="New role name" placeholder="New role name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
           <Button type="submit" variant="ghost" busy={busy === "create"}>Add</Button>
         </form>
       </div>

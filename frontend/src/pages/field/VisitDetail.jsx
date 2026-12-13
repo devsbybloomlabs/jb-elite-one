@@ -136,7 +136,7 @@ function Recording({ visit, reload }) {
         {!visit.recording?.id && (
           <>
             <label className="flex items-start gap-2 text-sm text-white/80">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#1F99DD]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-jb" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               The customer agreed to this meeting being recorded.
             </label>
             <div className="flex flex-wrap items-center gap-2">

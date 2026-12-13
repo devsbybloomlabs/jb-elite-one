@@ -28,10 +28,8 @@ import { useApi } from "@/lib/useApi";
 import { unsentCount } from "@/lib/offline";
 import { useConfirm } from "@/components/biz";
 
-/** Open the Me sheet from anywhere. `openMyDay` and `openAccount` are the older names, kept so other code keeps working. */
+/** Open the Me sheet from anywhere. */
 export const openMe = () => window.dispatchEvent(new Event("jb:open-me"));
-export const openMyDay = openMe;
-export const openAccount = openMe;
 
 const THEMES = [
   { value: "light", label: "Light", icon: Sun },

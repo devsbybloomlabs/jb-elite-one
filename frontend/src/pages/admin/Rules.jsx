@@ -180,7 +180,7 @@ function JsonEditor({ value, onChange, onValid }) {
   const [bad, setBad] = useState(false);
   return (
     <>
-      <textarea rows={14} spellCheck={false} value={text}
+      <textarea rows={14} spellCheck={false} value={text} aria-label="Rule value (JSON)"
                 onChange={(e) => { setText(e.target.value); try { onChange(JSON.parse(e.target.value)); setBad(false); onValid?.(true); } catch { setBad(true); onValid?.(false); } }}
                 className="w-full rounded-xl border border-white/10 bg-ink-900 p-3 font-mono text-xs text-white outline-none focus:border-jb" />
       {bad && <p role="alert" className="text-xs text-red-300">This is not valid JSON yet, so Save is off. Your last valid version is what would be saved.</p>}

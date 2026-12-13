@@ -38,7 +38,7 @@ function RepCard({ rep, start, canCreate, onDone }) {
           <legend className="mb-1 text-xs font-semibold text-white/55">Recommended actions</legend>
           {rep.actions.map((a, i) => (
             <label key={`${a.ref_id}-${i}`} className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1 accent-[#1F99DD]" checked={picked.has(i)} disabled={!canCreate}
+              <input type="checkbox" className="mt-1 accent-jb" checked={picked.has(i)} disabled={!canCreate}
                 onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i); else n.delete(i); return n; })} />
               <span><Badge tone="blue">{KIND[a.kind] || a.kind}</Badge>{" "}{a.text}
                 {a.link && <> {" "}<Link className="text-xs text-jb-soft hover:underline" to={a.link}>Open</Link></>}</span>

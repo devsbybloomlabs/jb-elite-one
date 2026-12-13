@@ -77,7 +77,7 @@ function Conversations() {
         <Select aria-label="Conversation status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "", label: "All" }, ...["open", "waiting_staff", "waiting_client", "resolved"].map((s) => ({ value: s, label: label(s) }))]} />
         <label className="flex items-center gap-2 text-sm text-white/70">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Mine
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-jb" /> Mine
         </label>
       </div>
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="support_conversations" empty="No conversations yet."

@@ -122,7 +122,7 @@ function CompanyDetails({ companyId }) {
           hint="25% regular rate; 20% for qualifying small corporations (placeholder, confirm with the accountant)." onChange={(e) => set("income_tax_rate_pct", e.target.value)} />
       </div>
       <label className="mt-4 flex items-center gap-2.5 text-sm text-white/85">
-        <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={!!f.details_confirmed} disabled={!editable} onChange={(e) => set("details_confirmed", e.target.checked)} />
+        <input type="checkbox" className="h-4 w-4 accent-jb" checked={!!f.details_confirmed} disabled={!editable} onChange={(e) => set("details_confirmed", e.target.checked)} />
         An accountant has checked these details
       </label>
       {editable ? <Button className="mt-4" busy={busy === "save"} onClick={save}>Save details</Button>

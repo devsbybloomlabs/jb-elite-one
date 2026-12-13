@@ -350,7 +350,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
             <p className="font-semibold text-white">Privacy notice</p>
             <p className="mt-1">{privacy.text}</p>
             <label className="mt-2 flex min-h-11 items-center gap-2 font-semibold text-white">
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-5 w-5 accent-[#1F99DD]" /> I have read this notice
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-5 w-5 accent-jb" /> I have read this notice
             </label>
           </div>
         )}

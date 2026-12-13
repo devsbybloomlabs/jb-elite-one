@@ -90,7 +90,7 @@ function TabsChoice() {
           const locked = counts[i.key]?.locked;
           return (
             <label key={i.key} className="flex items-center gap-2.5 text-sm text-white/85">
-              <input type="checkbox" className="h-4 w-4 accent-[#1F99DD]" checked={on.has(i.key) || locked} disabled={locked || !editable}
+              <input type="checkbox" className="h-4 w-4 accent-jb" checked={on.has(i.key) || locked} disabled={locked || !editable}
                 onChange={(e) => setOn((s) => { const n = new Set(s); e.target.checked ? n.add(i.key) : n.delete(i.key); return n; })} />
               {i.label}
             </label>

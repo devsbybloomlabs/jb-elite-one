@@ -90,7 +90,7 @@ function Inbox() {
         <Select aria-label="Status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "", label: "Open and recent" }, ...["in_review", "assigned", "replied", "closed", "spam", "error"].map((s) => ({ value: s, label: label(s) }))]} />
         <label className="flex items-center gap-2 text-sm text-white/70">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[#1F99DD]" /> Assigned to me
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-jb" /> Assigned to me
         </label>
         {stats.data && <span className="ml-auto text-xs text-white/40">{stats.data.my_open_tasks} open task(s) for you</span>}
       </div>
