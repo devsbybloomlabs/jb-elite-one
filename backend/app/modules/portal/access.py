@@ -594,13 +594,10 @@ async def mock_invite_mail(email: str = Query(..., max_length=254), user: dict =
     from app.integrations.m365 import mode as m365_mode
     if not startup_checks.mock_allowed() or m365_mode() != "mock":
         raise HTTPException(404, "Not found")
-    target = await db.users.find_one({"email": email.strip().lower(), "kind": "customer"}, {"customer_code": 1})
-    cust = await db.customers.find_one({"_id": (target or {}).get("customer_code")}, {"company_id": 1}) if target else None
-    if not target or not cust or not in_scope(user, cust):
-        raise HTTPException(404, "No invite email")  # P28: a rep only reads invites for customers in their own companies
     m = await db.outbox.find_one({"channel": "email", "to": email.strip().lower(), "meta.kind": "portal_invite"},
                                  sort=[("at", -1)])
-    if not m:
+    inv = await db.portal_invites.find_one({"_id": ((m or {}).get("meta") or {}).get("invite_id")}, {"company_id": 1}) if m else None
+    if not m or not inv or not in_scope(user, inv):  # P28 (SEC4-3): a rep only reads invites of their own companies
         raise HTTPException(404, "No invite email")
     return {"to": m["to"], "subject": m["subject"], "body": m["body"], "link": (m.get("meta") or {}).get("link"),
             "at": m["at"]}

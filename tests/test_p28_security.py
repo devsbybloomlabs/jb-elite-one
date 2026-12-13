@@ -1,9 +1,20 @@
 """P28 fourth audit: security regressions (docs/qa/p28-security-audit.md)."""
 import uuid
 
+import pytest
 import requests
 
 from conftest import BASE, headers_for
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _clean_up_roles_and_people(run):
+    """The tests make throwaway roles and users; leave none behind (the RBAC suite wants a demo user for every role)."""
+    yield
+    from app.core.db import db
+    run(db.users.delete_many({"email": {"$regex": "^p28-"}}))
+    run(db.auth_sessions.delete_many({"user_id": {"$regex": "^usr_quota"}}))
+    run(db.roles.delete_many({"_id": {"$regex": "^p28"}}))
 
 
 def _admin():
@@ -97,7 +108,6 @@ def test_sec4_2_rules_are_super_only_unless_listed():
 
 
 def test_sec4_3_demo_and_mock_mail_routes_are_dead_on_hosted(monkeypatch, run):
-    import pytest
     from fastapi import HTTPException
     from app.core import config
     from app.modules.auth import router as auth_router
@@ -162,7 +172,6 @@ def test_sec4_4_large_quantity_is_not_drafted_and_reserved_by_the_ai():
 
 
 def test_sec4_5_per_person_quota_refuses_after_the_limit(monkeypatch, run):
-    import pytest
     from fastapi import HTTPException
     from app.core import quota
     user = {"_id": f"usr_quota_{uuid.uuid4().hex[:6]}"}
@@ -180,7 +189,6 @@ def test_sec4_5_per_person_quota_refuses_after_the_limit(monkeypatch, run):
 
 
 def test_sec4_5_company_wide_daily_model_ceiling(monkeypatch, run):
-    import pytest
     from fastapi import HTTPException
     from app.core import quota
     monkeypatch.setattr(quota, "_mock", lambda: False)
@@ -308,7 +316,6 @@ def test_sec4_11_free_standing_approval_always_has_a_company_and_is_flagged_at_i
 
 
 def test_sec4_11_free_standing_approvals_are_rate_limited_per_person(run):
-    import pytest
     from fastapi import HTTPException
     from app.core import quota
     user = {"_id": f"usr_fa_{uuid.uuid4().hex[:6]}"}
@@ -342,7 +349,6 @@ def test_sec4_10_import_needs_the_modules_own_right_and_one_commit_wins(run):
 
 def test_sec4_10_row_cap():
     from app.importers.engine import MAX_ROWS, read_rows
-    import pytest
     big = "a,b\n" + "1,2\n" * (MAX_ROWS + 1)
     with pytest.raises(ValueError):
         read_rows("x.csv", big.encode())
@@ -376,7 +382,6 @@ def test_sec4_12_payment_typed_by_logistics_is_flagged_for_finance():
 
 
 def test_sec4_13_a_backdated_offline_clock_always_goes_to_hr():
-    import pytest
     from datetime import datetime, timedelta, timezone
     from conftest import reauth
     from p1_helpers import h, ok
@@ -418,7 +423,6 @@ def test_sec4_15_office_files_must_be_zip_containers():
 
 
 def test_sec4_15_account_lock_still_lets_a_known_address_in(monkeypatch, run):
-    import pytest
     from fastapi import HTTPException
     from app.core import auth, config
     from app.core.db import db
