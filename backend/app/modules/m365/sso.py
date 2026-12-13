@@ -21,6 +21,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.links import base_url
 from app.core.security import make_token
+from app.core.startup_checks import mock_allowed
 from app.integrations import m365
 from app.integrations.m365 import oidc
 from app.modules.m365 import links
@@ -90,7 +91,7 @@ async def link_start(body: LinkStartIn, request: Request, user: dict = Depends(c
 @router.get("/mock-authorize", response_class=HTMLResponse)
 async def mock_authorize(state: str, nonce: str = "", email: str | None = None, hint: str = ""):
     """Stands in for Microsoft's sign-in page in mock mode (demos and tests). Never exists against a real tenant."""
-    if m365.mode() != "mock" or not oidc.enabled() or not config.DEMO_LOGIN:
+    if m365.mode() != "mock" or not oidc.enabled() or not mock_allowed():
         raise HTTPException(404, "Not found")
     if email:
         return RedirectResponse(f"/api/auth/microsoft/callback?{urlencode({'state': state, 'code': 'mock:' + email.strip().lower()})}",

@@ -91,6 +91,9 @@ def problems(*, jwt_secret: str | None, demo_login: bool, env: dict | None = Non
     if weak_webhook_secret(env.get("BLOOM_WEBHOOK_SECRET"), DEV_BLOOM_SECRET):
         out.append(f"BLOOM_WEBHOOK_SECRET must be set ({MIN_WEBHOOK_SECRET_LEN}+ characters, not the public default) "
                    "in every BLOOM_MODE")
+    # P27 (SEC3-1): mock Microsoft sign-in accepts `mock:<email>` as proof of identity
+    if (env.get("M365_SSO_ENABLED") or "off") == "on" and (env.get("M365_MODE") or "mock").lower() == "mock":
+        out.append("M365_SSO_ENABLED=on needs M365_MODE=graph on a hosted server (mock mode accepts any email as proof)")
     # P24 (SEC-B-19): a wildcard lets any site call the API from a signed-in browser and makes passkeys trust any origin
     origins = [o.strip() for o in (env.get("CORS_ORIGINS") or "*").split(",") if o.strip()]
     if not origins or "*" in origins:
@@ -110,9 +113,15 @@ def hosted_warnings(env: dict | None = None) -> list[str]:
     return out
 
 
+def mock_allowed() -> bool:
+    """P27 (SEC3-1, SEC3-8): mock integrations that trust the caller (mock Microsoft sign-in codes, the public development
+    webhook secrets, the unsigned mock bot) exist only on a demo server: DEMO_LOGIN on and APP_ENV not a hosted one."""
+    return bool(config.DEMO_LOGIN) and app_env() not in HOSTED_ENVS
+
+
 def dev_webhook_secrets_allowed() -> bool:
-    """The webhooks accept the public development secrets only on DEMO_LOGIN hosts (local dev, demos, E2E)."""
-    return config.DEMO_LOGIN
+    """The webhooks accept the public development secrets only on demo servers (local dev, E2E), never a hosted one."""
+    return mock_allowed()
 
 
 def enforce():

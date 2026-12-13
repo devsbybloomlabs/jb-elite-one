@@ -18,6 +18,7 @@ import httpx
 import jwt
 
 from app.core.settings_store import get_setting
+from app.core.startup_checks import mock_allowed
 from app.integrations import m365
 
 AUTHORITY = "https://login.microsoftonline.com"
@@ -33,7 +34,7 @@ def enabled() -> bool:
     if get_setting("M365_SSO_ENABLED", "off") != "on":
         return False
     if m365.mode() == "mock":
-        return True
+        return mock_allowed()  # P27 (SEC3-1): never on a hosted server
     return all(get_setting(n) for n in ("GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET"))
 
 
@@ -117,6 +118,8 @@ async def validate_token(token: str, *, audience: str | list[str], nonce: str | 
 
 def mock_claims(code: str, nonce: str | None) -> dict:
     """The claims a mock round trip yields: the code is `mock:<email>`."""
+    if not mock_allowed():
+        raise SsoError("That sign-in is not available.")
     email = code.split(":", 1)[1].strip().lower() if code.startswith("mock:") else ""
     if "@" not in email:
         raise SsoError("Type the work email to sign in with.")
