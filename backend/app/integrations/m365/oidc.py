@@ -27,7 +27,12 @@ _jwks: dict = {"keys": {}, "at": 0.0}  # kid -> PyJWK, refreshed hourly or when 
 
 
 class SsoError(Exception):
-    """A refused sign-in; the message is safe to show the person."""
+    """A refused sign-in; the message is safe to show the person. `code` is what a browser redirect carries instead of
+    text (P27, SEC3-11b), so a crafted link can never make the login page show wording of the attacker's choice."""
+
+    def __init__(self, message: str = "", code: str = "failed"):
+        super().__init__(message)
+        self.code = code
 
 
 def enabled() -> bool:
@@ -126,9 +131,18 @@ def mock_claims(code: str, nonce: str | None) -> dict:
     if "@" not in email:
         raise SsoError("Type the work email to sign in with.")
     return {"oid": str(uuid.uuid5(uuid.NAMESPACE_DNS, email)), "tid": get_setting("GRAPH_TENANT_ID") or "mock-tenant",
-            "email": email, "preferred_username": email, "name": email.split("@")[0], "nonce": nonce}
+            "email": email, "upn": email, "preferred_username": email, "name": email.split("@")[0], "nonce": nonce}
 
 
 def identity(claims: dict) -> dict:
-    email = (claims.get("email") or claims.get("preferred_username") or claims.get("upn") or "").strip().lower()
-    return {"oid": claims["oid"], "tid": claims.get("tid"), "email": email, "name": claims.get("name")}
+    """Who the token says this is. P27 (SEC3-11c): Entra does not verify the `email` claim and a guest account can carry
+    any address, so the address used to match a person is the member's UPN, or `email` only when Entra says the domain
+    is verified (`xms_edov`); guests (`#EXT#`, `idtyp`) never match by address."""
+    upn = (claims.get("upn") or "").strip().lower()
+    pref = (claims.get("preferred_username") or "").strip().lower()
+    mail = (claims.get("email") or "").strip().lower()
+    verified = claims.get("xms_edov") in (True, 1, "1", "true")
+    guest = "#ext#" in (upn or pref) or str(claims.get("idtyp") or "").lower() == "guest"
+    emails = [e for e in dict.fromkeys([mail if verified else "", upn, pref]) if "@" in e]
+    return {"oid": claims["oid"], "tid": claims.get("tid"), "email": emails[0] if emails else (upn or pref or mail),
+            "emails": emails, "name": claims.get("name"), "guest": guest}

@@ -1,6 +1,7 @@
 """P26D Microsoft 365 and Teams on the mock adapters: sign in with Microsoft (linking rules, one-time codes), Outlook
 calendar sync, SharePoint file backend, Teams bot cards and the graph-mode signature checks."""
 
+import hashlib
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -35,14 +36,20 @@ def hop(url: str) -> str:
     return r.headers["location"]
 
 
+VERIFIER = "p27-test-secret"
+CV = hashlib.sha256(VERIFIER.encode()).hexdigest()
+START = f"{BASE}/auth/microsoft/start?cv={CV}"  # P27: a sign-in is bound to the browser that started it
+
+
 def round_trip(start_url: str, email: str) -> dict:
-    """start (or link-start url) -> Microsoft stand-in -> callback; returns the query the app is sent back with."""
+    """start (or link-start url) -> Microsoft stand-in -> callback; returns the query (and fragment) the app is sent back with."""
     authorize = start_url if "mock-authorize" in start_url else hop(start_url)
     assert "/auth/microsoft/mock-authorize" in authorize
     back = hop(authorize + f"&email={email}")
     if "/auth/microsoft/callback" in back:
         back = hop(back)
-    return {k: v[0] for k, v in parse_qs(urlparse(back).query).items()} | {"_path": urlparse(back).path}
+    u = urlparse(back)
+    return {k: v[0] for k, v in parse_qs(u.query).items()} | {k: v[0] for k, v in parse_qs(u.fragment).items()} | {"_path": u.path}
 
 
 def unlink(who: str):
@@ -61,14 +68,14 @@ def test_sso_button_only_when_enabled():
 
 def test_sso_unlinked_person_is_told_to_link_first(sso_on):
     unlink("qa")
-    q = round_trip(f"{BASE}/auth/microsoft/start", "qa@jbelite.demo")
-    assert "ms" not in q and "Link Microsoft first" in q["ms_error"]
+    q = round_trip(START, "qa@jbelite.demo")
+    assert "ms" not in q and q["ms_error"] == "link_first"
 
 
 def test_sso_unknown_email_never_creates_a_user(sso_on):
     who = f"stranger{int(time.time())}@jbelite.demo"
-    q = round_trip(f"{BASE}/auth/microsoft/start", who)
-    assert "ms" not in q and "No JB Elite One account" in q["ms_error"]
+    q = round_trip(START, who)
+    assert "ms" not in q and q["ms_error"] == "no_account"
     assert requests.post(f"{BASE}/auth/login", json={"email": who, "password": PASSWORD}).status_code == 401
 
 
@@ -77,24 +84,24 @@ def test_sso_link_then_sign_in_with_one_time_code(sso_on):
     # linking needs the person already signed in, and the same email
     url = ok(requests.post(f"{BASE}/auth/microsoft/link-start", headers=h("qa"), json={}))["url"]
     wrong = round_trip(url, "finance@jbelite.demo")
-    assert "does not have the same email" in wrong["ms_error"]
+    assert wrong["ms_error"] == "email_mismatch"
     url = ok(requests.post(f"{BASE}/auth/microsoft/link-start", headers=h("qa"), json={}))["url"]
     good = round_trip(url, "qa@jbelite.demo")
     assert good["ms_linked"] == "1"
     me = ok(requests.get(f"{BASE}/m365/me", headers=h("qa")))
     assert me["linked"] and me["upn"] == "qa@jbelite.demo"
     # now the plain sign-in works and ends in a normal session
-    q = round_trip(f"{BASE}/auth/microsoft/start", "qa@jbelite.demo")
-    sess = ok(requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"]}))
+    q = round_trip(START, "qa@jbelite.demo")
+    sess = ok(requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"], "verifier": VERIFIER}))
     assert sess["access_token"] and sess["user"]["email"] == "qa@jbelite.demo"
     assert requests.get(f"{BASE}/auth/me", headers={"Authorization": f"Bearer {sess['access_token']}"}).status_code == 200
     # the code works once
-    assert requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"]}).status_code == 401
+    assert requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"], "verifier": VERIFIER}).status_code == 401
     unlink("qa")
 
 
 def test_sso_state_cannot_be_replayed(sso_on):
-    authorize = hop(f"{BASE}/auth/microsoft/start")
+    authorize = hop(START)
     cb = hop(authorize + "&email=qa@jbelite.demo")
     hop(cb)
     again = hop(cb)  # the state was used up by the first callback
@@ -107,8 +114,8 @@ def test_sso_microsoft_account_belongs_to_one_person(sso_on):
     assert round_trip(url, "qa@jbelite.demo")["ms_linked"] == "1"
     # a second person cannot take over the same Microsoft identity: identity is derived from the email, so linking
     # finance with finance's email is a different identity and works; qa's identity stays qa's
-    q = round_trip(f"{BASE}/auth/microsoft/start", "qa@jbelite.demo")
-    sess = ok(requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"]}))
+    q = round_trip(START, "qa@jbelite.demo")
+    sess = ok(requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"], "verifier": VERIFIER}))
     assert sess["user"]["email"] == "qa@jbelite.demo"
     unlink("qa")
 
@@ -116,8 +123,8 @@ def test_sso_microsoft_account_belongs_to_one_person(sso_on):
 def test_sso_admin_allowed_domain_links_at_first_sign_in(sso_on):
     unlink("finance")
     setting("m365_sso", M365_SSO_AUTOLINK_DOMAINS="jbelite.demo")
-    q = round_trip(f"{BASE}/auth/microsoft/start", "finance@jbelite.demo")
-    sess = ok(requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"]}))
+    q = round_trip(START, "finance@jbelite.demo")
+    sess = ok(requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": q["ms"], "verifier": VERIFIER}))
     assert sess["user"]["email"] == "finance@jbelite.demo"
     assert ok(requests.get(f"{BASE}/m365/me", headers=h("finance")))["linked"]
     clear("m365_sso", "M365_SSO_AUTOLINK_DOMAINS")
@@ -126,7 +133,7 @@ def test_sso_admin_allowed_domain_links_at_first_sign_in(sso_on):
 
 def test_sso_customer_and_inactive_never_sign_in(sso_on):
     setting("m365_sso", M365_SSO_AUTOLINK_DOMAINS="example,jbelite.demo")
-    q = round_trip(f"{BASE}/auth/microsoft/start", "portal.purchasing@cus-0003.example")
+    q = round_trip(START, "portal.purchasing@cus-0003.example")
     assert "ms" not in q and q["ms_error"]
     clear("m365_sso", "M365_SSO_AUTOLINK_DOMAINS")
 
@@ -430,12 +437,12 @@ def test_bot_signature_refused_in_graph_mode(run, monkeypatch):
     jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key())) | {"kid": "bk1", "alg": "RS256", "use": "sig"}
     bot._keys.update(keys={"bk1": jwt.PyJWK(jwk)}, at=time.time())
     t = int(time.time())
-    good = {"iss": "https://api.botframework.com", "aud": "bot-app-id", "exp": t + 600, "iat": t, "serviceurl": "https://smba.test/x/"}
+    good = {"iss": "https://api.botframework.com", "aud": "bot-app-id", "exp": t + 600, "iat": t, "serviceurl": "https://smba.trafficmanager.net/x/"}
     tok = lambda c, k=key, alg="RS256", kid="bk1": jwt.encode(c, k, algorithm=alg, headers={"kid": kid})
 
-    assert run(bot.verify_inbound("Bearer " + tok(good), "https://smba.test/x"))["aud"] == "bot-app-id"
+    assert run(bot.verify_inbound("Bearer " + tok(good), "https://smba.trafficmanager.net/x"))["aud"] == "bot-app-id"
 
-    def refused(header, url="https://smba.test/x/"):
+    def refused(header, url="https://smba.trafficmanager.net/x/"):
         with pytest.raises(bot.BotAuthError):
             run(bot.verify_inbound(header, url))
 

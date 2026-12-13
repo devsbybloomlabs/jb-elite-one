@@ -342,3 +342,98 @@ def test_sec3_10_failure_limiter_blocks_a_flood():
 def test_sec3_10_connect_task_completion_ignores_operator_ids(run):
     from app.modules.connect import sync
     assert run(sync._on_task_completed({"message": {"id": {"$ne": None}}}, "d1")) == {"ignored": "no task id"}
+
+
+# ---------- SEC3-11: Sign in with Microsoft ----------
+
+def _sso_on():
+    requests.put(f"{BASE}/admin/integrations/m365_sso/settings", headers=h("admin"),
+                 json={"values": {"M365_SSO_ENABLED": "on", "M365_SSO_AUTOLINK_DOMAINS": "jbelite.demo"}, "clear": []}, timeout=15)
+
+
+def _sso_off():
+    requests.put(f"{BASE}/admin/integrations/m365_sso/settings", headers=h("admin"),
+                 json={"values": {}, "clear": ["M365_SSO_ENABLED", "M365_SSO_AUTOLINK_DOMAINS"]}, timeout=15)
+    requests.delete(f"{BASE}/m365/link", headers=h("qa"), timeout=10)
+
+
+def _round(cv: str | None, email: str):
+    from urllib.parse import parse_qs, urlparse
+    root = BASE[:-4]
+    url = f"{BASE}/auth/microsoft/start" + (f"?cv={cv}" if cv else "")
+    r = requests.get(url, allow_redirects=False, timeout=10)
+    if r.status_code != 302:
+        return r.status_code, {}
+    a = requests.get(r.headers["location"] + f"&email={email}", allow_redirects=False, timeout=10).headers["location"]
+    back = requests.get(a if a.startswith("http") else root + a, allow_redirects=False, timeout=10).headers["location"]
+    u = urlparse(back)
+    return 302, {"query": parse_qs(u.query), "fragment": parse_qs(u.fragment)}
+
+
+def test_sec3_11_code_is_in_the_fragment_bound_to_the_browser_and_errors_are_codes():
+    _sso_on()
+    try:
+        assert _round(None, "qa@jbelite.demo")[0] == 400  # a sign-in must be started with a browser secret
+        secret = f"s-{time.time_ns()}"
+        cv = hashlib.sha256(secret.encode()).hexdigest()
+        _, back = _round(cv, "qa@jbelite.demo")
+        assert "ms" not in back["query"] and back["fragment"]["ms"], back  # never in the query string
+        code = back["fragment"]["ms"][0]
+        # another browser (no secret, or a different one) cannot finish it; and the failed try does not burn the code for the owner? it does: single use
+        assert requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": code, "verifier": "wrong"}, timeout=10).status_code == 401
+        _, back2 = _round(cv, "qa@jbelite.demo")
+        code2 = back2["fragment"]["ms"][0]
+        assert requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": code2}, timeout=10).status_code == 401
+        _, back3 = _round(cv, "qa@jbelite.demo")
+        good = requests.post(f"{BASE}/auth/microsoft/exchange", json={"code": back3["fragment"]["ms"][0], "verifier": secret}, timeout=10)
+        assert good.status_code == 200 and good.json()["user"]["email"] == "qa@jbelite.demo"
+        # an error comes back as a short code, never text
+        _, bad = _round(cv, f"nobody{time.time_ns()}@jbelite.demo")
+        assert bad["query"]["ms_error"] == ["no_account"]
+    finally:
+        _sso_off()
+
+
+def test_sec3_11_identity_uses_verified_address_and_rejects_guests():
+    from app.integrations.m365 import oidc
+    guest = oidc.identity({"oid": "o", "tid": "t", "preferred_username": "bob_gmail.com#EXT#@tenant.onmicrosoft.com", "email": "ceo@jbelite.demo"})
+    assert guest["guest"] is True
+    assert "ceo@jbelite.demo" not in guest["emails"]  # an unverified email claim is not an address to match on
+    member = oidc.identity({"oid": "o", "tid": "t", "preferred_username": "qa@jbelite.demo", "email": "other@jbelite.demo"})
+    assert member["guest"] is False and member["emails"] == ["qa@jbelite.demo"]
+    verified = oidc.identity({"oid": "o", "tid": "t", "preferred_username": "qa@t.onmicrosoft.com", "email": "qa@jbelite.demo", "xms_edov": True})
+    assert verified["email"] == "qa@jbelite.demo"
+
+
+def test_sec3_11_local_redirect_origin_only_on_a_demo_server(monkeypatch):
+    from types import SimpleNamespace
+    from app.core import config
+    from app.modules.m365 import sso
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setattr(config, "CORS_ORIGINS", ["https://app.example.com"])
+    monkeypatch.setenv("APP_ENV", "")
+    assert sso._app_origin(SimpleNamespace(), "http://localhost:4000") == "http://localhost:4000"
+    monkeypatch.setenv("APP_ENV", "production")
+    assert sso._app_origin(SimpleNamespace(), "http://localhost:4000") != "http://localhost:4000"
+    assert sso._app_origin(SimpleNamespace(), "https://app.example.com") == "https://app.example.com"
+
+
+def test_sec3_11_teams_token_needs_scope_and_known_client():
+    from app.integrations.m365 import teams_app
+    ok_claims = {"scp": "access_as_user", "azp": "1fec8e78-bce4-4aaf-ab1b-5451cc387264"}
+    assert teams_app.check_sso_claims(ok_claims) is None
+    assert teams_app.check_sso_claims({**ok_claims, "scp": "other"})
+    assert teams_app.check_sso_claims({**ok_claims, "azp": "00000000-0000-0000-0000-000000000000"})
+    assert teams_app.check_sso_claims({"azp": ok_claims["azp"]})
+
+
+def test_sec3_11_teams_endpoint_gives_one_message_for_unlinked_and_unknown():
+    _sso_on()
+    try:
+        requests.delete(f"{BASE}/m365/link", headers=h("qa"), timeout=10)
+        requests.put(f"{BASE}/admin/integrations/m365_sso/settings", headers=h("admin"), json={"values": {}, "clear": ["M365_SSO_AUTOLINK_DOMAINS"]}, timeout=15)
+        a = requests.post(f"{BASE}/auth/microsoft/teams", json={"token": "mock:qa@jbelite.demo"}, timeout=10)
+        b = requests.post(f"{BASE}/auth/microsoft/teams", json={"token": f"mock:nobody{time.time_ns()}@jbelite.demo"}, timeout=10)
+        assert a.status_code == b.status_code == 401 and a.json()["detail"] == b.json()["detail"]
+    finally:
+        _sso_off()

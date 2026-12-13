@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { CalendarDays, Mail, MessageSquare } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { Button } from "@/components/ui";
+import { msErrorText } from "@/lib/msErrors";
 import MicrosoftLogo from "@/components/ui/MicrosoftLogo";
 import { Row, Section, Toggle } from "./kit";
 
@@ -21,7 +22,7 @@ export default function MicrosoftSettings() {
     load();
     const q = new URLSearchParams(window.location.search);
     if (q.get("ms_linked")) toast.success("Microsoft account linked.");
-    if (q.get("ms_error")) toast.error(q.get("ms_error"));
+    if (q.get("ms_error")) toast.error(msErrorText(q.get("ms_error")));
     if (q.get("ms_linked") || q.get("ms_error")) window.history.replaceState(null, "", window.location.pathname);
   }, [load]);
 

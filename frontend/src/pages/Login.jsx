@@ -10,6 +10,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { api, API, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { msErrorText, startMsBinding, takeMsVerifier } from "@/lib/msErrors";
 import { groupByDepartment, queueWelcome } from "@/lib/arrival";
 import { Alert, Input } from "@/components/ui";
 import CodeSlots from "@/components/ui/motion/CodeSlots";
@@ -38,15 +39,18 @@ export default function Login() {
     api.get("/auth/microsoft/config").then((r) => setMsOn(!!r.data.enabled)).catch(() => {});
   }, []);
 
-  // coming back from Microsoft: /login?ms=<one-time code> trades for the session, ?ms_error= says why not
+  // coming back from Microsoft: /login#ms=<one-time code> (in the fragment, so no log or Referer sees it) trades for the
+  // session only in the browser that started the sign-in; ?ms_error=<code> says why not (P27, SEC3-11)
   useEffect(() => {
-    const one = params.get("ms");
     const why = params.get("ms_error");
-    if (why) setError(why);
+    if (why) setError(msErrorText(why));
+    const one = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("ms");
     if (!one) return;
     window.history.replaceState(null, "", "/login");
+    const verifier = takeMsVerifier();
+    if (!verifier) { setError(msErrorText("expired")); return; }
     setBusy("microsoft");
-    api.post("/auth/microsoft/exchange", { code: one })
+    api.post("/auth/microsoft/exchange", { code: one, verifier })
       .then(async ({ data }) => {
         if (data.mfa_required) setMfaToken(data.mfa_token);
         else await finishRef.current(data);
@@ -55,6 +59,14 @@ export default function Login() {
       .finally(() => setBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const startMicrosoft = async (e) => {
+    e.preventDefault();
+    try {
+      const cv = await startMsBinding();
+      window.location.href = `${API}/auth/microsoft/start?app=${encodeURIComponent(window.location.origin)}&cv=${cv}`;
+    } catch { setError(msErrorText("failed")); }
+  };
 
   // only a path inside this app: "//evil.example" or "https://..." would leave it (P24, SEC-C-7)
   const next = safeNext(params.get("next"));
@@ -136,7 +148,7 @@ export default function Login() {
               {mfaToken ? "Verify" : "Sign in"}
             </SpecularButton>
             {!mfaToken && msOn && (
-              <a href={`${API}/auth/microsoft/start?app=${encodeURIComponent(window.location.origin)}`} data-testid="ms-signin"
+              <a href={`${API}/auth/microsoft/start`} onClick={startMicrosoft} data-testid="ms-signin"
                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-[14px] font-semibold text-white transition hover:bg-white/10">
                 <MicrosoftLogo />
                 Sign in with Microsoft
