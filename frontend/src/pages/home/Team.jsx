@@ -9,14 +9,13 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Empty, Input, PageHeader, Select } from "@/components/ui";
 import ExportButtons from "@/components/ui/ExportButtons";
 import { SkeletonRows } from "@/components/ui/Skeleton";
-import { fmtTime } from "@/lib/format";
+import { companyToday, fmtTime } from "@/lib/format";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
 
 const TABS = [["ranking", "Ranking"], ["matrix", "Matrix"], ["monitoring", "Monitoring sheet"]];
 const PERIODS = [{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** The row of links shared with the Day check page. */
 export function TeamTabs({ active }) {
@@ -116,8 +115,8 @@ export default function Team() {
   const tab = TABS.some(([k]) => k === view) ? view : "ranking";
   const [days, setDays] = useState("30");
   const monitoring = tab === "monitoring";
-  const [start, setStart] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 6); return iso(d); });
-  const [end, setEnd] = useState(() => iso(new Date()));
+  const [start, setStart] = useState(() => companyToday(6));
+  const [end, setEnd] = useState(() => companyToday());
   const params = monitoring ? { start, end } : { days: Number(days) };
   const { data, error, loading } = useApi(monitoring ? "/activity/monitoring" : "/activity/ranking", params);
   return (
@@ -130,7 +129,7 @@ export default function Team() {
         {monitoring ? (
           <>
             <Input label="From" type="date" value={start} max={end} onChange={(e) => e.target.value && setStart(e.target.value)} className="w-44" />
-            <Input label="To" type="date" value={end} max={iso(new Date())} onChange={(e) => e.target.value && setEnd(e.target.value)} className="w-44" />
+            <Input label="To" type="date" value={end} max={companyToday()} onChange={(e) => e.target.value && setEnd(e.target.value)} className="w-44" />
           </>
         ) : <Select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)} options={PERIODS} className="w-48" />}
       </div>
