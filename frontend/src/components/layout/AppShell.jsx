@@ -5,8 +5,8 @@ import { ClockProvider } from "@/lib/clock";
 import OfflineBar from "@/components/layout/OfflineBar";
 import { TourProvider } from "@/lib/tour";
 import { useTheme } from "@/lib/theme";
-import { Outlet, useLocation } from "react-router-dom";
-import { Search } from "lucide-react";
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { KeyRound, Search } from "lucide-react";
 import ConnectModal from "@/components/connect/ConnectModal";
 import Breadcrumb from "@/components/layout/Breadcrumb";
 import AceLauncher from "@/components/layout/AceLauncher";
@@ -128,6 +128,14 @@ function Shell() {
           <MeButton />
         </header>
         {pathname === "/home" && <InstallCard />}
+        {user?.must_change_password && (
+          <Link to="/account/settings" data-testid="temp-password-bar"
+                className="mx-4 mb-3 flex items-center gap-2 rounded-2xl bg-amber-400/15 px-4 py-3 text-sm text-amber-200 transition hover:bg-amber-400/20 lg:mx-0">
+            <KeyRound size={16} aria-hidden className="shrink-0" />
+            <span className="flex-1">You're signed in with a temporary password. Change it now; it stops working 3 days after it was issued.</span>
+            <span className="font-semibold">Change password</span>
+          </Link>
+        )}
         <OfflineBar />
         <div ref={contentRef} data-route-content>{outlet}</div>
       </main>

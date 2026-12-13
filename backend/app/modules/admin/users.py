@@ -62,6 +62,24 @@ class UserIn(BaseModel):
     mfa_required: bool = False
 
 
+def _is_super(user: dict) -> bool:
+    return "super_admin" in (user.get("role_ids") or [])
+
+
+def _guard_grant(actor: dict, role_ids: list[str] | None, before: list[str] | None = None):
+    """P24 (SEC-B-16): only a super admin can make someone a super admin."""
+    if role_ids and "super_admin" in role_ids and "super_admin" not in (before or []) and not _is_super(actor):
+        raise HTTPException(403, "Only a super admin can grant the super admin role")
+
+
+def _guard_perms(actor: dict, perms: dict | None):
+    """Only a super admin can write a role that holds every module, or every action on Control Room."""
+    if not perms or _is_super(actor):
+        return
+    if "*" in perms or "*" in (perms.get("admin") or []):
+        raise HTTPException(403, "Only a super admin can create a role with full access")
+
+
 @router.post("/users")
 async def create_user(body: UserIn, user: dict = Depends(require("admin", "create"))):
     email = body.email.strip().lower()
@@ -70,9 +88,10 @@ async def create_user(body: UserIn, user: dict = Depends(require("admin", "creat
     if await db.users.find_one({"email": email}):
         raise HTTPException(409, "A user with that email already exists")
     await _validate_refs(body.role_ids, body.company_ids, body.department)
+    _guard_grant(user, body.role_ids)
     temp = _temp_password()
     doc = {**body.model_dump(), "_id": new_id("usr"), "email": email, "active": True, "mfa_enabled": False,
-           "password_hash": hash_password(temp), "must_change_password": True, "token_version": 0, "created_at": now()}
+           "password_hash": hash_password(temp), "must_change_password": True, "temp_password_at": now(), "token_version": 0, "created_at": now()}
     await db.users.insert_one(doc)
     await audit.log(user, "user.created", "user", doc["_id"], after=doc)
     return {"user": public_user(doc), "temporary_password": temp}
@@ -97,6 +116,7 @@ async def update_user(uid: str, body: UserPatch, user: dict = Depends(require("a
         raise HTTPException(404, "User not found")
     changes = body.model_dump(exclude_unset=True, exclude={"reason"})
     await _validate_refs(changes.get("role_ids"), changes.get("company_ids"), changes.get("department"))
+    _guard_grant(user, changes.get("role_ids"), before.get("role_ids"))
     losing_admin = ("role_ids" in changes and "super_admin" not in changes["role_ids"]) or changes.get("active") is False
     if "super_admin" in before.get("role_ids", []) and losing_admin and not await _super_admins_left(uid):
         raise HTTPException(400, "Keep at least one active super admin")
@@ -116,7 +136,7 @@ async def reset_password(uid: str, user: dict = Depends(require("admin", "edit")
     if not await db.users.find_one({"_id": uid}):
         raise HTTPException(404, "User not found")
     temp = _temp_password()
-    await db.users.update_one({"_id": uid}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True},
+    await db.users.update_one({"_id": uid}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True, "temp_password_at": now()},
                                              "$inc": {"token_version": 1}})
     await audit.log(user, "user.password_reset", "user", uid)
     return {"temporary_password": temp}
@@ -152,6 +172,7 @@ def _check_perms(perms: dict):
 @router.post("/roles")
 async def create_role(body: RoleIn, user: dict = Depends(require("admin", "create"))):
     _check_perms(body.permissions)
+    _guard_perms(user, body.permissions)
     rid = body.id or body.name.strip().lower().replace(" ", "_")
     if await db.roles.find_one({"_id": rid}):
         raise HTTPException(409, "Role already exists")
@@ -179,6 +200,7 @@ async def update_role(rid: str, body: RolePatch, user: dict = Depends(require("a
     changes = body.model_dump(exclude_unset=True, exclude={"reason"})
     if "permissions" in changes:
         _check_perms(changes["permissions"])
+        _guard_perms(user, changes["permissions"])
     await db.roles.update_one({"_id": rid}, {"$set": {**changes, "updated_at": now()}})
     after = await db.roles.find_one({"_id": rid})
     await audit.log(user, "role.updated", "role", rid, before=before, after=after, reason=body.reason)

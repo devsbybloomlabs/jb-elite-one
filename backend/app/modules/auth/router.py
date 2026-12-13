@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app import rules
 from app.core import audit, config
-from app.core.auth import check_login_lock, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
+from app.core.auth import check_login_lock, client_ip, current_user_allow_setup, mfa_required_for, public_user, record_login_attempt
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.security import decrypt, encrypt, hash_password, make_token, read_token, verify_password
@@ -64,12 +64,7 @@ def _device_label(ua: str) -> str:
     return br or (f"Browser on {os_}" if os_ else "Unknown browser")
 
 
-def _client_ip(request: Request | None) -> str | None:
-    """The address the nearest proxy saw (right-most X-Forwarded-For entry), else the socket peer."""
-    if not request:
-        return None
-    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
-    return fwd[-1] if fwd else (request.client.host if request.client else None)
+_client_ip = client_ip
 
 
 def _where(ip: str | None) -> str | None:
@@ -120,22 +115,52 @@ async def _session(user: dict, mfa: bool, request: Request | None = None) -> dic
 
 
 
+TEMP_PASSWORD_HOURS = 72  # P24 (SEC-B-15): an admin-issued password works for three days, then needs a new reset
+
+
+def _temp_password_expired(user: dict) -> bool:
+    at = user.get("temp_password_at")
+    if not user.get("must_change_password") or not at:
+        return False
+    return now() - at.replace(tzinfo=timezone.utc) > timedelta(hours=TEMP_PASSWORD_HOURS)
+
+
+DUMMY_HASH = hash_password("timing-equaliser-not-a-real-password")
+
+
 def _totp_ok(secret_enc: str | None, code: str) -> bool:
     return bool(secret_enc) and pyotp.TOTP(decrypt(secret_enc)).verify(code.strip(), valid_window=1)
+
+
+def _totp_step(secret_enc: str | None, code: str) -> int | None:
+    """The time step a valid code belongs to (one step either side of now), else None."""
+    if not secret_enc:
+        return None
+    t = pyotp.TOTP(decrypt(secret_enc))
+    step = int(now().timestamp()) // t.interval
+    for s in (step, step - 1, step + 1):
+        if t.generate_otp(s) == code.strip():
+            return s
+    return None
 
 
 @router.post("/login")
 async def login(body: LoginIn, request: Request):
     email = body.email.strip().lower()
-    await check_login_lock(email)
+    ip = client_ip(request)
+    await check_login_lock(email, ip)
     user = await db.users.find_one({"email": email, "kind": {"$ne": "customer"}})  # customers use /portal/login
-    if not user or not user.get("active", True) or not verify_password(body.password, user.get("password_hash")):
-        await record_login_attempt(email, False)
+    # an unknown email still costs one bcrypt check, so the response time does not tell which accounts exist
+    if not verify_password(body.password, (user or {}).get("password_hash") or DUMMY_HASH) or not user or not user.get("active", True):
+        await record_login_attempt(email, False, ip)
         await audit.log(None, "auth.login_failed", "user", user["_id"] if user else None, meta={"email": email})
         raise HTTPException(401, "Wrong email or password")
+    if _temp_password_expired(user):
+        await audit.log(user, "auth.login_temp_expired", "user", user["_id"])
+        raise HTTPException(401, f"That temporary password has expired ({TEMP_PASSWORD_HOURS} hours). Ask an admin for a new one.")
     if user.get("mfa_enabled"):
         return {"mfa_required": True, "mfa_token": make_token(user["_id"], "mfa_pending", 5)}
-    await record_login_attempt(email, True)
+    await record_login_attempt(email, True, ip)
     await audit.log(user, "auth.login", "user", user["_id"])
     return await _session(user, mfa=False, request=request)
 
@@ -149,12 +174,18 @@ async def mfa_verify(body: MfaVerifyIn, request: Request):
     user = await db.users.find_one({"_id": data["sub"]})
     if not user:
         raise HTTPException(401, "Sign-in expired. Start again.")
-    await check_login_lock(user["email"])
-    if not _totp_ok(user.get("mfa_secret_enc"), body.code):
-        await record_login_attempt(user["email"], False)
+    ip = client_ip(request)
+    await check_login_lock(user["email"], ip)
+    step = _totp_step(user.get("mfa_secret_enc"), body.code)
+    # a code works once: the step is recorded with a conditional update, so a seen or replayed code is refused
+    used = step is not None and (await db.users.update_one(
+        {"_id": user["_id"], "$or": [{"mfa_last_step": {"$exists": False}}, {"mfa_last_step": {"$lt": step}}]},
+        {"$set": {"mfa_last_step": step}})).modified_count == 1
+    if not used:
+        await record_login_attempt(user["email"], False, ip)
         await audit.log(user, "auth.mfa_failed", "user", user["_id"])
-        raise HTTPException(401, "Wrong code")
-    await record_login_attempt(user["email"], True)
+        raise HTTPException(401, "Wrong code" if step is None else "That code was already used. Wait for the next one.")
+    await record_login_attempt(user["email"], True, ip)
     await audit.log(user, "auth.login", "user", user["_id"], meta={"mfa": True})
     return await _session(user, mfa=True, request=request)
 
@@ -223,8 +254,15 @@ async def set_prefs(body: PrefsIn, user: dict = Depends(current_user_allow_setup
     return {"prefs": {**(user.get("prefs") or {}), **given}}
 
 
+def _no_reenrol(user: dict):
+    # with two-step sign-in on, a session alone must not swap the second factor: turn it off with a current code first
+    if user.get("mfa_enabled"):
+        raise HTTPException(409, "Two-step sign-in is already on. Turn it off with a current code before setting it up again.")
+
+
 @router.post("/mfa/setup")
 async def mfa_setup(user: dict = Depends(current_user_allow_setup)):
+    _no_reenrol(user)
     # Reuse a recent pending secret so repeated calls (double renders, two tabs) show the same QR code.
     fresh = user.get("mfa_pending_at") and now() - user["mfa_pending_at"] < timedelta(minutes=10)
     if user.get("mfa_pending_secret_enc") and fresh:
@@ -240,11 +278,12 @@ async def mfa_setup(user: dict = Depends(current_user_allow_setup)):
 
 @router.post("/mfa/enable")
 async def mfa_enable(body: CodeIn, request: Request, user: dict = Depends(current_user_allow_setup)):
+    _no_reenrol(user)
     if not _totp_ok(user.get("mfa_pending_secret_enc"), body.code):
         raise HTTPException(400, "Wrong code. Check the time on your phone and try again.")
     await db.users.update_one(
         {"_id": user["_id"]},
-        {"$set": {"mfa_enabled": True, "mfa_secret_enc": user["mfa_pending_secret_enc"]}, "$unset": {"mfa_pending_secret_enc": "", "mfa_pending_at": ""}},
+        {"$set": {"mfa_enabled": True, "mfa_secret_enc": user["mfa_pending_secret_enc"]}, "$unset": {"mfa_pending_secret_enc": "", "mfa_pending_at": "", "mfa_last_step": ""}},
     )
     user = await db.users.find_one({"_id": user["_id"]})
     await audit.log(user, "auth.mfa_enabled", "user", user["_id"])
@@ -257,7 +296,7 @@ async def mfa_disable(body: CodeIn, user: dict = Depends(current_user_allow_setu
         raise HTTPException(400, "Your role requires multi-factor sign-in")
     if not _totp_ok(user.get("mfa_secret_enc"), body.code):
         raise HTTPException(400, "Wrong code")
-    await db.users.update_one({"_id": user["_id"]}, {"$set": {"mfa_enabled": False}, "$unset": {"mfa_secret_enc": ""}})
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"mfa_enabled": False}, "$unset": {"mfa_secret_enc": "", "mfa_last_step": ""}})
     await audit.log(user, "auth.mfa_disabled", "user", user["_id"])
     return {"ok": True}
 
@@ -277,7 +316,8 @@ async def change_password(body: PasswordIn, request: Request, user: dict = Depen
         raise HTTPException(400, "Use at least 10 characters")
     await db.users.update_one(
         {"_id": user["_id"]},
-        {"$set": {"password_hash": hash_password(body.new_password)}, "$inc": {"token_version": 1}},
+        {"$set": {"password_hash": hash_password(body.new_password)}, "$unset": {"must_change_password": "", "temp_password_at": ""},
+         "$inc": {"token_version": 1}},
     )
     user = await db.users.find_one({"_id": user["_id"]})
     await audit.log(user, "auth.password_changed", "user", user["_id"])

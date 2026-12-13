@@ -52,7 +52,9 @@ def _origin(request: Request) -> tuple[str, str]:
     if u.scheme not in ("https", "http") or not u.hostname:
         raise HTTPException(400, "Passkeys work only from the app in a browser.")
     allowed = _allowed_origins()
-    if "*" not in allowed and origin not in allowed:
+    # "*" (CORS in dev) covers only this machine: a passkey is bound to its origin, so any other one must be listed
+    wild_ok = "*" in allowed and u.hostname in ("localhost", "127.0.0.1")
+    if not wild_ok and origin not in allowed:
         raise HTTPException(400, "Passkeys are not set up for this address. Ask an admin to add it to WEBAUTHN_ORIGINS.")
     if u.scheme == "http" and u.hostname not in ("localhost", "127.0.0.1"):
         raise HTTPException(400, "Passkeys need a secure (https) address.")

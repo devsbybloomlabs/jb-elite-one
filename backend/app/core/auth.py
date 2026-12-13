@@ -122,16 +122,35 @@ async def portal_user(request: Request) -> dict:
 
 MAX_FAILURES = 5
 LOCK_MINUTES = 15
+MAX_IP_FAILURES = 30  # P24 (SEC-B-13): one address guessing across many accounts is slowed too
 
 
-async def check_login_lock(email: str):
+def client_ip(request: Request | None) -> str | None:
+    """The address the nearest proxy saw: the right-most X-Forwarded-For entry (the proxy appends it; anything to its
+    left is what the caller claimed), else the socket peer. The one place the app decides who is calling."""
+    if not request:
+        return None
+    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
+    return fwd[-1] if fwd else (request.client.host if request.client else None)
+
+
+def _ip_counted(ip: str | None) -> bool:
+    # local dev and E2E runs sign in from loopback hundreds of times; on a hosted server the proxy's address is real
+    return bool(ip) and not (config.DEMO_LOGIN and ip in {"127.0.0.1", "::1", "localhost", "testclient"})
+
+
+async def check_login_lock(email: str, ip: str | None = None):
     since = now() - timedelta(minutes=LOCK_MINUTES)
     fails = await db.login_attempts.count_documents({"email": email, "ok": False, "at": {"$gte": since}})
     if fails >= MAX_FAILURES:
         raise HTTPException(429, f"Too many failed attempts. Try again in {LOCK_MINUTES} minutes.")
+    if _ip_counted(ip):
+        by_ip = await db.login_attempts.count_documents({"ip": ip, "ok": False, "at": {"$gte": since}})
+        if by_ip >= MAX_IP_FAILURES:
+            raise HTTPException(429, f"Too many failed attempts from this network. Try again in {LOCK_MINUTES} minutes.")
 
 
-async def record_login_attempt(email: str, ok: bool):
-    await db.login_attempts.insert_one({"email": email, "ok": ok, "at": now()})
+async def record_login_attempt(email: str, ok: bool, ip: str | None = None):
+    await db.login_attempts.insert_one({"email": email, "ok": ok, "at": now(), **({"ip": ip} if ip else {})})
     if ok:
         await db.login_attempts.delete_many({"email": email, "ok": False})

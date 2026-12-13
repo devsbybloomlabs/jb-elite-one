@@ -130,6 +130,7 @@ function Profile() {
 /* ---------- security ---------- */
 
 function PasswordEditor() {
+  const { reload } = useAuth();
   const [pw, setPw] = useState({ current_password: "", new_password: "" });
   const [msg, setMsg] = useState({});
   const [busy, setBusy] = useState(false);
@@ -141,6 +142,7 @@ function PasswordEditor() {
       setToken(data.access_token);
       setPw({ current_password: "", new_password: "" });
       setMsg({ ok: "Password changed. Your other devices were signed out." });
+      reload();  // drops the temporary-password banner
     } catch (err) { setMsg({ err: errorText(err) }); } finally { setBusy(false); }
   };
   return (

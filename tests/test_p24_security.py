@@ -105,3 +105,53 @@ def test_sec_b10_urls_take_only_the_short_media_token():
     # signing out the device ends its media token too
     requests.post(f"{BASE}/auth/logout", headers=h)
     assert requests.get(f"{BASE}/activity/avatars/usr_qa", params={"token": media}).status_code == 401
+
+
+def test_sec_b11_mfa_cannot_be_swapped_and_codes_work_once():
+    from conftest import login, totp
+    h = {"Authorization": f"Bearer {login('qa@jbelite.demo')['access_token']}"}
+    setup = requests.post(f"{BASE}/auth/mfa/setup", headers=h).json()
+    assert requests.post(f"{BASE}/auth/mfa/enable", headers=h, json={"code": totp(setup["secret"])}).status_code == 200
+    try:
+        assert requests.post(f"{BASE}/auth/mfa/setup", headers=h).status_code == 409, "a session alone can't re-enrol"
+        code = totp(setup["secret"])
+        first = requests.post(f"{BASE}/auth/mfa/verify", json={"mfa_token": login("qa@jbelite.demo")["mfa_token"], "code": code})
+        assert first.status_code == 200
+        again = requests.post(f"{BASE}/auth/mfa/verify", json={"mfa_token": login("qa@jbelite.demo")["mfa_token"], "code": code})
+        assert again.status_code == 401, "a used code is refused"
+        h = {"Authorization": f"Bearer {first.json()['access_token']}"}
+    finally:
+        assert requests.post(f"{BASE}/auth/mfa/disable", headers=h, json={"code": totp(setup["secret"])}).status_code == 200
+
+
+def test_sec_b13_ip_throttle_and_one_client_ip_helper():
+    from starlette.requests import Request
+    from app.core.auth import _ip_counted, client_ip
+    req = Request({"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4, 10.0.0.9")], "client": ("127.0.0.1", 1)})
+    assert client_ip(req) == "10.0.0.9", "the right-most entry is the one the proxy added"
+    assert _ip_counted("203.0.113.9")
+
+
+def test_sec_b15_temporary_passwords_expire_and_clear_on_change():
+    from datetime import timedelta
+    from app.core.ids import now
+    from app.modules.auth.router import _temp_password_expired
+    assert not _temp_password_expired({"must_change_password": True, "temp_password_at": now()})
+    assert _temp_password_expired({"must_change_password": True, "temp_password_at": now() - timedelta(hours=73)})
+    assert not _temp_password_expired({"temp_password_at": now() - timedelta(days=30)}), "changed already"
+
+
+def test_sec_b16_only_super_admins_grant_super_admin_or_full_access():
+    import pytest
+    from fastapi import HTTPException
+    from app.modules.admin.users import _guard_grant, _guard_perms
+    editor, root = {"role_ids": ["ceo"]}, {"role_ids": ["super_admin"]}
+    with pytest.raises(HTTPException):
+        _guard_grant(editor, ["staff", "super_admin"], ["staff"])
+    _guard_grant(editor, ["staff", "super_admin"], ["super_admin"])  # already had it: keeping it is fine
+    _guard_grant(root, ["super_admin"], [])
+    with pytest.raises(HTTPException):
+        _guard_perms(editor, {"*": ["*"]})
+    with pytest.raises(HTTPException):
+        _guard_perms(editor, {"admin": ["*"]})
+    _guard_perms(editor, {"sales": ["view", "edit"]})

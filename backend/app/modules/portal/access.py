@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from app.core import audit, config
-from app.core.auth import check_login_lock, email_domain, portal_user, record_login_attempt
+from app.core.auth import check_login_lock, client_ip, email_domain, portal_user, record_login_attempt
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -289,17 +289,18 @@ class LoginIn(BaseModel):
 
 
 @router.post("/login")
-async def login(body: LoginIn):
+async def login(body: LoginIn, request: Request):
     email = body.email.strip().lower()
-    await check_login_lock(email)
+    ip = client_ip(request)
+    await check_login_lock(email, ip)
     user = await db.users.find_one({"email": email, "kind": "customer"})
     cust = await _customer(user["customer_code"]) if user else None
     if not user or not user.get("active") or not verify_password(body.password, user.get("password_hash")) \
             or not pc.domain_ok(email, cust):
-        await record_login_attempt(email, False)
+        await record_login_attempt(email, False, ip)
         await audit.log(None, "portal.login_failed", "user", user["_id"] if user else None, meta={"email": email})
         raise HTTPException(401, "Wrong email or password")
-    await record_login_attempt(email, True)
+    await record_login_attempt(email, True, ip)
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_login_at": now()}})
     await audit.log(user, "portal.login", "user", user["_id"], company_id=user.get("company_id"))
     return await pc.session(user, cust)

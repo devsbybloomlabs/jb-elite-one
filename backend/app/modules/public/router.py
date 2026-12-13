@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app import rules
+from app.core.auth import client_ip
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -76,12 +77,7 @@ class InquiryIn(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    """The address the nearest proxy saw: the right-most X-Forwarded-For entry (the proxy appends it; anything to its
-    left is whatever the client sent and can't be trusted), else the socket peer."""
-    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
-    if fwd:
-        return fwd[-1]
-    return request.client.host if request.client else "unknown"
+    return client_ip(request) or "unknown"
 
 
 async def _over_limit(ip: str, email: str, cfg: dict) -> bool:
