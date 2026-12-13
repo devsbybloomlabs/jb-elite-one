@@ -21,3 +21,37 @@ def test_sec_b2_demo_login_does_not_switch_the_guard_off_on_hosted_envs():
     assert not problems(jwt_secret=STRONG, demo_login=True, env={"APP_ENV": "staging", **HOOKS})
     prod = problems(jwt_secret=STRONG, demo_login=True, env={"APP_ENV": "production", **HOOKS})
     assert prod and "DEMO_LOGIN" in prod[0]
+
+
+# --- approvals scope (SEC-B-3, SEC-B-7, SEC-B-25); needs the live backend ---
+import requests  # noqa: E402
+
+from conftest import BASE, headers_for  # noqa: E402
+
+
+def _expense_approval(h, company):
+    r = requests.post(f"{BASE}/approvals", headers=h, json={"doc_type": "expense", "title": "P24 scope check",
+                                                             "amount_minor": 2_500_000, "reason": "test", "company_id": company})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_sec_b3_approver_outside_the_company_cannot_decide():
+    th = _expense_approval(headers_for("rep.th@jbelite.demo"), "JBE-TH")
+    assert th["steps"][0]["role"] == "sales_manager"
+    ph_mgr = headers_for("salesmgr@jbelite.demo")  # sales manager scoped to JBE-PH only
+    r = requests.post(f"{BASE}/approvals/{th['id']}/decide", headers=ph_mgr, json={"approve": True})
+    assert r.status_code == 404, r.text
+
+
+def test_sec_b7_uninvolved_staff_cannot_read_an_approval():
+    a = _expense_approval(headers_for("rep.ph@jbelite.demo"), "JBE-PH")
+    assert requests.get(f"{BASE}/approvals/{a['id']}", headers=headers_for("qa@jbelite.demo")).status_code == 404
+    assert requests.get(f"{BASE}/approvals/{a['id']}", headers=headers_for("rep.ph@jbelite.demo")).status_code == 200
+    assert requests.get(f"{BASE}/approvals/{a['id']}", headers=headers_for("salesmgr@jbelite.demo")).status_code == 200
+
+
+def test_sec_b25_request_for_another_company_refused():
+    r = requests.post(f"{BASE}/approvals", headers=headers_for("qa@jbelite.demo"),
+                      json={"doc_type": "expense", "title": "x", "amount_minor": 100, "company_id": "JBE-TH"})
+    assert r.status_code == 403

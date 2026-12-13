@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from app.core import approvals, jobs
 from app.core.db import db
 from app.core.ids import new_id
-from app.core.rbac import scope_filter
+from app.core.rbac import can, in_scope, scope_filter
 from app.core.auth import current_user
 from app.rules.authority import chain
 from app.modules.common import out
@@ -46,6 +46,8 @@ class RequestIn(BaseModel):
 async def create(body: RequestIn, user: dict = Depends(current_user)):
     # Documents with a decision handler (POs, payments, journals, payroll, claims...) ask for their own approval from
     # their module; binding a free-standing request to one of them would let a smaller chain approve it.
+    if body.company_id and not in_scope(user, {"company_id": body.company_id}):
+        raise HTTPException(403, "That company is outside your access")
     if body.doc_id and body.doc_type in approvals.ON_DECIDED:
         label = body.doc_type.replace("_", " ")
         raise HTTPException(400, f"{'An' if label[0] in 'aeiou' else 'A'} {label} approval is requested from its own page")
@@ -86,8 +88,13 @@ async def get_one(aid: str, user: dict = Depends(current_user)):
     d = await db.approvals.find_one({"_id": aid, **scope_filter(user)})
     if not d:
         raise HTTPException(404, "Not found")
-    res = out(d)
     roles = user.get("role_ids") or []
+    # amounts and reasons are for the requester, the roles on its chain, and leads (CEO, super admin, approvers)
+    involved = (d["requester"]["id"] == user["_id"] or bool(set(roles) & ({s["role"] for s in d.get("steps") or []} | {"ceo", "super_admin"}))
+                or await can(user, "approvals", "approve"))
+    if not involved:
+        raise HTTPException(404, "Not found")
+    res = out(d)
     step = d["steps"][d["current"]] if d["status"] == "pending" and d.get("steps") else None
     # the UI only offers Approve/Reject to whoever can decide the current step (the server still checks)
     res["can_decide"] = bool(step and (step["role"] in roles or "super_admin" in roles)

@@ -14,6 +14,7 @@ from app.core import audit, events
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
+from app.core.rbac import in_scope
 from app.rules import get
 from app.rules.authority import DEFAULT_MATRIX, chain
 
@@ -105,7 +106,8 @@ async def waiting_on(user: dict, scope: dict) -> list[dict]:
 
 async def decide(approval_id: str, user: dict, approve: bool, comment: str | None = None) -> dict:
     doc = await db.approvals.find_one({"_id": approval_id})
-    if not doc:
+    # an approval outside the approver's companies does not exist for them (same rule as reading one)
+    if not doc or (doc.get("company_id") and not in_scope(user, doc)):
         raise HTTPException(404, "Approval not found")
     if doc["status"] != "pending":
         raise HTTPException(409, f"Already {doc['status']}")
