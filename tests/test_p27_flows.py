@@ -89,3 +89,21 @@ def test_flow3_2_hr_sees_claims_that_reached_payroll_but_not_submitted_ones():
         assert requests.get(f"{BASE}/expenses/claims/{ids['submitted']}", headers=h("hr")).status_code == 404
     finally:
         MONGO.expense_claims.delete_many({"_id": {"$in": list(ids.values())}})
+
+
+def test_flow3_3_item_can_be_mapped_to_lines_and_switched_off():
+    r = ok(requests.post(f"{BASE}/hr/manager/items", headers=h("hr"), json={"kind": "earnings", "name": f"Flow3 stipend {__import__('uuid').uuid4().hex[:6]}", "default_amount_minor": 150000}))
+    codes = ok(requests.get(f"{BASE}/hr/manager/line-codes?kind=earnings", headers=h("hr")))["items"]
+    assert all(c["kind"] == "earnings" for c in codes)
+    patch = ok(requests.patch(f"{BASE}/hr/manager/items/{r['id']}", headers=h("hr"), json={"match": ["flow3_code", " "], "active": False}))
+    assert patch["match"] == ["flow3_code"] and patch["active"] is False
+    ok(requests.delete(f"{BASE}/hr/manager/items/{r['id']}", headers=h("hr")))
+
+
+def test_flow3_17_payslip_reference_is_the_payslips_own():
+    from app.modules.hr.manager import _slip_ref
+    assert _slip_ref({"run_number": "PAY-PH-2026-0003", "employee": {"employee_no": "E0007"}}) == "PAY-PH-2026-0003-E0007"
+    assert _slip_ref({"run_number": "PAY-PH-2026-0003"}) == "PAY-PH-2026-0003"
+    items = ok(requests.get(f"{BASE}/hr/manager/payslips?limit=100", headers=h("hr")))["items"]
+    refs = [i["reference"] for i in items]
+    assert len(refs) == len(set(refs))

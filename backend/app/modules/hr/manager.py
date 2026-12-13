@@ -81,6 +81,12 @@ def _payslip_filter(user: dict, company_id=None, period_from=None, period_to=Non
     return f
 
 
+def _slip_ref(s: dict) -> str:
+    """FLOW3-17: a payslip's own number: its run number plus the employee number (the run number alone is shared by the run)."""
+    emp = (s.get("employee") or {}).get("employee_no")
+    return f"{s.get('run_number')}-{emp}" if emp else str(s.get("run_number"))
+
+
 def manager_totals(s: dict) -> dict:
     """Manager's four columns from the engine's payslip: gross = every earning line (commissions and reimbursements
     included), deduction = every deduction line, contribution = the employer's share, net = gross - deduction."""
@@ -100,7 +106,7 @@ async def payslip_list(user: dict = Depends(require("hr")), company_id: str | No
     total = await db.payslips.count_documents(f)
     items = []
     async for s in db.payslips.find(f).sort([("pay_date", -1), ("employee.name", 1)]).skip(skip).limit(limit):
-        items.append({"id": s["_id"], "date": s.get("pay_date"), "period": s.get("period"), "reference": s.get("run_number"),
+        items.append({"id": s["_id"], "date": s.get("pay_date"), "period": s.get("period"), "reference": _slip_ref(s),
                       "run_id": s.get("run_id"), "employee": s.get("employee"), "employee_id": s.get("employee_id"),
                       "company_id": s.get("company_id"), "currency": s.get("currency"), "status": s.get("status"),
                       "description": f"{s.get('period')} cycle {s.get('cycle')}", **manager_totals(s)})
@@ -123,7 +129,7 @@ async def payslip_form(slip_id: str, user: dict = Depends(require("hr"))):
             "code": ln["code"], "label": ln["label"], "amount_minor": ln["amount_minor"],
             "item_id": it and it["_id"], "item": it and it["name"], "account": it and it["account"]})
     return {"id": s["_id"], "date": s.get("pay_date"), "period": s.get("period"), "start": s.get("start"), "end": s.get("end"),
-            "reference": s.get("run_number"), "run_id": s.get("run_id"), "employee": s.get("employee"),
+            "reference": _slip_ref(s), "run_number": s.get("run_number"), "run_id": s.get("run_id"), "employee": s.get("employee"),
             "employee_id": s.get("employee_id"), "department": s.get("department"), "company_id": s.get("company_id"),
             "currency": s.get("currency"), "status": s.get("status"), "lines": groups, **manager_totals(s)}
 
@@ -141,6 +147,7 @@ class ItemPatch(BaseModel):
     account: str | None = Field(None, max_length=12)
     default_amount_minor: int | None = Field(None, ge=0, le=10**12)
     active: bool | None = None
+    match: list[str] | None = Field(None, max_length=20)  # FLOW3-3: the payslip line codes the item covers
 
 
 async def _totals_by_code(f: dict) -> dict:
@@ -149,6 +156,21 @@ async def _totals_by_code(f: dict) -> dict:
         {"$group": {"_id": {"code": "$lines.code", "type": "$lines.type"}, "amount": {"$sum": "$lines.amount_minor"},
                     "slips": {"$sum": 1}, "emps": {"$addToSet": "$employee_id"}}}])
     return [r async for r in rows]
+
+
+@router.get("/manager/line-codes")
+async def line_codes(user: dict = Depends(require("hr")), kind: str | None = Query(None, pattern="^(earnings|deduction|contribution)$")):
+    """FLOW3-3: the payslip line codes that exist (from payslips in scope), so an item can be mapped to them from a picker."""
+    rows = db.payslips.aggregate([
+        {"$match": _payslip_filter(user)}, {"$unwind": "$lines"},
+        {"$group": {"_id": {"code": "$lines.code", "type": "$lines.type"}, "label": {"$first": "$lines.label"}}},
+        {"$limit": 500}])
+    out_ = []
+    async for r in rows:
+        k = LINE_KIND.get(r["_id"]["type"], "earnings")
+        if not kind or k == kind:
+            out_.append({"code": r["_id"]["code"], "label": r["label"], "kind": k})
+    return {"items": sorted(out_, key=lambda x: x["code"])}
 
 
 @router.get("/manager/items")
@@ -195,6 +217,8 @@ async def edit_item(item_id: str, body: ItemPatch, user: dict = Depends(require(
     upd = {k: v for k, v in body.model_dump().items() if v is not None}
     if "name" in upd:
         upd["name"] = upd["name"].strip()
+    if "match" in upd:
+        upd["match"] = [m.strip() for m in upd["match"] if m.strip()]
     if not upd:
         raise HTTPException(422, "Nothing to change")
     doc = await db.payslip_items.find_one_and_update({"_id": item_id}, {"$set": upd | {"updated_at": now()}}, return_document=True)

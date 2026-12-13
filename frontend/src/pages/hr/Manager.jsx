@@ -66,6 +66,29 @@ export function Payslips() {
   );
 }
 
+/** FLOW3-3: which payslip lines an item covers, picked from the lines that exist (a trailing * is a prefix, like "alw_*"). */
+function LineCodePicker({ kind, value, onChange }) {
+  const { data } = useApi("/hr/manager/line-codes", { kind });
+  const codes = [...new Set([...(data?.items || []).map((c) => c.code), ...value])];
+  const label = Object.fromEntries((data?.items || []).map((c) => [c.code, c.label]));
+  const toggle = (c) => onChange(value.includes(c) ? value.filter((x) => x !== c) : [...value, c]);
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-[13px] text-white/60">Matches payslip lines</legend>
+      <div className="grid max-h-40 gap-1.5 overflow-y-auto rounded-xl bg-white/[0.04] p-3">
+        {codes.map((c) => (
+          <label key={c} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="accent-jb" checked={value.includes(c)} onChange={() => toggle(c)} />
+            <span className="text-white">{label[c] || c}</span><span className="text-xs text-white/45">{c}</span>
+          </label>
+        ))}
+        {!codes.length && <p className="text-sm text-white/50">No payslip lines yet. Compute a payroll run first.</p>}
+      </div>
+      <p className="mt-1 text-xs text-white/50">An item with no lines picked stays at zero: it shows only the lines you map to it.</p>
+    </fieldset>
+  );
+}
+
 const GROUPS = [["earnings", "Earnings"], ["deduction", "Deductions"], ["contribution", "Contributions (employer cost)"]];
 
 export function PayslipForm() {
@@ -125,15 +148,16 @@ export function PayslipItems() {
   if (!KIND_TITLE[kind]) return <Navigate to="/hr/payslip-items/earnings" replace />;
   const edit = can("hr", "edit");
   const save = async () => {
-    const body = { name: f.name, account: f.account || undefined, default_amount_minor: toMinor(f.amount || "0") };
+    const body = { name: f.name, account: f.account || undefined, default_amount_minor: toMinor(f.amount || "0"), match: f.match || [],
+      ...(f.id ? { active: f.active ?? true } : {}) };
     const ok = f.id ? await run("s", () => api.patch(`/hr/manager/items/${f.id}`, body), "Saved") : await run("s", () => api.post("/hr/manager/items", { ...body, kind }), "Item added");
     if (ok) { setF(null); reload(); }
   };
   return (
     <>
-      <PageHeader title={KIND_TITLE[kind]} sub={KIND_SUB[kind]} actions={edit && <Button onClick={() => setF({ name: "", account: "", amount: "" })}><Plus size={15} /> New item</Button>} />
+      <PageHeader title={KIND_TITLE[kind]} sub={KIND_SUB[kind]} actions={edit && <Button onClick={() => setF({ name: "", account: "", amount: "", match: [] })}><Plus size={15} /> New item</Button>} />
       {error && <Alert>{error}</Alert>}
-      <DataTable rows={data?.items} loading={loading} empty="No items." onRowClick={edit ? (i) => i.system && String(i.id).startsWith("other-") ? null : setF({ id: i.id, name: i.name, account: i.account || "", amount: fromMinor(i.default_amount_minor), system: i.system }) : undefined}
+      <DataTable rows={data?.items} loading={loading} empty="No items." onRowClick={edit ? (i) => i.system && String(i.id).startsWith("other-") ? null : setF({ id: i.id, name: i.name, account: i.account || "", amount: fromMinor(i.default_amount_minor), system: i.system, match: i.match || [], active: i.active }) : undefined}
         totals={data ? { amount_minor: amt(data.total_minor) } : undefined}
         columns={[
           { key: "name", label: "Name", className: "min-w-[11rem]", render: (i) => <span className="text-white">{i.name}</span> },
@@ -149,13 +173,15 @@ export function PayslipItems() {
           <Input label="Name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Account code" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })} placeholder="e.g. 6100" />
-            <Input label="Default amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} hint="Prefills fixed allowances and deductions." />
+            <Input label="Default amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} hint="For reference only. Payroll computes each payslip line itself." />
           </div>
+          <LineCodePicker kind={kind} value={f.match || []} onChange={(match) => setF({ ...f, match })} />
           {f.id && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={f.active ?? true} onCheckedChange={(v) => setF({ ...f, active: !!v })} /> Active
             </label>
           )}
+          {f.system && <p className="text-xs text-white/50">Statutory items can be switched off but not deleted.</p>}
         </FormDialog>
       )}
     </>
