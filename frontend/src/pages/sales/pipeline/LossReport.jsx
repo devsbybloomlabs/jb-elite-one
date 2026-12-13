@@ -1,14 +1,18 @@
 /** Loss report (P26F, Squadzip): why deals were lost in the range, by reason and by owner. A disclosure under the pipeline summary. */
 import { useState } from "react";
 import { useApi } from "@/lib/useApi";
+import InfoTip from "@/components/ui/InfoTip";
 
 export default function LossReport({ mine, start, refresh }) {
   const [open, setOpen] = useState(false);
   const { data } = useApi(open ? "/opportunities/loss-report" : null, { mine, start, refresh });
   return (
     <div className="mt-3">
+      <div className="flex items-center gap-1">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="loss-report-toggle"
               className="min-h-11 rounded-full text-[13px] font-semibold text-jb-soft hover:underline">{open ? "Hide loss report" : "Why deals were lost"}</button>
+      <InfoTip label="Why deals were lost" />
+      </div>
       {open && data && (
         <div className="mt-1 grid gap-4 md:grid-cols-2" data-testid="loss-report">
           <ul className="grid gap-1.5" aria-label="Lost by reason">
