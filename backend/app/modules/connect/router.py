@@ -165,7 +165,16 @@ async def customer_chats(code: str, user: dict = Depends(require("sales")), mess
             cid = await sync.link_contact(con, create=False)
             row["connect_contact_id"] = cid
             if cid:
-                row["messages"] = await cl.list_messages(cid, limit=messages)
+                try:
+                    row["messages"] = await cl.list_messages(cid, limit=messages)
+                except ConnectError as e:
+                    if e.status != 404:
+                        raise
+                    # the contact was deleted in Connect (or a demo restart forgot it): drop the stale link, look again
+                    await db.contacts.update_one({"_id": con["_id"]}, {"$unset": {"connect_contact_id": ""}})
+                    row["connect_contact_id"] = cid = await sync.link_contact({k: v for k, v in con.items() if k != "connect_contact_id"}, create=False)
+                    if cid:
+                        row["messages"] = await cl.list_messages(cid, limit=messages)
         except ConnectError as e:
             error = str(e)
         rows.append(row)
@@ -206,6 +215,9 @@ async def send_message(cid: str, body: MessageIn, user: dict = Depends(require("
     try:
         res = await bloom_connect.client().send_message(connect_id, body.body.strip(), human_reply=True)
     except ConnectError as e:
+        if e.status == 404:
+            await db.contacts.update_one({"_id": cid}, {"$unset": {"connect_contact_id": ""}})
+            raise HTTPException(409, "This contact is no longer in Connect. Push it again.")
         raise _err(e)
     await audit.log(user, "connect.message_sent", "contact", cid, company_id=cust["company_id"],
                     meta={"connect_contact_id": connect_id, "message_id": res.get("message_id"), "chars": len(body.body)})
@@ -257,9 +269,6 @@ async def mock_event(body: MockEventIn, user: dict = Depends(require("marketing"
     if body.event == "new_message":
         p["message"] = {"id": f"msg_{uid}", "body": body.text or "Hi, can I get an update on my order?", "direction": "inbound",
                         "status": "received", "created_at": now().isoformat(), "channel": "whatsapp"}
-        from app.integrations.bloom_connect import mock as m
-        if contact["id"] in m._state()["contacts"]:
-            m._state()["messages"].setdefault(contact["id"], []).append({**p["message"], "contact_id": contact["id"], "type": "message", "source": None, "author": None})
     elif body.event in ("taskCreated", "taskCompleted"):
         p["message"] = {"id": f"tsk_{uid}", "title": body.text or "Follow up on the quote", "description": "Created in Connect", "priority": "high",
                         "source": "ai_tool"}
@@ -272,6 +281,13 @@ async def mock_event(body: MockEventIn, user: dict = Depends(require("marketing"
         p = {"event": "Low Credit Balance", "balance": 80, "threshold": 100, "account_email": "ops@jbelite.example"}
     elif body.event == "dailySummaryCreated":
         p = {"event": body.event, "user": p["user"], "message": {"body": body.text or "12 conversations, 3 handed to a person, 2 appointments booked."}}
+    if body.event in ("new_message", "contactCreated"):  # the simulated person exists in the mock Connect too
+        from app.integrations.bloom_connect import mock as m
+        st = m._state()
+        st["contacts"].setdefault(contact["id"], {**contact, "name": f"{first} {last}".strip(), "channel": "whatsapp", "tags": [],
+                                                  "is_bot_active": True, "last_message_at": None})
+        if body.event == "new_message":
+            st["messages"].setdefault(contact["id"], []).append({**p["message"], "contact_id": contact["id"], "type": "message", "source": None, "author": None})
     raw = json.dumps(p).encode()
     ts = str(int(time.time()))
     secret = sync.signing_secret()
