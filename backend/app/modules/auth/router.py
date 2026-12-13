@@ -202,7 +202,8 @@ async def me(user: dict = Depends(current_user_allow_setup)):
     # timezone (P21 G): the welcome greets by the company's time of day and date, not the browser's
     # P24 (FLOW-1): a lead who chose a Lead studio view as their first screen lands on /today, where it is shown
     first_view = bool(await db.dashboard_views.count_documents({"user_id": user["_id"], "first": True}, limit=1))
-    return {"user": {**public_user(user), "first_view": first_view},
+    from app.modules.service.common import is_manager as service_manager  # P24 (FLOW-9): the one manager rule
+    return {"user": {**public_user(user), "first_view": first_view, "service_manager": service_manager(user)},
             "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
             "appearance": {"backgrounds": await may_choose_background(user)}, "timezone": config.TIMEZONE}
 

@@ -260,3 +260,8 @@ def test_flow6_submitted_claim_can_be_withdrawn_and_resubmitted():
     assert requests.post(f"{BASE}/expenses/claims/{c['id']}/withdraw", headers=headers_for("rep.ph@jbelite.demo")).status_code == 404
     again = submit("qa", c["id"])
     assert again["status"] in ("submitted", "approved")
+
+
+def test_flow9_me_says_who_is_a_service_manager():
+    assert requests.get(f"{BASE}/auth/me", headers=headers_for("service@jbelite.demo")).json()["user"]["service_manager"] is True
+    assert requests.get(f"{BASE}/auth/me", headers=headers_for("fse.ph@jbelite.demo")).json()["user"]["service_manager"] is False

@@ -26,10 +26,11 @@ export const WO_OPEN = ["scheduled", "en_route", "on_site"];
 export const WO_TYPES = { repair: "Repair", pm: "Preventive maintenance", install: "Installation" };
 export const woType = (t) => WO_TYPES[t] || (t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, " ") : "");
 
-/** Managers hold service:approve; engineers only create/edit their own jobs. */
+/** Service managers see every ticket and job in their companies; engineers only their own. The server decides who is
+ *  a manager (`/auth/me` service_manager, the same rule its lists filter by), so screens and data never disagree. */
 export function useIsManager() {
-  const { can } = useAuth();
-  return can("service", "approve");
+  const { user, can } = useAuth();
+  return user?.service_manager ?? can("service", "approve");
 }
 
 const PRIORITY_TONE = { low: "neutral", normal: "neutral", high: "amber", critical: "red" };
