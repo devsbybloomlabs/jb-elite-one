@@ -245,3 +245,70 @@ def test_send_as_me_records_the_sender():
     finally:
         clear("m365_sso", "M365_SSO_ENABLED")
         unlink(who)
+
+
+# ---------- SharePoint ----------
+
+PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+       b"\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x9a\xa0\xa0\x00\x00\x00\x00IEND\xaeB`\x82")
+
+
+def new_task_file(who: str, name: str, body: bytes, ctype: str) -> tuple[str, str]:
+    t = ok(requests.post(f"{BASE}/comms/tasks", headers=h(who), json={"title": f"SP check {int(time.time() * 1000)}"}))
+    got = ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/files", headers=h(who), files=[("files", (name, body, ctype))]))
+    return t["id"], got["files"][0]["id"]
+
+
+def test_sharepoint_action_off_until_switched_on():
+    clear("m365_sharepoint", "SHAREPOINT_ENABLED", "FILES_BACKEND")
+    assert ok(requests.get(f"{BASE}/m365/sharepoint/status", headers=h("rep.ph")))["enabled"] is False
+    r = requests.post(f"{BASE}/m365/sharepoint/save", headers=h("rep.ph"), json={"kind": "quotation", "id": "x"})
+    assert r.status_code == 409
+
+
+def test_save_quotation_pdf_and_file_to_sharepoint():
+    setting("m365_sharepoint", SHAREPOINT_ENABLED="on")
+    try:
+        q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"),
+                             json={"customer_code": "CUS-0003", "lines": [{"sku": "SPR-BELT-TH", "qty": 1}]}))
+        saved = ok(requests.post(f"{BASE}/m365/sharepoint/save", headers=h("rep.ph"), json={"kind": "quotation", "id": q["id"]}))
+        assert saved["url"].startswith("https://") and saved["name"].endswith(".pdf")
+        got = ok(requests.get(f"{BASE}/quotations/{q['id']}", headers=h("rep.ph")))
+        assert got["sharepoint"][0]["url"] == saved["url"]  # the link is kept on the record
+        links = ok(requests.get(f"{BASE}/m365/sharepoint/links", params={"entity": "quotation", "entity_id": q["id"]}, headers=h("rep.ph")))
+        assert links["items"][0]["url"] == saved["url"]
+        # someone without sales access cannot save or list it
+        assert requests.post(f"{BASE}/m365/sharepoint/save", headers=h("logistics"), json={"kind": "quotation", "id": q["id"]}).status_code in (403, 404)
+        assert requests.get(f"{BASE}/m365/sharepoint/links", params={"entity": "quotation", "entity_id": q["id"]}, headers=h("logistics")).status_code == 403
+        # a stored file: saved once, the same link again
+        _, fid = new_task_file("rep.ph", "spec.pdf", b"%PDF-1.4 sp test", "application/pdf")
+        a = ok(requests.post(f"{BASE}/m365/sharepoint/save", headers=h("rep.ph"), json={"kind": "file", "id": fid}))
+        b = ok(requests.post(f"{BASE}/m365/sharepoint/save", headers=h("rep.ph"), json={"kind": "file", "id": fid}))
+        assert a["url"] == b["url"]
+        # someone else's file is not theirs to copy out
+        assert requests.post(f"{BASE}/m365/sharepoint/save", headers=h("finance"), json={"kind": "file", "id": fid}).status_code == 403
+        requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"), json={"reason": "test cleanup"})
+    finally:
+        clear("m365_sharepoint", "SHAREPOINT_ENABLED")
+
+
+def test_files_backend_sharepoint_keeps_routes_and_headers(run):
+    from app.core.db import db
+    setting("m365_sharepoint", FILES_BACKEND="sharepoint")
+    try:
+        tid, fid = new_task_file("rep.ph", "after.png", PNG, "image/png")
+        row = run(db["files.files"].find_one({"filename": "after.png", "metadata.entity_id": tid}))
+        assert row["length"] == 0 and row["metadata"]["sp"]["item_id"]       # bytes are not in the app database
+        tok = requests.post(f"{BASE}/auth/media-token", headers=h("rep.ph")).json()["token"]
+        r = requests.get(f"{BASE}/comms/tasks/{tid}/files/{fid}", params={"token": tok})
+        assert r.status_code == 200 and r.content == PNG
+        assert "Content-Security-Policy" in r.headers and r.headers["content-type"] == "image/png"
+        # the generic route keeps its access rule: someone else is refused
+        assert requests.get(f"{BASE}/files/{fid}", headers=h("finance")).status_code == 403
+        assert requests.get(f"{BASE}/files/{fid}", headers=h("rep.ph")).content == PNG
+    finally:
+        clear("m365_sharepoint", "FILES_BACKEND")
+    # back on gridfs, new files are stored in the database again
+    tid, fid = new_task_file("rep.ph", "back.png", PNG, "image/png")
+    row = run(db["files.files"].find_one({"filename": "back.png", "metadata.entity_id": tid}))
+    assert row["length"] == len(PNG) and "sp" not in row["metadata"]

@@ -10,7 +10,7 @@ from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 
 from app.core import audit
 from app.core.db import db
-from app.core.ids import now
+from app.core.ids import new_id, now
 
 MAX_BYTES = 15 * 1024 * 1024
 ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic",
@@ -61,6 +61,19 @@ def looks_like(ctype: str, data: bytes) -> bool:
 bucket = AsyncIOMotorGridFSBucket(db, bucket_name="files")
 
 
+def backend() -> str:
+    """P26D: "gridfs" (default, inside MongoDB) or "sharepoint" (the bytes live in the company's SharePoint site; the
+    file's row, metadata and access rules stay here, so every route and serve_headers work unchanged)."""
+    from app.core.settings_store import get_setting
+    return "sharepoint" if get_setting("FILES_BACKEND", "gridfs") == "sharepoint" else "gridfs"
+
+
+def sp_path(meta: dict, name: str, fid: str) -> str:
+    from app.integrations.m365.sharepoint import folder, safe
+    return "/".join([folder(), safe(meta.get("module") or "files"), safe(meta.get("entity") or "file"),
+                     safe(meta.get("entity_id") or "none"), f"{fid[-6:]}-{safe(name)}"])
+
+
 async def save(upload: UploadFile, *, user: dict, module: str, entity: str, entity_id: str, kind: str,
                company_id: str | None, allowed: set[str] | None = None, max_bytes: int = MAX_BYTES,
                data: bytes | None = None) -> dict:
@@ -80,6 +93,15 @@ async def save(upload: UploadFile, *, user: dict, module: str, entity: str, enti
         raise HTTPException(415, f"That file is not a real {ctype.split('/')[1].upper()} image")
     meta = {"module": module, "entity": entity, "entity_id": entity_id, "kind": kind, "company_id": company_id,
             "content_type": ctype, "uploaded_by": {"id": user["_id"], "name": user.get("name")}, "uploaded_at": now()}
+    if backend() == "sharepoint":
+        from app.integrations.m365.sharepoint import sharepoint
+        key = new_id("sp")
+        try:
+            meta["sp"] = await sharepoint().put(sp_path(meta, upload.filename or "file", key), data, ctype)
+        except Exception:  # never lose an upload because SharePoint is down: keep it here and say so
+            meta["sp_error"] = True
+        else:
+            data = b""  # the row stays here, the bytes live in SharePoint
     fid = await bucket.upload_from_stream(upload.filename or "file", data, metadata=meta)
     ref = {"id": str(fid), "name": upload.filename or "file", "kind": kind, "size": len(data), "content_type": ctype,
            "uploaded_at": meta["uploaded_at"], "uploaded_by": meta["uploaded_by"]}
@@ -99,5 +121,15 @@ async def find(file_id: str) -> dict:
 
 
 async def read(file_id: str) -> bytes:
+    doc = await find(file_id)
+    sp = (doc.get("metadata") or {}).get("sp")
+    if sp and not doc.get("length"):  # the bytes are in SharePoint
+        from app.integrations.m365.sharepoint import sharepoint
+        try:
+            return await sharepoint().get(sp["item_id"], sp.get("drive_id"))
+        except FileNotFoundError:
+            raise HTTPException(404, "File not found")
+        except Exception:
+            raise HTTPException(502, "The file store is not answering. Try again in a moment.")
     stream = await bucket.open_download_stream(ObjectId(file_id))
     return await stream.read()

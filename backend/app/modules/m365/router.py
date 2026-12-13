@@ -9,9 +9,12 @@ from app.core.auth import current_user
 from app.core.db import db
 from app.integrations import m365
 from app.integrations.m365 import oidc
-from app.modules.m365 import calendar_sync, links
+from app.modules.m365 import calendar_sync, links, sharepoint
 
 router = APIRouter(prefix="/m365", tags=["m365"])
+from app.modules.m365.sharepoint import router as _sharepoint_router  # noqa: E402
+
+router.include_router(_sharepoint_router)
 
 
 class OptionsIn(BaseModel):
@@ -24,7 +27,7 @@ class OptionsIn(BaseModel):
 async def my_microsoft(user: dict = Depends(current_user)):
     """Account > Settings > Linked Microsoft account: link state, options, and which pieces the admin switched on."""
     return {**links.public(await links.for_user(user["_id"])), "mode": m365.mode(), "sso": oidc.enabled(),
-            "features": {"calendar": calendar_sync.enabled()}}
+            "features": {"calendar": calendar_sync.enabled(), "sharepoint": sharepoint.enabled()}}
 
 
 @router.patch("/me")

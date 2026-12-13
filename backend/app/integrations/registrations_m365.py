@@ -89,3 +89,45 @@ register("m365_calendar", "Outlook calendar", "Microsoft", mode_fn=_m365_mode, c
              "Each person then turns on \"Outlook calendar\" under Account > Settings > Linked Microsoft account (their Microsoft email is used).",
          ],
          links=[ENTRA, CONSENT, GRAPH_PERMS])
+
+
+# ---- SharePoint files ----
+
+async def _check_sharepoint():
+    from app.integrations.m365.sharepoint import sharepoint
+    return {"ok": True, "detail": (await sharepoint().ping())}
+
+
+def _sp_mode() -> str:
+    from app.core import files
+    from app.integrations import m365
+    on = get_setting("SHAREPOINT_ENABLED", "off") == "on" or files.backend() == "sharepoint"
+    return "off" if not on else ("live" if m365.mode() == "graph" else "mock")
+
+
+register("m365_sharepoint", "SharePoint files", "Microsoft", mode_fn=_sp_mode, check=_check_sharepoint, icon="folder",
+         optional=True,
+         fields=_graph_fields([
+             field("SHAREPOINT_ENABLED", "Save to SharePoint action", choices=["off", "on"], default="off", optional=True,
+                   help="Shows Save to SharePoint on quotations and files. Uses the site below."),
+             field("FILES_BACKEND", "Store uploaded files in", choices=["gridfs", "sharepoint"], default="gridfs", optional=True,
+                   help="gridfs keeps files inside the app database (default). sharepoint keeps the bytes in your site; access rules stay in JB Elite One. Files already stored stay where they are."),
+             field("SHAREPOINT_SITE_ID", "Site ID", optional=True, placeholder="contoso.sharepoint.com,guid,guid",
+                   help="Graph site id of the SharePoint site. Used to find its document library."),
+             field("SHAREPOINT_DRIVE_ID", "Document library (drive) ID", optional=True,
+                   help="Optional. Skips the site lookup and picks one library."),
+             field("SHAREPOINT_FOLDER", "Root folder", optional=True, placeholder="JB Elite One",
+                   help="Files go in Root folder / module / record type / record."),
+         ]),
+         blurb="Documents live in your SharePoint site: save quotations and files there, or store every upload there.",
+         docs="Application permission Sites.Selected (recommended) with a grant on the one site, or Files.ReadWrite.All. "
+              "Needs admin consent. Mock mode keeps the documents in the app database.",
+         steps=[
+             "Use the same \"JB Elite One\" app registration as the other Microsoft cards and paste its IDs here.",
+             "Open API permissions, Add a permission, Microsoft Graph, Application permissions, and add Sites.Selected, then Grant admin consent (or use the consent link below).",
+             "Sites.Selected reaches nothing until a site is granted: with Graph Explorer or PowerShell call POST /sites/{site-id}/permissions with roles [\"write\"] for this app.",
+             "Find the site id with GET /sites/yourcompany.sharepoint.com:/sites/YourSite and paste it as the Site ID.",
+             "Type a root folder name, set the action to on, Mode to graph, press Save, then Test. It should name the document library.",
+             "Optional: set \"Store uploaded files in\" to sharepoint to move new uploads there. Existing files stay in the app database.",
+         ],
+         links=[ENTRA, CONSENT, _link("Sites.Selected", "https://learn.microsoft.com/en-us/graph/permissions-selected-overview")])
