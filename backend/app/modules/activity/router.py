@@ -460,7 +460,8 @@ async def home(user: dict = Depends(current_user)):
         typ = "task" if i["source"] == "task" else "visit" if i["kind"] == "visit" and i["source"] == "visit" else "entry"
         itinerary.append({"type": typ, "id": i["id"], "title": i["title"], "at": at, "done": i["done"],
                           "status": i.get("task_status") or i["status"], "kind": i["kind"], "kind_label": i["kind_label"],
-                          "link": "/comms/tasks" if typ == "task" else i.get("link") or "/itinerary"})
+                          "link": i.get("link") or ("/comms/tasks" if typ == "task" else "/itinerary"),
+                          "needs_more": bool(i.get("needs_more"))})
     day = await plan.day_doc(me, today)
 
     from app.modules.comms.tasks import ACTIVE  # late imports: P21 one definition of an open task and an open deal

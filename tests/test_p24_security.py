@@ -233,3 +233,15 @@ def test_flow3_purchase_request_says_who_can_decide():
     if got["mgr"]["status"] == "submitted":
         assert got["mgr"]["can_decide"] is True
         assert got["ceo"]["can_decide"] is False, "the step needs a purchasing manager"
+
+
+def test_flow5_home_marks_tasks_a_tick_cannot_finish():
+    from datetime import datetime, timedelta, timezone
+    rep = headers_for("rep.ph@jbelite.demo")
+    due = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+    t = requests.post(f"{BASE}/comms/tasks", headers=rep, json={"title": "P24 tick check", "due_at": due,
+                                                                "requirements": ["Check the socket"], "needs_photo": True}).json()
+    rows = requests.get(f"{BASE}/activity/home", headers=rep).json()["itinerary"]
+    row = next((r for r in rows if r["id"] == t["id"]), None)
+    if row:  # due today in the company's timezone
+        assert row["needs_more"] is True and row["link"] == f"/comms/tasks?task={t['id']}"

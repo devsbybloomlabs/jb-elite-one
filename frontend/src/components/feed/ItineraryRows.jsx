@@ -4,7 +4,7 @@
  * post and the profile and clock panel.
  */
 import { createContext, useContext, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import StatusMark from "@/components/ui/motion/StatusMark";
 import { errorText } from "@/lib/api";
@@ -29,7 +29,14 @@ export function useTaskTicks(onDone) {
   const queued = usePending(["task_done", "itinerary_done"]);
   const ticked = useMemo(() => new Set(queued.filter((q) => q.status !== "failed").map((q) => q.local?.id)), [queued]);
   useSentRefresh(["task_done", "itinerary_done"], () => onDone?.());
+  const nav = useNavigate();
   const complete = async (it) => {
+    // P24 (FLOW-5): a task that still needs its requirements ticked or a photo can't be done from a tick; open it
+    if (it.type === "task" && it.needs_more) {
+      toast.message("This task needs its checklist or a photo first.");
+      nav(it.link || `/comms/tasks?task=${it.id}`);
+      return;
+    }
     try {
       // P23: an itinerary entry ticks through its own route; a task through the task's
       const r = it.type === "entry"

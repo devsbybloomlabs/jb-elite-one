@@ -54,12 +54,15 @@ async def day_items(uid: str, d: date) -> list[dict]:
                       "customer_name": v.get("customer_name"), "start": _hhmm(v.get("planned_at")),
                       "description": v.get("purpose"), "status": "done" if done else "planned", "done": done,
                       "visit_id": v["_id"], "visit_status": v["status"], "link": f"/field/visits/{v['_id']}"})
+    from app.modules.comms.tasks import missing_for_done  # late import: comms imports activity, which reads this module
     async for t in db.tasks.find({"assigned_to.id": uid, "due_at": {"$gte": start, "$lt": end},
                                   "status": {"$ne": "abandoned"}}).sort("due_at", 1).limit(100):
         items.append({"id": t["_id"], "source": "task", "kind": "task", "kind_label": "Task", "title": t["title"],
                       "customer_code": t.get("customer_code"), "customer_name": t.get("customer_name"),
                       "start": _hhmm(t.get("due_at")), "status": "done" if t["status"] == "done" else "planned",
-                      "task_status": t["status"], "done": t["status"] == "done", "link": f"/comms/tasks?task={t['_id']}"})
+                      "task_status": t["status"], "done": t["status"] == "done", "link": f"/comms/tasks?task={t['_id']}",
+                      # P24 (FLOW-5): requirements or a photo still missing, so a tick opens the task instead
+                      "needs_more": t["status"] != "done" and bool(missing_for_done(t))})
     rank = {"cancelled": 2, "skipped": 1}
     items.sort(key=lambda i: (rank.get(i["status"], 0), i.get("start") or "99:99", str(i.get("created_at") or "")))
     return items

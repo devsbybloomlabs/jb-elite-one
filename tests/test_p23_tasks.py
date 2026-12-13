@@ -28,7 +28,7 @@ def test_requirements_photo_remarks_and_done():
                            files=[("files", ("after.png", PNG, "image/png")), ("files", ("report.pdf", b"%PDF-1.4 test", "application/pdf"))]))
     assert len(got["files"]) == 2
     fid = got["files"][0]["id"]
-    tok = h("rep.ph")["Authorization"][7:]
+    tok = requests.post(f"{BASE}/auth/media-token", headers=h("rep.ph")).json()["token"]  # P24: URLs carry a media token
     assert requests.get(f"{BASE}/comms/tasks/{t['id']}/files/{fid}", params={"token": tok}).status_code == 200
     # remarks without a status change, then a status change with remarks
     ok(requests.post(f"{BASE}/comms/tasks/{t['id']}/remarks", headers=h("rep.ph"), json={"remarks": "Waiting for the line to stop"}))
