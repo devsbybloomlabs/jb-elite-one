@@ -97,7 +97,7 @@ async def _minutes(purpose: str) -> int:
 # ---------- step-up with the password ----------
 
 class StepUpIn(BaseModel):
-    purpose: str = Field(..., pattern="^(clock|passkey)$")
+    purpose: str = Field(..., pattern="^(clock|passkey|mcp_token)$")
     password: str = Field(..., min_length=1, max_length=200)
 
 
@@ -116,7 +116,7 @@ async def step_up_password(body: StepUpIn, user: dict = Depends(current_user)):
 # ---------- step-up with a passkey ----------
 
 class PurposeIn(BaseModel):
-    purpose: str = Field(..., pattern="^(clock|passkey)$")
+    purpose: str = Field(..., pattern="^(clock|passkey|mcp_token)$")
 
 
 @router.post("/step-up/passkey/options")

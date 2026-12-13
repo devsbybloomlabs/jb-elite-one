@@ -13,7 +13,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.security import make_token, read_token
 
-PURPOSES = {"clock", "passkey"}
+PURPOSES = {"clock", "passkey", "mcp_token"}
 HEADER = "x-step-up"
 
 

@@ -9,10 +9,11 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.core import audit
+from app.core import audit, stepup
+from app.core.notifications import notify
 from app.core.db import db, register_indexes
 from app.core.ids import new_id, now
 from app.core.rbac import MODULE_KEYS, module_enabled, require
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/mcp-tokens", tags=["mcp"])
 PREFIX = "jbmcp_"
 SCOPES = ("read", "write")
 EXPIRY_DAYS = (30, 90, 365)
+WRITE_MAX_DAYS = 90  # P27 (SEC3-3): a read and write token lives at most 90 days
 MAX_ACTIVE = 10
 
 
@@ -38,6 +40,7 @@ def hash_token(token: str) -> str:
 def public(t: dict) -> dict:
     status = "revoked" if t.get("revoked_at") else "expired" if t["expires_at"].replace(tzinfo=None) <= now().replace(tzinfo=None) else "active"
     return {"id": t["_id"], "name": t["name"], "prefix": t["prefix"], "scope": t["scope"], "modules": t.get("modules") or [],
+            "messages": bool(t.get("messages")),
             "created_at": t["created_at"], "expires_at": t["expires_at"], "last_used_at": t.get("last_used_at"),
             "uses": t.get("uses", 0), "status": status, **({"user_id": t["user_id"]} if "user_name" in t else {}),
             **({"user_name": t["user_name"]} if "user_name" in t else {})}
@@ -54,6 +57,7 @@ class TokenIn(BaseModel):
     scope: str = "read"
     expires_days: int = 90
     modules: list[str] = Field(default_factory=list, max_length=20)
+    messages: bool = False  # P27 (SEC3-4): a write token may send messages to customers only when this is set
 
 
 @router.get("")
@@ -63,20 +67,30 @@ async def mine(user: dict = Depends(mcp_user)):
 
 
 @router.post("")
-async def create(body: TokenIn, user: dict = Depends(mcp_user)):
-    """Make a token. The full value is in this reply only; copy it now."""
+async def create(body: TokenIn, request: Request, user: dict = Depends(mcp_user)):
+    """Make a token. The full value is in this reply only; copy it now. Needs "Confirm it's you" (P27, SEC3-3): a
+    borrowed or hijacked browser session must not be able to mint a credential that works from anywhere."""
     if body.scope not in SCOPES:
         raise HTTPException(422, "Scope must be read or write")
     if body.expires_days not in EXPIRY_DAYS:
         raise HTTPException(422, f"Expiry must be one of {', '.join(map(str, EXPIRY_DAYS))} days")
+    if body.scope == "write" and body.expires_days > WRITE_MAX_DAYS:
+        raise HTTPException(422, f"A read and write token can last at most {WRITE_MAX_DAYS} days")
+    if body.messages and body.scope != "write":
+        raise HTTPException(422, "Only a read and write token can be allowed to send messages")
     bad = [m for m in body.modules if m not in MODULE_KEYS]
     if bad:
         raise HTTPException(422, f"Unknown module: {bad[0]}")
     active = await db.mcp_tokens.count_documents({"user_id": user["_id"], "revoked_at": None, "expires_at": {"$gt": now()}})
     if active >= MAX_ACTIVE:
         raise HTTPException(409, f"You already have {MAX_ACTIVE} active tokens. Revoke one first.")
+    proof = await stepup.check(request, user, "mcp_token")
+    if not proof:
+        raise HTTPException(428, {"code": "reauth_required", "message": "Confirm it's you to make a token."})
+    await stepup.claim(proof)
     token = PREFIX + secrets.token_urlsafe(32)
     doc = {"_id": new_id("mtk"), "user_id": user["_id"], "name": body.name.strip(), "hash": hash_token(token),
+           "tv": user.get("token_version", 0), "messages": body.messages,
            "prefix": token[:len(PREFIX) + 4], "scope": body.scope, "modules": sorted(set(body.modules)),
            "created_at": now(), "expires_at": now() + timedelta(days=body.expires_days), "last_used_at": None, "uses": 0,
            "revoked_at": None}
@@ -84,6 +98,9 @@ async def create(body: TokenIn, user: dict = Depends(mcp_user)):
     await audit.log(user, "mcp.token_created", "mcp_token", doc["_id"], reason=f"Token '{doc['name']}' ({doc['scope']})",
                     after={"scope": doc["scope"], "modules": doc["modules"], "expires_at": doc["expires_at"]},
                     company_id=(user.get("company_ids") or [None])[0])
+    await notify(title="A connected-app token was made", body=f"Token '{doc['name']}' ({doc['scope']}) can use JB Elite One as you. "
+                 "If this was not you, revoke it in Account > Settings and change your password.", tier="urgent",
+                 user_ids=[user["_id"]], link="/account/settings", entity="mcp_token", entity_id=doc["_id"])
     return {**public(doc), "token": token}
 
 

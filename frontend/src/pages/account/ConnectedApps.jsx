@@ -11,6 +11,7 @@ import { timeAgo, fmtDate } from "@/lib/format";
 import { Button, Input } from "@/components/ui";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { useConfirm } from "@/components/biz";
+import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
 
 const SCOPES = [{ value: "read", label: "Read only" }, { value: "write", label: "Read and write" }];
 const EXPIRY = [{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }];
@@ -83,8 +84,18 @@ export default function ConnectedApps() {
   const make = async () => {
     setBusy(true);
     try {
-      const { data } = await api.post("/mcp-tokens", { name: form.name.trim(), scope: form.scope, expires_days: Number(form.expiry) });
-      setFresh(data); setForm(null); load();
+      // P27 (SEC3-3): a token works from anywhere, so making one needs "Confirm it's you" (password or passkey)
+      let step = await confirmItsYou({ purpose: "mcp_token", offlineLabel: false, title: "Confirm it's you", reason: "Before making a token that can use JB Elite One as you, confirm it's you." });
+      if (!step) return;
+      const body = { name: form.name.trim(), scope: form.scope, expires_days: Number(form.expiry), messages: form.scope === "write" && !!form.messages };
+      let res;
+      try { res = await api.post("/mcp-tokens", body, { headers: stepUpHeaders(step) }); } catch (e) {
+        if (!isReauthError(e)) throw e;
+        step = await confirmItsYou({ purpose: "mcp_token", offlineLabel: false, title: "Confirm it's you", reason: "That check expired. Confirm it's you again." });
+        if (!step) return;
+        res = await api.post("/mcp-tokens", body, { headers: stepUpHeaders(step) });
+      }
+      setFresh(res.data); setForm(null); load();
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
   const revoke = (t) => ask({ title: `Revoke ${t.name}?`, text: "Anything using this token stops working at once.", action: "Revoke token", keep: "Keep it", hold: true }, async () => {
@@ -136,12 +147,18 @@ export default function ConnectedApps() {
           <Input label="Name" placeholder="For example: Claude on my laptop" value={form.name} maxLength={60} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <div>
             <p className="mb-1.5 text-sm font-medium text-white/80">What it may do</p>
-            <RubberSegment aria-label="Token access" name="mcp-scope" value={form.scope} onChange={(v) => setForm({ ...form, scope: v })} items={SCOPES} className="w-full" />
-            {form.scope === "write" && <p className="mt-1.5 text-xs text-amber-300">The app can create and change records as you. Most apps ask before they do.</p>}
+            <RubberSegment aria-label="Token access" name="mcp-scope" value={form.scope} onChange={(v) => setForm({ ...form, scope: v, expiry: v === "write" && form.expiry === "365" ? "90" : form.expiry })} items={SCOPES} className="w-full" />
+            {form.scope === "write" && <p className="mt-1.5 text-xs text-amber-300">The app can create and change records as you. Most apps ask before they do. Read and write tokens last at most 90 days.</p>}
+            {form.scope === "write" && (
+              <label className="mt-2 flex items-start gap-2 text-sm text-white/75">
+                <input type="checkbox" className="mt-0.5 accent-jb" checked={!!form.messages} onChange={(e) => setForm({ ...form, messages: e.target.checked })} data-testid="mcp-token-messages" />
+                <span>May send messages to customers (WhatsApp, email replies, quotations). Leave this off unless the app needs it.</span>
+              </label>
+            )}
           </div>
           <div>
             <p className="mb-1.5 text-sm font-medium text-white/80">Expires after</p>
-            <RubberSegment aria-label="Token expiry" name="mcp-expiry" value={form.expiry} onChange={(v) => setForm({ ...form, expiry: v })} items={EXPIRY} className="w-full" />
+            <RubberSegment aria-label="Token expiry" name="mcp-expiry" value={form.expiry} onChange={(v) => setForm({ ...form, expiry: v })} items={form.scope === "write" ? EXPIRY.filter((x) => x.value !== "365") : EXPIRY} className="w-full" />
           </div>
           <div className="flex gap-2">
             <Button onClick={make} busy={busy} disabled={form.name.trim().length < 2} data-testid="mcp-token-make">Make token</Button>

@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 import requests
-from conftest import BASE, headers_for
+from conftest import BASE, headers_for, reauth
 
 ADMIN = "admin@jbelite.demo"
 REP = "rep.ph@jbelite.demo"
@@ -16,7 +16,7 @@ _MADE: list[tuple[dict, str]] = []
 
 
 def make_token(h, scope="read", name=None, **extra):
-    r = requests.post(f"{BASE}/mcp-tokens", headers=h, json={"name": name or f"t-{uuid.uuid4().hex[:6]}", "scope": scope, **extra}, timeout=15)
+    r = requests.post(f"{BASE}/mcp-tokens", headers=reauth(h, "mcp_token"), json={"name": name or f"t-{uuid.uuid4().hex[:6]}", "scope": scope, **extra}, timeout=15)
     assert r.status_code == 200, r.text
     _MADE.append((h, r.json()["id"]))
     return r.json()
