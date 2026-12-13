@@ -50,7 +50,7 @@ function Group({ children, label }) {
   return <div role="group" aria-label={label} className="flex flex-col gap-px rounded-2xl bg-white/[0.045] p-1">{children}</div>;
 }
 
-function Row({ icon, children, to, onClick, trailing, danger, ...rest }) {
+function MeRow({ icon, children, to, onClick, trailing, danger, ...rest }) {
   const body = (
     <>
       <Chip icon={icon} />
@@ -188,16 +188,16 @@ function Body({ open, onDone, onReportBug, phone, onSignOut }) {
       <Today open={open} canDone={can("comms", "edit")} phone={phone} />
 
       <Group label="Shortcuts">
-        <Row icon={Briefcase} to="/account/work" onClick={onDone}>My work</Row>
-        {hasEmployee && <Row icon={ReceiptText} to="/account/work/payslips" onClick={onDone}>Payslips</Row>}
-        <Row icon={Bell} to="/notifications" onClick={onDone} trailing={<Count n={unread} />}>Notifications</Row>
-        {can("ai") && <Row icon={Sparkles} onClick={done(openAce)}>{brandName("ai")}</Row>}
-        <Row icon={LifeBuoy} to="/help" onClick={onDone}>{brandName("help")}</Row>
-        <Row icon={Compass} onClick={done(start)}>Take the tour</Row>
-        <Row icon={Rocket} onClick={done(openOnboarding)} data-testid="me-replay-onboarding">Replay getting started</Row>
-        {onReportBug && <Row icon={Bug} onClick={done(onReportBug)}>Report a bug</Row>}
+        <MeRow icon={Briefcase} to="/account/work" onClick={onDone}>My work</MeRow>
+        {hasEmployee && <MeRow icon={ReceiptText} to="/account/work/payslips" onClick={onDone}>Payslips</MeRow>}
+        <MeRow icon={Bell} to="/notifications" onClick={onDone} trailing={<Count n={unread} />}>Notifications</MeRow>
+        {can("ai") && <MeRow icon={Sparkles} onClick={done(openAce)}>{brandName("ai")}</MeRow>}
+        <MeRow icon={LifeBuoy} to="/help" onClick={onDone}>{brandName("help")}</MeRow>
+        <MeRow icon={Compass} onClick={done(start)}>Take the tour</MeRow>
+        <MeRow icon={Rocket} onClick={done(openOnboarding)} data-testid="me-replay-onboarding">Replay getting started</MeRow>
+        {onReportBug && <MeRow icon={Bug} onClick={done(onReportBug)}>Report a bug</MeRow>}
         {install.available && !install.installed && (
-          <Row icon={Download} onClick={done(() => (install.canPrompt ? promptInstall() : reopenInstall()))}>Install the app</Row>
+          <MeRow icon={Download} onClick={done(() => (install.canPrompt ? promptInstall() : reopenInstall()))}>Install the app</MeRow>
         )}
       </Group>
 
@@ -213,7 +213,7 @@ function Body({ open, onDone, onReportBug, phone, onSignOut }) {
         </div>
 
         <Group label="Sign out">
-          <Row icon={LogOut} danger data-testid="me-sign-out" onClick={done(onSignOut)}>Sign out</Row>
+          <MeRow icon={LogOut} danger data-testid="me-sign-out" onClick={done(onSignOut)}>Sign out</MeRow>
         </Group>
       </div>
     </div>

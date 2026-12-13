@@ -4,7 +4,6 @@ import { motionOff, reducedMotion } from "@/lib/effects";
 
 // Shared motion vocabulary. Snappy: UI moves stay under ~320ms, ease-out for entrances.
 export const EASE_OUT = "power3.out";
-export const EASE_IN_OUT = "power2.inOut";
 // Recharts redraws the whole chart on every resize frame. While the sidebar tween runs (0.36s) hold charts at their old size
 // and redraw once just after it ends. Pair with overflow-x-clip on the wrapper so the stale chart cannot spill sideways.
 export const CHART_RESIZE_MS = 400;

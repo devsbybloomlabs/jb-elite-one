@@ -40,9 +40,3 @@ export const plainOf = (key) => {
   const b = BRAND[key];
   return b && b.plain !== b.name ? b.plain : "";
 };
-
-/** "Command Deck (CEO Dashboard)" for places with no room for a subtitle. */
-export const brandWithPlain = (key, fallback = "") => {
-  const p = plainOf(key);
-  return p ? `${brandName(key, fallback)} (${p})` : brandName(key, fallback);
-};

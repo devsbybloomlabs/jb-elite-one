@@ -10,7 +10,7 @@ import { ArrowLeft, Check, ChevronsUpDown, Loader2, Paperclip } from "lucide-rea
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
 import { fmtMoney, isNumeric } from "@/lib/format";
-import { Badge, Button } from "@/components/ui";
+import { Badge, Button, Textarea } from "@/components/ui";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/shadcn/dialog";
@@ -470,14 +470,5 @@ export const toMinor = (v) => {
 };
 export const fromMinor = (m) => (m == null ? "" : (m / 100).toFixed(2));
 
-/** Multi-line text field matching Input's look. */
-export function TextArea({ label: fieldLabel, id, rows = 5, className, ...props }) {
-  const fid = id || `ta-${fieldLabel || "text"}`.replace(/\W+/g, "-");
-  return (
-    <div className={cn("space-y-1.5", className)}>
-      {fieldLabel && <label htmlFor={fid} className="text-xs font-semibold text-white/60">{fieldLabel}</label>}
-      <textarea id={fid} rows={rows} {...props}
-        className="w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-jb focus:outline-none" />
-    </div>
-  );
-}
+/** Multi-line text field: the one Textarea in components/ui (UI4-11), five rows by default for module forms. */
+export const TextArea = ({ rows = 5, ...props }) => <Textarea rows={rows} {...props} />;

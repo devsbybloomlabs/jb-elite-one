@@ -145,8 +145,6 @@ export function useScrollLock(active = true, opts) {
   useEffect(() => (active ? lockScroll({ soft }) : undefined), [active, soft]);
 }
 
-export const isScrollLocked = () => holders.size > 0;
-
 /** Drop-in for overlays built from Radix parts: render it inside the portal (it mounts only while the overlay is open). */
 export function ScrollLock({ soft = false }) {
   useScrollLock(true, { soft });

@@ -47,9 +47,9 @@ describe("glossary entries", () => {
 describe("labels used with a tip resolve", () => {
   const files = sources();
 
-  test("every literal <InfoTip label> and <WithInfo label> has an entry or its own text", () => {
+  test("every literal <InfoTip label> has an entry or its own text", () => {
     const missing = [];
-    const tag = /<(InfoTip|WithInfo)\b([^>]*?)\/?>/gs;
+    const tag = /<(InfoTip)\b([^>]*?)\/?>/gs;
     for (const [p, s] of files) {
       let m;
       while ((m = tag.exec(s))) {

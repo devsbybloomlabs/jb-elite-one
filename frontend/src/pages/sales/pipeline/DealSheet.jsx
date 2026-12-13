@@ -40,7 +40,7 @@ function ClosePicker({ id, value, onPick, label = "Expected close" }) {
   );
 }
 
-function Row({ k, children }) {
+function DealRow({ k, children }) {
   if (children == null || children === "") return null;
   return (
     <div className="flex items-baseline justify-between gap-4 py-2.5">
@@ -250,13 +250,13 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, canEd
                 )}
 
                 <dl className="mt-4 divide-y divide-white/[0.07]">
-                  <Row k="Owner">{deal.owner?.name}</Row>
-                  {!(canEdit && deal.stage !== "won" && onStage) && <Row k="Expected close">{day(deal.expected_close)}</Row>}
-                  <Row k="Moved to this stage">{deal.stage_changed_at ? timeAgo(deal.stage_changed_at) : null}</Row>
-                  <Row k="Added">{day(deal.created_at)}</Row>
-                  <Row k="Next step">{day(full?.next_step_at || deal.next_step_at)}</Row>
-                  <Row k="Customer RFQ">{deal.rfq?.reference}</Row>
-                  {deal.stage === "lost" && <Row k="Why it was lost">{deal.lost_reason || "Not recorded"}</Row>}
+                  <DealRow k="Owner">{deal.owner?.name}</DealRow>
+                  {!(canEdit && deal.stage !== "won" && onStage) && <DealRow k="Expected close">{day(deal.expected_close)}</DealRow>}
+                  <DealRow k="Moved to this stage">{deal.stage_changed_at ? timeAgo(deal.stage_changed_at) : null}</DealRow>
+                  <DealRow k="Added">{day(deal.created_at)}</DealRow>
+                  <DealRow k="Next step">{day(full?.next_step_at || deal.next_step_at)}</DealRow>
+                  <DealRow k="Customer RFQ">{deal.rfq?.reference}</DealRow>
+                  {deal.stage === "lost" && <DealRow k="Why it was lost">{deal.lost_reason || "Not recorded"}</DealRow>}
                 </dl>
 
                 {items.length > 0 && (

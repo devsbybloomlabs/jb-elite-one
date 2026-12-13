@@ -84,7 +84,7 @@ function EntryForm({ open, onOpenChange, initial, onSaved, today, daysAhead }) {
   );
 }
 
-function Row({ it, editable, onTick, onEdit, onStatus, onDelete, submitted, waiting }) {
+function EntryRow({ it, editable, onTick, onEdit, onStatus, onDelete, submitted, waiting }) {
   const own = it.source === "entry";
   const closed = it.status !== "planned";
   const changed = (it.history || []).length;
@@ -249,7 +249,7 @@ export default function Itinerary() {
       )}
       <ul className="grid gap-2">
         {items.map((it) => (
-          <Row key={`${it.source}-${it.id}`} it={it} editable={editable} submitted={submitted} waiting={it.waiting || pendingTicks.has(it.id)}
+          <EntryRow key={`${it.source}-${it.id}`} it={it} editable={editable} submitted={submitted} waiting={it.waiting || pendingTicks.has(it.id)}
             onTick={tick} onStatus={status} onDelete={remove}
             onEdit={(x) => setForm({ id: x.id, date: day, kind: x.kind, title: x.title || "", customer_code: x.customer_code || "", customer_name: x.customer_name || "", location: x.location || "", start: x.start || "", end: x.end || "", description: x.description || "" })} />
         ))}

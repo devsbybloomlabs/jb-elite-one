@@ -38,6 +38,4 @@ export function glossFor(label) {
   return hit ? { ...hit, title: sentence(label.replace(/\s*\(.*?\)\s*/g, " ").replace(/[.:]+$/, "").trim()) || hit.title } : null;
 }
 
-export const GLOSSARY_KEYS = Object.keys(G);
-
 export default G;

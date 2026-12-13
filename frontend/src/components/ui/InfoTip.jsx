@@ -48,13 +48,3 @@ export default function InfoTip({ label, title, text, how, action, className, si
     </Popover>
   );
 }
-
-/** A label followed by its "i", for headings and figure captions. */
-export function WithInfo({ label, children, text, how, action, title, className, size }) {
-  return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
-      {children ?? label}
-      <InfoTip label={label} title={title} text={text} how={how} action={action} size={size} />
-    </span>
-  );
-}

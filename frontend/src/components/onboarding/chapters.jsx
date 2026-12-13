@@ -134,7 +134,7 @@ export function ChapterDay() {
 
 /* 3 ---------- make it yours ---------- */
 
-const Row = ({ title, note, children }) => (
+const ChapterRow = ({ title, note, children }) => (
   <div className="py-3 first:pt-0 last:pb-0">
     <p className="text-[15px] font-semibold">{title}</p>
     {note && <p className="mb-2 mt-0.5 text-[13px] leading-relaxed text-white/55">{note}</p>}
@@ -168,7 +168,7 @@ export function ChapterYours() {
     <div>
       <Heading lead="Change any of these later in Account settings.">Make it yours</Heading>
       <Card className="divide-y divide-white/[0.06]">
-        <Row title="Photo" note="People see it beside your posts, approvals and on the team list. Never a clock-in picture.">
+        <ChapterRow title="Photo" note="People see it beside your posts, approvals and on the team list. Never a clock-in picture.">
           <div className="flex items-center gap-3">
             <Avatar user={user} size={52} />
             <Button type="button" variant="ghost" busy={busy} onClick={() => file.current?.click()} className="min-h-11">
@@ -176,31 +176,31 @@ export function ChapterYours() {
             </Button>
             <input ref={file} type="file" accept="image/*" className="hidden" onChange={pickPhoto} aria-label="Choose a photo" />
           </div>
-        </Row>
-        <Row title="Theme">
+        </ChapterRow>
+        <ChapterRow title="Theme">
           <RubberSegment aria-label="Theme" value={pref} onChange={(v) => setPref(v)} className="w-full"
                          items={[{ value: "light", label: "Light", icon: Sun }, { value: "dark", label: "Dark", icon: Moon }, { value: "system", label: "Auto", icon: Monitor }]} />
-        </Row>
-        <Row title="Motion and effects" note="Full: glass and every animation. Light: short fades. Off: solid and still. Auto picks for this device.">
+        </ChapterRow>
+        <ChapterRow title="Motion and effects" note="Full: glass and every animation. Light: short fades. Off: solid and still. Auto picks for this device.">
           <RubberSegment aria-label="Motion and effects" value={fx.pref} onChange={(v) => fx.setPref(v)} className="w-full"
                          items={[{ value: "auto", label: "Auto" }, { value: "full", label: "Full" }, { value: "light", label: "Light" }, { value: "off", label: "Off" }]} />
-        </Row>
-        <Row title="Menu" note="Compact shows one group of the side menu at a time.">
+        </ChapterRow>
+        <ChapterRow title="Menu" note="Compact shows one group of the side menu at a time.">
           <RubberSegment aria-label="Menu" value={fx.nav} onChange={(v) => fx.setNav(v)} className="w-full"
                          items={[{ value: "normal", label: "Normal", icon: List }, { value: "compact", label: "Compact", icon: GitBranch }]} />
-        </Row>
+        </ChapterRow>
         {appearance?.backgrounds && (
-          <Row title="Background" note="A moving background behind every page, on large screens at Full.">
+          <ChapterRow title="Background" note="A moving background behind every page, on large screens at Full.">
             <RubberSegment aria-label="Background" value={fx.background} onChange={pickBackground} className="w-full"
                            items={[{ value: "none", label: "None" }, { value: "dots", label: "Dot grid", icon: Grip }, { value: "fibers", label: "Ghost fibers", icon: Waves }]} />
-          </Row>
+          </ChapterRow>
         )}
-        <Row title="Sounds and haptics">
+        <ChapterRow title="Sounds and haptics">
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
             <span className="text-[14px] text-white/70">A light tap and a soft blip when you clock in, approve or post</span>
             <Switch checked={sound} aria-label="Sounds and haptics" onCheckedChange={(v) => { setSound(v); setFeedbackOn(v); if (v) cue("approve"); }} />
           </label>
-        </Row>
+        </ChapterRow>
       </Card>
     </div>
   );

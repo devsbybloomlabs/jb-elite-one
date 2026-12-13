@@ -4,6 +4,7 @@ import { adoptFeedback } from "@/lib/haptics";
 import { adoptEffectsPrefs } from "@/lib/effects";
 import { setTimeZone } from "@/lib/format";
 import { forgetUser } from "@/lib/offline";
+import { unsubscribePush } from "@/lib/webpush";
 
 const AuthCtx = createContext(null);
 
@@ -53,6 +54,8 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async ({ server = true } = {}) => {
     const uid = state.user?.id;
     // the server ends this device's session, so a copied token stops working; offline it simply expires
+    // the browser keeps its push subscription across sign-outs: drop it (and the server row) first, or the next person on a shared device gets this person's pushes
+    if (server) { try { await Promise.race([unsubscribePush(), new Promise((r) => setTimeout(r, 3000))]); } catch { /* best effort */ } }
     if (server) { try { await api.post("/auth/logout", null, { timeout: 5000 }); } catch { /* signed out locally anyway */ } }
     if (uid) await forgetUser(uid);
     setToken(null);

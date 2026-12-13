@@ -263,7 +263,7 @@ function Detail({ r, onDone }) {
   );
 }
 
-function Row({ r, expanded, onToggle, rowRef, onArrow }) {
+function ReviewRow({ r, expanded, onToggle, rowRef, onArrow }) {
   const v = r.view;
   return (
     <li className={`overflow-hidden rounded-[20px] transition-colors ${expanded ? "bg-ink-800" : "bg-white/[0.04] hover:bg-white/[0.07]"}`}>
@@ -352,7 +352,7 @@ export default function AiReviews() {
       {data && items.length === 0 && <p className="rounded-[20px] bg-white/[0.04] px-4 py-14 text-center text-[14px] text-white/45">{mine || !team ? EMPTY[status] : `Nothing ${status === "open" ? "is waiting" : status} for ${data.all ? "anyone" : "your team"}.`}{mine && team && status === "open" && " Switch to Everyone's to see what your team has queued."}</p>}
       <ul className="space-y-2.5">
         {items.map((r) => (
-          <Row key={r.id} r={r} expanded={openId === r.id} rowRef={(el) => { refs.current[r.id] = el; }} onArrow={(d) => arrow(r.id, d)}
+          <ReviewRow key={r.id} r={r} expanded={openId === r.id} rowRef={(el) => { refs.current[r.id] = el; }} onArrow={(d) => arrow(r.id, d)}
             onToggle={Object.assign(() => toggle(r.id), { done: () => done(r.id) })} />
         ))}
       </ul>

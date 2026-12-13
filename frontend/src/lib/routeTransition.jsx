@@ -33,9 +33,6 @@ export function shouldAnimate(from, to, action, doc = typeof document !== "undef
   return section(from?.pathname) !== section(to?.pathname);
 }
 
-/** True while a page transition runs (AppShell skips its GSAP enter then). */
-export const routeTransitionRunning = () => typeof document !== "undefined" && document.documentElement.hasAttribute("data-route-transition");
-
 export default function TransitionRouter({ basename, children }) {
   const historyRef = useRef(null);
   if (historyRef.current == null) historyRef.current = createBrowserHistory({ v5Compat: true });
