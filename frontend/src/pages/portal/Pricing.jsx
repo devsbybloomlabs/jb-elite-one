@@ -34,7 +34,7 @@ function QuoteList() {
       <Tabs />
       <Select label="Status" className="mb-4 max-w-xs" value={status} onChange={(e) => { setStatus(e.target.value); setSkip(0); }}
               options={[{ value: "", label: "All quotations" }, { value: "sent", label: "Open" }, { value: "accepted", label: "Accepted" },
-                        { value: "lost,expired", label: "Declined or expired" }]} />
+                        { value: "lost,expired", label: "Closed or expired" }]} />
       <RowList label="Quotations" items={data?.items} loading={loading} error={error} empty="No quotations yet."
         to={(x) => `/portal/quotes/${x.id}`}
         render={(x) => (

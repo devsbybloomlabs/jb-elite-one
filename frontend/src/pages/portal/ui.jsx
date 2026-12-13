@@ -44,7 +44,8 @@ const TONE = {
   Received: "blue", Quoted: "amber", Ordered: "green", Closed: "neutral", pending: "amber", approved: "green",
   rejected: "red", low: "neutral", medium: "amber", active: "green", inactive: "neutral", invited: "amber",
 };
-const LABEL = { lost: "declined", at_risk: "at risk", breached: "overdue", ok: "on time" };
+const LABEL = { lost: "closed",  /* FLOW3-8: staff closed it (the reason stays private); customers cannot decline in the portal */
+   at_risk: "at risk", breached: "overdue", ok: "on time" };
 
 export function Pill({ value, children }) {
   return <Badge tone={TONE[value] || "neutral"}>{children || LABEL[value] || String(value || "").replace(/_/g, " ")}</Badge>;
