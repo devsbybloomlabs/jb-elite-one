@@ -9,8 +9,8 @@ import { CloudUpload, ExternalLink } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { Button } from "@/components/ui";
 
-let enabledCache = null;
-const isEnabled = () => (enabledCache ??= api.get("/m365/sharepoint/status").then((r) => !!r.data.enabled).catch(() => false));
+// FLOW3-15: asked on every mount (no module-level cache), so switching SharePoint on shows the button without a full reload
+const isEnabled = () => api.get("/m365/sharepoint/status").then((r) => !!r.data.enabled).catch(() => false);
 
 export default function SaveToSharePoint({ kind, id, links = [], onSaved }) {
   const [on, setOn] = useState(false);
@@ -28,7 +28,7 @@ export default function SaveToSharePoint({ kind, id, links = [], onSaved }) {
   };
   return (
     <>
-      <Button variant="ghost" busy={busy} onClick={save} title="Copy this document into your SharePoint site" data-testid="save-sharepoint"><CloudUpload size={14} /> SharePoint</Button>
+      <Button variant="ghost" busy={busy} onClick={save} title={last ? "Replace the SharePoint copy with the current version" : "Copy this document into your SharePoint site"} data-testid="save-sharepoint"><CloudUpload size={14} /> SharePoint</Button>
       {last?.url && <a href={last.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 text-xs text-jb-soft hover:underline" data-testid="sharepoint-link"><ExternalLink size={12} /> Saved copy</a>}
     </>
   );

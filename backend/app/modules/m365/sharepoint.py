@@ -39,15 +39,16 @@ async def _render(kind: str, rid: str, user: dict) -> tuple[dict, bytes, str, st
     if kind == "quotation":
         from app.modules.sales import quote_pdf, terms
         from app.modules.common import get_scoped
-        if not await can(user, "sales", "view"):
-            raise HTTPException(403, "You don't have access to this document")
+        if not await can(user, "sales", "edit"):  # FLOW3-15: saving writes to the company's SharePoint, so it needs edit, not view
+            raise HTTPException(403, "You don't have access to save this document")
         qt = await get_scoped("quotations", rid, user, "Quotation")
         return qt, quote_pdf.render(qt, await terms.document(qt)), f"quotation-{qt['number']}.pdf", "application/pdf", "sales"
     raise HTTPException(422, "That kind of document can't be saved to SharePoint")
 
 
 async def _store(user: dict, *, entity: str, entity_id: str, name: str, data: bytes, ctype: str, module: str) -> dict:
-    path = "/".join([folder(), safe(module), safe(entity), safe(entity_id), f"{new_id('d')[-6:]}-{safe(name)}"])
+    # FLOW3-15: a stable path per document, so saving again replaces the earlier copy instead of adding another
+    path = "/".join([folder(), safe(module), safe(entity), safe(entity_id), safe(name)])
     try:
         return await sharepoint().put(path, data, ctype)
     except Exception as e:
@@ -81,8 +82,11 @@ async def save(body: SaveIn, user: dict = Depends(current_user)):
            "name": name, "web_url": ref.get("web_url"),
            "item_id": ref.get("item_id"), "drive_id": ref.get("drive_id"), "company_id": company_id, "module": module,
            "saved_by": actor(user), "saved_at": now()}
+    # the earlier link to this same document is replaced (same path, so SharePoint holds one copy)
+    await db.sharepoint_links.delete_many({"entity": entity, "entity_id": entity_id, "name": name})
     await db.sharepoint_links.insert_one(row)
     if entity in RECORDS:  # the link on the record itself
+        await db[RECORDS[entity][0]].update_one({"_id": entity_id}, {"$pull": {"sharepoint": {"name": name}}})
         await db[RECORDS[entity][0]].update_one({"_id": entity_id}, {"$push": {"sharepoint": {
             "name": name, "url": row["web_url"], "saved_at": row["saved_at"], "saved_by": row["saved_by"]}}})
     await audit.log(user, "sharepoint.saved", entity, entity_id, after={"name": name, "url": row["web_url"]}, company_id=company_id)

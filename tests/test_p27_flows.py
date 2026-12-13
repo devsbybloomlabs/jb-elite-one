@@ -201,3 +201,21 @@ def test_flow3_r4_matrix_has_its_own_export():
 def test_flow3_18_report_grid_reports_a_cap_and_keeps_zero():
     g = ok(requests.get(f"{BASE}/activity/report-grid?template=daily_activity&days=7", headers=h("rep.ph")))
     assert "capped" in g and g["limit"] == 500 and len(g["rows"]) <= 500
+
+
+def test_flow3_15_saving_a_quotation_twice_keeps_one_copy():
+    from test_p26_m365 import clear, setting
+    setting("m365_sharepoint", SHAREPOINT_ENABLED="on")
+    try:
+        q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"),
+                             json={"customer_code": "CUS-0003", "lines": [{"sku": "SPR-BELT-TH", "qty": 1}]}))
+        a = ok(requests.post(f"{BASE}/m365/sharepoint/save", headers=h("rep.ph"), json={"kind": "quotation", "id": q["id"]}))
+        b = ok(requests.post(f"{BASE}/m365/sharepoint/save", headers=h("rep.ph"), json={"kind": "quotation", "id": q["id"]}))
+        assert a["url"] == b["url"]
+        links = ok(requests.get(f"{BASE}/m365/sharepoint/links", params={"entity": "quotation", "entity_id": q["id"]}, headers=h("rep.ph")))
+        assert len(links["items"]) == 1
+        got = ok(requests.get(f"{BASE}/quotations/{q['id']}", headers=h("rep.ph")))
+        assert len(got["sharepoint"]) == 1
+        requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"), json={"reason": "Other: test cleanup"})
+    finally:
+        clear("m365_sharepoint", "SHAREPOINT_ENABLED")
