@@ -228,6 +228,26 @@ type Template = { key: string; label: string; fields: Field[] };
 
 /** "What did you do?" for the phone, with the two-minute report templates and a photo. Posts through the offline
  *  queue, so a report written with no signal still goes. */
+/** The Home shortcut row, in Squadzip's words (web Home has the same): Itinerary, Event, Expense Report. Templates are the
+ *  chips in the composer above; there is no Task screen in the app yet. */
+export function Shortcuts({ canField, canExpenses }: { canField: boolean; canExpenses: boolean }) {
+  const items: { label: string; to: string }[] = [
+    { label: "Itinerary", to: "/itinerary" },
+    ...(canField ? [{ label: "Event", to: "/visits" }] : []),
+    ...(canExpenses ? [{ label: "Expense Report", to: "/expenses/new" }] : []),
+  ];
+  return (
+    <View style={st.chips} accessibilityLabel="Shortcuts">
+      {items.map((i) => (
+        <Pressable key={i.label} accessibilityRole="link" accessibilityLabel={i.label} onPress={() => router.push(i.to as never)}
+          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space(3) }}>
+          <Text style={{ color: colors.blue, fontWeight: "700", fontSize: 15 }}>{i.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 export function Composer({ name, onPosted }: { name?: string; onPosted: () => void }) {
   const tpls = useApi<{ items: Template[] }>("/activity/templates");
   const [text, setText] = useState("");

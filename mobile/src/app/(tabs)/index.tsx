@@ -11,7 +11,7 @@ import { AppState, Platform } from "react-native";
 import { request } from "@/lib/api";
 import { usePending } from "@/features/field/pending";
 import { pendingPosts } from "@/features/home/offline";
-import { ClockBand, Composer, Itinerary, StoryCard, TileBand, WhosIn, type Clock, type Stop, type Tiles } from "@/features/home/components";
+import { ClockBand, Composer, Itinerary, Shortcuts, StoryCard, TileBand, WhosIn, type Clock, type Stop, type Tiles } from "@/features/home/components";
 import { submitQueued } from "@/features/itinerary/plan";
 import { orderItinerary, type Post } from "@/features/home/feed";
 
@@ -62,6 +62,7 @@ export default function Today() {
         </Card>
       ) : null}
       <Composer name={user?.name} onPosted={() => void feed.reload()} />
+      <Shortcuts canField={can("field")} canExpenses={can("expenses")} />
       {mine.map(({ post, item }) => <StoryCard key={post.id} post={post} queued={item} />)}
       {(feed.data?.items || []).map((p) => <StoryCard key={p.id} post={p} />)}
       {feed.data && !feed.data.items.length ? <P muted>Nothing posted yet. Visits, clock-ins and deal updates show up here.</P> : null}
