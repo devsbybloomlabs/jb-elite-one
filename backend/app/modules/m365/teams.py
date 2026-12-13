@@ -16,7 +16,8 @@ from fastapi.responses import JSONResponse
 
 from app import rules
 from app.core import approvals, audit, jobs
-from app.core.auth import current_user
+from app.core import ratelimit
+from app.core.auth import client_ip, current_user
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
@@ -53,6 +54,8 @@ async def _linked_user(activity: dict) -> tuple[dict | None, dict | None]:
 
 async def _remember_conversation(user: dict, activity: dict):
     conv, svc = (activity.get("conversation") or {}), activity.get("serviceUrl")
+    if m365.mode() != "mock" and not bot.valid_service_url(svc):
+        return  # never store a connector address that is not a Microsoft host (P27, SEC3-10)
     if conv.get("id") and svc and conv.get("conversationType", "personal") == "personal":
         await db.m365_links.update_one({"_id": user["_id"]}, {"$set": {"bot": {
             "service_url": svc, "conversation_id": conv["id"], "bot_id": (activity.get("recipient") or {}).get("id"),
@@ -63,7 +66,9 @@ async def _remember_conversation(user: dict, activity: dict):
 
 async def _decide(user: dict, value: dict) -> tuple[dict, str | None]:
     """Run an Approve or Reject pressed on a card. Returns (card, error). Never decides what the person may not."""
-    doc = await db.approvals.find_one({"_id": value.get("approval_id")})
+    aid = value.get("approval_id")
+    # P27 (SEC3-10): the id comes from the card's data, so it must be a plain string, never a query object
+    doc = await db.approvals.find_one({"_id": aid}) if isinstance(aid, str) else None
     if not doc:
         return cards.text_card("That approval no longer exists."), "missing"
     if doc["status"] != "pending":
@@ -125,9 +130,13 @@ async def bot_messages(request: Request):
         raise HTTPException(400, "Not an activity")
     if not isinstance(activity, dict):
         raise HTTPException(400, "Not an activity")
+    ip_key = f"bot:{client_ip(request)}"
+    if ratelimit.blocked(ip_key):  # P27 (SEC3-10): no audit row or outbound fetch for a caller that keeps failing
+        raise HTTPException(429, "Too many requests")
     try:
         await bot.verify_inbound(request.headers.get("authorization"), activity.get("serviceUrl"))
     except bot.BotAuthError as e:
+        ratelimit.fail(ip_key)
         await audit.log(None, "m365.bot_rejected", "teams_bot", None, meta={"why": str(e)})
         raise HTTPException(401, "Not accepted")
     replies = await handle(activity)

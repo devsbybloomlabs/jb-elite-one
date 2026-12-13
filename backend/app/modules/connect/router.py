@@ -10,7 +10,8 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app.core import audit, settings_store
+from app.core import audit, ratelimit, settings_store
+from app.core.auth import client_ip
 from app.core.db import db, register_indexes
 from app.core.ids import now
 from app.core.links import base_url
@@ -54,9 +55,13 @@ async def _webhook_state() -> dict:
 @router.post("/webhook")
 async def webhook(request: Request):
     body = await request.body()
+    ip_key = f"connect:{client_ip(request)}"
+    if ratelimit.blocked(ip_key):  # P27 (SEC3-10): a caller that keeps sending bad signatures stops costing audit rows
+        raise HTTPException(429, "Too many requests")
     try:
         return await sync.process(body, request.headers)
     except PermissionError:
+        ratelimit.fail(ip_key)
         raise HTTPException(401, "Invalid signature")
     except ValueError as e:
         raise HTTPException(400, str(e))

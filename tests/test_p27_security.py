@@ -287,3 +287,58 @@ def test_sec3_9_mcp_live_server_needs_https(monkeypatch, run):
     monkeypatch.setattr(servers, "url_of", lambda k: "http://example.com/mcp")
     with pytest.raises(McpError):
         run(servers._live_url_ok("connect"))
+
+
+# ---------- SEC3-10: Teams bot hardening ----------
+
+def test_sec3_10_service_url_must_be_a_microsoft_host():
+    from app.integrations.m365.bot import valid_service_url
+    assert valid_service_url("https://smba.trafficmanager.net/apac/")
+    assert valid_service_url("https://eu.api.botframework.com/")
+    for bad in ("http://smba.trafficmanager.net/", "https://evil.example.com/", "https://botframework.com.evil.io/",
+                "https://u:p@smba.trafficmanager.net/", "", None, "https://smba.trafficmanager.net.evil.io/"):
+        assert valid_service_url(bad) is False, bad
+
+
+def test_sec3_10_graph_token_must_carry_the_service_url(monkeypatch, run):
+    from app.integrations.m365 import bot
+    monkeypatch.setattr(bot.m365, "mode", lambda: "graph")
+    monkeypatch.setattr(bot.teams_app, "bot_id", lambda: "bot-1")
+    monkeypatch.setattr(bot.jwt, "get_unverified_header", lambda t: {"alg": "RS256", "kid": "k"})
+
+    class K:
+        key = "x"
+    async def key(kid):
+        return K()
+    monkeypatch.setattr(bot, "_signing_key", key)
+    monkeypatch.setattr(bot.jwt, "decode", lambda *a, **k: {"iss": bot.teams_app.BOT_ISSUER, "aud": "bot-1", "exp": 9999999999})
+    with pytest.raises(bot.BotAuthError):
+        run(bot.verify_inbound("Bearer abc", "https://smba.trafficmanager.net/x"))
+    monkeypatch.setattr(bot.jwt, "decode", lambda *a, **k: {"serviceurl": "https://evil.example.com"})
+    with pytest.raises(bot.BotAuthError):
+        run(bot.verify_inbound("Bearer abc", "https://evil.example.com"))
+    monkeypatch.setattr(bot.jwt, "decode", lambda *a, **k: {"serviceurl": "https://smba.trafficmanager.net/x"})
+    assert run(bot.verify_inbound("Bearer abc", "https://smba.trafficmanager.net/x"))
+
+
+def test_sec3_10_operator_object_as_approval_id_selects_nothing(run):
+    from app.modules.m365 import teams
+    user = {"_id": "usr_x", "name": "x"}
+    card, err = run(teams._decide(user, {"approval_id": {"$ne": None}, "verb": "approve"}))
+    assert err == "missing"
+
+
+def test_sec3_10_failure_limiter_blocks_a_flood():
+    from app.core import ratelimit
+    ratelimit.reset()
+    for _ in range(ratelimit.LIMIT):
+        assert not ratelimit.blocked("bot:203.0.113.9")
+        ratelimit.fail("bot:203.0.113.9")
+    assert ratelimit.blocked("bot:203.0.113.9")
+    assert not ratelimit.blocked("bot:203.0.113.10")
+    ratelimit.reset()
+
+
+def test_sec3_10_connect_task_completion_ignores_operator_ids(run):
+    from app.modules.connect import sync
+    assert run(sync._on_task_completed({"message": {"id": {"$ne": None}}}, "d1")) == {"ignored": "no task id"}

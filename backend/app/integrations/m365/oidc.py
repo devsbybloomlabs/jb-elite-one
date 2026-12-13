@@ -79,6 +79,8 @@ async def exchange_code(code: str, verifier: str, redirect_uri: str) -> str:
 async def _signing_key(kid: str):
     if kid in _jwks["keys"] and time.time() - _jwks["at"] < 3600:
         return _jwks["keys"][kid]
+    if time.time() - _jwks["at"] < 60:  # P27 (SEC3-10): an unknown key id is not worth a fetch per request
+        raise SsoError("The sign-in was signed with an unknown key.")
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.get(f"{AUTHORITY}/{get_setting('GRAPH_TENANT_ID', '')}/discovery/v2.0/keys")
     if r.status_code != 200:

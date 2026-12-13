@@ -106,7 +106,7 @@ async def _on_contact_created(p: dict, delivery: str) -> dict:
 async def _link_by_identity(c: dict, code: str):
     """Remember Connect's contact id on the JB contact that has the same email or phone (no data is overwritten)."""
     cid = c.get("id")
-    if not cid:
+    if not isinstance(cid, (str, int)) or isinstance(cid, bool) or not cid:  # P27 (SEC3-10): never an operator object
         return
     email = (c.get("email") or "").lower()
     q = {"customer_code": code, "connect_contact_id": {"$exists": False}}
@@ -158,7 +158,7 @@ async def _on_task_created(p: dict, delivery: str) -> dict:
 
 async def _on_task_completed(p: dict, delivery: str) -> dict:
     t = p.get("message") or {}
-    if not t.get("id"):
+    if not isinstance(t.get("id"), (str, int)) or isinstance(t.get("id"), bool) or not t.get("id"):
         return {"ignored": "no task id"}
     res = await db.tasks.update_one({"connect_task_id": t["id"], "status": {"$in": ["open", "in_progress", "on_hold"]}},
                                     {"$set": {"status": "done", "done_at": now(), "done_by": {"type": "integration", "id": CONNECT_USER["_id"],

@@ -28,9 +28,23 @@ class BotAuthError(Exception):
     pass
 
 
+SERVICE_HOSTS = ("botframework.com", "botframework.us", "smba.trafficmanager.net")
+
+
+def valid_service_url(url: str | None) -> bool:
+    """P27 (SEC3-10): the Bot Framework connector address a reply is posted to (with the bot's token) must be an https
+    Microsoft host, never one the caller picked."""
+    from urllib.parse import urlparse
+    u = urlparse(url or "")
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and not u.username and any(host == h or host.endswith("." + h) for h in SERVICE_HOSTS)
+
+
 async def _signing_key(kid: str):
     if kid in _keys["keys"] and time.time() - _keys["at"] < 3600:
         return _keys["keys"][kid]
+    if time.time() - _keys["at"] < 60:  # an unknown key id is not worth a fetch per request: wait a minute between tries
+        raise BotAuthError("unknown signing key")
     async with httpx.AsyncClient(timeout=20) as c:
         cfg = (await c.get(teams_app.BOT_OPENID)).json()
         jwks = (await c.get(cfg["jwks_uri"])).json()
@@ -65,8 +79,9 @@ async def verify_inbound(auth_header: str | None, service_url: str | None) -> di
     except Exception:
         raise BotAuthError("token not accepted")
     claimed = claims.get("serviceurl")
-    if claimed and service_url and claimed.rstrip("/") != service_url.rstrip("/"):
-        raise BotAuthError("service url mismatch")
+    # P27 (SEC3-10): the token must carry the service url, it must match the activity's, and it must be a Microsoft host
+    if not claimed or not service_url or claimed.rstrip("/") != service_url.rstrip("/") or not valid_service_url(claimed):
+        raise BotAuthError("service url not accepted")
     return claims
 
 
@@ -95,6 +110,8 @@ async def send(conversation: dict, activity: dict, *, user_id: str | None = None
         await db.mock_teams_cards.insert_one({"_id": mid, "user_id": user_id, "conversation_id": conversation.get("conversation_id"),
                                               "activity": activity, "at": now()})
         return mid
+    if not valid_service_url(conversation.get("service_url")):
+        raise RuntimeError("The stored Teams connector address is not a Microsoft host")
     url = f"{conversation['service_url'].rstrip('/')}/v3/conversations/{conversation['conversation_id']}/activities"
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post(url, json=activity, headers={"Authorization": f"Bearer {await _bot_token()}"})
