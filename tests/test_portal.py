@@ -392,5 +392,6 @@ def test_qa_p8a_request_flood_capped_and_notified_once():
     # P25 (SEC-B2-9): at most 8 new requests per customer an hour (the pending cap of 25 still holds over time)
     assert MONGO.portal_requests.count_documents({"customer_code": code, "status": "pending"}) == 8
     reqs = [r["_id"] for r in MONGO.portal_requests.find({"customer_code": code}, {"_id": 1})]
-    assert MONGO.notifications.count_documents({"entity_id": {"$in": reqs}}) <= 2  # owner + managers for the first one
+    # only the first request notifies (the owner and managers who hold a role for the customer's company); the rest stay quiet
+    assert len(MONGO.notifications.distinct("entity_id", {"entity_id": {"$in": reqs}})) == 1
     MONGO.portal_requests.delete_many({"customer_code": code})

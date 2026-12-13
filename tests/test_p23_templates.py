@@ -8,7 +8,7 @@ import requests
 
 from conftest import BASE
 from p1_helpers import h, ok
-from test_hr import new_person
+from test_hr import MONGO, new_person
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
@@ -41,6 +41,7 @@ def test_builder_rule_is_checked(admin):
 
 def test_photo_fields_roles_and_recent(admin):
     before = current(admin)
+    emp = None
     try:
         ok(put(admin, [*copy.deepcopy(before), SITE]))
         emp, eng = new_person(roles=("service_engineer",))
@@ -59,3 +60,5 @@ def test_photo_fields_roles_and_recent(admin):
         assert ok(requests.get(f"{BASE}/activity/templates", headers=eng))["recent"][0] == SITE["key"]
     finally:
         ok(put(admin, before))
+        if emp:  # a live service engineer would be picked by the PM job (svc09 expects the seeded one)
+            MONGO.users.update_one({"_id": emp["user_id"]}, {"$set": {"active": False}})

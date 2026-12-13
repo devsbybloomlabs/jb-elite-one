@@ -219,6 +219,8 @@ def test_flow4_8_editing_a_rejected_quote_returns_it_to_draft_and_it_can_be_resu
 
 def test_flow4_7_a_portal_po_keeps_the_quote_alive_and_expired_quotes_reopen(run):
     from app.modules.sales.quotations import follow_ups
+    # the Today list holds three: quotes with a customer PO left by earlier tests (the portal ones) would crowd this one out
+    MONGO.quotations.update_many({"portal_po": {"$exists": True}}, {"$unset": {"portal_po": ""}})
     q = _discount_quote()
     ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
     from p1_helpers import approve_all
@@ -390,7 +392,11 @@ def test_flow4_18_management_department_leave_goes_to_the_ceo_then_hr():
     emp, me = new_person()
     MONGO.employees.update_one({"_id": emp["id"]}, {"$set": {"department": "Management"}})
     MONGO.users.update_one({"_id": emp["user_id"]}, {"$set": {"department": "Management"}})
-    assert _chain(_file_leave(me, 31)["id"]) == ["ceo", "hr_officer"]
+    try:
+        assert _chain(_file_leave(me, 31)["id"]) == ["ceo", "hr_officer"]
+    finally:  # a Management user would break the demo-user department check in test_rbac
+        MONGO.users.update_one({"_id": emp["user_id"]}, {"$set": {"active": False, "department": "Sales"}})
+        MONGO.employees.update_one({"_id": emp["id"]}, {"$set": {"department": "Sales"}})
 
 
 def test_flow4_r1_expenses_approvals_uses_the_sign_off_desk_rule_and_r4_cancel_withdraws_with_audit():
