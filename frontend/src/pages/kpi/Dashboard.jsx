@@ -38,7 +38,7 @@ export default function Dashboard() {
             <Figure label="Tasks completed" value={data.people.tasks && data.people.task_completion_pct ? pct(data.people.task_completion_pct) : "-"}
               note={data.people.tasks ? (data.people.task_completion_pct ? `${data.people.tasks} tasks, ${data.people.people} people` : `none of ${data.people.tasks} tasks done yet`) : "no tasks in this period"} />
           </section>
-          <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid gap-5 2xl:grid-cols-[1.4fr_1fr]">
             <section className="min-w-0">
               <h2 className="mb-2 text-lg font-semibold">By department</h2>
               <DataTable rowKey="department" rows={data.departments} empty="No people in view."

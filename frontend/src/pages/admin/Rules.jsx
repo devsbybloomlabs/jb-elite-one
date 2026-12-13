@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
 import { fmtDateTime, fmtWhole, withoutFeatureIds } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { useMedia } from "@/lib/useMedia";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import { Switch } from "@/components/ui/shadcn/switch";
@@ -255,21 +257,34 @@ export default function Rules() {
   const roles = useApi("/admin/roles");
   const meta = useApi("/meta/modules");
   const items = useMemo(() => rules.data?.items || [], [rules.data]);
+  // UI4-12: below lg the 40 rules fold into a picker so the open rule is on screen, not a screen and a half down
+  const wide = useMedia("(min-width: 1024px)");
+  const [picking, setPicking] = useState(false);
+  const current = items.find((r) => r.id === key);
+  const listOpen = wide || !key || picking;
   useEffect(() => {
     if (!key && items.length) nav(`/admin/rules/${items.find((r) => r.id === "authority_matrix")?.id || items[0].id}`, { replace: true });
   }, [key, items, nav]);
   return (
     <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
       <div className="card h-fit p-2">
-        {items.map((r) => (
-          <button type="button" key={r.id} onClick={() => nav(`/admin/rules/${r.id}`)}
+        {!wide && key && current && (
+          <button type="button" aria-expanded={picking} data-testid="rule-picker" onClick={() => setPicking((o) => !o)}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-white">
+            <span className="flex-1">{withoutFeatureIds(current.label)}</span>
+            <span className="text-xs font-normal text-white/50">{picking ? "Close" : "Change rule"}</span>
+            <ChevronDown size={16} aria-hidden className={picking ? "rotate-180" : ""} />
+          </button>
+        )}
+        {listOpen && items.map((r) => (
+          <button type="button" key={r.id} onClick={() => { setPicking(false); nav(`/admin/rules/${r.id}`); }}
                   className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${key === r.id ? "bg-jb/15 text-jb-soft" : "text-white/70 hover:bg-white/5"}`}>
             <span className="flex-1">{withoutFeatureIds(r.label)}</span>
             {r.placeholder && <span className="h-2 w-2 rounded-full bg-amber-400" title="Placeholder" />}
           </button>
         ))}
         {items.length === 0 && <div className="space-y-2 p-2" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-8 animate-pulse rounded-lg bg-white/5" />)}</div>}
-        {items.length > 0 && <p className="px-3 pb-2 pt-3 text-[11px] text-white/35"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />awaiting JB Elite's rulebook</p>}
+        {listOpen && items.length > 0 && <p className="px-3 pb-2 pt-3 text-[11px] text-white/35"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />awaiting JB Elite's rulebook</p>}
       </div>
       {key && roles.data && meta.data && (
         <Editor key={key} ruleKey={key} roles={roles.data.items} modules={meta.data.modules} onSaved={rules.reload} />
