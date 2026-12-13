@@ -42,17 +42,9 @@ def _hash(token: str) -> str:
 
 
 def _base_url(request: Request | None) -> str:
-    """Where invite links point. PORTAL_BASE_URL wins; otherwise the caller's Origin, but only a trusted one (a listed
-    CORS origin or localhost) so nobody can make JB Elite mail a link to their own site."""
-    env = get_setting("PORTAL_BASE_URL", "").rstrip("/")
-    if env:
-        return env
-    origin = (request.headers.get("origin") or "") if request else ""
-    host = urlparse(origin).hostname or ""
-    listed = [o.strip().rstrip("/") for o in config.CORS_ORIGINS if o.strip() not in ("", "*")]
-    if origin and (origin.rstrip("/") in listed or host in ("localhost", "127.0.0.1")):
-        return origin.rstrip("/")
-    return listed[0] if listed else "http://localhost:3000"
+    """Where invite links point: PORTAL_BASE_URL, else a trusted caller Origin (core/links)."""
+    from app.core.links import base_url
+    return base_url(request, "PORTAL_BASE_URL")
 
 
 async def _customer(code: str, extra: dict | None = None) -> dict | None:
@@ -75,8 +67,9 @@ def _request_out(r: dict) -> dict:
             "id": r["_id"], "decided_by": pc.first_name(r.get("decided_by"))}
 
 
-async def send_invite(user: dict, cust: dict, by: dict, request: Request | None) -> dict:
-    """New single-use invite (sha256-hashed token), older open invites for the user revoked, link mailed."""
+async def send_invite(user: dict, cust: dict, by: dict, request: Request | None, purpose: str = "invite") -> dict:
+    """New single-use invite (sha256-hashed token), older open invites for the user revoked, link mailed. `purpose`
+    "reset" (P24, forgot password) uses the same single-use set-password link with reset wording."""
     rules = await pc.access_rules()
     token = secrets.token_urlsafe(32)
     t = now()
@@ -91,11 +84,18 @@ async def send_invite(user: dict, cust: dict, by: dict, request: Request | None)
         await db.users.update_one({"_id": user["_id"]}, {"$unset": {"deactivated_at": ""}})
     link = f"{_base_url(request)}/portal/set-password?token={token}"
     hours = int(rules.get("invite_hours") or 72)
-    body = (f"Hello {user.get('name') or ''},\n\nYou now have access to the JB Elite customer portal for "
-            f"{cust.get('name')}. Set your password with this link (valid for {hours} hours, single use):\n\n{link}\n\n"
-            f"After that, sign in at {_base_url(request)}/portal/login with {user['email']}.\n\nJB Elite")
-    await send_email(user["email"], "Your JB Elite customer portal access", body,
-                     {"kind": "portal_invite", "invite_id": inv["_id"], "user_id": user["_id"], "link": link})
+    if purpose == "reset":
+        subject = "Reset your JB Elite customer portal password"
+        body = (f"Hello {user.get('name') or ''},\n\nSomeone asked to reset the password for {user['email']} on the JB Elite "
+                f"customer portal. Choose a new one with this link (valid for {hours} hours, single use):\n\n{link}\n\n"
+                f"If it wasn't you, ignore this email; your password stays as it is.\n\nJB Elite")
+    else:
+        subject = "Your JB Elite customer portal access"
+        body = (f"Hello {user.get('name') or ''},\n\nYou now have access to the JB Elite customer portal for "
+                f"{cust.get('name')}. Set your password with this link (valid for {hours} hours, single use):\n\n{link}\n\n"
+                f"After that, sign in at {_base_url(request)}/portal/login with {user['email']}.\n\nJB Elite")
+    await send_email(user["email"], subject, body,
+                     {"kind": "portal_invite", "purpose": purpose, "invite_id": inv["_id"], "user_id": user["_id"], "link": link})
     await audit.log(by, "portal.invite_sent", "user", user["_id"], meta={"invite_id": inv["_id"], "email": user["email"]},
                     company_id=cust.get("company_id"))
     return {"invite_id": inv["_id"], "expires_at": inv["expires_at"]}
@@ -281,6 +281,46 @@ async def set_password(body: SetPasswordIn):
     await audit.log(user, "portal.password_set", "user", user["_id"], meta={"invite_id": inv["_id"]},
                     company_id=user.get("company_id"))
     return await pc.session(user, cust)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(..., max_length=254)
+
+
+FORGOT_PER_HOUR = 3
+
+
+@router.post("/forgot", status_code=202)
+async def forgot(body: ForgotIn, request: Request):
+    """P24 (FLOW-7): a customer user who forgot their password gets a single-use set-password link by email. The answer
+    is the same whether or not the address has an account."""
+    email = body.email.strip().lower()
+    user = await db.users.find_one({"email": email, "kind": "customer", "active": True, "password_hash": {"$exists": True}})
+    if user:
+        recent = await db.portal_invites.count_documents({"user_id": user["_id"], "created_at": {"$gte": now() - timedelta(hours=1)}})
+        cust = await _customer(user.get("customer_code") or "")
+        if recent < FORGOT_PER_HOUR and cust and pc.domain_ok(email, cust):
+            await send_invite(user, cust, None, request, purpose="reset")
+    return {"message": "If that email has a portal account, a link to choose a new password is on its way."}
+
+
+class PortalPasswordIn(BaseModel):
+    current_password: str = Field(..., max_length=200)
+    new_password: str = Field(..., max_length=200)
+
+
+@router.post("/me/password")
+async def change_password(body: PortalPasswordIn, user: dict = Depends(portal_user)):
+    """P24 (FLOW-7): a signed-in customer user changes their own password; their other sessions end."""
+    if not verify_password(body.current_password, user.get("password_hash")):
+        raise HTTPException(400, "Current password is wrong")
+    if len(body.new_password.strip()) < MIN_PASSWORD:
+        raise HTTPException(400, f"Use at least {MIN_PASSWORD} characters")
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": hash_password(body.new_password)},
+                                                     "$inc": {"token_version": 1}})
+    fresh = await db.users.find_one({"_id": user["_id"]})
+    await audit.log(fresh, "portal.password_changed", "user", user["_id"], company_id=user.get("company_id"))
+    return await pc.session(fresh, await _customer(user["customer_code"]))
 
 
 class LoginIn(BaseModel):

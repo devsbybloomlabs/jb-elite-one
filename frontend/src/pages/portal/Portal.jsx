@@ -6,7 +6,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { LogOut } from "lucide-react";
 import { getPortalToken, portalApi, setPortalToken } from "@/lib/api";
 import { PortalCtx, PortalNotFound, usePortal } from "@/pages/portal/ui";
-import { PortalLogin, RequestAccess, SetPassword } from "@/pages/portal/AuthPages";
+import { PortalForgot, PortalLogin, PortalPassword, RequestAccess, SetPassword } from "@/pages/portal/AuthPages";
 
 const Orders = lazy(() => import("@/pages/portal/Orders"));
 const Pricing = lazy(() => import("@/pages/portal/Pricing"));
@@ -51,6 +51,7 @@ function Shell({ children }) {
               <p className="text-sm font-semibold text-white">{me.user.name}</p>
               <p className="text-xs text-white/65">{me.user.role_label}</p>
             </div>
+            <Link to="/portal/password" className="inline-flex rounded-xl px-3 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white">Password</Link>
             <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out"
                     className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white">
               <LogOut size={16} aria-hidden="true" /> <span className="hidden sm:inline">Sign out</span>
@@ -123,6 +124,7 @@ function Private() {
           <Route path="machines/*" element={<Need section="machines"><Machines /></Need>} />
           <Route path="tickets/*" element={<Need section="tickets"><Tickets /></Need>} />
           <Route path="users" element={<Need section="users"><Users /></Need>} />
+          <Route path="password" element={<PortalPassword />} />
           <Route path="*" element={<PortalNotFound />} />
         </Routes>
       </Suspense>
@@ -179,6 +181,7 @@ export default function Portal() {
         <Route path="login" element={<PortalLogin />} />
         <Route path="request-access" element={<RequestAccess />} />
         <Route path="set-password" element={<SetPassword />} />
+        <Route path="forgot" element={<PortalForgot />} />
         <Route path="*" element={<Private />} />
       </Routes>
     </PortalCtx.Provider>

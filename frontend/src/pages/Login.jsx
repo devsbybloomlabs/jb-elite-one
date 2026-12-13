@@ -5,7 +5,7 @@
  * Light and Off: everything is simply there (index.css "Arrival").
  */
 import { useEffect, useMemo, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -112,6 +112,7 @@ export default function Login() {
               {busy === true && <Loader2 size={17} aria-hidden className="animate-spin motion-reduce:animate-none" />}
               {mfaToken ? "Verify" : "Sign in"}
             </SpecularButton>
+            {!mfaToken && <p className="text-center text-xs"><Link to="/forgot-password" className="text-white/60 hover:text-white hover:underline">Forgot your password?</Link></p>}
             {mfaToken && (
               <button type="button" onClick={() => { setMfaToken(null); setCode(""); }} className="w-full text-xs text-white/60 hover:text-white">
                 Use a different account

@@ -141,7 +141,7 @@ portalApi.interceptors.request.use((config) => {
   if (t) config.headers.Authorization = `Bearer ${t}`;
   return config;
 });
-const PORTAL_PUBLIC = ["/portal/login", "/portal/request-access", "/portal/set-password"];
+const PORTAL_PUBLIC = ["/portal/login", "/portal/request-access", "/portal/set-password", "/portal/forgot"];
 portalApi.interceptors.response.use(
   (r) => r,
   (err) => {

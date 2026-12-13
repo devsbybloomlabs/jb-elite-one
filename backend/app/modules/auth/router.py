@@ -412,6 +412,86 @@ async def end_session(sid: str, user: dict = Depends(current_user_allow_setup)):
     return {"ok": True}
 
 
+# ---------- P24 (FLOW-7): forgot password ----------
+
+class ForgotIn(BaseModel):
+    email: str = Field(..., max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(..., min_length=20, max_length=200)
+    new_password: str = Field(..., max_length=200)
+
+
+RESET_MINUTES = 60
+RESET_PER_HOUR = 3
+
+
+def _reset_hash(token: str) -> str:
+    import hashlib
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@router.post("/forgot", status_code=202)
+async def forgot_password(body: ForgotIn, request: Request):
+    """A staff member who forgot their password gets a single-use link (an hour) by email. The answer is the same for
+    any address, so it never says which accounts exist; at most three links an hour per account."""
+    import secrets
+    from app.core.links import base_url
+    from app.integrations.messaging import send_email
+    email = body.email.strip().lower()
+    user = await db.users.find_one({"email": email, "kind": {"$ne": "customer"}, "active": True})
+    if user and await db.password_resets.count_documents({"user_id": user["_id"], "created_at": {"$gte": now() - timedelta(hours=1)}}) < RESET_PER_HOUR:
+        token = secrets.token_urlsafe(32)
+        t = now()
+        await db.password_resets.update_many({"user_id": user["_id"], "used_at": None}, {"$set": {"used_at": t, "revoked": True}})
+        await db.password_resets.insert_one({"_id": new_id("pwr"), "token_hash": _reset_hash(token), "user_id": user["_id"],
+                                             "created_at": t, "expires_at": t + timedelta(minutes=RESET_MINUTES),
+                                             "used_at": None, "ip": client_ip(request)})
+        link = f"{base_url(request, 'APP_BASE_URL', 'PORTAL_BASE_URL')}/reset-password?token={token}"
+        await send_email(email, "Reset your JB Elite One password",
+                         f"Hello {user.get('name') or ''},\n\nSomeone asked to reset the password for {email}. Choose a new "
+                         f"one with this link (valid for {RESET_MINUTES} minutes, single use):\n\n{link}\n\nIf it wasn't you, "
+                         f"ignore this email; your password stays as it is.\n\nJB Elite One",
+                         {"kind": "password_reset", "user_id": user["_id"], "link": link})
+        await audit.log(user, "auth.password_reset_requested", "user", user["_id"])
+    return {"message": "If that email has an account, a link to choose a new password is on its way."}
+
+
+@router.post("/reset")
+async def reset_password(body: ResetIn):
+    """Use a forgot-password link once: new password, every session on every device ends."""
+    if len(body.new_password.strip()) < 10:  # checked first so a weak password does not use up the link
+        raise HTTPException(400, "Use at least 10 characters")
+    t = now()
+    r = await db.password_resets.find_one_and_update(
+        {"token_hash": _reset_hash(body.token), "used_at": None, "expires_at": {"$gt": t}}, {"$set": {"used_at": t}})
+    if not r:
+        raise HTTPException(400, "This link is invalid, already used or expired. Ask for a new one.")
+    user = await db.users.find_one({"_id": r["user_id"], "active": True})
+    if not user:
+        raise HTTPException(400, "This link is invalid, already used or expired. Ask for a new one.")
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": hash_password(body.new_password)},
+                                                     "$unset": {"must_change_password": "", "temp_password_at": ""},
+                                                     "$inc": {"token_version": 1}})
+    await db.auth_sessions.delete_many({"user_id": user["_id"]})
+    await db.login_attempts.delete_many({"email": user["email"], "ok": False})
+    await audit.log(user, "auth.password_reset", "user", user["_id"])
+    return {"ok": True}
+
+
+@router.get("/mock/reset-mail")
+async def mock_reset_mail(email: str, user: dict = Depends(current_user_allow_setup)):
+    """Demo and E2E only (DEMO_LOGIN with the mock mailbox, super admin): the newest reset link sent to an address."""
+    from app.integrations.m365 import mode as m365_mode
+    if not config.DEMO_LOGIN or m365_mode() != "mock" or "super_admin" not in (user.get("role_ids") or []):
+        raise HTTPException(404, "Not found")
+    m = await db.outbox.find_one({"channel": "email", "to": email.strip().lower(), "meta.kind": "password_reset"}, sort=[("at", -1)])
+    if not m:
+        raise HTTPException(404, "No reset email")
+    return {"link": (m.get("meta") or {}).get("link"), "at": m["at"]}
+
+
 @router.post("/media-token")
 async def media_token(request: Request, user: dict = Depends(current_user_allow_setup)):
     """A 30-minute token for URLs the browser opens itself (photos, downloads, the live stream). Bound to this device's

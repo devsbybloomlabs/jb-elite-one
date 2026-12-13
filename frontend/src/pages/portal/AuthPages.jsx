@@ -72,7 +72,8 @@ export function PortalLogin() {
         <Alert>{error}</Alert>
         <Button type="submit" busy={busy === true} disabled={!!busy} className="w-full py-2.5">Sign in</Button>
       </form>
-      <p className="mt-5 text-sm text-white/70">
+      <p className="mt-3 text-sm"><Link to="/portal/forgot" className="text-white/65 underline-offset-2 hover:text-white hover:underline">Forgot your password?</Link></p>
+      <p className="mt-3 text-sm text-white/70">
         New here? <Link to="/portal/request-access" className="font-semibold text-jb-soft underline-offset-2 hover:underline">Request access</Link>
       </p>
       {demo.length > 0 && (
@@ -90,6 +91,64 @@ export function PortalLogin() {
         </div>
       )}
     </Frame>
+  );
+}
+
+/** P24 (FLOW-7): a single-use set-password link by email; the answer never says whether the address has an account. */
+export function PortalForgot() {
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try { setSent((await portalApi.post("/forgot", { email })).data.message); } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+  };
+  return (
+    <Frame title={sent ? "Check your email" : "Forgot your password?"} sub={sent || "Enter your company email and we'll send a link to choose a new one."}>
+      {!sent && (
+        <form onSubmit={submit} className="space-y-4">
+          <Input label="Company email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Alert>{error}</Alert>
+          <Button type="submit" busy={busy} className="w-full py-2.5">Send the link</Button>
+        </form>
+      )}
+      <p className="mt-5 text-sm"><Link to="/portal/login" className="font-semibold text-jb-soft hover:underline">Back to sign in</Link></p>
+    </Frame>
+  );
+}
+
+/** P24 (FLOW-7): a signed-in customer user changes their own password. */
+export function PortalPassword() {
+  const { startSession } = usePortal();
+  const [f, setF] = useState({ current_password: "", new_password: "", repeat: "" });
+  const [msg, setMsg] = useState({});
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (f.new_password !== f.repeat) { setMsg({ err: "The two passwords don't match" }); return; }
+    setBusy(true);
+    setMsg({});
+    try {
+      startSession((await portalApi.post("/me/password", { current_password: f.current_password, new_password: f.new_password })).data);
+      setF({ current_password: "", new_password: "", repeat: "" });
+      setMsg({ ok: "Password changed. Your other devices were signed out." });
+    } catch (err) { setMsg({ err: errorText(err) }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mx-auto max-w-md rounded-2xl bg-ink-800 p-6">
+      <h1 className="text-xl font-bold text-white">Change your password</h1>
+      <form onSubmit={submit} className="mt-4 space-y-4">
+        <Input label="Current password" type="password" autoComplete="current-password" required value={f.current_password} onChange={(e) => setF({ ...f, current_password: e.target.value })} />
+        <Input label="New password" type="password" autoComplete="new-password" required minLength={10} hint="At least 10 characters" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} />
+        <Input label="Repeat new password" type="password" autoComplete="new-password" required minLength={10} value={f.repeat} onChange={(e) => setF({ ...f, repeat: e.target.value })} />
+        <Alert>{msg.err}</Alert>
+        <Alert kind="info">{msg.ok}</Alert>
+        <Button type="submit" busy={busy} className="w-full py-2.5">Change password</Button>
+      </form>
+    </div>
   );
 }
 

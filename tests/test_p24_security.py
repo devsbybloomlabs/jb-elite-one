@@ -265,3 +265,37 @@ def test_flow6_submitted_claim_can_be_withdrawn_and_resubmitted():
 def test_flow9_me_says_who_is_a_service_manager():
     assert requests.get(f"{BASE}/auth/me", headers=headers_for("service@jbelite.demo")).json()["user"]["service_manager"] is True
     assert requests.get(f"{BASE}/auth/me", headers=headers_for("fse.ph@jbelite.demo")).json()["user"]["service_manager"] is False
+
+
+def test_flow7_staff_forgot_password_link_works_once_and_signs_out_everywhere():
+    import uuid
+    admin = headers_for("admin@jbelite.demo")
+    email = f"p24-reset-{uuid.uuid4().hex[:6]}@jbelite.demo"
+    made = requests.post(f"{BASE}/admin/users", headers=admin, json={"email": email, "name": "Reset Test", "role_ids": ["staff"]}).json()
+    temp = made["temporary_password"]
+    old = requests.post(f"{BASE}/auth/login", json={"email": email, "password": temp}).json()["access_token"]
+    assert requests.post(f"{BASE}/auth/forgot", json={"email": email}).status_code == 202
+    assert requests.post(f"{BASE}/auth/forgot", json={"email": "nobody@nowhere.example"}).status_code == 202
+    link = requests.get(f"{BASE}/auth/mock/reset-mail", headers=admin, params={"email": email}).json()["link"]
+    token = link.split("token=")[1]
+    assert requests.post(f"{BASE}/auth/reset", json={"token": token, "new_password": "short"}).status_code == 400
+    assert requests.post(f"{BASE}/auth/reset", json={"token": token, "new_password": "a-brand-new-password"}).status_code == 200
+    assert requests.post(f"{BASE}/auth/reset", json={"token": token, "new_password": "another-new-password"}).status_code == 400
+    assert requests.get(f"{BASE}/auth/me", headers={"Authorization": f"Bearer {old}"}).status_code == 401
+    assert requests.post(f"{BASE}/auth/login", json={"email": email, "password": "a-brand-new-password"}).status_code == 200
+
+
+def test_flow7_portal_forgot_and_change_password():
+    assert requests.post(f"{BASE}/portal/forgot", json={"email": "nobody@nowhere.example"}).status_code == 202
+    from conftest import PASSWORD
+    who = "portal.engineer@cus-0003.example"
+    s = requests.post(f"{BASE}/portal/login", json={"email": who, "password": PASSWORD})
+    if s.status_code != 200:
+        return  # seeded portal user missing in this database
+    h = {"Authorization": f"Bearer {s.json()['access_token']}"}
+    assert requests.post(f"{BASE}/portal/me/password", headers=h, json={"current_password": "wrong", "new_password": "x" * 12}).status_code == 400
+    r = requests.post(f"{BASE}/portal/me/password", headers=h, json={"current_password": PASSWORD, "new_password": "temp-portal-pass-1"})
+    assert r.status_code == 200
+    h2 = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    back = requests.post(f"{BASE}/portal/me/password", headers=h2, json={"current_password": "temp-portal-pass-1", "new_password": PASSWORD})
+    assert back.status_code == 200, "restored for the other tests"

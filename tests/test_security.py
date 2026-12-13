@@ -33,6 +33,9 @@ PUBLIC_ROUTES = {
     ("GET", "/api/portal/demo-users"): "empty unless DEMO_LOGIN=true",
     ("POST", "/api/portal/demo-login"): "404s unless DEMO_LOGIN=true",
     ("POST", "/api/public/inquiry"): "website contact form; rate limited per IP and email",
+    ("POST", "/api/auth/forgot"): "P24 forgot password; same answer for any address, 3 links an hour per account",
+    ("POST", "/api/auth/reset"): "P24 needs a single-use, one-hour reset token",
+    ("POST", "/api/portal/forgot"): "P24 portal forgot password; same answer for any address, 3 links an hour",
 }
 
 

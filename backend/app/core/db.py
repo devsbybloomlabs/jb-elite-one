@@ -23,6 +23,9 @@ async def ensure_indexes():
     await db.users.create_index("email", unique=True)
     await db.login_attempts.create_index("at", expireAfterSeconds=86400)
     await db.login_attempts.create_index([("email", 1), ("at", -1)])
+    await db.login_attempts.create_index([("ip", 1), ("at", -1)])  # P24 per-address throttle
+    await db.password_resets.create_index("token_hash", unique=True)  # P24 forgot password
+    await db.password_resets.create_index("created_at", expireAfterSeconds=7 * 86400)
     # P22 step-up and passkeys: used step-up tokens and passkey challenges drop out once they would have expired
     await db.stepup_used.create_index("expires_at", expireAfterSeconds=0)
     await db.webauthn_challenges.create_index("expires_at", expireAfterSeconds=0)

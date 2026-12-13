@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { Toaster } from "@/components/ui/shadcn/sonner";
 import Login from "@/pages/Login";
 import MfaSetup from "@/pages/MfaSetup";
+import { ForgotPassword, ResetPassword } from "@/pages/PasswordReset";
 import Welcome from "@/components/arrival/Welcome";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -114,6 +115,8 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/mfa-setup" element={<MfaSetup />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />{/* P24 (FLOW-7) */}
+            <Route path="/reset-password" element={<ResetPassword />} />
             {/* CSX-01 customer portal: its own shell, sign-in and token (P8a) */}
             <Route path="/portal/*" element={<Portal />} />
             <Route element={<Protected />}>
