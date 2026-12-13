@@ -45,23 +45,23 @@ IDs: SEC-B (backend security), SEC-C (client security), FLOW (user flows), UX (U
 - [x] SEC-B-20 idempotency store keeps `/auth/*` bodies with tokens: skip storing them
 - [x] SEC-C-7 login `next` unvalidated: same-site paths only
 
-## Phase D: hardening
+## Phase D: hardening (done 2026-12-13)
 
-- [ ] SEC-B-8 JB AI DENY gaps (accounting money routes, lock date, credit/debit notes, depreciation, BIR file, accept-variance, PO
+- [x] SEC-B-8 JB AI DENY gaps (accounting money routes, lock date, credit/debit notes, depreciation, BIR file, accept-variance, PO
       cancel, expense verify, employee writes)
-- [ ] SEC-B-9 web push endpoint any https URL (SSRF): allow only known push-service hosts
-- [ ] SEC-B-12 uploads read whole body before size check: bounded read helper
-- [ ] SEC-B-17 unescaped `$regex` in admin audit and user search
-- [ ] SEC-B-18 avatar SVG check case-sensitive; unescaped filenames in Content-Disposition
-- [ ] SEC-B-19 startup checks ignore `CORS_ORIGINS=*`, `MFA_ENFORCE`, `FIELD_ENCRYPTION_KEY` outside dev
-- [ ] SEC-B-22 Teams `clientState` constant-time compare and body type checks
-- [ ] SEC-B-23 `/meta/companies` unscoped
-- [ ] SEC-B-24 admin-set URLs fetched with redirects to private ranges
-- [ ] SEC-C-5 / SEC-B-14 public inquiry ack goes to any address with attacker text: ack carries no caller text; global hourly cap
-      (CAPTCHA is a client decision, logged in CLIENT-BLOCKERS)
-- [ ] SEC-C-9 market feed URLs rendered as links without a scheme check
-- [ ] SEC-C-12 push token re-registration moves the token silently (low; leave, noted)
-- [ ] SEC-B-21 backdated `captured_at` (accepted with HR flag by design; cap the age for attendance)
+- [x] SEC-B-9 web push endpoint any https URL (SSRF): allow only known push-service hosts
+- [x] SEC-B-12 uploads read whole body before size check: bounded read helper
+- [x] SEC-B-17 unescaped `$regex` in admin audit and user search
+- [x] SEC-B-18 avatar SVG check case-sensitive; unescaped filenames in Content-Disposition
+- [x] SEC-B-19 startup checks ignore `CORS_ORIGINS=*`, `MFA_ENFORCE`, `FIELD_ENCRYPTION_KEY` outside dev
+- [x] SEC-B-22 Teams `clientState` constant-time compare and body type checks
+- [x] SEC-B-23 `/meta/companies` unscoped
+- [x] SEC-B-24 admin-set URLs fetched with redirects to private ranges
+- [x] SEC-C-5 / SEC-B-14 public inquiry ack goes to any address with attacker text: ack carries no caller text; global hourly cap
+      (CAPTCHA such as Turnstile is a client decision: logged in CLIENT-BLOCKERS)
+- [x] SEC-C-9 market feed URLs rendered as links without a scheme check
+- SEC-C-12 push token re-registration moves the token to the latest sign-in: by design (a phone follows who signed in), unguessable tokens; no change
+- SEC-B-21 backdated `captured_at`: by design (P20); an earlier-day clock is not written and goes to HR review, late ones are flagged; no change
 - Not doing now: CSP (SEC-C-10) needs a staging pass; tokens in localStorage stay until CSP is in.
 
 ## Phase E: user flows
