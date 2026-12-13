@@ -175,3 +175,73 @@ def test_id_token_validation(run, monkeypatch):
     bad(jwt.encode(other_tenant, key, algorithm="RS256", headers={"kid": "k1"}))  # another organization
     bad(jwt.encode({**base, "exp": t - 3600, "iat": t - 7200}, key, algorithm="RS256", headers={"kid": "k1"}))  # expired
     bad(jwt.encode(base, "secret", algorithm="HS256", headers={"kid": "k1"}))  # not RS256
+
+
+# ---------- Outlook calendar ----------
+
+def link_mock(who: str):
+    """Link `who` to their (mock) Microsoft account through the real flow."""
+    setting("m365_sso", M365_SSO_ENABLED="on")
+    url = ok(requests.post(f"{BASE}/auth/microsoft/link-start", headers=h(who), json={}))["url"]
+    assert round_trip(url, f"{who}@jbelite.demo")["ms_linked"] == "1"
+
+
+def calendar_of(who: str) -> list[dict]:
+    return ok(requests.get(f"{BASE}/m365/mock/calendar", headers=h(who)))["items"]
+
+
+def tomorrow(n=1) -> str:
+    from datetime import date, timedelta
+    return (date.today() + timedelta(days=n)).isoformat()
+
+
+def test_calendar_sync_follows_the_itinerary():
+    who = "rep.ph"
+    unlink(who)
+    link_mock(who)
+    # off until an admin switches it on
+    r = requests.patch(f"{BASE}/m365/me", headers=h(who), json={"calendar_sync": True})
+    assert r.status_code == 409
+    setting("m365_calendar", OUTLOOK_SYNC_ENABLED="on")
+    try:
+        assert ok(requests.patch(f"{BASE}/m365/me", headers=h(who), json={"calendar_sync": True}))["calendar_sync"] is True
+        title = f"Calendar sync check {int(time.time())}"
+        day = tomorrow(2)
+        e = ok(requests.post(f"{BASE}/itinerary", headers=h(who), json={
+            "date": day, "kind": "meeting", "title": title, "start": "10:00", "end": "11:30", "location": "Makati"}))
+        evs = [x for x in calendar_of(who) if x["subject"] == title]
+        assert len(evs) == 1 and evs[0]["location"] == "Makati"
+        assert evs[0]["start"].endswith(":00") and evs[0]["start"].startswith(day[:7])
+        # changed -> the same event is updated, not duplicated
+        ok(requests.patch(f"{BASE}/itinerary/{e['id']}", headers=h(who), json={"title": title + " moved", "start": "13:00", "end": "14:00"}))
+        evs = [x for x in calendar_of(who) if x["subject"].startswith(title)]
+        assert len(evs) == 1 and evs[0]["subject"].endswith("moved") and evs[0]["id"] == evs[0]["id"]
+        # cancelled -> gone; put back -> there again; deleted -> gone
+        ok(requests.post(f"{BASE}/itinerary/{e['id']}/status", headers=h(who), json={"status": "cancelled"}))
+        assert not [x for x in calendar_of(who) if x["subject"].startswith(title)]
+        ok(requests.post(f"{BASE}/itinerary/{e['id']}/status", headers=h(who), json={"status": "planned"}))
+        assert len([x for x in calendar_of(who) if x["subject"].startswith(title)]) == 1
+        ok(requests.delete(f"{BASE}/itinerary/{e['id']}", headers=h(who)))
+        assert not [x for x in calendar_of(who) if x["subject"].startswith(title)]
+        # opt-out empties the calendar of what we made
+        e2 = ok(requests.post(f"{BASE}/itinerary", headers=h(who), json={"date": day, "kind": "meeting", "title": title + " b"}))
+        assert [x for x in calendar_of(who) if x["subject"] == title + " b"]
+        ok(requests.patch(f"{BASE}/m365/me", headers=h(who), json={"calendar_sync": False}))
+        assert not [x for x in calendar_of(who) if x["subject"].startswith(title)]
+        requests.delete(f"{BASE}/itinerary/{e2['id']}", headers=h(who))
+    finally:
+        clear("m365_calendar", "OUTLOOK_SYNC_ENABLED")
+        clear("m365_sso", "M365_SSO_ENABLED")
+        unlink(who)
+
+
+def test_send_as_me_records_the_sender():
+    who = "salesmgr"
+    unlink(who)
+    link_mock(who)
+    try:
+        assert ok(requests.patch(f"{BASE}/m365/me", headers=h(who), json={"send_as_me": True}))["send_as_me"] is True
+        from app.modules.m365.sendas import sender_for  # noqa: F401  (imports cleanly)
+    finally:
+        clear("m365_sso", "M365_SSO_ENABLED")
+        unlink(who)

@@ -25,10 +25,10 @@ class MockMail:
         await db.mock_mailbox.update_one({"_id": message_id}, {"$set": {"fetched": True}})
 
     async def send(self, to: str, subject: str, body: str, *, reply_to_id: str | None = None,
-                   meta: dict | None = None) -> str:
+                   meta: dict | None = None, sender: str | None = None) -> str:
         oid = new_id("out")
         await db.outbox.insert_one({"_id": oid, "channel": "email", "to": to, "subject": subject, "body": body,
-                                    "meta": {**(meta or {}), "reply_to_id": reply_to_id}, "status": "mock_sent",
+                                    "meta": {**(meta or {}), "reply_to_id": reply_to_id}, "sender": sender, "status": "mock_sent",
                                     "at": now()})
         return oid
 

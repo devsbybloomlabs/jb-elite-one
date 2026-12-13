@@ -78,8 +78,9 @@ class GraphMail:
             await _call("PATCH", f"/users/{self.mailbox}/messages/{graph_id}", json={"isRead": True})
 
     async def send(self, to: str, subject: str, body: str, *, reply_to_id: str | None = None,
-                   meta: dict | None = None) -> str:
-        await _call("POST", f"/users/{self.mailbox}/sendMail", json={"message": {
+                   meta: dict | None = None, sender: str | None = None) -> str:
+        # `sender` (P26D "send as me"): a person's own address; needs Mail.Send for that mailbox, else the shared one
+        await _call("POST", f"/users/{sender or self.mailbox}/sendMail", json={"message": {
             "subject": subject, "body": {"contentType": "Text", "content": body},
             "toRecipients": [{"emailAddress": {"address": to}}]}, "saveToSentItems": True})
         return f"graph:{int(time.time())}"

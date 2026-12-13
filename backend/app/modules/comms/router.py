@@ -271,8 +271,9 @@ async def send_reply(mid: str, user: dict = Depends(require("comms", "edit"))):
     subject = msg.get("subject") or ""
     subject = subject if subject.lower().startswith("re:") else f"Re: {subject}"
     if msg["channel"] == "email":
+        from app.modules.m365.sendas import sender_for  # P26D: "send as me" when the person turned it on
         oid = await mail().send(msg["from_email"], subject, dr["text"], reply_to_id=msg["external_id"],
-                                meta={"message_id": mid})
+                                meta={"message_id": mid}, sender=await sender_for(user["_id"]))
     else:
         from app.integrations.messaging.channels import send
         oid = await send(msg["channel"], msg["from_email"], dr["text"], {"message_id": mid})

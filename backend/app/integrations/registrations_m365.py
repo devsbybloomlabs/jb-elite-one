@@ -57,3 +57,35 @@ register("m365_sso", "Sign in with Microsoft", "Microsoft", mode_fn=_m365_mode, 
              "Each person links once: sign in with the password, open Account > Settings > Linked Microsoft account and press Link. Or list your company email domain above to link at first Microsoft sign-in.",
          ],
          links=[ENTRA, CONSENT, _link("Redirect URIs", "https://learn.microsoft.com/en-us/entra/identity-platform/reply-url")])
+
+
+# ---- Outlook calendar ----
+
+async def _check_calendar():
+    from app.integrations import m365
+    from app.modules.m365 import calendar_sync
+    if not calendar_sync.enabled():
+        return {"ok": False, "detail": "Switch \"Outlook calendar sync\" on, then Save and Test again."}
+    if m365.mode() == "mock":
+        return {"ok": True, "detail": "Mock calendar ready: events land in the app's pretend Outlook"}
+    from app.integrations.m365.graph import _access_token
+    await _access_token()
+    return {"ok": True, "detail": "Graph sign-in ok. Calendars.ReadWrite is checked on the first sync."}
+
+
+register("m365_calendar", "Outlook calendar", "Microsoft", mode_fn=_m365_mode, check=_check_calendar, icon="calendar",
+         optional=True,
+         fields=_graph_fields([field("OUTLOOK_SYNC_ENABLED", "Calendar sync", choices=["off", "on"], default="off", optional=True,
+                                     help="People then choose for themselves in Account > Settings whether their plan goes to Outlook.")]),
+         blurb="Itinerary entries and planned Fieldwork visits appear in each person's Outlook calendar, and follow changes.",
+         docs="Application permission Calendars.ReadWrite (admin consent). Each person opts in. A delegated permission "
+              "route (each person grants it at their own sign-in) is not built yet.",
+         steps=[
+             "Use the same \"JB Elite One\" app registration as the other Microsoft cards and paste its IDs here.",
+             "Open API permissions, Add a permission, Microsoft Graph, Application permissions, and add Calendars.ReadWrite.",
+             "Press Grant admin consent (or use the consent link below) and check the green tick.",
+             "Recommended: in Exchange Online run New-ApplicationAccessPolicy with a security group of your staff, so the app can reach only their calendars.",
+             "Set Calendar sync to on, Mode to graph, press Save, then Test.",
+             "Each person then turns on \"Outlook calendar\" under Account > Settings > Linked Microsoft account (their Microsoft email is used).",
+         ],
+         links=[ENTRA, CONSENT, GRAPH_PERMS])

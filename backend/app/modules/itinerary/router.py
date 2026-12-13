@@ -12,7 +12,7 @@ Day = date  # the models below have a field called date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from app.core import audit, offline
+from app.core import audit, offline, signals
 from app.core.auth import current_user
 from app.core.dates import TZ, local_today
 from app.core.db import db
@@ -159,6 +159,7 @@ async def add_entry(body: EntryIn, user: dict = Depends(current_user)):
         doc["history"] = [hist["$push"]["history"]]
     await db.itinerary.insert_one(doc)
     await audit.log(user, "itinerary.added", "itinerary", doc["_id"], company_id=doc["company_id"])
+    await signals.emit("itinerary.changed", user_id=user["_id"])  # P26D Outlook calendar
     return svc.entry_out(doc)
 
 
@@ -209,6 +210,7 @@ async def edit_entry(eid: str, body: EntryPatch, user: dict = Depends(current_us
         if vset:
             await db.visits.update_one({"_id": e["visit_id"], "status": "planned"}, {"$set": {**vset, "updated_at": now()}, **vupd})
     await audit.log(user, "itinerary.changed", "itinerary", eid, company_id=e.get("company_id"), after={"fields": changed})
+    await signals.emit("itinerary.changed", user_id=user["_id"])
     return svc.entry_out(await db.itinerary.find_one({"_id": eid}))
 
 
@@ -231,6 +233,7 @@ async def set_status(eid: str, body: StatusIn, user: dict = Depends(current_user
             "Taken off the itinerary", e.get("status_note")]}}, {"$set": {"status": "planned", "updated_at": now()},
                                                                    "$unset": {"cancelled_at": "", "cancelled_by": ""}})
     await audit.log(user, f"itinerary.{body.status}", "itinerary", eid, company_id=e.get("company_id"))
+    await signals.emit("itinerary.changed", user_id=user["_id"])
     return svc.entry_out(await db.itinerary.find_one({"_id": eid}))
 
 
@@ -245,6 +248,7 @@ async def delete_entry(eid: str, user: dict = Depends(current_user)):
     if e.get("visit_id"):
         await db.visits.delete_one({"_id": e["visit_id"], "status": "planned", "checkin": None})
     await audit.log(user, "itinerary.deleted", "itinerary", eid, company_id=e.get("company_id"))
+    await signals.emit("itinerary.changed", user_id=user["_id"])
     return {"ok": True}
 
 
