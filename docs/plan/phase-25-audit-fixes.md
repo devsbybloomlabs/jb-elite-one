@@ -17,45 +17,57 @@ IDs: SEC-B2 (backend security), SEC-C2 (client security), FLOW2 (user flows), UX
 - UX2-8, UX2-9 reviewed: white QR/paper surfaces and the two opacity-0 native selects are deliberate. No change.
 - SEC-C2-1 (tokens in localStorage) stays with CSP (SEC-C-10), needs a staging pass.
 
-## Phase B: security, high
+## Phase B: security, high (done 2026-12-13)
 
-- [ ] SEC-B2-1 hosted deploy with `APP_ENV` unset and `DEMO_LOGIN=true` runs with no guard and the public dev JWT secret:
-      access tokens must name a live device session (`sid`), so a forged token is useless; startup warns loudly
-- [ ] SEC-B2-2 an old `captured_at` skips "Confirm it's you": only outbox/sync replays (Idempotency-Key or batch) may skip it
-- [ ] SEC-B2-3 `admin:edit` can reset a super admin's password/MFA or edit them; rule edits: super admin only for those targets
+- [x] SEC-B2-1 hosted deploy with `APP_ENV` unset and `DEMO_LOGIN=true` runs with no guard and the public dev JWT secret:
+      staff and portal tokens must name a live server session (`auth_sessions`), so a forged token is useless; startup
+      warns when `APP_ENV` is unset with DEMO_LOGIN on. Still set `APP_ENV` and a real `JWT_SECRET` on every hosted server.
+- [x] SEC-B2-2 an old `captured_at` skips "Confirm it's you": only a truly offline clock (older than `OFFLINE_AFTER_S`) skips it,
+      kept `not_verified` for HR as before
+- [x] SEC-B2-3 `admin:edit` can reset a super admin's password/MFA or edit them; rule edits: super admin only for those targets
 
-## Phase C: security, medium
+## Phase C: security, medium (done 2026-12-13)
 
-- [ ] SEC-B2-4 `/api/files/{id}` ignores story visibility and task assignees
-- [ ] SEC-B2-5 media token opens bulk exports for 30 min: exports need a path-bound token
-- [ ] SEC-B2-6 Bloom embed check follows redirects (SSRF)
-- [ ] SEC-B2-7 presence `ids=`, presence photo and Day check not company-scoped
-- [ ] SEC-B2-8 AI-review `edited` payload can change recipient, tool, PO or shipment
-- [ ] SEC-B2-9 portal access-request cap lets anyone block real requests
-- [ ] SEC-B2-11 approvals export ignores the involved-parties rule
+- [x] SEC-B2-4 `/api/files/{id}` ignores story visibility and task assignees
+- [x] SEC-B2-5 media token opens bulk exports for 30 min: exports download with the header (`downloadExport`), `/api/export/`
+      no longer takes a URL token
+- [x] SEC-B2-6 Bloom embed check follows redirects (SSRF)
+- [x] SEC-B2-7 presence `ids=`, presence photo and Day check not company-scoped
+- [x] SEC-B2-8 AI-review `edited` payload can change recipient, tool, PO or shipment
+- [x] SEC-B2-9 portal access-request cap lets anyone block real requests
+- [x] SEC-B2-11 approvals export ignores the involved-parties rule
 
-## Phase D: security, low
+## Phase D: security, low (done 2026-12-13)
 
-- [ ] SEC-B2-12 password change has no lockout; SEC-B2-13 `mfa_verify` skips the active check
-- [ ] SEC-B2-14 idempotency store keeps portal tokens
-- [ ] SEC-B2-15 web-push allowlist `*.googleapis.com`; SEC-B2-16 batch create types and company scope
-- [ ] SEC-B2-18 `/docs` and `/openapi.json` public; SEC-B2-19 `X-Forwarded-For` trusted with no proxy setting
-- [ ] SEC-B2-20 free-standing approvals of any doc type; SEC-B2-21 step-up token race; SEC-B2-22 engineers see every engineer's GPS
+- [x] SEC-B2-12 password change has no lockout; SEC-B2-13 `mfa_verify` skips the active check
+- [x] SEC-B2-14 idempotency store keeps portal tokens
+- [x] SEC-B2-15 web-push allowlist `*.googleapis.com`; SEC-B2-16 batch create types and company scope
+- [x] SEC-B2-18 `/docs` and `/openapi.json` public; SEC-B2-19 `X-Forwarded-For` trusted with no proxy setting (`TRUST_PROXY`)
+- [x] SEC-B2-20 free-standing approvals of any doc type (flagged `free_standing`, no decision handler); SEC-B2-21 step-up
+      token race (claimed before the clock write, released on refusal)
+- SEC-B2-22 checked: `service/engineers._engineers` already limits non-managers to their own row. No change.
 - SEC-B2-17 (website inquiry attach on email, mail-bomb): needs CAPTCHA, already a client blocker; see CLIENT-BLOCKERS
 
-## Phase E: user flows
+## Phase E: user flows (done 2026-12-13)
 
-- [ ] FLOW2-1 employee record can't be linked to a login (clock-in, leave, payslips fail)
-- [ ] FLOW2-2 sales order can't be cancelled
-- [ ] FLOW2-3 purchase request stuck after PO cancel; RFQ can't be cancelled
-- [ ] FLOW2-4 rejected expense claim / advance is a dead end
-- [ ] FLOW2-5 approved leave/overtime can't be cancelled
-- [ ] FLOW2-6, FLOW2-7, FLOW2-10 notification and approval links to pages the recipient can't open
-- [ ] FLOW2-8 itinerary entries and field visits drift
-- [ ] FLOW2-9 tasks and EOD rows for roles without `comms`
-- [ ] FLOW2-11 portal ticket has no reply
-- [ ] FLOW2-12 Day check ignores the `department_heads` rule
+- [x] FLOW2-1 employee record can't be linked to a login (clock-in, leave, payslips fail)
+- [x] FLOW2-2 sales order can't be cancelled
+- [x] FLOW2-3 purchase request stuck after PO cancel; RFQ can't be cancelled
+- [x] FLOW2-4 rejected expense claim is a dead end: Edit and resubmit (a rejected cash advance is quick to file again; no change)
+- [x] FLOW2-5 approved leave can't be cancelled: employee before it starts, HR any time (approved overtime stays: it may
+      already be in a payroll run)
+- [x] FLOW2-6, FLOW2-7, FLOW2-10 notification and approval links to pages the recipient can't open
+- [x] FLOW2-8 itinerary entries and field visits drift
+- [x] FLOW2-9 tasks and EOD rows for roles without `comms`
+- [x] FLOW2-11 portal ticket has no reply
+- [x] FLOW2-12 Day check ignores the `department_heads` rule
 
-## Phase F: verify
+## Phase F: verify (done 2026-12-13)
 
-- [ ] API tests for every change (`tests/test_p25_*.py`), affected suites, a browser pass on the touched pages, project facts
+- [x] API tests `tests/test_p25_security.py`, `tests/test_p25_flows.py`; affected suites rerun on a second backend
+      (:8011). Failures seen are the known dev-DB ones from P24 (real AI providers saved, test geofences, seeded budgets,
+      throwaway engineers), the same with and without these changes.
+- [x] Browser pass (HR): Leave and overtime Cancel column, export buttons, employee Link to login dialog; no console errors
+- Found while testing: the Day check read at most 500 users before keeping employees, so on a busy DB people fell off;
+  it now starts from employee records (FLOW2-8 commit).
+- Deploy note: the running :8001 backend needs a restart to pick these up (MFA setup now reads `qr_data_uri`).
