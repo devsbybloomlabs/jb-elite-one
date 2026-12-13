@@ -172,7 +172,8 @@ async def mfa_verify(body: MfaVerifyIn, request: Request):
     except jwt.PyJWTError:
         raise HTTPException(401, "Sign-in expired. Start again.")
     user = await db.users.find_one({"_id": data["sub"]})
-    if not user:
+    # P25 (SEC-B2-13): an account disabled (or a customer) between the password and the code doesn't finish signing in
+    if not user or not user.get("active", True) or user.get("kind") == "customer":
         raise HTTPException(401, "Sign-in expired. Start again.")
     ip = client_ip(request)
     await check_login_lock(user["email"], ip)
@@ -320,7 +321,10 @@ async def _keep_only_this_device(user: dict, request: Request) -> str:
 
 @router.post("/password")
 async def change_password(body: PasswordIn, request: Request, user: dict = Depends(current_user_allow_setup)):
+    ip = client_ip(request)
+    await check_login_lock(user["email"], ip)  # P25 (SEC-B2-12): a stolen session can't guess the password online
     if not verify_password(body.current_password, user.get("password_hash")):
+        await record_login_attempt(user["email"], False, ip)
         raise HTTPException(400, "Current password is wrong")
     if len(body.new_password) < 10:
         raise HTTPException(400, "Use at least 10 characters")

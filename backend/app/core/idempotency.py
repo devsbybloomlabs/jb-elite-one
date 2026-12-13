@@ -40,16 +40,21 @@ async def ensure_indexes():
     await db.idempotency_keys.create_index("at", expireAfterSeconds=TTL_DAYS * 86400)
 
 
-def _subject(request: Request) -> str | None:
+async def _subject(request: Request) -> str | None:
+    """Who is asking, only for a token whose device session is still live (P25, SEC-B2-14): a signed-out or revoked
+    token never gets a stored reply back."""
     auth = request.headers.get("authorization") or ""
     if not auth.lower().startswith("bearer "):
         return None
     token = auth[7:].strip()
     for typ in ("access", "portal"):
         try:
-            return f"{typ}:{read_token(token, typ)['sub']}"
+            data = read_token(token, typ)
         except Exception:
             continue
+        if not data.get("sid") or not await db.auth_sessions.find_one({"_id": data["sid"], "user_id": data["sub"]}, {"_id": 1}):
+            return None
+        return f"{typ}:{data['sub']}"
     return None
 
 
@@ -85,7 +90,7 @@ async def middleware(request: Request, call_next):
         return await call_next(request)
     if not (8 <= len(key) <= 100):
         return JSONResponse({"detail": "Idempotency-Key must be 8 to 100 characters"}, status_code=400)
-    sub = _subject(request)
+    sub = await _subject(request)
     if not sub:  # not signed in: the handler answers 401 itself; nothing to store against
         return await call_next(request)
     rid = hashlib.sha256(f"{sub}|{key}".encode()).hexdigest()
@@ -119,7 +124,7 @@ async def middleware(request: Request, call_next):
     async for chunk in response.body_iterator:
         body += chunk if isinstance(chunk, bytes) else chunk.encode()
     # P24 (SEC-B-20): sign-in, password and session replies carry fresh access tokens; never keep them in the database
-    if response.status_code >= 400 or len(body) > MAX_STORED or request.url.path.startswith("/api/auth/"):
+    if response.status_code >= 400 or len(body) > MAX_STORED or request.url.path.startswith(("/api/auth/", "/api/portal/")):
         await db.idempotency_keys.delete_one({"_id": rid})
     else:
         await db.idempotency_keys.update_one({"_id": rid}, {"$set": {

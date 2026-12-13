@@ -317,9 +317,12 @@ class PortalPasswordIn(BaseModel):
 
 
 @router.post("/me/password")
-async def change_password(body: PortalPasswordIn, user: dict = Depends(portal_user)):
+async def change_password(body: PortalPasswordIn, request: Request, user: dict = Depends(portal_user)):
     """P24 (FLOW-7): a signed-in customer user changes their own password; their other sessions end."""
+    ip = client_ip(request)
+    await check_login_lock(user["email"], ip)  # P25 (SEC-B2-12)
     if not verify_password(body.current_password, user.get("password_hash")):
+        await record_login_attempt(user["email"], False, ip)
         raise HTTPException(400, "Current password is wrong")
     if len(body.new_password.strip()) < MIN_PASSWORD:
         raise HTTPException(400, f"Use at least {MIN_PASSWORD} characters")
