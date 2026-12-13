@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { errorText, portalApi } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { Alert, Button, Input, Select } from "@/components/ui";
-import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, TextArea, usePortalApi } from "@/pages/portal/ui";
+import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, TextArea, usePortalApi, PortalNotFound } from "@/pages/portal/ui";
 
 const LIMIT = 20;
 
@@ -215,6 +215,7 @@ export default function Pricing() {
       <Route path="rfqs" element={<RfqList />} />
       <Route path="rfq/new" element={<NewRfq />} />
       <Route path=":id" element={<QuoteDetail />} />
+      <Route path="*" element={<PortalNotFound />} />
     </Routes>
   );
 }

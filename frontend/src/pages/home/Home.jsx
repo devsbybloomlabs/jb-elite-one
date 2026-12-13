@@ -24,15 +24,11 @@ import { useQuickActions } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useLive } from "@/lib/live";
-import { fmtTime } from "@/lib/format";
+import { fmtTime, fmtWeekday, greeting } from "@/lib/format";
 
 const hhmm = fmtTime;
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
 
 function Tiles({ tiles, can }) {
   const list = [
@@ -83,7 +79,7 @@ function ClockCard({ lastTimeOut }) {
       <p className="mt-2 text-[14px] text-white/65">
         {clock.status === "leave" ? "You are on leave today"
           : clock.time_out ? `Clocked out. In at ${hhmm(clock.time_in)}, ${fmtMinutes(minutesIn)} today`
-            : clock.time_in ? `Since ${hhmm(clock.time_in)}` : lastTimeOut ? `Last clock-out ${new Date(lastTimeOut).toLocaleDateString("en-PH", { weekday: "short" })} ${hhmm(lastTimeOut)}` : "Your first clock-in"}
+            : clock.time_in ? `Since ${hhmm(clock.time_in)}` : lastTimeOut ? `Last clock-out ${fmtWeekday(lastTimeOut)} ${hhmm(lastTimeOut)}` : "Your first clock-in"}
       </p>
       {geo && (
         <PlaceButton geo={geo} who={user?.name} when={hhmm(clock.time_in)} className="mt-1" title="Where you clocked in"

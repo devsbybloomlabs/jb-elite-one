@@ -167,7 +167,7 @@ export default function Skills() {
                 <div className="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-white/10 p-2 sm:grid-cols-2">
                   {empOpts.map((o) => (
                     <label key={o.value} className="flex items-center gap-2 text-sm text-white/80">
-                      <input type="checkbox" checked={(dlg.attendee_ids || []).includes(o.value)}
+                      <input type="checkbox" className="accent-jb" checked={(dlg.attendee_ids || []).includes(o.value)}
                         onChange={(e) => setDlg({ ...dlg, attendee_ids: e.target.checked ? [...(dlg.attendee_ids || []), o.value] : (dlg.attendee_ids || []).filter((x) => x !== o.value) })} />
                       {o.label}
                     </label>

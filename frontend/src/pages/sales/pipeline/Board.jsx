@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, FilePlus2, GripVertical, MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
-import { fmtCompact, fmtMoney, timeAgo } from "@/lib/format";
+import { fmtCompact, fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { reducedMotion } from "@/lib/effects";
 import { Input } from "@/components/ui";
@@ -74,7 +74,7 @@ function CardFace({ o, staleDays, lifted, children, onOpen }) {
         )}
         {o.stale
           ? <span className="flex items-center gap-1.5 font-medium text-amber-300"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden />Quiet for {staleDays}+ days</span>
-          : <span className="truncate">{o.expected_close ? `Close ${new Date(o.expected_close).toLocaleDateString("en-PH", { month: "short", day: "numeric" })}` : timeAgo(o.stage_changed_at || o.updated_at)}</span>}
+          : <span className="truncate">{o.expected_close ? `Close ${fmtDate(o.expected_close).replace(/, \d{4}$/, "")}` : timeAgo(o.stage_changed_at || o.updated_at)}</span>}
       </div>
     </>
   );

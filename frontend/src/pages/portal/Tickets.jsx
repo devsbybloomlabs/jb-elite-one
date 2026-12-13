@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { errorText, portalApi } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { Alert, Button, Input, Select } from "@/components/ui";
-import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, TextArea, usePortalApi } from "@/pages/portal/ui";
+import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, TextArea, usePortalApi, PortalNotFound } from "@/pages/portal/ui";
 
 const LIMIT = 20;
 
@@ -136,6 +136,7 @@ export default function Tickets() {
       <Route index element={<TicketList />} />
       <Route path="new" element={<NewTicket />} />
       <Route path=":id" element={<TicketDetail />} />
+      <Route path="*" element={<PortalNotFound />} />
     </Routes>
   );
 }

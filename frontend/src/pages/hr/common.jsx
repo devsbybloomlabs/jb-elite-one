@@ -1,5 +1,5 @@
 /** Shared pieces for the HR pages (P5): companies, figures, payslip view and small formatters. */
-import { fmtMoney, fmtWhole, localToday } from "@/lib/format";
+import { fmtMoney, fmtTime, fmtWhole, localToday } from "@/lib/format";
 import { Status } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { fmtDay } from "../dayText";
@@ -17,7 +17,7 @@ export const lastMonth = () => {
   d.setMonth(d.getMonth() - 1);
   return localToday(d).slice(0, 7);
 };
-export const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }) : "-");
+export const timeOf = (iso) => (iso ? fmtTime(iso) : "-");
 export const cycleLabel = (r) => (r.cycle === 1 ? "1st to 15th" : r.cycle === 2 ? "16th to end" : "Monthly");
 
 export { default as CompanySelect } from "@/components/CompanySelect";

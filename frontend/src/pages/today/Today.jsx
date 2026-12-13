@@ -5,9 +5,9 @@
  */
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
+import { greeting } from "@/lib/format";
 import { SummaryCard, TodayScreen } from "@/components/today";
 
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
 export default function Today() {
   const { user, can } = useAuth();

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { fmtDateTime, plural } from "@/lib/format";
+import { fmtDateTime, fmtTime, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -12,7 +12,7 @@ import { WO_STATUSES, isoDay, listOf, useIsManager, woType } from "./common";
 
 const monday = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const hhmm = (iso) => new Date(iso).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+const hhmm = fmtTime;
 const DOT = { scheduled: "border-jb/40 bg-jb/10", en_route: "border-jb/40 bg-jb/10", on_site: "border-amber-400/40 bg-amber-400/10", completed: "border-emerald-500/30 bg-emerald-500/10", cancelled: "border-white/10 bg-white/[0.03] opacity-60" };
 
 /** SVC-05: one row per engineer, one column per day. */

@@ -92,7 +92,7 @@ function Onboarding({ version }) {
                 {o.items.map((i) => (
                   <li key={i.key}>
                     <label className="flex items-start gap-2 text-sm">
-                      <input type="checkbox" className="mt-0.5" checked={i.done} disabled={!can("hr", "edit")} onChange={() => tick(o, i)} />
+                      <input type="checkbox" className="mt-0.5 accent-jb" checked={i.done} disabled={!can("hr", "edit")} onChange={() => tick(o, i)} />
                       <span className={i.done ? "text-white/40 line-through" : "text-white/85"}>{i.task}
                         <span className="block text-xs text-white/40">{(i.owner || "").replace("_", " ")} · due {i.due_on}</span></span>
                     </label>

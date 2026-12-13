@@ -5,9 +5,10 @@ import { Badge, PageHeader } from "@/components/ui";
 import { Card, KeyVals, Money, Tile } from "@/components/biz";
 import { PoweredBy } from "@/components/bloom/BloomEmbed";
 import { useApi } from "@/lib/useApi";
+import { fmtDate } from "@/lib/format";
 
 const n = (v) => (v ?? 0).toLocaleString("en-US");
-const fmtDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-PH", { dateStyle: "medium" }) : "Not projected");
+const projected = (d) => (d ? fmtDate(d) : "Not projected");
 const PRODUCT = { bloomengage: "BloomEngage", bloomconnect: "BloomConnect" };
 
 export default function Credits({ poweredBy }) {
@@ -29,8 +30,8 @@ export default function Credits({ poweredBy }) {
             <Tile label="Credits left" value={n(s.balance)} sub={`of ${n(s.available_credits)} (${n(s.starting_credits)} starting${s.reloaded_credits ? `, ${n(s.reloaded_credits)} reloaded` : ""})`} />
             <Tile label="Used this month" value={n(s.used_this_month)} tone={s.month_pct >= s.warn_pct ? "warn" : undefined}
               sub={`${s.month_pct}% of the ${n(s.monthly_allowance)} monthly allowance`} />
-            <Tile label="Projected run-out" value={fmtDate(s.projected_run_out)} tone={s.on_track ? undefined : "warn"}
-              sub={`${s.on_track ? "On track" : "Earlier than planned"}: starting credits cover ${s.months_covered} months, to ${fmtDate(s.plan_end)}`} />
+            <Tile label="Projected run-out" value={projected(s.projected_run_out)} tone={s.on_track ? undefined : "warn"}
+              sub={`${s.on_track ? "On track" : "Earlier than planned"}: starting credits cover ${s.months_covered} months, to ${projected(s.plan_end)}`} />
             <Tile label="Reload pack" value={`${n(s.reload_pack_credits)} credits`} sub={<>for <Money minor={s.reload_price_minor} currency={s.currency} />, paid by JB Elite</>} />
           </div>
           <div className="grid gap-5 lg:grid-cols-2">

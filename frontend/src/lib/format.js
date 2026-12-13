@@ -38,7 +38,17 @@ export const fmtDate = (v) => {
   if (!v) return "";
   const dayOnly = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : new Intl.DateTimeFormat("en-US", { dateStyle: "medium", ...(dayOnly ? { timeZone: "UTC" } : {}) }).format(d);
+  if (Number.isNaN(d.getTime())) return String(v);
+  return dayOnly ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(d) : zoned({ dateStyle: "medium" }).format(d);
+};
+
+/** A timestamp's weekday, "Mon", in the company's zone. */
+export const fmtWeekday = (iso) => (iso ? zoned({ weekday: "short" }).format(new Date(iso)) : "");
+
+/** "Good morning" etc. by the hour in the company's zone (the welcome screen uses the same zone). */
+export const greeting = (d = new Date()) => {
+  const h = Number(zoned({ hour: "numeric", hourCycle: "h23" }).format(d)) % 24;
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 };
 
 export const timeAgo = (iso) => {

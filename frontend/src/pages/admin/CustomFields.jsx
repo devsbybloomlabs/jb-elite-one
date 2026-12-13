@@ -48,8 +48,8 @@ export default function CustomFields() {
         </div>
         {f.type === "multi" && <Input label="Choices (comma separated)" required placeholder="DHL, LBC, Own truck" value={f.options} onChange={set("options")} />}
         <div className="flex flex-wrap gap-5 text-sm text-white/80">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={f.print} onChange={set("print")} /> Show on printed documents</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={f.filterable} onChange={set("filterable")} /> Can be filtered on</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-jb" checked={f.print} onChange={set("print")} /> Show on printed documents</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-jb" checked={f.filterable} onChange={set("filterable")} /> Can be filtered on</label>
         </div>
         <Alert>{err}</Alert>
         <Button type="submit" busy={busy}>Add field</Button>

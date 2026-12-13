@@ -7,7 +7,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { API, api, errorText, getMediaToken } from "@/lib/api";
 import { ScrollLock } from "@/lib/scrollLock";
-import { fmtMoney, timeAgo } from "@/lib/format";
+import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { Status } from "@/components/biz";
 import { Button, Input } from "@/components/ui";
 import NativeSelect from "@/components/ui/NativeSelect";
@@ -25,7 +25,7 @@ function useWide() {
   return wide;
 }
 
-const day = (v) => (v ? new Date(v).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : null);
+const day = (v) => (v ? fmtDate(v) : null);
 
 /** SALES-36: the expected close date reads like every other date in the app ("Dec 15, 2026"), not the browser's
  *  mm/dd/yyyy. The native date picker still does the picking: it sits invisibly over the field and opens on tap. */
