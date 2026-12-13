@@ -64,20 +64,20 @@ IDs: SEC-B (backend security), SEC-C (client security), FLOW (user flows), UX (U
 - SEC-B-21 backdated `captured_at`: by design (P20); an earlier-day clock is not written and goes to HR review, late ones are flagged; no change
 - Not doing now: CSP (SEC-C-10) needs a staging pass; tokens in localStorage stay until CSP is in.
 
-## Phase E: user flows
+## Phase E: user flows (done 2026-12-13)
 
-- [ ] FLOW-1 CEO lands on /home, saved "first screen" views ignored at sign-in: CEO lands on Command Deck; a saved first view wins
-- [ ] FLOW-2 quote marked Lost / PO cancelled leaves its approval pending: `approvals.withdraw` and call it
-- [ ] FLOW-3 purchase request Approve shown to roles the step refuses: use the server's `can_decide`
-- [ ] FLOW-4 Day check unreachable for non-HR managers, listed in search for everyone
-- [ ] FLOW-5 task tick posts done blindly on tasks with requirements: open the task sheet instead
-- [ ] FLOW-6 submitted expense claim cannot be withdrawn
-- [ ] FLOW-7 no forgot-password; portal users cannot change their password; portal quote acceptance is a dead end
-- [ ] FLOW-9 service manager check differs UI vs backend
-- [ ] FLOW-10, FLOW-11 copied status lists (frontend and backend) replaced by the shared definitions
-- [ ] FLOW-12 roles `hr_manager`, `field_rep` used but never seeded
-- [ ] FLOW-16 Sign-off Desk fetches `/approvals/all` twice; FLOW-17 message reassign and duplicate check have no button
-- [ ] FLOW-18 search lists `/purchasing/lead-times`, which only redirects
+- [x] FLOW-1 CEO lands on /home, saved "first screen" views ignored at sign-in: CEO lands on Command Deck; a saved first view wins
+- [x] FLOW-2 quote marked Lost / PO cancelled leaves its approval pending: `approvals.withdraw` and call it
+- [x] FLOW-3 purchase request Approve shown to roles the step refuses: use the server's `can_decide`
+- [x] FLOW-4 Day check unreachable for non-HR managers, listed in search for everyone
+- [x] FLOW-5 task tick posts done blindly on tasks with requirements: open the task sheet instead
+- [x] FLOW-6 submitted expense claim cannot be withdrawn
+- [x] FLOW-7 forgot password for staff (`/forgot-password`, `/reset-password`) and portal (`/portal/forgot`); portal Password page; portal customers send their PO number on a sent quote (`POST /portal/quotes/{id}/po`), the rep records it prefilled
+- [x] FLOW-9 service manager check differs UI vs backend
+- [x] FLOW-10, FLOW-11 copied status lists replaced by the shared definitions (backend CLOSED_STAGES, AP_UNPAID, new PO_OPEN; open quotations via `?open=1`; frontend `isClosedStage` and one stage label set). Kept on purpose: work-order transition lists (they are transitions, not "open"), and the frontend mirrors of task/service statuses, which name their backend source
+- [x] FLOW-12 roles `hr_manager`, `field_rep` used but never seeded
+- [x] FLOW-16 Sign-off Desk fetches `/approvals/all` once; FLOW-17 messages can be handed to a colleague (the duplicate check on new deals was already wired through create)
+- [x] FLOW-18 search lists `/purchasing/lead-times`, which only redirects
 - FLOW-8 (manual milestone invoice UI), FLOW-13, FLOW-14, FLOW-15: noted, low; revisit with the client
 
 ## Phase F: UI consistency
