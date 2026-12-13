@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { Camera, ClipboardList, Search } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
-import { Input, PageHeader } from "@/components/ui";
+import { Alert, Input, PageHeader } from "@/components/ui";
 import Composer from "@/components/feed/Composer";
 import PhoneComposer from "@/components/feed/PhoneComposer";
 import { usePhone } from "@/components/feed/phone";
@@ -42,7 +42,7 @@ function Group({ title, items, onPick }) {
 export default function Templates() {
   const { user } = useAuth();
   const phone = usePhone();
-  const { data } = useApi("/activity/templates");
+  const { data, loading, error } = useApi("/activity/templates");
   const [q, setQ] = useState("");
   const [preset, setPreset] = useState(null);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -69,6 +69,8 @@ export default function Templates() {
         <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/50" />
         <Input aria-label="Search templates" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates" className="[&_input]:pl-9" />
       </div>
+      {error && <Alert>{error}</Alert>}
+      {loading && !data && <p className="text-[14px] text-white/50" role="status">Loading templates</p>}
       {data && !items.length && <p className="text-[14px] text-white/60">No templates yet. An administrator adds them in Control Room, Templates.</p>}
       <Group title="Recently used" items={recent} onPick={pick} />
       <Group title="For your role" items={mine} onPick={pick} />

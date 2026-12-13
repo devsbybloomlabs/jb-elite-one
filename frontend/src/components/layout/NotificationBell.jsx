@@ -15,12 +15,13 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const count = useUnread();
   const [items, setItems] = useState([]);
+  const [failed, setFailed] = useState(false);
   const nav = useNavigate();
   const refresh = refreshUnread;
 
   useEffect(() => {
     if (!open) return;
-    api.get("/notifications", { params: { limit: 8 } }).then((r) => setItems(r.data.items)).catch(() => {});
+    api.get("/notifications", { params: { limit: 8 } }).then((r) => { setItems(r.data.items); setFailed(false); }).catch(() => setFailed(true));
   }, [open]);
 
   const openItem = async (n) => {
@@ -53,7 +54,8 @@ export default function NotificationBell() {
           </button>
         </div>
         {/* P21 H2: Animated List: the latest alerts pop in, staggered, each time the menu opens */}
-        {items.length === 0 && <p className="px-4 py-8 text-center text-sm text-white/40">You're all caught up.</p>}
+        {failed && items.length === 0 && <p className="px-4 py-8 text-center text-sm text-white/60" role="alert">Couldn't load your notifications. Check your connection and open this again.</p>}
+        {!failed && items.length === 0 && <p className="px-4 py-8 text-center text-sm text-white/40">You're all caught up.</p>}
         {items.length > 0 && (
           <AnimatedList kind="list" aria-label="Latest notifications" maxHeight={384} items={items} getKey={(n) => n.id}
             className="gap-0"

@@ -263,7 +263,12 @@ function LocationPermission() {
 
 function PrivacyPermission() {
   const [notice, setNotice] = useState(null);
-  useEffect(() => { api.get("/hr/me/privacy").then((r) => setNotice(r.data)).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = () => { setFailed(false); api.get("/hr/me/privacy").then((r) => setNotice(r.data)).catch(() => setFailed(true)); };
+  useEffect(load, []);
+  if (failed) {
+    return <p className="text-sm text-white/65" role="alert">The privacy notice didn't load. <button type="button" onClick={load} className="font-semibold text-jb-soft hover:underline">Try again</button>. You'll also see it the first time you clock in.</p>;
+  }
   if (!notice) return null;
   const accept = async () => {
     try { await api.post("/hr/me/privacy/accept", { version: notice.version }); setNotice({ ...notice, accepted: true }); } catch (e) { toast.error(errorText(e)); }

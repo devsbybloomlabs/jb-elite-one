@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Button, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { CompanySelect, todayIso } from "./common";
 import { fmtDay } from "../dayText";
@@ -11,7 +11,7 @@ const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected
 const NEXT = { applied: "screening", screening: "interview", interview: "offer" };
 
 function Pipeline({ req, onChange, edit }) {
-  const { data, reload } = useApi("/hr/candidates", { requisition_id: req.id });
+  const { data, error: candErr, reload } = useApi("/hr/candidates", { requisition_id: req.id });
   const [run, busy] = useAction();
   const [dlg, setDlg] = useState(null);
   const refresh = () => { reload(); onChange(); };
@@ -26,6 +26,7 @@ function Pipeline({ req, onChange, edit }) {
   return (
     <Card title={`${req.position} · ${req.department}`} actions={edit && req.status === "open" && <Button variant="ghost" onClick={() => setDlg({ kind: "add" })}>Add candidate</Button>}>
       <div className="-mt-2 mb-3 flex flex-wrap items-center gap-x-1.5 text-xs text-white/50">{req.number} · {req.company_id} · {req.hired}/{req.headcount} hired <Status value={req.status === "filled" ? "completed" : req.status} />{req.reason ? ` · ${req.reason}` : ""}</div>
+      {candErr && <div className="mb-3"><Alert>{candErr}</Alert></div>}
       <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {STAGES.map((s) => (
           <div key={s} className="min-w-0 rounded-xl bg-white/[0.03] p-2">
@@ -72,13 +73,14 @@ function Pipeline({ req, onChange, edit }) {
 
 function Onboarding({ version }) {
   const { can } = useAuth();
-  const { data, reload } = useApi("/hr/onboarding", { status: "open", v: version });
+  const { data, error: obErr, reload } = useApi("/hr/onboarding", { status: "open", v: version });
   const [run] = useAction();
   const tick = async (o, i) => { if (await run(i.key, () => api.post(`/hr/onboarding/${o.id}/items/${i.key}`, { done: !i.done }))) reload(); };
   const items = data?.items || [];
   return (
     <Card title="Onboarding checklists">
-      {!items.length && <p className="text-sm text-white/50">No open checklists. Hiring a candidate starts one.</p>}
+      {obErr && <Alert>{obErr}</Alert>}
+      {data && !items.length && <p className="text-sm text-white/50">No open checklists. Hiring a candidate starts one.</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         {items.map((o) => {
           const done = o.items.filter((i) => i.done).length;
@@ -109,7 +111,7 @@ export default function Recruitment() {
   const { can } = useAuth();
   const [status, setStatus] = useState("open");
   const [version, setVersion] = useState(0);
-  const { data } = useApi("/hr/requisitions", { status, v: version });
+  const { data, loading, error } = useApi("/hr/requisitions", { status, v: version });
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
   const add = async () => {
@@ -122,6 +124,8 @@ export default function Recruitment() {
       <div className="mb-4"><Select label="Requisitions" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "open", label: "Open" }, { value: "filled", label: "Filled" }, { value: "all", label: "All" }]} /></div>
       <div className="space-y-5">
+        {error && <Alert>{error}</Alert>}
+        {loading && !data && <p className="text-sm text-white/50" role="status">Loading requisitions</p>}
         {(data?.items || []).map((r) => <Pipeline key={r.id + version} req={r} edit={can("hr", "edit")} onChange={() => setVersion((v) => v + 1)} />)}
         {data && !data.items.length && <p className="text-sm text-white/50">No requisitions.</p>}
         <Onboarding version={version} />

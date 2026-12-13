@@ -406,7 +406,7 @@ function Privacy() {
   const [notice, setNotice] = useState(null);
   const [loc, setLoc] = useState(null);
   useEffect(() => {
-    api.get("/hr/me/privacy").then((r) => setNotice(r.data)).catch(() => {});
+    api.get("/hr/me/privacy").then((r) => setNotice(r.data)).catch(() => setNotice({ failed: true }));
     api.get("/location/consent").then((r) => setLoc(r.data)).catch(() => {});
   }, []);
   const accept = async () => {
@@ -418,7 +418,8 @@ function Privacy() {
   if (!notice && !loc) return null;
   return (
     <Section title="Privacy and location" note="Your photo and location at clock-in are used only to confirm attendance. You can ask HR for a copy or a correction at any time.">
-      {notice && (
+      {notice?.failed && <p className="px-1 py-3 text-sm text-white/60" role="alert">The clock-in privacy notice didn't load. Reload the page to see it.</p>}
+      {notice && !notice.failed && (
         <Row icon={ShieldCheck} title="Clock-in privacy notice" value={notice.accepted ? "You accepted this notice" : "Waiting for your OK"} tone={notice.accepted ? "good" : "warn"}>
           <p className="text-sm leading-relaxed text-white/65">{notice.text}</p>
           {!notice.accepted && <div className="mt-3"><Button onClick={accept}>I have read it and accept</Button></div>}

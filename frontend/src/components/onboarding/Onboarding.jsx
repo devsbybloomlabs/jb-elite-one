@@ -20,6 +20,7 @@ import { useScrollLock } from "@/lib/scrollLock";
 import { useFocusTrap } from "@/lib/focusTrap";
 import { useTour } from "@/lib/tour";
 import { ChapterDay, ChapterPermissions, ChapterTour, ChapterWelcome, ChapterYours } from "./chapters";
+import { toast } from "sonner";
 
 export default function Onboarding({ initialStep = 1, replay = false, onClose }) {
   const { user, mergePrefs } = useAuth();
@@ -31,7 +32,10 @@ export default function Onboarding({ initialStep = 1, replay = false, onClose })
   const save = useCallback((patch, extra = {}) => {
     const ob = { ...(user?.prefs?.onboarding || {}), ...patch };
     mergePrefs({ onboarding: ob, ...extra });
-    return api.patch("/auth/me/prefs", { onboarding: patch, ...extra }).catch(() => {});
+    // a failed save keeps this session going (the client already moved on); say so, since it would ask again next time
+    return api.patch("/auth/me/prefs", { onboarding: patch, ...extra }).catch(() => {
+      toast.error("Couldn't save your progress. Getting started may show again next time you sign in.", { id: "onboarding-save" });
+    });
   }, [user, mergePrefs]);
 
   // the chapter it opened on counts as reached (a replay starts over at 1)
