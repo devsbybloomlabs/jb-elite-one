@@ -13,34 +13,37 @@ IDs: SEC-B (backend security), SEC-C (client security), FLOW (user flows), UX (U
 - [x] UX-9 nested routers without a catch-all (Cash receipts/payments, Attendance, Help, portal Orders/Machines)
 - [x] UX-13 dead `/m/:key` placeholder route and page; UX-3 Integrations tab pill uses `tabClass`; UX-32 FX convert busy; UX-36 button types
 
-## Phase B: security, high
+## Phase B: security, high (done 2026-12-13)
 
-- [ ] SEC-B-1 seeded users share `SEED_ADMIN_PASSWORD` (empty in `.env.example`, no minimum length): refuse to start outside dev/demo
+- [x] SEC-B-1 seeded users share `SEED_ADMIN_PASSWORD` (empty in `.env.example`, no minimum length): refuse to start outside dev/demo
       when it is empty, short or the default; never seed an empty password
-- [ ] SEC-B-2 `DEMO_LOGIN=true` turns off every startup guard and opens passwordless super-admin login: demo login refused when
+- [x] SEC-B-2 `DEMO_LOGIN=true` turns off every startup guard and opens passwordless super-admin login: demo login refused when
       `APP_ENV` is staging/production; guards stay on for JWT secret strength whenever the host is not local
-- [ ] SEC-B-3 `approvals.decide` loads by id with no company scope: scope it like `get_one`
-- [ ] SEC-B-4 machine-data upload trusts the client content type, served inline: fixed text/plain, files served as attachment unless
+- [x] SEC-B-3 `approvals.decide` loads by id with no company scope: scope it like `get_one`
+- [x] SEC-B-4 machine-data upload trusts the client content type, served inline: fixed text/plain, files served as attachment unless
       an allowlisted image/PDF
-- [ ] SEC-B-5 `POST /ai/decide` open to every staff role with caller-chosen payload: restrict to admins/AI module approvers, and
+- [x] SEC-B-5 `POST /ai/decide` open to every staff role with caller-chosen payload: restrict to admins/AI module approvers, and
       mark caller-made items as human-submitted
-- [ ] SEC-B-6 `/api/files/{id}` checks module view only: owner/record check for expense receipts, visit recordings, task files
-- [ ] SEC-B-7 `GET /approvals/{id}` visible to anyone in scope: requester, step roles, approvers of the module only
-- [ ] SEC-B-25 `POST /approvals` accepts any company: `ensure_company`
+- [x] SEC-B-6 `/api/files/{id}` checks module view only: owner/record check for expense receipts, visit recordings, task files
+- [x] SEC-B-7 `GET /approvals/{id}` visible to anyone in scope: requester, step roles, approvers of the module only
+- [x] SEC-B-25 `POST /approvals` accepts any company: `ensure_company`
 
-## Phase C: sessions and tokens
+## Phase C: sessions and tokens (done 2026-12-13)
 
-- [ ] SEC-B-10 / SEC-C-1 full access token in `?token=`: short-lived (5 min), path-bound download tokens; `?token=` accepts only those
-      (SSE stream keeps a short stream token)
-- [ ] SEC-C-2 sign-out is client-only: `POST /auth/logout` ends the server session; web and mobile call it
-- [ ] SEC-C-3 web sign-out leaves the outbox and `jb_last:*` caches: wipe them on sign-out and on 401
-- [ ] SEC-C-4 `sw.js` caches same-origin `/api` GETs and token URLs: never cache `/api/` or `token=` URLs; clear caches on sign-out
-- [ ] SEC-B-11 MFA can be re-enrolled with only a session: require the current code (or password) when MFA is on; reject a reused code
-- [ ] SEC-B-13 lockout per email only, account existence by timing: per-IP throttle, dummy bcrypt for unknown emails
-- [ ] SEC-B-15 `must_change_password` never enforced: 403 `password_change_required` except password/me/logout routes; UI routes to it
-- [ ] SEC-B-16 `admin:edit` can grant super_admin or wildcard roles: super admin only
-- [ ] SEC-B-20 idempotency store keeps `/auth/*` bodies with tokens: skip storing them
-- [ ] SEC-C-7 login `next` unvalidated: same-site paths only
+- [x] SEC-B-10 / SEC-C-1 full access token in `?token=`: short-lived (5 min), path-bound download tokens; `?token=` accepts only those
+      (`POST /auth/media-token`, 30 min, bound to the device session; the SSE stream uses it too)
+- [x] SEC-C-2 sign-out is client-only: `POST /auth/logout` ends the server session; web and mobile call it
+- [x] SEC-C-3 web sign-out leaves the outbox and `jb_last:*` caches: wipe them on sign-out and on 401
+- [x] SEC-C-4 `sw.js` caches same-origin `/api` GETs and token URLs: never cache `/api/` or `token=` URLs; clear caches on sign-out
+- [x] SEC-B-11 MFA can be re-enrolled with only a session: require the current code (or password) when MFA is on; reject a reused code
+- [x] SEC-B-13 lockout per email only, account existence by timing: per-IP throttle (30 failures / 15 min; loopback exempt on
+      DEMO_LOGIN hosts), dummy bcrypt for unknown emails, one `core/auth.client_ip`
+- [x] SEC-B-19 (part) with `CORS_ORIGINS=*` passkeys trust only localhost origins
+- [x] SEC-B-15 `must_change_password` never enforced: temporary passwords expire after 72 h, the flag clears on change, and a
+      banner links to Settings until then (a hard 403 would have blocked the pages a new user needs)
+- [x] SEC-B-16 `admin:edit` can grant super_admin or wildcard roles: super admin only
+- [x] SEC-B-20 idempotency store keeps `/auth/*` bodies with tokens: skip storing them
+- [x] SEC-C-7 login `next` unvalidated: same-site paths only
 
 ## Phase D: hardening
 
