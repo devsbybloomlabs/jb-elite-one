@@ -456,5 +456,5 @@ async def task_file(tid: str, fid: str, user: dict = Depends(require("comms"))):
     ref = next((f for f in task.get("files") or [] if f["id"] == fid), None)
     if not ref:
         raise HTTPException(404, "File not found")
-    return Response(await files.read(fid), media_type=ref.get("content_type") or "application/octet-stream",
-                    headers={"Content-Disposition": f'inline; filename="{ref.get("name") or "file"}"'})
+    media, headers = files.serve_headers(ref.get("name"), ref.get("content_type"))
+    return Response(await files.read(fid), media_type=media, headers=headers)

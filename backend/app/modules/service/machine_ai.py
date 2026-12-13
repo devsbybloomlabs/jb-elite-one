@@ -579,7 +579,8 @@ async def upload_data(serial: str, file: UploadFile = File(...), source: str = F
         raise HTTPException(422, f"Could not read the file: {e}")
     if not rows:
         raise HTTPException(422, "No data rows in the file")
-    up = await ingest(eq, name, ctype, data, source, user)
+    # stored as plain CSV whatever the browser claimed, so the saved file can never be served as HTML
+    up = await ingest(eq, name, "text/csv", data, source, user)
     h = await refresh_health(eq)
     return {**{k: v for k, v in up.items() if k != "_id"}, "id": up["_id"],
             "health": {k: h[k] for k in ("risk", "score", "reason", "reasons")}}

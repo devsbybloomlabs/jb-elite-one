@@ -271,8 +271,8 @@ async def attachment(pid: str, fid: str, user: dict = Depends(current_user)):
     ref = next((a for a in d.get("attachments") or [] if a["id"] == fid), None)
     if not ref:
         raise HTTPException(404, "File not found")
-    return Response(await files.read(fid), media_type=ref.get("content_type") or "application/octet-stream",
-                    headers={"Content-Disposition": f'inline; filename="{ref.get("name") or "file"}"'})
+    media, headers = files.serve_headers(ref.get("name"), ref.get("content_type"))
+    return Response(await files.read(fid), media_type=media, headers=headers)
 
 
 class CommentIn(BaseModel):
@@ -592,8 +592,8 @@ async def avatar(uid: str, user: dict = Depends(current_user)):
     head, _, data = photo.partition(",")
     if not head.startswith("data:image/") or not data:
         raise HTTPException(404, "No photo")
-    media = head[5:].split(";")[0]
-    if media == "image/svg+xml":  # never serve scripts from an upload
+    media = head[5:].split(";")[0].strip().lower()
+    if media not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:  # never serve scripts (SVG) from an upload
         raise HTTPException(404, "No photo")
     try:
         raw = base64.b64decode(data)

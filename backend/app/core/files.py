@@ -19,6 +19,20 @@ ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/he
 AUDIO = {"audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/wav", "audio/x-wav",
          "audio/aac", "video/webm"}  # MediaRecorder in Chrome reports audio/webm (sometimes video/webm)
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
+# Shown in the browser; anything else downloads, so an uploaded file can never run as a page on the app's origin.
+INLINE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "application/pdf"}
+
+
+def serve_headers(name: str | None, content_type: str | None) -> tuple[str, dict]:
+    """(media type, headers) for sending a stored upload: escaped filename, inline only for images, PDFs and audio,
+    and a sandbox CSP on everything but PDFs (Chrome's PDF viewer will not open inside a sandboxed document)."""
+    from urllib.parse import quote
+    ctype = (content_type or "application/octet-stream").split(";")[0].strip().lower()
+    inline = ctype in INLINE_TYPES or ctype.startswith("audio/") or ctype == "video/webm"
+    headers = {"Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name or 'file')}"}
+    if ctype != "application/pdf":
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    return (ctype if inline else "application/octet-stream"), headers
 
 # first bytes of each image type, so a renamed file can't pass as a photo
 MAGIC = {"image/png": (b"\x89PNG\r\n\x1a\n",), "image/jpeg": (b"\xff\xd8\xff",), "image/webp": (b"RIFF",),

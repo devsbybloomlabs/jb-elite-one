@@ -55,3 +55,23 @@ def test_sec_b25_request_for_another_company_refused():
     r = requests.post(f"{BASE}/approvals", headers=headers_for("qa@jbelite.demo"),
                       json={"doc_type": "expense", "title": "x", "amount_minor": 100, "company_id": "JBE-TH"})
     assert r.status_code == 403
+
+
+# --- files (SEC-B-4, SEC-B-6, SEC-B-18) ---
+def test_sec_b4_uploads_never_serve_as_html():
+    from app.core.files import serve_headers
+    media, hdr = serve_headers('x"; evil=1.html', "text/html")
+    assert media == "application/octet-stream" and hdr["Content-Disposition"].startswith("attachment;")
+    assert '"' not in hdr["Content-Disposition"] and "sandbox" in hdr["Content-Security-Policy"]
+    media, hdr = serve_headers("r.png", "image/png")
+    assert media == "image/png" and hdr["Content-Disposition"].startswith("inline;")
+
+
+def test_sec_b6_colleague_cannot_open_someone_elses_receipt():
+    from test_expenses import scan
+    r = scan("qa", "P24 private receipt")
+    fid = (r.get("file") or r.get("receipt", {}).get("file") or {}).get("id")
+    assert fid, r
+    assert requests.get(f"{BASE}/files/{fid}", headers=headers_for("qa@jbelite.demo")).status_code == 200
+    assert requests.get(f"{BASE}/files/{fid}", headers=headers_for("rep.ph@jbelite.demo")).status_code == 403
+    assert requests.get(f"{BASE}/files/{fid}", headers=headers_for("finance@jbelite.demo")).status_code == 200
