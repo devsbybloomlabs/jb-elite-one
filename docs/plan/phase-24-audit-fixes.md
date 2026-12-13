@@ -1,0 +1,90 @@
+# P24: Audit fixes (security, flows, UI/UX)
+
+Started 2026-12-13. Four read-only audits (backend security, client security, user flows, UI/UX) found the issues below.
+IDs: SEC-B (backend security), SEC-C (client security), FLOW (user flows), UX (UI/UX). Tick each item as it lands.
+
+## Phase A: UI quick wins (done 2026-12-13)
+
+- [x] UX-28 portal sign-out on any `/portal/me` failure: only 401/403 drops the session; other errors show "Try again"
+- [x] UX-10 unknown portal path showed the home page silently: now a portal not-found page
+- [x] UX-1, UX-2, UX-29, UX-30, UX-31 native `window.prompt/confirm` and unconfirmed deletes (EWT entry, commission adjustment,
+      geofence, saved view, task file, JB AI chat with no error handling, custom field, web push keys, devices, sessions):
+      `useConfirm` (hold for irreversible), BIR reopen reason is a dialog, phone composer asks inline
+- [x] UX-9 nested routers without a catch-all (Cash receipts/payments, Attendance, Help, portal Orders/Machines)
+- [x] UX-13 dead `/m/:key` placeholder route and page; UX-3 Integrations tab pill uses `tabClass`; UX-32 FX convert busy; UX-36 button types
+
+## Phase B: security, high
+
+- [ ] SEC-B-1 seeded users share `SEED_ADMIN_PASSWORD` (empty in `.env.example`, no minimum length): refuse to start outside dev/demo
+      when it is empty, short or the default; never seed an empty password
+- [ ] SEC-B-2 `DEMO_LOGIN=true` turns off every startup guard and opens passwordless super-admin login: demo login refused when
+      `APP_ENV` is staging/production; guards stay on for JWT secret strength whenever the host is not local
+- [ ] SEC-B-3 `approvals.decide` loads by id with no company scope: scope it like `get_one`
+- [ ] SEC-B-4 machine-data upload trusts the client content type, served inline: fixed text/plain, files served as attachment unless
+      an allowlisted image/PDF
+- [ ] SEC-B-5 `POST /ai/decide` open to every staff role with caller-chosen payload: restrict to admins/AI module approvers, and
+      mark caller-made items as human-submitted
+- [ ] SEC-B-6 `/api/files/{id}` checks module view only: owner/record check for expense receipts, visit recordings, task files
+- [ ] SEC-B-7 `GET /approvals/{id}` visible to anyone in scope: requester, step roles, approvers of the module only
+- [ ] SEC-B-25 `POST /approvals` accepts any company: `ensure_company`
+
+## Phase C: sessions and tokens
+
+- [ ] SEC-B-10 / SEC-C-1 full access token in `?token=`: short-lived (5 min), path-bound download tokens; `?token=` accepts only those
+      (SSE stream keeps a short stream token)
+- [ ] SEC-C-2 sign-out is client-only: `POST /auth/logout` ends the server session; web and mobile call it
+- [ ] SEC-C-3 web sign-out leaves the outbox and `jb_last:*` caches: wipe them on sign-out and on 401
+- [ ] SEC-C-4 `sw.js` caches same-origin `/api` GETs and token URLs: never cache `/api/` or `token=` URLs; clear caches on sign-out
+- [ ] SEC-B-11 MFA can be re-enrolled with only a session: require the current code (or password) when MFA is on; reject a reused code
+- [ ] SEC-B-13 lockout per email only, account existence by timing: per-IP throttle, dummy bcrypt for unknown emails
+- [ ] SEC-B-15 `must_change_password` never enforced: 403 `password_change_required` except password/me/logout routes; UI routes to it
+- [ ] SEC-B-16 `admin:edit` can grant super_admin or wildcard roles: super admin only
+- [ ] SEC-B-20 idempotency store keeps `/auth/*` bodies with tokens: skip storing them
+- [ ] SEC-C-7 login `next` unvalidated: same-site paths only
+
+## Phase D: hardening
+
+- [ ] SEC-B-8 JB AI DENY gaps (accounting money routes, lock date, credit/debit notes, depreciation, BIR file, accept-variance, PO
+      cancel, expense verify, employee writes)
+- [ ] SEC-B-9 web push endpoint any https URL (SSRF): allow only known push-service hosts
+- [ ] SEC-B-12 uploads read whole body before size check: bounded read helper
+- [ ] SEC-B-17 unescaped `$regex` in admin audit and user search
+- [ ] SEC-B-18 avatar SVG check case-sensitive; unescaped filenames in Content-Disposition
+- [ ] SEC-B-19 startup checks ignore `CORS_ORIGINS=*`, `MFA_ENFORCE`, `FIELD_ENCRYPTION_KEY` outside dev
+- [ ] SEC-B-22 Teams `clientState` constant-time compare and body type checks
+- [ ] SEC-B-23 `/meta/companies` unscoped
+- [ ] SEC-B-24 admin-set URLs fetched with redirects to private ranges
+- [ ] SEC-C-5 / SEC-B-14 public inquiry ack goes to any address with attacker text: ack carries no caller text; global hourly cap
+      (CAPTCHA is a client decision, logged in CLIENT-BLOCKERS)
+- [ ] SEC-C-9 market feed URLs rendered as links without a scheme check
+- [ ] SEC-C-12 push token re-registration moves the token silently (low; leave, noted)
+- [ ] SEC-B-21 backdated `captured_at` (accepted with HR flag by design; cap the age for attendance)
+- Not doing now: CSP (SEC-C-10) needs a staging pass; tokens in localStorage stay until CSP is in.
+
+## Phase E: user flows
+
+- [ ] FLOW-1 CEO lands on /home, saved "first screen" views ignored at sign-in: CEO lands on Command Deck; a saved first view wins
+- [ ] FLOW-2 quote marked Lost / PO cancelled leaves its approval pending: `approvals.withdraw` and call it
+- [ ] FLOW-3 purchase request Approve shown to roles the step refuses: use the server's `can_decide`
+- [ ] FLOW-4 Day check unreachable for non-HR managers, listed in search for everyone
+- [ ] FLOW-5 task tick posts done blindly on tasks with requirements: open the task sheet instead
+- [ ] FLOW-6 submitted expense claim cannot be withdrawn
+- [ ] FLOW-7 no forgot-password; portal users cannot change their password; portal quote acceptance is a dead end
+- [ ] FLOW-9 service manager check differs UI vs backend
+- [ ] FLOW-10, FLOW-11 copied status lists (frontend and backend) replaced by the shared definitions
+- [ ] FLOW-12 roles `hr_manager`, `field_rep` used but never seeded
+- [ ] FLOW-16 Sign-off Desk fetches `/approvals/all` twice; FLOW-17 message reassign and duplicate check have no button
+- [ ] FLOW-18 search lists `/purchasing/lead-times`, which only redirects
+- FLOW-8 (manual milestone invoice UI), FLOW-13, FLOW-14, FLOW-15: noted, low; revisit with the client
+
+## Phase F: UI consistency
+
+- [ ] UX-33, UX-34, UX-35 pages with no loading/error state and swallowed errors (privacy notice load blocks clock-in silently)
+- [ ] UX-17, UX-18 dates follow the browser zone and mixed locales: one formatter in company `TIMEZONE`
+- [ ] UX-19 money formatted by hand: `fmtMoney`
+- [ ] UX-26 plain module names in visible copy where brand names are the rule
+- [ ] UX-4, UX-5 hex accent checkboxes, `bg-white` surfaces
+- [ ] UX-11, UX-12 unlabelled inputs
+- [ ] UX-15 unused `openMyDay`/`openAccount` aliases
+- Later, larger refactors: UX-14 CeoView rename, UX-16 Composer/PhoneComposer duplication, UX-20 portal ui duplicates,
+  UX-21 to UX-24 duplicate Avatar/Empty/status maps, UX-25 Moved alias sunset

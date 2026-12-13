@@ -28,6 +28,7 @@ Legend: `[ ]` todo · `[x]` done · ⛔ = can be built now, but finishing it nee
 | [P21 Role-first screens](P21-role-first-screens.md) | Dec 10 | Each role lands on its own day screen; lead studio; Command Deck slides; People Hub overview; effects, arrival and polish | 0 new (client review) |
 | [P22 Find in feed, Confirm it's you to clock](phase-22-find-and-confirm.md) | Dec 10 | Type "anything about /Customer from %last week" to filter Home; clocking in and out needs a passkey or the password | 0 new (client request) |
 | [P23 The SOP day (JBE-ADM-008)](phase-23-sop-day.md) | Dec 12 | The app follows JB Elite's Squadzip process: itinerary, clock in with a stamped selfie, tasks with requirements, templates, pipeline updates, stories with ziptags, end-of-day check and clock-out selfie; managers' Day check | 0 new (client SOP) |
+| [P24 Audit fixes](phase-24-audit-fixes.md) | Dec 13 | Security, user-flow and UI/UX audit findings fixed in phases: confirms and portal session, high-severity security, sessions and tokens, hardening, flows, UI consistency | 0 new (hardening) |
 | [P11 Familiar UI (Squadzip reference)](phase-11-familiar-ui.md) | Dec 7–18 | Staff land on a Squadzip-style Home and feed (clock-in, itinerary, stories, ziptags, reports) on web and mobile | 0 new (delivers SAL/HR/KPI/MOB IDs in familiar form) |
 | [P12 Manager.io-style Accounting](phase-12-manager-accounting.md) | Dec 8– | Accountants work in an `/accounting` area that copies Manager.io's tabs, Summary, documents and reports | 0 new (FIN-02/04/05/06 in familiar form) |
 
