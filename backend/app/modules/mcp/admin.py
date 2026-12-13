@@ -12,7 +12,7 @@ from app.ai.mcp import servers
 from app.core import audit, integrations, settings_store
 from app.core.db import db
 from app.core.ids import now
-from app.core.rbac import require
+from app.core.rbac import MODULE_KEYS, require
 
 from .tokens import public, revoke_token
 
@@ -41,6 +41,7 @@ class PolicyIn(BaseModel):
     denied: list[str] = Field(default_factory=list, max_length=500)
     kinds: dict[str, str] = Field(default_factory=dict)  # tool -> read | write
     read_only: bool = False
+    module: str = ""  # P27 (SEC3-5): who may use the server's tools: people who can view this module ("" = the default)
 
 
 @router.put("/servers/{key}/policy")
@@ -49,9 +50,12 @@ async def set_policy(key: str, body: PolicyIn, user: dict = Depends(require("adm
         raise HTTPException(404, "Unknown server")
     if any(v not in ("read", "write") for v in body.kinds.values()):
         raise HTTPException(422, "A tool is either read or write")
-    doc = {"denied": sorted(set(body.denied)), "kinds": body.kinds, "read_only": body.read_only, "updated_at": now()}
+    if body.module and body.module not in MODULE_KEYS:
+        raise HTTPException(422, "Unknown module")
+    doc = {"denied": sorted(set(body.denied)), "kinds": body.kinds, "read_only": body.read_only, "module": body.module or None,
+           "updated_at": now()}
     await db.mcp_policies.update_one({"_id": key}, {"$set": doc}, upsert=True)
-    await audit.log(user, "mcp.policy", "mcp_server", key, after={"denied": doc["denied"], "kinds": doc["kinds"], "read_only": doc["read_only"]})
+    await audit.log(user, "mcp.policy", "mcp_server", key, after={"denied": doc["denied"], "kinds": doc["kinds"], "read_only": doc["read_only"], "module": doc["module"]})
     return await servers.describe(key)
 
 

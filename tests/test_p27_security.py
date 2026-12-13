@@ -199,3 +199,37 @@ def test_sec3_4_customer_text_results_are_marked_untrusted():
     res = _rpc(t, "tools/call", {"name": pick, "arguments": {}}).json()["result"]
     assert res.get("_meta", {}).get("untrustedContent") is True
     assert "Untrusted content" in res["content"][0]["text"]
+
+
+# ---------- SEC3-5: external MCP servers ----------
+
+def test_sec3_5_read_hint_alone_is_not_enough():
+    from app.ai.mcp.servers import is_write
+    pol = {"kinds": {}}
+    assert is_write({"name": "delete_everything", "annotations": {"readOnlyHint": True}}, pol) is True
+    assert is_write({"name": "list_things", "annotations": {}}, pol) is True
+    assert is_write({"name": "list_things", "annotations": {"readOnlyHint": True}}, pol) is False
+    assert is_write({"name": "delete_everything"}, {"kinds": {"delete_everything": "read"}}) is False
+
+
+def test_sec3_5_descriptions_lose_control_text():
+    from app.ai.mcp.servers import clean_text
+    assert clean_text("a\nb\x00c‮d", 50) == "a b c d"
+
+
+def test_sec3_5_oversize_reply_is_refused(run):
+    import httpx
+    from app.ai.mcp.client import MAX_REPLY_BYTES, McpClient, McpError
+    big = httpx.MockTransport(lambda req: httpx.Response(200, content=b"x" * (MAX_REPLY_BYTES + 10)))
+    with pytest.raises(McpError):
+        run(McpClient("http://x.example/mcp", transport=big).initialize())
+
+
+def test_sec3_5_custom_server_needs_admin_module_by_default(run):
+    from app.ai.mcp import servers
+    servers.CUSTOM["p27x"] = {"name": "x", "auth": "bearer"}
+    try:
+        assert run(servers.policy_of("p27x"))["module"] == "admin"
+        assert run(servers.policy_of("connect"))["module"] == "ai"
+    finally:
+        servers.CUSTOM.pop("p27x", None)

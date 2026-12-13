@@ -4,12 +4,15 @@ Each operation opens its own short session (initialize, notifications/initialize
 between requests. Replies come back as plain JSON or as a server-sent-event stream; both are read. A `transport`
 (httpx transport) can be passed so the mock server and tests need no network."""
 
+import asyncio
 import json
 from typing import Any
 
 import httpx
 
 PROTOCOL = "2025-06-18"
+MAX_REPLY_BYTES = 1_000_000  # P27 (SEC3-5): a server cannot make us hold an unbounded reply in memory
+MAX_REPLY_SECONDS = 30  # ... or keep a stream open forever
 CLIENT_INFO = {"name": "jb-elite-one", "version": "1.0"}
 
 
@@ -58,9 +61,11 @@ class McpClient:
             self._id += 1
             msg["id"] = self._id
         try:
-            r = await http.post(self.url, json=msg, headers=self._headers())
+            r = await asyncio.wait_for(self._read(http, msg), MAX_REPLY_SECONDS)
         except httpx.HTTPError as e:
             raise McpError(f"Could not reach the server: {type(e).__name__}") from e
+        except asyncio.TimeoutError:
+            raise McpError("The server took too long to answer") from None
         if r.status_code in (401, 403):
             raise McpError(f"The server refused the key ({r.status_code}). Check the key and its permissions.")
         if r.status_code >= 400:
@@ -86,6 +91,17 @@ class McpClient:
             e = body["error"]
             raise McpError(f"{e.get('message') or 'Error'} ({e.get('code')})")
         return body.get("result")
+
+    async def _read(self, http: httpx.AsyncClient, msg: dict) -> httpx.Response:
+        """POST and read the reply with a size cap (the body is dropped when it is over)."""
+        async with http.stream("POST", self.url, json=msg, headers=self._headers()) as r:
+            buf = bytearray()
+            async for chunk in r.aiter_bytes():
+                buf += chunk
+                if len(buf) > MAX_REPLY_BYTES:
+                    raise McpError("The server's reply was too large")
+        keep = {k: v for k, v in r.headers.items() if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")}
+        return httpx.Response(r.status_code, headers=keep, content=bytes(buf))
 
     async def _open(self, http: httpx.AsyncClient) -> None:
         res = await self._send(http, "initialize", {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT_INFO})

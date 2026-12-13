@@ -154,17 +154,25 @@ async def discover(key: str, *, force: bool = False) -> dict:
 
 async def policy_of(key: str) -> dict:
     p = await db.mcp_policies.find_one({"_id": key}) or {}
-    return {"denied": p.get("denied") or [], "kinds": p.get("kinds") or {}, "read_only": bool(p.get("read_only"))}
+    return {"denied": p.get("denied") or [], "kinds": p.get("kinds") or {}, "read_only": bool(p.get("read_only")),
+            # P27 (SEC3-5): the module a person must be allowed to view to use this server's tools. Its one shared key
+            # is not theirs, so JB AI access alone is not enough: custom servers default to admin
+            "module": p.get("module") or ("admin" if key in CUSTOM else "ai")}
 
 
 def is_write(tool: dict, policy: dict) -> bool:
+    """P27 (SEC3-5): a server's own `readOnlyHint` is never enough. A tool is a read only when an admin marked it read,
+    or its name reads like a lookup AND the server says it is read-only. Everything else asks for confirmation."""
     forced = policy["kinds"].get(tool["name"])
     if forced in ("read", "write"):
         return forced == "write"
     hint = (tool.get("annotations") or {}).get("readOnlyHint")
-    if hint is not None:
-        return not hint
-    return not READ_NAME.search(tool["name"])
+    return not (hint is True and READ_NAME.search(tool["name"]))
+
+
+def clean_text(v: str, n: int) -> str:
+    """Server-written text that reaches the model: no control characters or line breaks, capped."""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", str(v or "")).split())[:n]
 
 
 def _safe(name: str) -> str:
@@ -175,7 +183,7 @@ async def describe(key: str, *, force: bool = False) -> dict:
     """Everything the admin screen shows for a server: its tools with their effective kind, and what the policy says."""
     found = await discover(key, force=force)
     policy = await policy_of(key)
-    rows = [{"name": t["name"], "description": (t.get("description") or "")[:240], "write": is_write(t, policy),
+    rows = [{"name": t["name"], "description": clean_text(t.get("description"), 240), "write": is_write(t, policy),
              "forced": policy["kinds"].get(t["name"]), "denied": t["name"] in policy["denied"]} for t in found["tools"]]
     return {"key": key, "mode": mode_of(key), "ok": found["ok"], "error": found["error"], "tools": rows, "policy": policy}
 
@@ -201,8 +209,8 @@ async def tools_for() -> list:
             if len(name) > 60:
                 name = name[:60]
             schema = t.get("inputSchema") if isinstance(t.get("inputSchema"), dict) else {"type": "object", "properties": {}}
-            desc = (t.get("description") or t["name"]).strip().split("\n")[0][:260]
-            out.append(Tool(name=name, method="MCP", path=f"/connected/{key}/{t['name']}", module=key, requires=[("ai", "view")],
+            desc = clean_text((t.get("description") or t["name"]).strip().split("\n")[0], 260)
+            out.append(Tool(name=name, method="MCP", path=f"/connected/{key}/{t['name']}", module=key, requires=[("ai", "view"), (policy["module"], "view")],
                             description=f"{desc} ({spec['name']})", input_schema=schema, write=write,
                             mcp={"server": key, "tool": t["name"], "label": spec["name"]}))
     return out
