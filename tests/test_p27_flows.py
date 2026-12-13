@@ -266,3 +266,13 @@ def test_flow3_19_old_dead_tokens_are_hidden_and_expiry_is_warned_once(run):
         assert not MONGO.mcp_tokens.find_one({"_id": "mtk-flow3-old"}).get("expiry_warned_at")
     finally:
         MONGO.mcp_tokens.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})
+
+
+def test_flow3_r3_microsoft_credentials_are_entered_once_and_connect_has_one_card():
+    items = {i["key"]: i for i in ok(requests.get(f"{BASE}/admin/integrations", headers=h("admin")))["items"]}
+    mail = {f["name"] for f in items["m365_mail"]["fields"]}
+    assert {"GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET"} <= mail
+    for k in ("m365_sso", "m365_calendar", "m365_sharepoint", "m365_teams_app", "m365_teams"):
+        names = {f["name"] for f in items[k]["fields"]}
+        assert not names & {"GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET"}, k
+    assert "bloom_connect" not in items and "CONNECT_EMBED_URL" in {f["name"] for f in items["bloom_connect_api"]["fields"]}

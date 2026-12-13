@@ -19,7 +19,7 @@ def get_all(admin):
 def test_p14d_list_covers_every_adapter(admin):
     data = get_all(admin)
     keys = {i["key"] for i in data["items"]}
-    for k in ("m365_mail", "m365_teams", "bloom_connect", "bloom_engage", "push", "banks", "couriers", "payroll_tools",
+    for k in ("m365_mail", "m365_teams", "bloom_connect_api", "bloom_engage", "push", "banks", "couriers", "payroll_tools",
               "market", "machine_exports", "fx", "maps", "transcription", "mongodb", "email_outbox", "ai_mock",
               "ai_anthropic"):
         assert k in keys, k
@@ -43,7 +43,7 @@ def test_p14d_never_leaks_config_values(admin):
 
 def test_p14d_mock_checks_are_green_and_labelled_mock(admin):
     for key in ("mongodb", "banks", "couriers", "payroll_tools", "market", "machine_exports", "transcription", "ai_mock",
-                "m365_mail", "bloom_connect"):
+                "m365_mail", "bloom_connect_api"):
         r = requests.post(f"{URL}/{key}/test", headers=admin, timeout=60)
         assert r.status_code == 200, r.text
         res = r.json()["result"]
@@ -78,7 +78,7 @@ def test_p14d_needs_admin_role():
 
 def test_p14d_inbound_counters_present(admin):
     items = {i["key"]: i for i in get_all(admin)["items"]}
-    assert "count_24h" in items["bloom_connect"]["inbound"]
+    assert "count_24h" in items["bloom_connect_api"]["inbound"]
     assert "count_24h" in items["m365_teams"]["inbound"]
 
 

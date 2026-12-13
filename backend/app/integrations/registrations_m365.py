@@ -35,7 +35,7 @@ async def _check_sso():
 
 register("m365_sso", "Sign in with Microsoft", "Microsoft", mode_fn=_m365_mode, check=_check_sso, icon="key",
          optional=True,
-         fields=_graph_fields([
+         fields=_graph_fields(shared=True, extra=[
              field("M365_SSO_ENABLED", "Show the button", choices=["off", "on"], default="off", optional=True,
                    help="The login page shows Sign in with Microsoft only when this is on and the IDs are saved."),
              field("M365_SSO_REDIRECT_URI", "Redirect URI (only if different)", optional=True,
@@ -75,7 +75,7 @@ async def _check_calendar():
 
 register("m365_calendar", "Outlook calendar", "Microsoft", mode_fn=_m365_mode, check=_check_calendar, icon="calendar",
          optional=True,
-         fields=_graph_fields([field("OUTLOOK_SYNC_ENABLED", "Calendar sync", choices=["off", "on"], default="off", optional=True,
+         fields=_graph_fields(shared=True, extra=[field("OUTLOOK_SYNC_ENABLED", "Calendar sync", choices=["off", "on"], default="off", optional=True,
                                      help="People then choose for themselves in Account > Settings whether their plan goes to Outlook.")]),
          blurb="Itinerary entries and planned Fieldwork visits appear in each person's Outlook calendar, and follow changes.",
          docs="Application permission Calendars.ReadWrite (admin consent). Each person opts in. A delegated permission "
@@ -107,7 +107,7 @@ def _sp_mode() -> str:
 
 register("m365_sharepoint", "SharePoint files", "Microsoft", mode_fn=_sp_mode, check=_check_sharepoint, icon="folder",
          optional=True,
-         fields=_graph_fields([
+         fields=_graph_fields(shared=True, extra=[
              field("SHAREPOINT_ENABLED", "Save to SharePoint action", choices=["off", "on"], default="off", optional=True,
                    help="Shows Save to SharePoint on quotations and files. Uses the site below."),
              field("FILES_BACKEND", "Store uploaded files in", choices=["gridfs", "sharepoint"], default="gridfs", optional=True,
@@ -158,7 +158,7 @@ async def _teams_inbound():
 
 register("m365_teams_app", "Teams app and bot", "Microsoft", mode_fn=_m365_mode, check=_check_teams_app, icon="message",
          optional=True, inbound=_teams_inbound,
-         fields=_graph_fields([
+         fields=_graph_fields(shared=True, extra=[
              field("TEAMS_APP_HOST", "App host (no https://)", optional=True, placeholder="one.yourcompany.com",
                    help="The public address of JB Elite One. Used in the Teams package and for tab sign-in. Empty uses the saved base URL."),
              field("TEAMS_BOT_ID", "Bot application (client) ID", optional=True,

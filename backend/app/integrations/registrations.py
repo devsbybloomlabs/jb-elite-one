@@ -67,7 +67,12 @@ ENTRA = _link("Entra app registrations", "https://entra.microsoft.com/#view/Micr
 GRAPH_PERMS = _link("Graph permissions reference", "https://learn.microsoft.com/en-us/graph/permissions-reference")
 
 
-def _graph_fields(extra: list[dict]) -> list[dict]:
+def _graph_fields(extra: list[dict], shared: bool = False) -> list[dict]:
+    """The Microsoft 365 settings. `shared=True` (every Microsoft card after the mail card, P27 FLOW3-R3) leaves out the tenant,
+    client and secret (and the mode): they are entered once on the Microsoft 365 mail card and every card reads the same
+    saved names, so no setting is renamed."""
+    if shared:
+        return list(extra)
     return [
         field("M365_MODE", "Mode", choices=["mock", "graph"], default="mock", optional=True,
               help="Mock keeps mail and Teams inside the app for demos. Graph talks to your Microsoft 365 tenant."),
@@ -100,7 +105,7 @@ register("m365_mail", "Microsoft 365 mail", "Microsoft", mode_fn=_m365_mode, che
                 _link("Limit app access to one mailbox", "https://learn.microsoft.com/en-us/graph/auth-limit-mailbox-access")])
 
 register("m365_teams", "Microsoft Teams", "Microsoft", mode_fn=_m365_mode, check=_check_teams, icon="message",
-         fields=_graph_fields([
+         fields=_graph_fields(shared=True, extra=[
              field("GRAPH_SUPPORT_USER", "Support account", placeholder="support@yourcompany.com",
                    help="The Teams account clients message. Replies post as this account once the reply route is chosen."),
              field("TEAMS_CLIENT_STATE", "Webhook secret (clientState)", secret=True, generate=True,
@@ -151,11 +156,11 @@ def _bloom_fields(embed_name: str, embed_label: str, embed_default: str) -> list
     ]
 
 
+# P27 (FLOW3-R3): Bloom Connect has one card (messaging API below), which also holds the Connect page's embed address;
+# the separate "Bloom Connect (page)" card went because it was fed by the same Bloom settings as Engage.
 for _k, _n, _blurb, _embed in (
-        ("bloom_connect", "Bloom Connect (page)", "The Connect page inside Sales: its embed address. The messaging API is the next card.",
-         ("CONNECT_EMBED_URL", "Connect embed address", "https://app.connect.bybloomlabs.com")),
         ("bloom_engage", "Bloom Engage", "Outbound campaigns and LinkedIn messaging, embedded in the app.",
-         ("ENGAGE_EMBED_URL", "Engage embed address", "https://app.engage.bybloomlabs.com"))):
+         ("ENGAGE_EMBED_URL", "Engage embed address", "https://app.engage.bybloomlabs.com")),):
     register(_k, _n, "Messaging", mode_fn=_bloom_mode, check=_check_bloom, icon="megaphone", blurb=_blurb,
              fields=_bloom_fields(*_embed),
              inbound=lambda: _inbound("bloom_events", "received_at", "Bloom webhook"),
@@ -191,9 +196,9 @@ def _connect_mode() -> str:
 define("BLOOM_CONNECT_WEBHOOK_ID")  # kept by Register webhook, not edited by hand
 define("BLOOM_CONNECT_WEBHOOK_URL", kind="url")
 
-register("bloom_connect_api", "Bloom Connect messaging API", "Messaging", mode_fn=_connect_mode, check=_check_connect_api,
+register("bloom_connect_api", "Bloom Connect", "Messaging", mode_fn=_connect_mode, check=_check_connect_api,
          icon="message",
-         blurb="Chats, contacts, deals and tasks: JB Elite reads and replies to customer threads and logs visit notes in Connect.",
+         blurb="Bloom Connect in one place: JB Elite reads and replies to customer threads, logs visit notes, and shows Connect's chats and contacts in the Deal Room.",
          fields=[
              field("BLOOM_CONNECT_MODE", "Mode", choices=["mock", "live"], default="mock", optional=True,
                    help="Mock keeps realistic demo chats inside the app. Live calls the Connect API."),
@@ -203,6 +208,8 @@ register("bloom_connect_api", "Bloom Connect messaging API", "Messaging", mode_f
                    placeholder="https://api.connect.bybloomlabs.com/v1", help="Leave empty to use the standard address."),
              field("BLOOM_CONNECT_WEBHOOK_SECRET", "Webhook signing secret", secret=True, optional=True,
                    help="Filled in by Register webhook. Paste it only if you made the webhook in Connect yourself."),
+             field("CONNECT_EMBED_URL", "Connect page address", kind="url", optional=True, placeholder="https://app.connect.bybloomlabs.com",
+                   help="Where the Deal Room's Connect tab loads from. Optional: leave empty to use Connect's normal address; set a framing-friendly one if the page refuses to load."),
          ],
          inbound=lambda: _inbound("connect_events", "received_at", "Connect webhook"),
          docs="Mock mode never touches the network. Live needs the API key, then Register webhook so Connect can send events "
