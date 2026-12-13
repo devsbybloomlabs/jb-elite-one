@@ -154,3 +154,40 @@ def test_flow4_5_overtime_approved_after_its_cycle_was_run_is_paid_in_the_next_r
     ok(requests.post(f"{BASE}/hr/payroll/runs/{run_b['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
     assert "payroll_run_id" not in MONGO.overtime_requests.find_one({"_id": ot["id"]})
     ok(requests.post(f"{BASE}/hr/payroll/runs/{run_a['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
+
+
+def test_flow4_6_partly_received_po_can_be_closed_short():
+    from p1_helpers import approve_all
+    from test_purchasing import _approved_pr
+    sku = uniq("P28S")
+    pr = _approved_pr(sku, qty=10)
+    po = ok(requests.post(f"{BASE}/purchasing/orders", headers=h("buyer"), json={
+        "supplier_code": "SUP-0006", "company_id": "JBE-PH", "currency": "PHP", "purchase_request_id": pr["id"],
+        "lines": [{"sku": sku, "qty": 10, "unit_price_minor": 100000}]}))
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/submit", headers=h("buyer")))
+    approve_all(po["id"], ["purchasing"])
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/send", headers=h("buyer")))
+    url = f"{BASE}/purchasing/orders/{po['id']}/close-short"
+    assert requests.post(url, headers=h("purchasing"), json={"reason": "Supplier dropped it"}).status_code == 409  # nothing received
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/receipts", headers=h("buyer"), json={"lines": [{"sku": sku, "qty": 6}]}))
+    assert requests.post(url, headers=h("buyer"), json={"reason": "Supplier dropped it"}).status_code == 403
+    assert requests.post(url, headers=h("purchasing"), json={"reason": ""}).status_code == 422
+    done = ok(requests.post(url, headers=h("purchasing"), json={"reason": "Supplier dropped it"}))
+    assert done["status"] == "received" and done["closed_short"] and done["short_lines"] == [{"sku": sku, "short": 4}]
+    assert ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("buyer")))["status"] == "approved"
+    assert requests.post(url, headers=h("purchasing"), json={"reason": "again"}).status_code == 409
+
+
+def test_flow4_11_open_po_past_its_committed_date_shows_days_late():
+    from datetime import date, timedelta
+    pid = f"po_p28_{uuid.uuid4().hex[:8]}"
+    MONGO.purchase_orders.insert_one({
+        "_id": pid, "number": uniq("PO-P28"), "company_id": "JBE-PH", "status": "sent", "supplier_code": "SUP-0006",
+        "supplier_name": "Test", "currency": "PHP", "lines": [], "total_minor": 0, "days_late": None,
+        "committed_date": (date.today() - timedelta(days=5)).isoformat(), "created_at": __import__("datetime").datetime.utcnow()})
+    try:
+        late = ok(requests.get(f"{BASE}/purchasing/orders?late=1&status=sent&limit=1000", headers=h("purchasing")))
+        row = next(p for p in late["items"] if p["id"] == pid)
+        assert row["days_late"] >= 5
+    finally:
+        MONGO.purchase_orders.delete_one({"_id": pid})

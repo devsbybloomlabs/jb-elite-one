@@ -425,6 +425,10 @@ async def list_pos(user: dict = Depends(require("purchasing")), status: str | No
     if late:
         f["committed_date"] = {"$lt": local_today().isoformat()}
     items = [out(d) async for d in db.purchase_orders.find(f).sort("created_at", -1).limit(limit)]
+    today = local_today()
+    for it in items:  # P28 (FLOW4-11): days_late is set at receipt; an open PO past its committed date shows it now
+        if it.get("days_late") is None and it.get("status") in PO_OPEN_STATUSES and it.get("committed_date"):
+            it["days_late"] = max((today - date.fromisoformat(it["committed_date"])).days, 0)
     return {"items": items, "total": await db.purchase_orders.count_documents(f)}
 
 

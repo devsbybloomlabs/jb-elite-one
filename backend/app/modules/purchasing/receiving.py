@@ -90,6 +90,47 @@ async def receive(pid: str, body: ReceiptIn, user: dict = Depends(require("purch
     return {**out(gr), "allocated_to_orders": allocated, "po_status": upd["status"]}
 
 
+class CloseShortIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+
+
+@router.post("/orders/{pid}/close-short")
+async def close_short(pid: str, body: CloseShortIn, user: dict = Depends(require("purchasing", "approve"))):
+    """P28 (FLOW4-6): the supplier will never send the rest. A partly received PO is closed as received with what came in:
+    it stops counting as open (tile, Command Deck, late flags), the unfilled quantity goes back to its purchase request so
+    it can be ordered again, and the customer orders waiting on it get a timeline line and logistics a heads-up."""
+    po = await get_scoped("purchase_orders", pid, user, "Purchase order")
+    short = [{"sku": ln["sku"], "short": ln["qty"] - ln.get("received_qty", 0)} for ln in po["lines"]
+             if ln.get("received_qty", 0) < ln["qty"]]
+    if po["status"] != "partially_received" or not short:
+        raise HTTPException(409, f"Only a partly received PO can be closed short (this one is {po['status'].replace('_', ' ')})")
+    today = local_today().isoformat()
+    first = po.get("original_committed_date") or po["committed_date"]
+    res = await db.purchase_orders.update_one({"_id": pid, "status": "partially_received"}, {"$set": {
+        "status": "received", "closed_short": True, "closed_short_reason": body.reason.strip(), "short_lines": short,
+        "closed_short_by": actor(user), "received_date": today, "updated_at": now(),
+        "days_late": (date.fromisoformat(today) - date.fromisoformat(first)).days}})
+    if not res.modified_count:
+        raise HTTPException(409, "The purchase order changed meanwhile; reload it")
+    from app.modules.purchasing.service import PO_OPEN
+    if po.get("purchase_request_id") and not await db.purchase_orders.find_one(
+            {"purchase_request_id": po["purchase_request_id"], "_id": {"$ne": pid}, "status": {"$in": list(PO_OPEN)}}, {"_id": 1}):
+        await db.purchase_requests.update_one({"_id": po["purchase_request_id"], "status": "ordered"},
+                                              {"$set": {"status": "approved", "updated_at": now()}, "$unset": {"rfq_id": ""}})
+    text = ", ".join(f"{s['short']} x {s['sku']}" for s in short[:4])
+    for so_id in po.get("sales_order_ids", []):
+        await add_event(so_id, "procurement", f"{po['number']} closed short ({text} will not arrive): {body.reason.strip()}",
+                        actor(user))
+    if po.get("sales_order_ids"):
+        await notify(title=f"{po['number']} closed short", body=f"{text} will not arrive. {body.reason.strip()}", tier="urgent",
+                     roles=["logistics_manager"], link=f"/purchasing/orders/{pid}", entity="purchase_order", entity_id=pid,
+                     company_id=po["company_id"])
+    await audit.log(user, "purchase_order.closed_short", "purchase_order", pid, after={"short": short}, reason=body.reason,
+                    company_id=po["company_id"])
+    await _rematch(pid)
+    return out(await db.purchase_orders.find_one({"_id": pid}))
+
+
 # ---------- supplier invoices + three-way match (PUR-06) ----------
 
 class InvoiceLine(BaseModel):
