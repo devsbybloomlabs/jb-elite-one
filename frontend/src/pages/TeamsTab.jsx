@@ -24,6 +24,8 @@ const loadTeamsJs = () => new Promise((resolve, reject) => {
   s.src = TEAMS_JS;
   s.integrity = TEAMS_JS_SRI;
   s.crossOrigin = "anonymous";
+  s.integrity = TEAMS_JS_SRI;
+  s.crossOrigin = "anonymous";
   s.onload = () => resolve(window.microsoftTeams);
   s.onerror = () => reject(new LoadError("Could not load Teams"));
   document.head.appendChild(s);
@@ -41,7 +43,8 @@ export default function TeamsTab() {
     ran.current = true;
     (async () => {
       try {
-        let token = params.get("mock_email") ? `mock:${params.get("mock_email")}` : null;
+        // the mock sign-in is a development aid: production builds never read it (and the server refuses it off a demo server)
+        let token = process.env.NODE_ENV !== "production" && params.get("mock_email") ? `mock:${params.get("mock_email")}` : null;
         if (!token) {
           const teams = await loadTeamsJs().catch((e) => { throw e instanceof LoadError ? e : new LoadError("Could not load Teams"); });
           await teams.app.initialize();

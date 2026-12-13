@@ -108,6 +108,10 @@ App review time is outside the build schedule (Schedule B section 3).
    in the release notes.
 6. Take a backup right before opening access, and keep the archive.
 7. Open access and hold a hypercare channel with JB Elite (Teams) for the first week.
+8. Framing (P27, SEC3-16): the API sends `frame-ancestors 'none'`, but the web host that serves the app pages must send its
+   own header or any site can frame the whole app. Set `Content-Security-Policy: frame-ancestors 'self'` on every page
+   response. Once the Teams tab is rolled out, widen it to `frame-ancestors 'self' https://teams.microsoft.com
+   https://*.office.com https://*.microsoft365.com` (add the Teams desktop hosts Microsoft lists for tabs).
 
 ## 7. Rollback
 

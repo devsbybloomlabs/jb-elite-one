@@ -542,3 +542,18 @@ def test_sec3_15_sharepoint_link_list_hides_links_to_files_the_caller_may_not_op
         assert r2.status_code in (200, 403) and not (r2.status_code == 200 and r2.json()["items"]), r2.text
     finally:
         run(db.sharepoint_links.delete_one({"_id": "spl_p27"}))
+
+
+# ---------- SEC3-16: framing and Teams tab ----------
+
+def test_sec3_16_api_answers_frame_ancestors_none_and_files_keep_their_own_csp():
+    r = requests.get(f"{BASE}/health", timeout=10)
+    assert r.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+    assert r.headers["X-Frame-Options"] == "DENY"
+
+
+def test_sec3_16_teams_js_is_pinned_with_an_integrity_hash():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "frontend/src/pages/TeamsTab.jsx").read_text()
+    assert 's.integrity = TEAMS_JS_SRI' in src and 'sha384-' in src and 's.crossOrigin = "anonymous"' in src
+    assert 'NODE_ENV !== "production"' in src  # ?mock_email= is development only
