@@ -12,7 +12,7 @@ from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
 from app.core.money import CURRENCIES, from_minor
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.integrations.messaging import send_email
 from app.modules.common import actor, ensure_company, get_scoped, narrow_company, out, search
 from app.modules.purchasing.service import SupplierUpdateIn, apply_supplier_update, raise_request, steps
@@ -131,9 +131,12 @@ async def get_request(rid: str, user: dict = Depends(require("purchasing"))):
     pos = [out(p) async for p in db.purchase_orders.find({"_id": {"$in": pr.get("po_ids", [])}})]
     so = await db.sales_orders.find_one({"_id": pr["source_id"]}, {"number": 1, "customer_name": 1}) \
         if pr["source"] == "sales_order" else None
-    apr = await db.approvals.find_one({"_id": pr["approval_id"]}, {"status": 1, "steps": 1, "current": 1}) \
+    apr = await db.approvals.find_one({"_id": pr["approval_id"]}, {"status": 1, "steps": 1, "current": 1, "requester": 1}) \
         if pr.get("approval_id") else None
-    return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so), "approval": out(apr)}
+    # P24 (FLOW-3): Approve/Reject only for whoever the approval's current step accepts
+    decide_ok = approvals.can_decide(apr, user) if apr else (pr["status"] == "submitted" and await can(user, "purchasing", "approve"))
+    return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so), "approval": out(apr),
+            "can_decide": pr["status"] == "submitted" and decide_ok}
 
 
 class DecisionIn(BaseModel):

@@ -95,10 +95,8 @@ async def get_one(aid: str, user: dict = Depends(current_user)):
     if not involved:
         raise HTTPException(404, "Not found")
     res = out(d)
-    step = d["steps"][d["current"]] if d["status"] == "pending" and d.get("steps") else None
     # the UI only offers Approve/Reject to whoever can decide the current step (the server still checks)
-    res["can_decide"] = bool(step and (step["role"] in roles or "super_admin" in roles)
-                             and d["requester"]["id"] != user["_id"])
+    res["can_decide"] = approvals.can_decide(d, user)
     if d["doc_type"] == "discount":
         # SALES-09: show what the discount is on, so the approver need not open the quotation to judge it
         qt = await db.quotations.find_one({"_id": d["doc_id"]}, {"number": 1, "customer_name": 1, "currency": 1, "lines": 1,

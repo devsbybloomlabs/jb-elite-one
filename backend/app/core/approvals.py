@@ -104,6 +104,16 @@ async def waiting_on(user: dict, scope: dict) -> list[dict]:
     return out
 
 
+def can_decide(doc: dict | None, user: dict) -> bool:
+    """Whether this person may decide the approval's current step now: the step's role (or super admin), never their own
+    request. The one rule the Sign-off Desk and every module page show Approve/Reject by."""
+    if not doc or doc.get("status") != "pending" or not doc.get("steps"):
+        return False
+    roles = user.get("role_ids") or []
+    step = doc["steps"][doc["current"]]
+    return (step["role"] in roles or "super_admin" in roles) and (doc.get("requester") or {}).get("id") != user["_id"]
+
+
 async def withdraw(doc_id: str, user: dict | None = None, reason: str = "withdrawn") -> int:
     """P24 (FLOW-2): the document behind a pending approval was closed another way (quote lost, PO cancelled), so the
     approval leaves every approver's queue instead of waiting there for a decision that would do nothing."""

@@ -221,3 +221,15 @@ def test_flow2_lost_quote_withdraws_its_pending_discount_approval():
     assert [a for a in requests.get(f"{BASE}/approvals/inbox", headers=mgr).json()["items"] if a["doc_id"] == q["id"]]
     assert requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=rep, json={"reason": "Customer went elsewhere"}).status_code == 200
     assert not [a for a in requests.get(f"{BASE}/approvals/inbox", headers=mgr).json()["items"] if a["doc_id"] == q["id"]]
+
+
+def test_flow3_purchase_request_says_who_can_decide():
+    buyer, purmgr, ceo = (headers_for(e) for e in ("buyer@jbelite.demo", "purchasing@jbelite.demo", "ceo@jbelite.demo"))
+    sku = "SPR-BELT-TH"
+    pr = requests.post(f"{BASE}/purchasing/requests", headers=buyer, json={"company_id": "JBE-PH", "lines": [{"sku": sku, "qty": 1}]})
+    assert pr.status_code == 200, pr.text
+    rid = pr.json()["id"]
+    got = {who: requests.get(f"{BASE}/purchasing/requests/{rid}", headers=h).json() for who, h in (("mgr", purmgr), ("ceo", ceo))}
+    if got["mgr"]["status"] == "submitted":
+        assert got["mgr"]["can_decide"] is True
+        assert got["ceo"]["can_decide"] is False, "the step needs a purchasing manager"

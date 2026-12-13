@@ -107,7 +107,7 @@ export function RequestDetail() {
     <>
       <PageHeader title={<>Purchase request <span className="whitespace-nowrap">{pr.number}</span></>} sub={pr.note}
         actions={<>
-          {pr.status === "submitted" && can("purchasing", "approve") && <>
+          {pr.can_decide && <>
             <Button info="Approve" busy={busy === "a"} onClick={() => decide(true)}>Approve</Button>
             <Button info="Reject" variant="danger" busy={busy === "r"} onClick={() => decide(false)}>Reject</Button>
           </>}
@@ -120,7 +120,7 @@ export function RequestDetail() {
         {pr.status === "ordered" && pr.purchase_orders.length > 0 && pr.purchase_orders.every((p) => ["draft", "pending_approval"].includes(p.status))
           ? <Badge tone="amber">{pr.purchase_orders.some((p) => p.status === "pending_approval") ? "PO waiting for approval" : "PO in draft"}</Badge> : <Status value={pr.status} />}
       </div>
-      {pr.status === "submitted" && can("purchasing", "approve") && <Input className="mb-4 max-w-md" label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />}
+      {pr.can_decide && <Input className="mb-4 max-w-md" label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.target.value)} />}
       <Card className="mb-4">
         <KeyVals items={[["Company", pr.company_id], ["Source", sourceText(pr.source)],
           pr.approval && ["Sign-off", <Link key="so" className="text-jb-soft hover:underline" to={`/approvals/${pr.approval.id}`}><Status value={pr.approval.status} /></Link>], ["Needed by", fmtDay(pr.needed_by)], ["Raised by", pr.requested_by?.name],
