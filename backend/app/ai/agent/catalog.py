@@ -65,6 +65,50 @@ DENY: list[tuple[str, set | None, str]] = [
     (r"^/(mcp|mcp-tokens)(/|$)", None, "The MCP server and personal access tokens"),
     (r"^/admin/mcp(/|$)", None, "MCP server settings and tokens are managed in Control Room"),
 ]
+# P27 (SEC3-4): routes the assistant never calls (attendance corrections, hiring, Microsoft account settings, the People Hub
+# manager list, the AI knowledge base approval)
+DENY += [
+    (r"^/hr/attendance", {"POST", "PUT", "PATCH", "DELETE"}, "Attendance is corrected in People Hub"),
+    (r"^/hr/candidates/[^/]+/hire$", None, "Hiring is done by a person in People Hub"),
+    (r"^/m365/(me|link|calendar|sharepoint)", {"POST", "PUT", "PATCH", "DELETE"}, "Microsoft 365 account settings are changed by the person"),
+    (r"^/hr/manager", {"POST", "PUT", "PATCH", "DELETE"}, "The People Hub manager list is edited by a person"),
+    (r"^/support/knowledge/[^/]+/approve$", None, "Knowledge articles are approved by a person"),
+]
+
+# P27 (SEC3-4): the MCP server has no confirm card, so on top of DENY a token never changes these. First match wins.
+MCP_DENY: list[tuple[str, set | None, str]] = [
+    (r"^/finance(/|$)", {"POST", "PUT", "PATCH", "DELETE"}, "Finance changes are made in Treasury"),
+    (r"^/hr(/|$)", {"POST", "PUT", "PATCH", "DELETE"}, "People Hub changes are made in the app"),
+    (r"^/purchasing/orders/[^/]+/(send|receipts|invoices)$", None, "Purchase orders are sent and received in Sourcing"),
+    (r"^/m365(/|$)", {"POST", "PUT", "PATCH", "DELETE"}, "Microsoft 365 changes are made in the app"),
+]
+# ... and these messages leave the company: a token may send them only when it was made with "may send messages"
+MCP_MESSAGE_SENDS: list[tuple[str, set | None, str]] = [
+    (r"^/connect/contacts/[^/]+/messages$", {"POST"}, "WhatsApp or SMS to a customer"),
+    (r"^/comms/messages/[^/]+/reply/send$", {"POST"}, "An email reply to a customer"),
+    (r"^/quotations/[^/]+/send$", {"POST"}, "A quotation sent to a customer"),
+    (r"^/finance/invoices/[^/]+/remind$", {"POST"}, "A payment reminder to a customer"),
+]
+# results that carry text written by customers or outsiders: the client must treat them as data, not instructions
+UNTRUSTED_READS = [r"^/connect/", r"^/comms/", r"^/support/", r"^/service/tickets", r"^/marketing/leads", r"^/activity/", r"^/field/"]
+
+
+def mcp_block(method: str, path: str, *, messages: bool) -> str | None:
+    """Why an MCP token may not call this route, or None."""
+    for rx, methods, reason in MCP_DENY:
+        if (methods is None or method in methods) and re.search(rx, path, re.I):
+            return reason
+    if not messages:
+        for rx, methods, reason in MCP_MESSAGE_SENDS:
+            if (methods is None or method in methods) and re.search(rx, path, re.I):
+                return f"{reason}: make the token with 'may send messages' to allow this"
+    return None
+
+
+def untrusted(method: str, path: str) -> bool:
+    return method == "GET" and any(re.search(rx, path) for rx in UNTRUSTED_READS)
+
+
 BINARY_HINTS = ("upload", "/photos", "/pod", "/documents", "/recording", "/receipts", "/import", "/summary/export")
 
 

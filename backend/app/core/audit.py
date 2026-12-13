@@ -4,12 +4,16 @@ Entries are insert-only. Business code calls `audit.log(...)` on each write; the
 middleware additionally records every mutating API request as a safety net.
 """
 
+from contextvars import ContextVar
 from typing import Any
 
 from fastapi import Request
 
 from app.core.db import db
 from app.core.ids import new_id, now
+
+# P27 (SEC3-14): set while a request runs on a connected-app (MCP) session, so every audit row it writes says `via`
+VIA: ContextVar[str | None] = ContextVar("audit_via", default=None)
 
 SYSTEM = {"type": "system", "id": "system", "name": "System"}
 
@@ -57,7 +61,7 @@ async def log(
         "changes": diff(before, after) if (before is not None or after is not None) else None,
         "before": _clean(before),
         "after": _clean(after),
-        "meta": meta or {},
+        "meta": {**(meta or {}), **({"via": VIA.get()} if VIA.get() and "via" not in (meta or {}) else {})},
         "company_id": company_id,
         "kind": "event",
     }
@@ -74,6 +78,7 @@ async def request_middleware(request: Request, call_next):
             "_id": new_id("aud"), "at": now(), "kind": "request", "actor": actor_of(user),
             "action": f"{request.method} {path}", "entity": path.split("/")[2] if path.count("/") > 1 else "api",
             "status": response.status_code,
-            "meta": {"ip": request.client.host if request.client else None, "ua": request.headers.get("user-agent")},
+            "meta": {"ip": request.client.host if request.client else None, "ua": request.headers.get("user-agent"),
+                     **({"via": "mcp:" + str(request.state.sid)[4:]} if str(getattr(request.state, "sid", "")).startswith("mcp_") else {})},
         })
     return response

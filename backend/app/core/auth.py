@@ -72,6 +72,9 @@ async def _load(request: Request) -> dict:
         await db.auth_sessions.update_one({"_id": sid}, {"$set": {"last_seen": now()}})
     request.state.user = user
     request.state.sid = sid
+    if sid.startswith("mcp_"):  # P27 (SEC3-14): a connected app's call, so its audit rows say so
+        from app.core import audit
+        audit.VIA.set("mcp:" + sid[4:])
     return user
 
 

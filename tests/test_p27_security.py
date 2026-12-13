@@ -1,0 +1,201 @@
+"""P27 third security audit (SEC3-n) regressions. Pure-function tests run in process; the rest use the live backend."""
+
+import asyncio
+import hashlib
+import json
+import time
+
+import pytest
+import requests
+
+from conftest import BASE
+from p1_helpers import h, ok
+
+
+# ---------- SEC3-1 / SEC3-8: mock integrations only on a demo server ----------
+
+def test_sec3_1_mock_sign_in_refused_on_hosted_server(monkeypatch):
+    from app.core import config
+    from app.integrations.m365 import oidc
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setenv("APP_ENV", "staging")
+    with pytest.raises(oidc.SsoError):
+        oidc.mock_claims("mock:ceo@jbelite.demo", None)
+    monkeypatch.setenv("APP_ENV", "local")
+    assert oidc.mock_claims("mock:ceo@jbelite.demo", None)["email"] == "ceo@jbelite.demo"
+    monkeypatch.setattr(config, "DEMO_LOGIN", False)
+    with pytest.raises(oidc.SsoError):
+        oidc.mock_claims("mock:ceo@jbelite.demo", None)
+
+
+def test_sec3_1_sso_button_off_when_mock_not_allowed(monkeypatch):
+    from app.core import config
+    from app.integrations.m365 import oidc
+    monkeypatch.setattr(oidc, "get_setting", lambda n, d=None: "on" if n == "M365_SSO_ENABLED" else d)
+    monkeypatch.setattr(oidc.m365, "mode", lambda: "mock")
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setenv("APP_ENV", "")
+    assert oidc.enabled() is True
+    monkeypatch.setenv("APP_ENV", "production")
+    assert oidc.enabled() is False
+    monkeypatch.setenv("APP_ENV", "")
+    monkeypatch.setattr(config, "DEMO_LOGIN", False)
+    assert oidc.enabled() is False
+
+
+def test_sec3_1_startup_refuses_sso_in_mock_mode_when_hosted():
+    from app.core.startup_checks import problems
+    env = {"M365_SSO_ENABLED": "on", "M365_MODE": "mock", "APP_ENV": "staging", "CORS_ORIGINS": "https://a.example"}
+    found = problems(jwt_secret="x" * 40, demo_login=False, env=env)
+    assert any("M365_SSO_ENABLED" in p for p in found)
+    assert not any("M365_SSO_ENABLED" in p for p in problems(jwt_secret="x" * 40, demo_login=False, env={**env, "M365_MODE": "graph"}))
+
+
+def test_sec3_8_dev_secrets_not_on_hosted_demo(monkeypatch):
+    from app.core import config
+    from app.core.startup_checks import dev_webhook_secrets_allowed
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setenv("APP_ENV", "staging")
+    assert dev_webhook_secrets_allowed() is False
+    monkeypatch.setenv("APP_ENV", "local")
+    assert dev_webhook_secrets_allowed() is True
+
+
+def test_sec3_8_mock_bot_refused_on_hosted_demo(monkeypatch, run):
+    from app.core import config
+    from app.integrations.m365 import bot
+    monkeypatch.setattr(config, "DEMO_LOGIN", True)
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setattr(bot.m365, "mode", lambda: "mock")
+    with pytest.raises(bot.BotAuthError):
+        run(bot.verify_inbound(None, None))
+
+
+# ---------- SEC3-7: webhook replay with a fresh delivery id ----------
+
+def _connect_post(body: dict, delivery: str | None, ts: int | None = None):
+    from app.integrations import bloom_connect
+    from app.modules.connect.sync import DEV_SECRET
+    raw = json.dumps(body).encode()
+    ts = ts or int(time.time())
+    hdr = {"X-Webhook-Signature": bloom_connect.sign(raw, ts, DEV_SECRET), "X-Webhook-Timestamp": str(ts),
+           "Content-Type": "application/json"}
+    if delivery:
+        hdr["X-Webhook-Delivery"] = delivery
+    return requests.post(f"{BASE}/connect/webhook", headers=hdr, data=raw, timeout=15)
+
+
+def test_sec3_7_replay_with_fresh_delivery_id_is_a_duplicate():
+    body = {"event": "dailySummaryCreated", "summary": f"p27-{time.time_ns()}"}
+    ts = int(time.time())
+    first = _connect_post(body, f"p27-a-{time.time_ns()}", ts)
+    assert first.status_code == 200, first.text
+    assert not first.json().get("duplicate")
+    again = _connect_post(body, f"p27-b-{time.time_ns()}", ts)
+    assert again.status_code == 200 and again.json().get("duplicate") is True
+    # no delivery header at all: still the same delivery
+    assert _connect_post(body, None, ts).json().get("duplicate") is True
+
+
+# ---------- MCP (SEC3-2, 3, 4, 14) ----------
+
+from conftest import headers_for, reauth  # noqa: E402
+
+MCP = f"{BASE}/mcp"
+_MADE: list = []
+
+
+def _mint(hd, scope="read", **extra):
+    r = requests.post(f"{BASE}/mcp-tokens", headers=reauth(hd, "mcp_token"),
+                      json={"name": f"p27-{time.time_ns() % 10**8}", "scope": scope, **extra}, timeout=15)
+    assert r.status_code == 200, r.text
+    _MADE.append((hd, r.json()["id"]))
+    return r.json()
+
+
+@pytest.fixture(autouse=True)
+def _tidy():
+    yield
+    while _MADE:
+        hd, tid = _MADE.pop()
+        requests.delete(f"{BASE}/mcp-tokens/{tid}", headers=hd, timeout=15)
+
+
+def _rpc(token, method, params=None, rid=1):
+    body = {"jsonrpc": "2.0", "id": rid, "method": method, **({"params": params} if params is not None else {})}
+    return requests.post(MCP, headers={"Authorization": f"Bearer {token}"}, json=body, timeout=60)
+
+
+def _tools(token):
+    return {t["name"]: t for t in _rpc(token, "tools/list").json()["result"]["tools"]}
+
+
+def test_sec3_2_token_dies_when_sessions_are_ended():
+    hd = headers_for("rep.ph@jbelite.demo")
+    t = _mint(hd)
+    assert _rpc(t["token"], "ping").status_code == 200
+    ok(requests.post(f"{BASE}/auth/sessions/end-all", headers=hd, timeout=15))
+    r = _rpc(t["token"], "ping")
+    assert r.status_code == 401
+
+
+def test_sec3_3_token_needs_step_up_and_write_is_capped():
+    hd = headers_for("rep.ph@jbelite.demo")
+    body = {"name": "nostep", "scope": "read", "expires_days": 30}
+    r = requests.post(f"{BASE}/mcp-tokens", headers=hd, json=body, timeout=15)
+    assert r.status_code == 428
+    step = reauth(hd, "mcp_token")
+    assert requests.post(f"{BASE}/mcp-tokens", headers=step, json={**body, "scope": "write", "expires_days": 365}, timeout=15).status_code == 422
+    # a clock step-up is not valid for this purpose
+    wrong = reauth(hd, "clock")
+    assert requests.post(f"{BASE}/mcp-tokens", headers=wrong, json=body, timeout=15).status_code == 403
+    made = requests.post(f"{BASE}/mcp-tokens", headers=step, json={**body, "scope": "write", "expires_days": 90}, timeout=15)
+    assert made.status_code == 200, made.text
+    _MADE.append((hd, made.json()["id"]))
+    # single use
+    assert requests.post(f"{BASE}/mcp-tokens", headers=step, json=body, timeout=15).status_code == 403
+
+
+def test_sec3_4_write_token_has_no_customer_sends_hr_or_finance_writes():
+    hd = headers_for("salesmgr@jbelite.demo")
+    tools = _tools(_mint(hd, "write")["token"])
+    paths = {(t["annotations"]["destructiveHint"], n) for n, t in tools.items()}
+    names = {n for _, n in paths}
+    assert not [n for n in names if n.endswith("reply_send") or "messages" in n and n.startswith("post_connect")], names
+    assert not [n for n in names if n.startswith(("put_hr", "post_hr", "patch_hr", "delete_hr", "post_finance", "patch_m365", "delete_m365"))]
+    # the same token made with "may send messages" gets the sends back
+    names2 = set(_tools(_mint(hd, "write", messages=True)["token"]))
+    assert names2 - names, "messages scope should add send tools"
+
+
+def test_sec3_4_batch_is_capped_and_counted():
+    t = _mint(headers_for("rep.ph@jbelite.demo"))["token"]
+    big = [{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(6)]
+    assert requests.post(MCP, headers={"Authorization": f"Bearer {t}"}, json=big, timeout=15).status_code == 400
+    ok5 = [{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(5)]
+    codes = [requests.post(MCP, headers={"Authorization": f"Bearer {t}"}, json=ok5, timeout=15).status_code for _ in range(30)]
+    assert 429 in codes  # 30 batches of 5 = 150 calls against a limit of 120 a minute
+
+
+def test_sec3_14_body_cap_and_via_in_audit():
+    hd = headers_for("rep.ph@jbelite.demo")
+    t = _mint(hd)["token"]
+    r = requests.post(MCP, headers={"Authorization": f"Bearer {t}"}, data=b" " * (300 * 1024), timeout=15)
+    assert r.status_code == 413
+    names = _tools(t)
+    pick = next(n for n, d in names.items() if not d["inputSchema"].get("required"))
+    _rpc(t, "tools/call", {"name": pick, "arguments": {}}, rid=7)
+    admin = headers_for("admin@jbelite.demo")
+    rows = requests.get(f"{BASE}/admin/audit", headers=admin, params={"action": "mcp.call", "limit": 5}, timeout=15).json()
+    items = rows.get("items", rows)
+    assert any((x.get("meta") or {}).get("via", "").startswith("mcp:") for x in items), items[:1]
+
+
+def test_sec3_4_customer_text_results_are_marked_untrusted():
+    t = _mint(headers_for("salesmgr@jbelite.demo"))["token"]
+    names = _tools(t)
+    pick = next((n for n in names if n.startswith("get_comms_messages") and not names[n]["inputSchema"].get("required")), None)
+    assert pick, "a comms list tool"
+    res = _rpc(t, "tools/call", {"name": pick, "arguments": {}}).json()["result"]
+    assert res.get("_meta", {}).get("untrustedContent") is True
+    assert "Untrusted content" in res["content"][0]["text"]
