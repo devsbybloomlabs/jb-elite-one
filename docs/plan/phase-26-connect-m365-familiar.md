@@ -67,14 +67,14 @@ Ranked gaps (most felt by staff who know Squadzip first):
 2. [x] Template sheet on Home: search box and "Recently used" first (the Templates page had it, the sheet did not).
 3. [x] Tag page header: type icon, "(ziptag)", created by and at, bookmark; "What's happening?" composer that starts with the #tag; Filter feed row.
 4. [x] Bookmarked ziptags (Squadzip 15.0.5): star on the tag page, chip row above the feed (kept per person on this device).
-5. [ ] Ranking dashboard: points per key activity per person (higher for proposals and orders than visits) as a manager view, plus the Sales x Activity matrix (target achievement vs activity points). Needs a PLACEHOLDER points rule and a `/activity/ranking` endpoint.
-6. [ ] Report Grid (Squadzip 18.0): the posts of one template as a table with a column per field, XLS export.
-7. [ ] Monitoring sheet: planned itinerary vs actual activity per person and day (Day check has the plan; add an export).
-8. [ ] "Tagged: X and N others" compaction on story headers (JB shows each person tag as a link).
-9. [ ] Quicktags in comments (type # or @ in a reply to pick; the composer has it, comments do not).
-10. [ ] Reason for loss prompt when a deal is marked lost, and a loss report (Deal Room is owned by the Bloom Connect agent; backend field may exist, check first).
-11. [ ] Image editing (crop, draw) on photos before posting; Ink (handwriting) tool.
-12. [ ] Mobile Today tab shortcut row parity (web phone Home done; Expo not touched).
+5. [x] Ranking dashboard: points per key activity per person (higher for proposals and orders than visits) as a manager view, plus the Sales x Activity matrix (target achievement vs activity points). Needs a PLACEHOLDER points rule and a `/activity/ranking` endpoint.
+6. [x] Report Grid (Squadzip 18.0): the posts of one template as a table with a column per field, XLS export.
+7. [x] Monitoring sheet: planned itinerary vs actual activity per person and day (Day check has the plan; add an export).
+8. [x] "Tagged: X and N others" compaction on story headers (JB shows each person tag as a link).
+9. [x] Quicktags in comments (type # or @ in a reply to pick; the composer has it, comments do not).
+10. [x] Reason for loss prompt when a deal is marked lost, and a loss report (Deal Room is owned by the Bloom Connect agent; backend field may exist, check first).
+12. [x] Mobile Today tab shortcut row (Itinerary, Event, Expense Report; no Task screen in the app yet, templates are the composer chips).
+11. [ ] Image editing (crop, draw) and Ink on photos: skipped, not cheap (needs a canvas editor on web and native).
 
 ## Enhancements proposed
 - Connect's AI bot answers customer WhatsApp questions (order status, ticket status, quote status) through the JB
