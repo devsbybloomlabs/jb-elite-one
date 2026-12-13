@@ -84,6 +84,13 @@ def _manager(user: dict):
         raise HTTPException(403, "Only a service manager can change service contracts")
 
 
+def _managers_read(user: dict):
+    """P28 (SEC4-6): contract values, notes and renewals are for service managers (the same people the search shows
+    contracts to), not for engineers who only work the jobs."""
+    if not is_manager(user):
+        raise HTTPException(403, "Only a service manager can see service contracts")
+
+
 async def _contract(cid: str, user: dict) -> dict:
     c = await db.service_contracts.find_one({"_id": cid, **scope_filter(user)})
     if not c:
@@ -131,6 +138,7 @@ async def create_contract(by: dict, cust: dict, *, serials: list[str], start: da
 async def list_contracts(user: dict = Depends(require("service")), status: str | None = None,
                          customer_code: str | None = None, expiring_within: int | None = Query(None, ge=0, le=3650),
                          q: str | None = None, limit: int = Query(200, ge=1, le=1000), skip: int = Query(0, ge=0)):
+    _managers_read(user)
     f = {**scope_filter(user), **search(q, "number", "customer_name", "serials")}
     if status:
         if status not in STATUSES:
@@ -178,6 +186,7 @@ async def _detail(c: dict) -> dict:
 
 @router.get("/contracts/{cid}")
 async def get_contract(cid: str, user: dict = Depends(require("service"))):
+    _managers_read(user)
     return await _detail(await _contract(cid, user))
 
 

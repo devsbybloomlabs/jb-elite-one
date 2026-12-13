@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from app.core import audit, jobs
 from app.core.db import db
 from app.core.export import Dataset, register
-from app.core.rbac import require, scope_filter
+from app.core.rbac import can, require, scope_filter
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.inventory import stock
 from app.modules.inventory.stock import tier
@@ -39,6 +39,17 @@ def _row(r: dict) -> dict:
     return d
 
 
+async def _redact(user: dict, rows: list[dict]) -> list[dict]:
+    """P28 (SEC4-6): landed cost is for the people who buy and book stock (purchasing or finance view), not for sales
+    representatives or field engineers who only need availability."""
+    if await can(user, "purchasing", "view") or await can(user, "finance", "view"):
+        return rows
+    for r in rows:
+        r.pop("unit_cost", None)
+        r.pop("currency", None)
+    return rows
+
+
 @router.get("/locations")
 async def locations(user: dict = Depends(require("inventory"))):
     return {"items": [out(d) async for d in db.locations.find(scope_filter(user)).sort("_id", 1)]}
@@ -62,7 +73,7 @@ async def items(user: dict = Depends(require("inventory")), q: str | None = None
     if in_stock:
         f["qty_on_hand"] = {"$gt": 0}
     cur = db.inventory_items.find(f).sort([("sku", 1), ("location", 1)])
-    rows = [_row(r) async for r in (cur if (low or alert) else cur.limit(limit))]
+    rows = await _redact(user, [_row(r) async for r in (cur if (low or alert) else cur.limit(limit))])
     if low or alert:
         rows = [r for r in rows if (r["alert"] == alert if alert else r["alert"])]
     return {"items": rows[:limit], "total": len(rows) if (low or alert) else await db.inventory_items.count_documents(f)}
@@ -114,7 +125,7 @@ async def availability(sku: str, company_id: str | None = None, user: dict = Dep
 
 @router.get("/items/{sku}")
 async def item(sku: str, user: dict = Depends(require("inventory"))):
-    rows = [_row(r) async for r in db.inventory_items.find({"sku": sku, **scope_filter(user)})]
+    rows = await _redact(user, [_row(r) async for r in db.inventory_items.find({"sku": sku, **scope_filter(user)})])
     if not rows:
         raise HTTPException(404, "Item not found")
     moves = [out(m) async for m in db.stock_movements.find({"sku": sku, **scope_filter(user)}).sort("at", -1).limit(100)]
@@ -153,10 +164,13 @@ async def _name_refs(items: list[dict]):
             m["ref_number"], m["ref_link"] = qt[i]["number"], f"/sales/quotations/{i}"
 
 
+ADJUST_SIGNOFF_QTY = 1000
+
+
 class AdjustIn(BaseModel):
     sku: str
     location: str
-    qty: int = Field(..., description="Positive adds stock, negative removes it")
+    qty: int = Field(..., ge=-1_000_000, le=1_000_000, description="Positive adds stock, negative removes it")
     reason: str = Field(..., min_length=3)
 
 
@@ -169,13 +183,16 @@ async def adjust(body: AdjustIn, user: dict = Depends(require("inventory", "edit
     if not loc:
         raise HTTPException(400, "Unknown location")
     ensure_company(user, loc["company_id"])
+    if abs(body.qty) > ADJUST_SIGNOFF_QTY and not await can(user, "inventory", "approve"):
+        # P28 (SEC4-7): an adjustment mints or removes stock with no document behind it; a large one needs an approver
+        raise HTTPException(403, f"Adjustments over {ADJUST_SIGNOFF_QTY} units need someone who can approve inventory")
     before = await db.inventory_items.find_one({"sku": body.sku, "location": body.location})
     row = await stock.move("adjustment", body.sku, body.location, body.qty, by=actor(user), note=body.reason,
                            defaults={"description": (before or {}).get("description") or body.sku})
     await audit.log(user, "stock.adjusted", "inventory", f"{body.sku}@{body.location}",
                     before={"qty_on_hand": (before or {}).get("qty_on_hand", 0)}, after={"qty_on_hand": row["qty_on_hand"]},
                     reason=body.reason, company_id=loc["company_id"])
-    return _row(row)
+    return (await _redact(user, [_row(row)]))[0]
 
 
 class TransferIn(BaseModel):
@@ -196,16 +213,24 @@ async def transfer(body: TransferIn, user: dict = Depends(require("inventory", "
     if not src or not dst_loc:
         raise HTTPException(400, "Unknown item or location")
     ensure_company(user, src["company_id"])
+    ensure_company(user, dst_loc["company_id"])  # P28 (SEC4-7): the destination must be one of the caller's companies too
     ref = f"trf:{body.sku}:{body.from_location}>{body.to_location}"
     await stock.move("transfer_out", body.sku, body.from_location, body.qty, by=actor(user), ref_type="transfer",
                      ref_id=ref, note=body.note)
     defaults = {k: src.get(k) for k in ("description", "category", "unit_cost", "currency")}
     defaults.update(reorder_point=0, safety_stock=0)
-    dst = await stock.move("transfer_in", body.sku, body.to_location, body.qty, by=actor(user), ref_type="transfer",
-                           ref_id=ref, note=body.note, defaults=defaults)
+    try:
+        dst = await stock.move("transfer_in", body.sku, body.to_location, body.qty, by=actor(user), ref_type="transfer",
+                               ref_id=ref, note=body.note, defaults=defaults)
+    except Exception:
+        # the units already left the source: put them back so a failure between the two writes loses nothing
+        await stock.move("transfer_in", body.sku, body.from_location, body.qty, by=actor(user), ref_type="transfer",
+                         ref_id=ref + ":undo", note="Transfer failed, units returned")
+        raise
     await audit.log(user, "stock.transferred", "inventory", body.sku,
                     after={"from": body.from_location, "to": body.to_location, "qty": body.qty}, company_id=src["company_id"])
-    return {"from": _row(await db.inventory_items.find_one({"_id": src["_id"]})), "to": _row(dst)}
+    both = await _redact(user, [_row(await db.inventory_items.find_one({"_id": src["_id"]})), _row(dst)])
+    return {"from": both[0], "to": both[1]}
 
 
 async def _covering_requests(rows: list[dict]):
@@ -227,7 +252,7 @@ async def _covering_requests(rows: list[dict]):
 @router.get("/alerts")
 async def alerts(user: dict = Depends(require("inventory"))):
     """INV-05: low stock sorted into urgent and standard."""
-    rows = [_row(r) async for r in db.inventory_items.find(scope_filter(user))]
+    rows = await _redact(user, [_row(r) async for r in db.inventory_items.find(scope_filter(user))])
     rows = [r for r in rows if r["alert"]]
     rows.sort(key=lambda r: (r["alert"] != "urgent", r["available"]))
     await _covering_requests(rows)

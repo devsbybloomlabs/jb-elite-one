@@ -207,3 +207,53 @@ def test_sec4_5_event_streams_are_capped_per_account():
     finally:
         for r in open_:
             r.close()
+
+
+def test_sec4_6_cost_is_hidden_from_sales_and_engineers():
+    for who in ("rep.ph", "fse.ph"):
+        r = requests.get(f"{BASE}/inventory/items", headers=headers_for(f"{who}@jbelite.demo"), params={"limit": 5})
+        if r.status_code == 403:
+            continue  # a role without inventory view sees nothing, which is fine too
+        assert r.status_code == 200 and r.json()["items"]
+        assert all("unit_cost" not in it and "currency" not in it for it in r.json()["items"]), who
+    # purchasing (and the super admin) still see cost
+    for who in ("purchasing", "admin"):
+        r = requests.get(f"{BASE}/inventory/items", headers=headers_for(f"{who}@jbelite.demo"), params={"limit": 5})
+        assert r.status_code == 200 and any("unit_cost" in it for it in r.json()["items"]), who
+
+
+def test_sec4_6_engineers_cannot_read_service_contracts():
+    eng = headers_for("fse.ph@jbelite.demo")
+    assert requests.get(f"{BASE}/service/contracts", headers=eng).status_code == 403
+    admin = _admin()
+    rows = requests.get(f"{BASE}/service/contracts", headers=admin, params={"limit": 1}).json()["items"]
+    assert rows
+    assert requests.get(f"{BASE}/service/contracts/{rows[0]['id']}", headers=eng).status_code == 403
+    assert requests.get(f"{BASE}/service/contracts/{rows[0]['id']}", headers=admin).status_code == 200
+
+
+def test_sec4_7_transfer_needs_access_to_the_destination_company_and_adjust_is_bounded(run):
+    admin = _admin()
+    locs = requests.get(f"{BASE}/inventory/locations", headers=admin).json()["items"]
+    by_co = {}
+    for loc in locs:
+        by_co.setdefault(loc["company_id"], loc)
+    assert len(by_co) >= 2
+    (c1, l1), (c2, l2) = list(by_co.items())[:2]
+    items = requests.get(f"{BASE}/inventory/items", headers=admin, params={"location": l1["id"], "limit": 1}).json()["items"]
+    assert items
+    sku = items[0]["sku"]
+    # a user scoped to c1 with inventory edit
+    _, uid, rid = _delegated({"inventory": ["view", "edit"]}, companies=[c1])
+    email = requests.get(f"{BASE}/admin/users", headers=admin, params={"q": "p28-"}).json()["items"]
+    mine = next(u for u in email if u["id"] == uid)["email"]
+    tmp = requests.post(f"{BASE}/admin/users/{uid}/reset-password", headers=admin).json()["temporary_password"]
+    tok = requests.post(f"{BASE}/auth/login", json={"email": mine, "password": tmp}).json()["access_token"]
+    me = {"Authorization": f"Bearer {tok}"}
+    r = requests.post(f"{BASE}/inventory/transfer", headers=me, json={"sku": sku, "from_location": l1["id"], "to_location": l2["id"], "qty": 1})
+    assert r.status_code == 403, r.text
+    # bounds on adjustments
+    r = requests.post(f"{BASE}/inventory/adjust", headers=admin, json={"sku": sku, "location": l1["id"], "qty": 10**19, "reason": "bound"})
+    assert r.status_code == 422, r.text
+    r = requests.post(f"{BASE}/inventory/adjust", headers=me, json={"sku": sku, "location": l1["id"], "qty": 5000, "reason": "too big"})
+    assert r.status_code == 403, r.text
