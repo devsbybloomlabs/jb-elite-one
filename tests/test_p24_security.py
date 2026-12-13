@@ -38,10 +38,15 @@ def _expense_approval(h, company):
 
 def test_sec_b3_approver_outside_the_company_cannot_decide():
     th = _expense_approval(headers_for("rep.th@jbelite.demo"), "JBE-TH")
-    assert th["steps"][0]["role"] == "sales_manager"
+    # P28 (FLOW4-1): no sales manager covers JBE-TH, so that tier is skipped (or kept as no_holder) rather than left to
+    # a person from another company; whoever holds the first step, the PH-scoped sales manager is never it
+    assert th["steps"][0]["role"] != "sales_manager" or th["steps"][0].get("no_holder")
     ph_mgr = headers_for("salesmgr@jbelite.demo")  # sales manager scoped to JBE-PH only
     r = requests.post(f"{BASE}/approvals/{th['id']}/decide", headers=ph_mgr, json={"approve": True})
     assert r.status_code == 404, r.text
+    # the CEO fallback never lets the requester decide their own request
+    own = requests.post(f"{BASE}/approvals/{th['id']}/decide", headers=headers_for("rep.th@jbelite.demo"), json={"approve": True})
+    assert own.status_code in (403, 404), own.text
 
 
 def test_sec_b7_uninvolved_staff_cannot_read_an_approval():
