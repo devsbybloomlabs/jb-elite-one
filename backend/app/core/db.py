@@ -22,6 +22,7 @@ def register_indexes(fn):
 async def ensure_indexes():
     await db.users.create_index("email", unique=True)
     await db.login_attempts.create_index("at", expireAfterSeconds=86400)
+    await db.quotas.create_index("expires_at", expireAfterSeconds=0)  # P28 per-person quotas (core/quota.py)
     await db.login_attempts.create_index([("email", 1), ("at", -1)])
     await db.login_attempts.create_index([("ip", 1), ("at", -1)])  # P24 per-address throttle
     await db.password_resets.create_index("token_hash", unique=True)  # P24 forgot password

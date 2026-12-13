@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from app.core import quota
 from app.ai import gateway, llm
 from app.core import audit
 from app.core.dates import local_today
@@ -249,7 +250,7 @@ def resolve_topics(question: str) -> list[str]:
 
 
 @router.post("/dashboard/ask")
-async def ask(body: AskIn, user: dict = Depends(require("dashboard"))):
+async def ask(body: AskIn, user: dict = Depends(require("dashboard")), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     topics = resolve_topics(body.question)
     fx = await build_facts(user, body.question, topics)
     res = await llm.structured("management_advice", SYSTEM, fx.text(), SCHEMA, ref="dashboard_ask") if topics else None

@@ -12,6 +12,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
+from app.core import quota
 from app.ai import gateway
 from app.core import approvals, audit, files, offline, seq
 from app.core.dates import local_today
@@ -55,7 +56,8 @@ async def categories(user: dict = Depends(require("expenses"))):
 
 @router.post("/receipts")
 async def scan_receipt(file: UploadFile = File(...), company_id: str | None = Form(None),
-                       captured_at: str | None = Form(None), user: dict = Depends(require("expenses", "create"))):
+                       captured_at: str | None = Form(None), user: dict = Depends(require("expenses", "create")),
+                       _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     """Store the photo/PDF and read it. The result prefills a new claim (`receipt_id`). P20: `captured_at` is when the
     receipt was photographed, if it waited offline."""
     occ = await offline.when(captured_at, "receipt")

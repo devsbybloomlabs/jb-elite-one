@@ -10,6 +10,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.core import quota
 from app.ai import gateway, llm
 from app.core import audit
 from app.core.dates import day_words, plural
@@ -242,7 +243,7 @@ def _visible(user: dict) -> dict:
 
 
 @router.post("/briefs")
-async def create_brief(body: BriefIn, user: dict = Depends(require("intel", "create"))):
+async def create_brief(body: BriefIn, user: dict = Depends(require("intel", "create")), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     return await generate(body.kind, body.ref, user)
 
 

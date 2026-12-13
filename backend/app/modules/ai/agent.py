@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.ai.agent import catalog as cat
 from app.ai.agent import service
+from app.core import quota
 from app.core.db import db
 from app.core.rbac import module_enabled, require
 
@@ -30,7 +31,7 @@ class ChatIn(BaseModel):
 
 
 @router.post("/chat")
-async def chat(body: ChatIn, request: Request, user: dict = Depends(ace_user)):
+async def chat(body: ChatIn, request: Request, user: dict = Depends(ace_user), _q: dict = Depends(quota.limit("agent_chat", 30, model=True))):
     """Ask JB AI. Reads run as you and come back as tool steps; changes come back as proposals to confirm."""
     return await service.chat(request.app, user, _token(request), body.message.strip(), body.session_id)
 

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from app.core import quota
 from app.ai import llm
 from app.ai.provider import get_provider
 from app.core.auth import current_user
@@ -76,7 +77,7 @@ def _extractive(best: lib.Section) -> tuple[str, list[str]]:
 
 
 @router.post("/ask")
-async def ask(body: AskBody, user: dict = Depends(current_user)):
+async def ask(body: AskBody, user: dict = Depends(current_user), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     q = body.question.strip()
     hits = lib.search(q, 5)
     if not hits or hits[0][0] < MIN_SCORE:

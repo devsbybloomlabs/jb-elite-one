@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app import rules
+from app.core import quota
 from app.core import audit, events, files, offline
 from app.core.auth import current_user
 from app.core.dates import TZ, local_today
@@ -98,7 +99,7 @@ class InterpretIn(BaseModel):
 
 
 @router.post("/feed/interpret")
-async def feed_interpret(body: InterpretIn, user: dict = Depends(current_user)):
+async def feed_interpret(body: InterpretIn, user: dict = Depends(current_user), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     """P22 Find in feed: words to filter fields (customer, person, tag, types, dates, words). Only names that appear in
     posts this person can see come back."""
     return await finder.interpret(user, body.text)
@@ -483,6 +484,8 @@ async def home(user: dict = Depends(current_user)):
 async def morning_brief(refresh: bool = False, user: dict = Depends(current_user)):
     """P18B: today's short note for me (cached per day; `refresh=true` rebuilds it)."""
     from app.modules.activity import brief  # late import: it reads the Home summary built above
+    if refresh:
+        await quota.hit(user, "brief_refresh", 10, model=True)
     cfg = await svc.feed_rule()
     return await brief.get_or_build(user, await home(user), int(cfg.get("stale_deal_days") or 14), refresh)
 

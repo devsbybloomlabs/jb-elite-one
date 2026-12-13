@@ -155,7 +155,55 @@ def test_sec4_4_large_quantity_is_not_drafted_and_reserved_by_the_ai():
     from test_comms import contact, inbound
     con = contact()
     msg = inbound(from_email=con["email"], subject=f"RFQ {uuid.uuid4().hex[:6]}",
-                  body="Hello, please quote 900000 pcs SKT-QFN-55. Thank you")
+                  body="Hello, please quote 99999 pcs SKT-QFN-55. Thank you")
     act = next(a for a in msg["actions"] if a["kind"] == "draft_quotation")
     assert act["outcome"] == "review" and "larger than the AI" in act["reason"]
     assert not msg["links"].get("quotation_id")
+
+
+def test_sec4_5_per_person_quota_refuses_after_the_limit(monkeypatch, run):
+    import pytest
+    from fastapi import HTTPException
+    from app.core import quota
+    user = {"_id": f"usr_quota_{uuid.uuid4().hex[:6]}"}
+    monkeypatch.setattr(quota, "_mock", lambda: False)
+    for _ in range(3):
+        run(quota.hit(user, "t", 3, model=True))
+    with pytest.raises(HTTPException) as e:
+        run(quota.hit(user, "t", 3, model=True))
+    assert e.value.status_code == 429
+    # another person is not affected, and the offline mock provider is not counted at all
+    run(quota.hit({"_id": user["_id"] + "x"}, "t", 3, model=True))
+    monkeypatch.setattr(quota, "_mock", lambda: True)
+    for _ in range(10):
+        run(quota.hit(user, "t2", 1, model=True))
+
+
+def test_sec4_5_company_wide_daily_model_ceiling(monkeypatch, run):
+    import pytest
+    from fastapi import HTTPException
+    from app.core import quota
+    monkeypatch.setattr(quota, "_mock", lambda: False)
+    monkeypatch.setenv("AI_DAILY_CEILING", "0")
+    with pytest.raises(HTTPException) as e:
+        run(quota.hit({"_id": f"usr_c_{uuid.uuid4().hex[:6]}"}, "t", 100, model=True))
+    assert e.value.status_code == 429 and "daily" in e.value.detail
+
+
+def test_sec4_5_event_streams_are_capped_per_account():
+    _, _, rid = _delegated({"sales": ["view"]})
+    email = f"p28-s-{uuid.uuid4().hex[:6]}@jbelite.demo"
+    made = requests.post(f"{BASE}/admin/users", headers=_admin(), json={"email": email, "name": "S", "role_ids": [rid]}).json()
+    tok = requests.post(f"{BASE}/auth/login", json={"email": email, "password": made["temporary_password"]}).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    open_ = []
+    try:
+        for _ in range(5):
+            r = requests.get(f"{BASE}/events/stream", headers=h, stream=True, timeout=10)
+            assert r.status_code == 200
+            open_.append(r)
+        sixth = requests.get(f"{BASE}/events/stream", headers=h, stream=True, timeout=10)
+        assert sixth.status_code == 429
+    finally:
+        for r in open_:
+            r.close()

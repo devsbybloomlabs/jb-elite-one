@@ -7,6 +7,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
+from app.core import quota
 from app.core import audit
 from app.core.auth import current_user
 from app.core.db import db
@@ -152,7 +153,7 @@ class CheckIn(BaseModel):
 
 
 @router.post("/check")
-async def check_point(body: CheckIn, user: dict = Depends(current_user)):
+async def check_point(body: CheckIn, user: dict = Depends(quota.limit("geo_check", 300))):
     """Before clocking in: am I inside a fence that applies to me?"""
     company = next((c for c in user.get("company_ids") or [] if c != "*"), None)
     res = await check(user, company, body.lat, body.lng, body.accuracy_m)
@@ -175,7 +176,7 @@ async def _work_hours_now() -> bool:
 
 
 @router.post("/place")
-async def place_now(body: CheckIn, user: dict = Depends(current_user)):
+async def place_now(body: CheckIn, user: dict = Depends(quota.limit("geo_place", 120))):
     """P23 (SOP: "verify that the displayed location is correct"): where this fix is, in words, before the person clocks
     in or out or posts. Office, customer pin, street address or coordinates; never a distance to the office."""
     from app.modules.geo import place as places  # late import: place imports this router

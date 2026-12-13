@@ -8,6 +8,7 @@ from app.core import audit, offline
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
+from app.core import quota
 from app.core.rbac import can, require, scope_filter
 from app.integrations.m365 import mail, mode as m365_mode
 from app.integrations.messaging.channels import CHANNELS
@@ -227,7 +228,7 @@ async def track_supplier(mid: str, user: dict = Depends(require("comms", "edit")
 
 
 @router.post("/messages/{mid}/draft-reply")
-async def draft_reply(mid: str, user: dict = Depends(require("comms", "edit"))):
+async def draft_reply(mid: str, user: dict = Depends(require("comms", "edit")), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     msg = await get_scoped("messages", mid, user, "Message")
     if msg.get("category") in replies.NO_REPLY:
         raise HTTPException(400, "No reply is drafted for this category")

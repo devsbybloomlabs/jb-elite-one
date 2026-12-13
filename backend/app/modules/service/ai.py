@@ -12,6 +12,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from app.core import quota
 from app.ai import gateway, llm, safety
 from app.core import audit
 from app.core.db import db
@@ -290,7 +291,7 @@ class AssistIn(BaseModel):
 
 
 @router.post("/ai/assist")
-async def ai_assist(body: AssistIn, user: dict = Depends(require("service", "view"))):
+async def ai_assist(body: AssistIn, user: dict = Depends(require("service", "view")), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     model = body.model
     if body.serial_no:
         eq = await db.installed_equipment.find_one({"serial_no": body.serial_no, **scope_filter(user)}, {"model": 1})
@@ -305,7 +306,7 @@ async def ai_assist(body: AssistIn, user: dict = Depends(require("service", "vie
 
 
 @router.post("/tickets/{tid}/troubleshoot")
-async def run_troubleshoot(tid: str, user: dict = Depends(require("service", "edit"))):
+async def run_troubleshoot(tid: str, user: dict = Depends(require("service", "edit")), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
     t = await common.get_ticket(tid, user)
     block = await troubleshoot(t, user)
     if t.get("priority") in URGENT and not ((t.get("ai") or {}).get("false_urgency") or {}).get("status"):
