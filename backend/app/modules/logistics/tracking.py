@@ -79,7 +79,7 @@ async def mark_delivered(ship: dict, ddate: str, received_by: str, by: dict, sou
     entry = {"at": now(), "status": "delivered", "note": f"Carrier confirmed delivery, signed by {received_by}",
              "by": by, "source": source}
     claim = await db.shipments.update_one(
-        {"_id": ship["_id"], "status": {"$ne": "delivered"}},
+        {"_id": ship["_id"], "status": {"$nin": ["delivered", "cancelled"]}},
         {"$set": {"status": "delivered", "delivered_date": ddate, "delayed": False,
                   "pod": {"source": "carrier", "carrier": ship.get("carrier"), "tracking_no": ship.get("tracking_no"),
                           "received_by": received_by, "kind": "carrier_confirmation"}},
@@ -89,7 +89,7 @@ async def mark_delivered(ship: dict, ddate: str, received_by: str, by: dict, sou
     so = await db.sales_orders.find_one({"_id": ship["so_id"]})
     if not so:
         return True
-    others = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$ne": "delivered"}})
+    others = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$nin": ["delivered", "cancelled"]}})
     if not others and all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"]):
         await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"delivered_date": ddate, "delayed": False}})
         await orders.set_status(so["_id"], "delivered", f"Delivered, carrier confirmation signed by {received_by}", by)
@@ -279,7 +279,7 @@ async def from_message(msg: dict) -> dict | None:
     if not couriers.carrier_for_sender(msg.get("from_email")):
         return None
     text = _norm(f"{msg.get('subject', '')} {msg.get('body', '')}")
-    async for ship in db.shipments.find({"status": {"$ne": "delivered"}, "tracking_no": {"$nin": [None, ""]},
+    async for ship in db.shipments.find({"status": {"$nin": ["delivered", "cancelled"]}, "tracking_no": {"$nin": [None, ""]},
                                          "dispatched_date": {"$gte": (local_today() - timedelta(days=SWEEP_DAYS)).isoformat()}},
                                         {"tracking_no": 1}).limit(2000):
         tn = _norm(ship["tracking_no"])
@@ -327,7 +327,7 @@ async def sweep() -> dict:
     """Poll the courier for every open shipment with a tracking number dispatched in the last SWEEP_DAYS."""
     since = (local_today() - timedelta(days=SWEEP_DAYS)).isoformat()
     n = moved = delivered = 0
-    async for ship in db.shipments.find({"status": {"$ne": "delivered"}, "tracking_no": {"$nin": [None, ""]},
+    async for ship in db.shipments.find({"status": {"$nin": ["delivered", "cancelled"]}, "tracking_no": {"$nin": [None, ""]},
                                          "dispatched_date": {"$gte": since}}).sort("dispatched_date", 1).limit(SWEEP_LIMIT):
         try:
             changed = await refresh(ship, actor(AI_USER), "sweep")

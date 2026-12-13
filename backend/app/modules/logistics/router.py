@@ -131,7 +131,7 @@ async def cancel_order(sid: str, body: CancelOrderIn, user: dict = Depends(requi
     so = await get_scoped("sales_orders", sid, user, "Sales order")
     if so["status"] in DONE_SO:
         raise HTTPException(409, f"Order is {so['status']}")
-    if so.get("shipment_ids") or so.get("payment_ids"):
+    if await db.shipments.find_one({"so_id": sid, "status": {"$ne": "cancelled"}}, {"_id": 1}) or so.get("payment_ids"):
         raise HTTPException(409, "Something already shipped or was paid on this order. Close those first.")
     if await db.invoices.find_one({"so_id": sid, "status": {"$nin": ["void", "cancelled", "draft"]}}, {"_id": 1}):
         raise HTTPException(409, "Treasury has invoiced this order. Ask them to void the invoice first.")
@@ -288,8 +288,8 @@ async def shipping_status(shid: str, body: StatusIn, user: dict = Depends(requir
         raise HTTPException(400, f"status must be one of {SHIP_STATUSES}")
     if body.status == "delivered":
         raise HTTPException(400, "Upload the proof of delivery to mark it delivered")
-    if ship["status"] == "delivered":
-        raise HTTPException(409, "Already delivered")
+    if ship["status"] in ("delivered", "cancelled"):
+        raise HTTPException(409, f"Already {ship['status']}")
     entry = {"at": now(), "status": body.status, "note": body.note, "location": body.location, "by": actor(user)}
     await db.shipments.update_one({"_id": shid}, {"$set": {"status": body.status}, "$push": {"status_history": entry}})
     await add_event(ship["so_id"], "shipping", f"{ship['number']}: {body.status.replace('_', ' ')}"
@@ -306,8 +306,8 @@ async def proof_of_delivery(shid: str, file: UploadFile = File(...), received_by
                             delivered_date: str | None = Form(None), user: dict = Depends(require("logistics", "edit"))):
     """LOG-06: proof of delivery stored with the order; marks the shipment delivered."""
     ship = await get_scoped("shipments", shid, user, "Shipment")
-    if ship["status"] == "delivered":
-        raise HTTPException(409, "Already delivered")
+    if ship["status"] in ("delivered", "cancelled"):
+        raise HTTPException(409, f"Already {ship['status']}")
     ddate = _iso_date(delivered_date, "Delivered on")
     ref = await files.save(file, user=user, module="logistics", entity="shipment", entity_id=shid, kind="pod",
                            company_id=ship["company_id"])
@@ -316,7 +316,7 @@ async def proof_of_delivery(shid: str, file: UploadFile = File(...), received_by
                                                            "pod": {**ref, "received_by": received_by}},
                                                   "$push": {"status_history": entry}})
     so = await db.sales_orders.find_one({"_id": ship["so_id"]})
-    others = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$ne": "delivered"}})
+    others = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$nin": ["delivered", "cancelled"]}})
     if not others and all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"]):
         await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"delivered_date": ddate, "delayed": False}})
         await set_status(so["_id"], "delivered", f"Delivered, received by {received_by} (POD on file)", actor(user))
@@ -327,6 +327,48 @@ async def proof_of_delivery(shid: str, file: UploadFile = File(...), received_by
     else:
         await add_event(so["_id"], "delivery", f"{ship['number']} delivered, received by {received_by}", actor(user))
     await audit.log(user, "shipment.delivered", "shipment", shid, after={"pod": ref["id"], "received_by": received_by},
+                    company_id=ship["company_id"])
+    return out(await db.shipments.find_one({"_id": shid}))
+
+
+class CancelShipmentIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=300)
+
+
+@router.post("/shipments/{shid}/cancel")
+async def cancel_shipment(shid: str, body: CancelShipmentIn, user: dict = Depends(require("logistics", "approve"))):
+    """P28 (FLOW4-12): a dispatch made in error (wrong quantity or order) is cancelled before its proof of delivery: the
+    units go back on the shelf and are reserved for the order again, the order's shipped quantities and status follow."""
+    ship = await get_scoped("shipments", shid, user, "Shipment")
+    res = await db.shipments.update_one({"_id": shid, "status": {"$nin": ["delivered", "cancelled"]}}, {
+        "$set": {"status": "cancelled", "cancelled_at": now(), "cancel_reason": body.reason.strip()},
+        "$push": {"status_history": {"at": now(), "status": "cancelled", "note": body.reason.strip(), "by": actor(user)}}})
+    if not res.modified_count:
+        raise HTTPException(409, f"A {ship['status'].replace('_', ' ')} shipment can't be cancelled; record a return instead")
+    by = actor(user)
+    so = await db.sales_orders.find_one({"_id": ship["so_id"]})
+    for ln in ship["lines"]:
+        back = {}
+        async for mv in db.stock_movements.find({"ref_id": shid, "kind": "issue", "sku": ln["sku"]}):
+            back[mv["location"]] = back.get(mv["location"], 0) + abs(mv["qty"])
+        for loc, qty in back.items():
+            await stock.move("adjustment", ln["sku"], loc, qty, by=by, ref_type="shipment_cancelled", ref_id=shid,
+                             note=f"{ship['number']} cancelled")
+        if back:
+            await stock.reserve(ln["sku"], sum(back.values()), company_id=so["company_id"], ref_type="sales_order",
+                                ref_id=so["reservation_ref"], by=by, hold_days=0)
+        for sl in so["lines"]:
+            if sl["sku"] == ln["sku"]:
+                sl["shipped_qty"] = max(0, sl.get("shipped_qty", 0) - ln["qty"])
+    remaining = await db.shipments.count_documents({"so_id": so["_id"], "status": {"$ne": "cancelled"}})
+    await db.sales_orders.update_one({"_id": so["_id"]}, {"$set": {"lines": so["lines"]}})
+    so = await refresh_allocation(await db.sales_orders.find_one({"_id": so["_id"]}))
+    any_shipped = any(ln.get("shipped_qty", 0) for ln in so["lines"])
+    status = ("partially_shipped" if remaining and any_shipped else "ready" if not any(ln["shortfall"] for ln in so["lines"])
+              else "awaiting_stock")
+    if so["status"] in ("shipped", "partially_shipped", "ready", "awaiting_stock"):
+        await set_status(so["_id"], status, f"{ship['number']} cancelled ({body.reason.strip()}); stock back on the order", by)
+    await audit.log(user, "shipment.cancelled", "shipment", shid, before={"status": ship["status"]}, reason=body.reason,
                     company_id=ship["company_id"])
     return out(await db.shipments.find_one({"_id": shid}))
 

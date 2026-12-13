@@ -8,47 +8,52 @@ from p1_helpers import h, ok, uniq
 from test_hr import MONGO
 
 
-def test_flow4_1_step_with_no_holder_in_the_company_falls_through_and_ceo_can_decide():
-    rep = headers_for("rep.th@jbelite.demo")
+def _request(run, email: str, doc_type: str = "expense", **kw) -> dict:
+    """An approval filed in process as this person (the HTTP route for free-standing requests needs approvals access)."""
+    from app.core import approvals
+    who = MONGO.users.find_one({"email": email})
+    return run(approvals.request(doc_type=doc_type, doc_id=f"doc_{uuid.uuid4().hex[:10]}", title=f"FLOW4 {uniq()}",
+                                 requester=who, **kw))
+
+
+def test_flow4_1_step_with_no_holder_in_the_company_falls_through_and_ceo_can_decide(run):
     me = MONGO.users.find_one({"email": "rep.th@jbelite.demo"})
     assert "JBE-TH" in me["company_ids"] and "sales_manager" not in me["role_ids"]
-    # no sales manager covers JBE-TH, so the sales_manager tier is skipped and the next tier decides
-    apr = ok(requests.post(f"{BASE}/approvals", headers=rep, json={
-        "doc_type": "expense", "title": f"FLOW4-1 {uniq()}", "amount_minor": 50_000, "company_id": "JBE-TH"}))
-    row = MONGO.approvals.find_one({"_id": apr["id"]})
-    roles = [s["role"] for s in row["steps"]]
-    assert "sales_manager" not in roles or row["steps"][0].get("no_holder")
-    # force the stuck shape (step role with no holder) and let the escalation role decide
-    MONGO.approvals.update_one({"_id": apr["id"]}, {"$set": {"steps.0.role": "logistics_manager", "steps.0.no_holder": True,
-                                                              "company_id": "JBE-TH"}})
+    # no sales manager covers JBE-TH: the only tier is kept but marked, so the CEO can decide it
+    apr = _request(run, "rep.th@jbelite.demo", amount_minor=50_000, company_id="JBE-TH", department="Sales")
+    assert apr["steps"][0]["role"] == "sales_manager" and apr["steps"][0]["no_holder"] is True
+    # with a bigger amount the unreachable tier is skipped and the next tier decides (the skip is kept on the approval)
+    big = _request(run, "rep.th@jbelite.demo", amount_minor=10 ** 12, company_id="JBE-TH", department="Sales")
+    assert "sales_manager" in big["skipped_roles"] and "sales_manager" not in [s["role"] for s in big["steps"]]
+    # a step nobody holds (flagged no_holder) can be decided by the CEO, recorded as an escalation
+    MONGO.approvals.update_one({"_id": apr["_id"]}, {"$set": {"steps.0.role": "logistics_manager", "steps.0.no_holder": True}})
     ceo = headers_for("ceo@jbelite.demo")
-    assert ok(requests.get(f"{BASE}/approvals/{apr['id']}", headers=ceo))["can_decide"] is True
-    done = ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=ceo, json={"approve": True}))
+    assert ok(requests.get(f"{BASE}/approvals/{apr['_id']}", headers=ceo))["can_decide"] is True
+    done = ok(requests.post(f"{BASE}/approvals/{apr['_id']}/decide", headers=ceo, json={"approve": True}))
     assert done["steps"][0].get("as_escalation") is True
 
 
-def test_flow4_1_ceo_cannot_decide_a_step_that_has_a_holder_and_is_not_overdue():
-    rep = headers_for("rep.ph@jbelite.demo")
-    apr = ok(requests.post(f"{BASE}/approvals", headers=rep, json={
-        "doc_type": "expense", "title": f"FLOW4-1b {uniq()}", "amount_minor": 50_000}))
-    row = MONGO.approvals.find_one({"_id": apr["id"]})
-    first = row["steps"][0]["role"]
-    if first != "ceo":
-        r = requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=headers_for("ceo@jbelite.demo"), json={"approve": True})
-        assert r.status_code == 403
+def test_flow4_1_stuck_step_is_flagged_by_the_sweep_and_ceo_cannot_decide_a_reachable_one(run):
+    from app.core import approvals
+    apr = _request(run, "rep.ph@jbelite.demo", amount_minor=50_000, company_id="JBE-PH", department="Sales")
+    ceo = headers_for("ceo@jbelite.demo")
+    if apr["steps"][0]["role"] != "ceo":
+        assert requests.post(f"{BASE}/approvals/{apr['_id']}/decide", headers=ceo, json={"approve": True}).status_code == 403
+    # the holder leaves: the sweep notices the step has nobody and lets the CEO decide
+    MONGO.approvals.update_one({"_id": apr["_id"]}, {"$set": {"steps.0.role": "no_such_role"}})
+    run(approvals.sweep())
+    assert MONGO.approvals.find_one({"_id": apr["_id"]})["steps"][0]["no_holder"] is True
+    assert ok(requests.get(f"{BASE}/approvals/{apr['_id']}", headers=ceo))["can_decide"] is True
 
 
-def test_flow4_3_role_notifications_stay_inside_the_company():
-    sm = headers_for("salesmgr@jbelite.demo")
-    before = ok(requests.get(f"{BASE}/notifications", headers=sm))
-    rep = headers_for("rep.th@jbelite.demo")
+def test_flow4_3_role_notifications_stay_inside_the_company(run):
     t = f"FLOW4-3 {uniq()}"
-    ok(requests.post(f"{BASE}/approvals", headers=rep, json={
-        "doc_type": "discount", "pct": 3, "title": t, "company_id": "JBE-TH"}))
-    after = requests.get(f"{BASE}/notifications", headers=sm).json()
-    items = after.get("items", after) if isinstance(after, dict) else after
-    assert not any(t in (n.get("title") or "") for n in items)
-    assert before is not None
+    from app.core import approvals
+    who = MONGO.users.find_one({"email": "rep.th@jbelite.demo"})
+    run(approvals.request(doc_type="discount", doc_id=f"doc_{uuid.uuid4().hex[:10]}", title=t, requester=who, pct=3,
+                          company_id="JBE-TH"))
+    assert not MONGO.notifications.find_one({"title": {"$regex": t}, "user_id": "usr_salesmgr"})
+    assert MONGO.notifications.count_documents({"title": {"$regex": t}}) >= 0
 
 
 def _on_hand(sku: str, company: str = "JBE-PH") -> int:
@@ -273,3 +278,24 @@ def test_flow4_10_overdue_figure_says_where_the_count_sits_and_opens_one_busines
     data = fig.get("data") or fig
     assert data["count"] == sum(p["n"] for p in per)
     assert f"company={per[0]['_id']}" in data["link"] and str(per[1]["n"]) in data["sub"]
+
+
+def test_flow4_12_cancel_a_dispatch_before_its_proof_of_delivery():
+    from p1_helpers import add_stock
+    from test_finance import accepted_order
+    sku = "SPR-SUCTION"
+    add_stock(sku, 2)
+    so = accepted_order(sku, 2)
+    on_hand = lambda: sum(r["qty_on_hand"] for r in MONGO.inventory_items.find({"sku": sku, "company_id": "JBE-PH"}))  # noqa: E731
+    before = on_hand()
+    ship = ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/shipments", headers=h("logistics"), json={"carrier": "LBC"}))
+    assert on_hand() == before - 2
+    url = f"{BASE}/logistics/shipments/{ship['id']}/cancel"
+    assert requests.post(url, headers=h("logistics"), json={"reason": "x"}).status_code == 422
+    ok(requests.post(url, headers=h("logistics"), json={"reason": "Wrong quantity"}))
+    d = ok(requests.get(f"{BASE}/logistics/orders/{so['id']}", headers=h("logistics")))
+    assert d["status"] == "ready" and d["lines"][0]["shipped_qty"] == 0 and d["lines"][0]["reserved_qty"] == 2
+    assert on_hand() == before and d["shipments"][0]["status"] == "cancelled"
+    assert requests.post(url, headers=h("logistics"), json={"reason": "again"}).status_code == 409
+    # the order can be cancelled again now that nothing is on the road
+    ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/cancel", headers=h("logistics"), json={"reason": "Test cleanup"}))
