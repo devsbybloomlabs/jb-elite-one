@@ -6,16 +6,16 @@ import { Alert, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card } from "@/components/biz";
 import CompanySelect from "@/components/CompanySelect";
-import { Stat, Stats, fmtMinutes, isoDay, num, pct } from "./common";
-import { plural } from "@/lib/format";
+import { Stat, Stats, fmtMinutes, num, pct } from "./common";
+import { companyToday, plural } from "@/lib/format";
 
 const hours = (h) => (h == null ? "-" : `${num(h)} h`);
 
 /** SVC-07: response, resolution and repair times, first-time fix, repeat failures and SLA results. */
 export default function Metrics() {
   const { can } = useAuth();
-  const [from, setFrom] = useState(() => isoDay(new Date(Date.now() - 89 * 86400000)));
-  const [to, setTo] = useState(() => isoDay(new Date()));
+  const [from, setFrom] = useState(() => companyToday(89));
+  const [to, setTo] = useState(() => companyToday());
   const [company, setCompany] = useState("");
   const { data, error, loading } = useApi("/service/metrics", { from, to, company_id: company || undefined });
   const s = data?.summary || {};

@@ -10,11 +10,11 @@ import { attendancePhotoUrl, saveBlob } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
-import { fmtTime } from "@/lib/format";
+import { companyToday, fmtTime } from "@/lib/format";
 import { TeamTabs } from "@/pages/home/Team";
 
 const time = fmtTime;
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const todayIso = () => companyToday();
 const OPEN_WORDS = { itinerary: "itinerary", tasks: "tasks", stories: "story", reports: "report", deals: "pipeline" };
 
 function csv(rows, date) {

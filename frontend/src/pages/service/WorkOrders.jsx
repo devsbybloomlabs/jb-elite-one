@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { fmtDateTime, fmtTime, plural } from "@/lib/format";
+import { companyToday, fmtCalendar, fmtDateTime, fmtTime, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -31,7 +31,7 @@ function Week({ engineerId }) {
     Object.values(rows).forEach((r) => Object.values(r.days).forEach((l) => l.sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))));
     return Object.entries(rows).sort((a, b) => a[1].name.localeCompare(b[1].name));
   }, [data]);
-  const today = isoDay(new Date());
+  const today = companyToday();
   const phone = usePhone();
   // OPS-15: on a phone the week is a row of day buttons and one day's visits, opening on today
   const [picked, setPicked] = useState(null);
@@ -40,7 +40,7 @@ function Week({ engineerId }) {
   return (
     <section aria-label="Week schedule" className="mb-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="card-title">Week of {start.toLocaleDateString("en-PH", { month: "short", day: "numeric" })}</h2>
+        <h2 className="card-title">Week of {fmtCalendar(isoDay(start), { month: "short", day: "numeric" })}</h2>
         <div className="flex gap-1">
           <Button variant="ghost" aria-label="Previous week" onClick={() => setStart(addDays(start, -7))}><ChevronLeft size={15} /></Button>
           <Button variant="ghost" onClick={() => setStart(monday(new Date()))}>This week</Button>
@@ -56,10 +56,10 @@ function Week({ engineerId }) {
               const n = grid.reduce((a, [, r]) => a + (r.days[k]?.length || 0), 0);
               return (
                 <button key={k} type="button" aria-pressed={k === day} onClick={() => setPicked(k)}
-                  aria-label={`${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}, ${plural(n, "visit")}`}
+                  aria-label={`${fmtCalendar(isoDay(d), { weekday: "long", month: "short", day: "numeric" })}, ${plural(n, "visit")}`}
                   className={cn("flex min-h-[44px] flex-col items-center justify-center rounded-xl text-xs",
                     k === day ? "bg-jb text-white" : k === today ? "bg-jb/10 text-jb-soft" : "bg-white/[0.04] text-white/70")}>
-                  <span>{d.toLocaleDateString("en-US", { weekday: "short" })}</span>
+                  <span>{fmtCalendar(isoDay(d), { weekday: "short" })}</span>
                   <span className="font-semibold">{d.getDate()}</span>
                   <span className={cn("mt-0.5 h-1 w-1 rounded-full", n ? (k === day ? "bg-white" : "bg-jb") : "bg-transparent")} aria-hidden />
                 </button>
@@ -92,7 +92,7 @@ function Week({ engineerId }) {
               <th className="w-36 px-3 py-2.5 font-semibold">Engineer</th>
               {days.map((d) => (
                 <th key={isoDay(d)} className={cn("px-2 py-2.5 font-semibold", isoDay(d) === today && "text-jb-soft")}>
-                  {d.toLocaleDateString("en-US", { weekday: "short" })} {d.getDate()}
+                  {fmtCalendar(isoDay(d), { weekday: "short" })} {d.getDate()}
                 </th>
               ))}
             </tr>

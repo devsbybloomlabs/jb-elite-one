@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Pencil, Plus, Star } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { fmtDateOrDash, fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -76,7 +76,7 @@ function ContactDialog({ code, contact, open, onOpenChange, onDone }) {
   );
 }
 
-const day = (d) => (d ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "-");
+const day = fmtDateOrDash;
 const EQUIP_FIELDS = ["serial_no", "model", "manufacturer", "install_date", "installer", "site", "warranty_end", "replacement_date", "upgrade_note"];
 
 function EquipmentDialog({ code, unit, open, onOpenChange, onDone }) {

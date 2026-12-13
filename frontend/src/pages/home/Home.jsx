@@ -25,10 +25,10 @@ import { useQuickActions, useShortcuts } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useLive } from "@/lib/live";
-import { fmtTime, fmtWeekday, greeting } from "@/lib/format";
+import { fmtDayLong, fmtTime, fmtWeekday, greeting } from "@/lib/format";
 
 const hhmm = fmtTime;
-const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
+const dayName = fmtDayLong;
 
 
 function Tiles({ tiles, can }) {

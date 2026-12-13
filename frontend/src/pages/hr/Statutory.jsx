@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import ExportButtons from "@/components/ui/ExportButtons";
-import { fmtMoney, localMonth } from "@/lib/format";
+import { companyYear, fmtMoney, localMonth } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Input, PageHeader, Select } from "@/components/ui";
 import MonthInput from "@/components/ui/MonthInput";
@@ -26,7 +26,7 @@ const lastMonth = () => localMonth(1);  // FIN-10: the user's own month, not UTC
 export default function Statutory() {
   const [report, setReport] = useState("sss");
   const [period, setPeriod] = useState(lastMonth());
-  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [year, setYear] = useState(String(companyYear()));
   const [company, setCompany] = useState("JBE-PH");
   const coName = useCompanyName();
   const r = REPORTS.find((x) => x.value === report);

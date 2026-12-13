@@ -15,7 +15,7 @@ import { PayslipDialog } from "@/pages/hr/Payroll";
 import { ClockFlags, ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
 import { fmtMinutes, useClock } from "@/lib/clock";
-import { fmtDate, localToday } from "@/lib/format";
+import { companyYear, fmtDate, localToday } from "@/lib/format";
 import { offlineNote } from "@/lib/offline";
 import { fmtDay, fmtRange } from "@/pages/dayText";
 
@@ -270,7 +270,7 @@ function MyLeave() {
   return (
     <>
       {confirmUi}
-      <PageHeader title="My leave" sub={`Balances for ${data.year || new Date().getFullYear()}.`} actions={<Button onClick={start}><Plus size={15} /> File leave</Button>} />
+      <PageHeader title="My leave" sub={`Balances for ${data.year || companyYear()}.`} actions={<Button onClick={start}><Plus size={15} /> File leave</Button>} />
       <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4" aria-label="Leave balances">
         {data.balances.map((b) => (
           <Figure key={b.type} label={b.label} value={b.balance == null ? "-" : b.balance} tone={b.balance === 0 ? "red" : "blue"}

@@ -4,6 +4,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 import { filterParams } from "./util";
+import { companyToday } from "@/lib/format";
 
 /** CEO-08: standard management reports for the current filters, as Excel or CSV. A Spotlight Card (P21 H2, Full only). */
 export default function Reports({ filters }) {
@@ -24,7 +25,7 @@ export default function Reports({ filters }) {
             </span>
             <ExportButtons path={`/dashboard/reports/${r.key}`} params={filterParams(filters)} formatKey="format" formats={r.formats}
               label={`Download ${r.label}`} opts={{ success: true, error: "The report could not be downloaded." }}
-              fileName={(f) => `${r.key}-${new Date().toISOString().slice(0, 10)}.${f}`} />
+              fileName={(f) => `${r.key}-${companyToday()}.${f}`} />
           </li>
         ))}
       </ul>

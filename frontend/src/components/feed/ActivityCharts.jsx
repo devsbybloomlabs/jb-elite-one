@@ -10,10 +10,11 @@ import { tagHref } from "@/components/feed/StoryCard";
 import { useChartColors } from "@/lib/theme";
 import InfoTip from "@/components/ui/InfoTip";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
+import { fmtCalendar } from "@/lib/format";
 
 const SERIES = [{ key: "posts", label: "Posts", color: "#1F99DD" }, { key: "comments", label: "Comments", color: "#D18A2A" }];
 const AXIS = "rgba(255,255,255,0.45)";
-const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+const day = (iso) => fmtCalendar(iso, { month: "short", day: "numeric" });
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;

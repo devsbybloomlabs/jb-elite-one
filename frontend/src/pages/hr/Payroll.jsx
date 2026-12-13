@@ -17,6 +17,7 @@ import {
 import { fmtDay } from "../dayText";
 import { downloadPayslipCsv, printPayslip } from "./payslipExport";
 import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
+import { companyToday } from "@/lib/format";
 
 const PAY_STEPS = ["Reading attendance and leave", "Adding overtime, allowances and claims", "Working out SSS, PhilHealth and Pag-IBIG", "Withholding tax", "Writing the payslips"];
 
@@ -219,7 +220,7 @@ export default function Payroll() {
     <>
       <MultiStepLoader {...steps} />
       <PageHeader title="Payroll" sub="Runs per company and period: attendance, leave, overtime, reimbursements and commissions, then approval and the ledger."
-        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: new Date().getDate() > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}><Plus size={15} /> New payroll run</Button>} />
+        actions={can("hr", "create") && <Button onClick={() => setF({ company_id: company || "JBE-PH", period: thisMonth(), cycle: Number(companyToday().slice(8)) > 15 ? "2" : "1", offCycle: false, employee_ids: [] })}><Plus size={15} /> New payroll run</Button>} />
       <div className="mb-4"><CompanySelect all value={company} onChange={setCompany} /></div>
       {queued.length > 0 && (
         <div className="mb-4" id="queued-inputs">

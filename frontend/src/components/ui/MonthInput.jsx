@@ -6,6 +6,7 @@
 import { useId } from "react";
 import { Field } from "@/components/ui";
 import NativeSelect from "@/components/ui/NativeSelect";
+import { companyYear } from "@/lib/format";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -13,7 +14,7 @@ export default function MonthInput({ label, value = "", onChange, max, min, requ
   const auto = useId();
   const fid = id || auto;
   const [y, m] = (value || "").split("-");
-  const now = new Date().getFullYear();
+  const now = companyYear();
   const top = max ? Number(max.slice(0, 4)) : now + 1;
   const bottom = min ? Number(min.slice(0, 4)) : Math.min(now - 6, y ? Number(y) : now);
   const years = [];

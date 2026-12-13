@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
+import { fmtDateOrDash } from "@/lib/format";
 
-const day = (d) => (d ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "-");
+const day = fmtDateOrDash;
 
 export default function EquipmentDue() {
   const nav = useNavigate();

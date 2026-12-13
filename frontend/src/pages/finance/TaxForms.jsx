@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Download, FileSpreadsheet, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import { api, downloadBlob } from "@/lib/api";
-import { localToday } from "@/lib/format";
+import { companyYear, localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -183,7 +183,7 @@ export function TaxForms() {
   const { companyId, company } = useFinance();
   const [sp, setSp] = useSearchParams();
   const tab = sp.get("tab") || "forms";
-  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [year, setYear] = useState(String(companyYear()));
   const tabs = [["forms", "Forms"], ["register", "Withholding register"], ["details", "Company details"]];
   return (
     <>

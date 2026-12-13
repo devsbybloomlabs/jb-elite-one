@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { CompanyPicker, periodOptions, php, whole } from "./common";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import { reducedMotion } from "@/lib/effects";
+import { companyYear } from "@/lib/format";
 
 const DIMS = [["product_line", "Product line"], ["company", "Company"], ["department", "Department"], ["country", "Country"],
   ["customer", "Customer"], ["supplier", "Supplier"]];
@@ -44,7 +45,7 @@ function BudgetVsActual({ company, period }) {
 
 function Patterns({ company }) {
   const { can } = useAuth();
-  const year = new Date().getFullYear() + 1;
+  const year = companyYear() + 1;
   const { data } = useApi(company === "consolidated" ? null : "/finance/budget-suggestions", { company_id: company, year });
   const [run, busy] = useAction();
   const [pick, setPick] = useState(0);

@@ -9,13 +9,12 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Empty, Input, PageHeader, Select } from "@/components/ui";
 import ExportButtons from "@/components/ui/ExportButtons";
 import { SkeletonRows } from "@/components/ui/Skeleton";
-import { companyToday, fmtTime } from "@/lib/format";
+import { companyToday, fmtTime, plural } from "@/lib/format";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
 
 const TABS = [["ranking", "Ranking"], ["matrix", "Matrix"], ["monitoring", "Monitoring sheet"]];
 const PERIODS = [{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }];
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The row of links shared with the Day check page. */
 export function TeamTabs({ active }) {

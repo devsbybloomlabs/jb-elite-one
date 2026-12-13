@@ -5,10 +5,10 @@ import { Badge, PageHeader } from "@/components/ui";
 import { Card, KeyVals, Money, Tile } from "@/components/biz";
 import { PoweredBy } from "@/components/bloom/BloomEmbed";
 import { useApi } from "@/lib/useApi";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtInt } from "@/lib/format";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 
-const n = (v) => (v ?? 0).toLocaleString("en-US");
+const n = fmtInt;
 const projected = (d) => (d ? fmtDate(d) : "Not projected");
 const PRODUCT = { bloomengage: "Bloom Engage", bloomconnect: "Bloom Connect" };
 

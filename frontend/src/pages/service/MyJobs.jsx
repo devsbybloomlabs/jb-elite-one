@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { LocateFixed, MapPin } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { companyToday, fmtDateTime, fmtTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Empty, PageHeader } from "@/components/ui";
 import { Status, useAction } from "@/components/biz";
@@ -24,7 +24,7 @@ function ShareLocation() {
 /** The engineer's day: open work orders first (today on top), then assigned tickets. */
 export default function MyJobs() {
   const { data, error } = useApi("/service/me/jobs");
-  const today = isoDay(new Date());
+  const today = companyToday();
   // server order: today and upcoming first (soonest first), then past-due jobs (most recent first)
   const wos = listOf(data?.work_orders).filter((w) => WO_OPEN.includes(w.status));
   const done = listOf(data?.work_orders).filter((w) => !WO_OPEN.includes(w.status)).slice(0, 10);
@@ -47,7 +47,7 @@ export default function MyJobs() {
                     <p className="font-semibold leading-snug">{w.customer_name}</p>
                     <Status value={w.status} />
                   </div>
-                  <p className="text-xs text-white/50">{w.number} · {woType(w.type)} · {isToday ? `Today ${new Date(w.scheduled_start).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}` : fmtDateTime(w.scheduled_start)}</p>
+                  <p className="text-xs text-white/50">{w.number} · {woType(w.type)} · {isToday ? `Today ${fmtTime(w.scheduled_start)}` : fmtDateTime(w.scheduled_start)}</p>
                   {w.ticket_subject && <div className="line-clamp-2 text-sm text-white/85">{w.ticket_subject}{w.priority && w.priority !== "normal" ? <> <Priority value={w.priority} /></> : null}</div>}
                   {w.serial_no && <p className="text-sm text-white/70">{w.serial_no}{w.model ? ` · ${w.model}` : ""}</p>}
                   {w.address && <p className="line-clamp-1 text-xs text-white/55">{typeof w.address === "string" ? w.address : [w.address.line1, w.address.city].filter(Boolean).join(", ")}</p>}

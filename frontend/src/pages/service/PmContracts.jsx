@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FileSignature, Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney, plural } from "@/lib/format";
+import { companyToday, fmtMoney, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -13,13 +13,13 @@ const CURRENCIES = ["PHP", "THB", "SGD", "USD"];
 // an early renewal keeps the old contract active (and covering) until its end; it no longer needs a renewal
 const renewedEarly = (c) => c.status === "active" && !!c.renewed_to;
 const renewalDue = (c) => c.status === "active" && !c.renewed_to && !!(c.renewal?.flagged_at || c.renewal?.stages?.length);
-const daysTo = (d) => (d ? Math.round((new Date(`${d}T00:00:00`) - new Date(`${isoDay(new Date())}T00:00:00`)) / 86400000) : null);
+const daysTo = (d) => (d ? Math.round((new Date(`${d}T00:00:00`) - new Date(`${companyToday()}T00:00:00`)) / 86400000) : null);
 
 function NewContract({ open, onOpenChange, onDone }) {
   const [q, setQ] = useState("");
   const { data: customers } = useApi(open ? "/service/customers" : null, { q: q || undefined });
-  const today = isoDay(new Date());
-  const yearOn = isoDay(new Date(Date.now() + 364 * 86400000));
+  const today = companyToday();
+  const yearOn = companyToday(-364);
   const blank = { customer_code: "", serials: [], start: today, end: yearOn, tier: "standard", pm_interval_days: "", value: "", currency: "PHP", notes: "" };
   const [f, setF] = useState(blank);
   useEffect(() => { if (!open) { setF(blank); setQ(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -18,12 +18,12 @@ import { LocationHelpBody } from "@/components/attendance/LocationHelp";
 import { sendOrQueue } from "@/lib/offline";
 import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
 import { cue } from "@/lib/haptics";
-import { fmtTime } from "@/lib/format";
+import { fmtDateTime, fmtTime } from "@/lib/format";
 
 const LOW_ACCURACY_M = 150;
 
 function stampLines({ name, at, geo, place }) {
-  const when = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(at);
+  const when = fmtDateTime(at.toISOString());
   // P23: the place in words when it is known (office, customer, address), else the coordinates
   const where = geo ? `${place || `${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)}`} · accuracy ${geo.accuracy_m} m` : "Location not available";
   return [name, when, where];

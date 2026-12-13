@@ -4,9 +4,9 @@ import DataTable from "@/components/ui/DataTable";
 import { Status, label } from "@/components/biz";
 import BloomEmbed from "@/components/bloom/BloomEmbed";
 import { useApi } from "@/lib/useApi";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtInt } from "@/lib/format";
 
-const n = (v) => (v ?? 0).toLocaleString("en-US");
+const n = fmtInt;
 
 export const CHANNEL_LABEL = { linkedin: "LinkedIn", email: "Email", whatsapp: "WhatsApp", web_form: "Web form", viber: "Viber" };
 

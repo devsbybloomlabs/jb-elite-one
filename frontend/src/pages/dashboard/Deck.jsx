@@ -18,7 +18,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { useCompanies } from "@/lib/companies";
-import { fmtMoney, plural } from "@/lib/format";
+import { fmtCalendar, fmtMoney, plural } from "@/lib/format";
 import { CHART_RESIZE_MS, prefersReducedMotion, useRiseIn } from "@/lib/motion";
 import { useChartColors } from "@/lib/theme";
 import { tabClass } from "@/lib/tabs";
@@ -84,7 +84,7 @@ function Tiles({ tiles, className = "grid-cols-2 lg:grid-cols-4", wide = [] }) {
   );
 }
 
-const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleString("en-US", { month: "short" });
+const monthLabel = (iso) => fmtCalendar(iso, { month: "short" });
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;

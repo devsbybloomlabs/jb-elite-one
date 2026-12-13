@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { errorText, portalApi } from "@/lib/api";
+import { fmtDate } from "@/lib/format";
 import { Alert, Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { SkeletonRows } from "@/components/ui/Skeleton";
@@ -30,11 +31,7 @@ export function usePortalApi(path, params) {
   return { ...state, reload };
 }
 
-export const fmtDate = (v) => {
-  if (!v) return "";
-  const d = new Date(String(v).length <= 10 ? `${v}T00:00:00` : v);
-  return Number.isNaN(d.getTime()) ? String(v) : new Intl.DateTimeFormat("en-PH", { dateStyle: "medium" }).format(d);
-};
+export { fmtDate };
 
 const TONE = {
   delivered: "green", closed: "neutral", shipped: "blue", partially_shipped: "blue", ready: "blue", in_transit: "blue",

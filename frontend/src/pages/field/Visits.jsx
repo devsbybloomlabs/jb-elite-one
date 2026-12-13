@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarPlus, MapPin, Navigation } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { companyToday, fmtDateTime, localToday } from "@/lib/format";
 import { useApi, useDebounced, usePagedApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
@@ -96,9 +96,9 @@ export default function Visits() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const dq = useDebounced(q);
   const { data, error, loading, pager } = usePagedApi("/field/visits", { status: status || undefined, q: dq || undefined });
-  const today = new Date().toDateString();
+  const today = companyToday();
   const soon = (data?.items || []).filter((v) => v.status !== "cancelled" &&
-    (new Date(v.planned_at).toDateString() === today || v.status === "checked_in"));
+    (localToday(new Date(v.planned_at)) === today || v.status === "checked_in"));
   const open = (v) => nav(`/field/visits/${v.id}`);
   return (
     <>

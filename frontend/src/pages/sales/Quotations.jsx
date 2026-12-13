@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
-import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { fmtDateOrDash, fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -47,7 +47,7 @@ export default function Quotations() {
           { key: "next", label: "Next step", render: (x) => <span className="whitespace-nowrap text-xs text-white/60">{NEXT[x.status]?.(x) || ""}</span> },
           { key: "total", label: "Total", className: "whitespace-nowrap text-right tabular-nums", render: (x) => fmtMoney(x.total_minor, x.currency) },
           { key: "lead", label: "Lead time", render: (x) => (x.lead_time_days ? <span className="whitespace-nowrap">{`${x.lead_time_days} days`}</span> : "ex-stock") },
-          { key: "valid_until", label: "Valid until", render: (x) => <span className="whitespace-nowrap">{x.valid_until ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(x.valid_until).slice(0, 10)}T00:00:00Z`)) : "-"}</span> },
+          { key: "valid_until", label: "Valid until", render: (x) => <span className="whitespace-nowrap">{fmtDateOrDash(x.valid_until)}</span> },
           { key: "created_at", label: "Created", render: (x) => <span className="whitespace-nowrap">{fmtDateTime(x.created_at)}</span> },
         ]} />
     </>

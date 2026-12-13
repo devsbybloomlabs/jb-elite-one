@@ -5,7 +5,7 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { fmtDateTime } from "@/lib/format";
+import { fmtCalendar, fmtDateTime, localMonth } from "@/lib/format";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, Status, TextArea, label as human, toMinor, useAction, useConfirm } from "@/components/biz";
@@ -19,11 +19,9 @@ const TBC_LONG = "Rates to be confirmed by JB Elite";
 const sentence = (s) => { const t = human(s || ""); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
 
 function monthOptions() {
-  const d = new Date();
   return Array.from({ length: 12 }, (_, i) => {
-    const x = new Date(d.getFullYear(), d.getMonth() - i, 1);
-    const v = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`;
-    return { value: v, label: x.toLocaleDateString("en-PH", { month: "long", year: "numeric" }) };
+    const v = localMonth(i);
+    return { value: v, label: fmtCalendar(`${v}-01`, { month: "long", year: "numeric" }) };
   });
 }
 

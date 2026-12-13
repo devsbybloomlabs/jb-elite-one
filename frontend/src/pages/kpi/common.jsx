@@ -31,17 +31,14 @@ export const periodText = (p) => {
 export const isThisMonth = (p) => p === localMonth(0);
 export const num = (v) => (v == null ? "-" : Number(v).toLocaleString());
 
-const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 export function periodOptions() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const q = Math.floor(d.getMonth() / 3) + 1;
-  const prev = new Date(y, d.getMonth() - 1, 1);
+  const [y, mo] = localMonth(0).split("-").map(Number);
+  const q = Math.floor((mo - 1) / 3) + 1;
   const lastQ = q === 1 ? `${y - 1}-Q4` : `${y}-Q${q - 1}`;
   return [
-    { value: ym(d), label: "This month" },
-    { value: ym(prev), label: "Last month" },
+    { value: localMonth(0), label: "This month" },
+    { value: localMonth(1), label: "Last month" },
     { value: `${y}-Q${q}`, label: "This quarter" },
     { value: lastQ, label: "Last quarter" },
     { value: `${y}`, label: "This year" },
@@ -49,8 +46,8 @@ export function periodOptions() {
   ];
 }
 
-export const thisMonth = () => ym(new Date());
-export const lastMonth = () => { const d = new Date(); return ym(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };
+export const thisMonth = () => localMonth(0);
+export const lastMonth = () => localMonth(1);
 
 const FilterCtx = createContext(null);
 

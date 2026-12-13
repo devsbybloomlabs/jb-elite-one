@@ -3,7 +3,7 @@ import { Moved, NotFound } from "@/components/layout/RouteNotice";
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Circle } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime, fmtMoney } from "@/lib/format";
+import { companyToday, fmtDateTime, fmtMoney } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Input, PageHeader, Select } from "@/components/ui";
@@ -19,7 +19,7 @@ const CARRIERS = ["DHL", "FedEx", "UPS", "LBC", "J&T Express", "2GO", "Maersk", 
 
 function dateBadge(o) {
   if (o.status === "delivered") return o.delivered_date > o.committed_date ? <Badge tone="amber">delivered late</Badge> : <Badge tone="green">on time</Badge>;
-  if (o.delayed) return o.committed_date >= new Date().toLocaleDateString("en-CA") ? <Badge tone="amber">ETA after commitment</Badge> : <Badge tone="red">past due</Badge>;
+  if (o.delayed) return o.committed_date >= companyToday() ? <Badge tone="amber">ETA after commitment</Badge> : <Badge tone="red">past due</Badge>;
   if (o.at_risk) return <Badge tone="amber">at risk</Badge>;
   return "";
 }
@@ -310,7 +310,7 @@ function OrderDetail() {
       {dlg?.kind === "status" && <StatusDialog ship={dlg.ship} onOpenChange={() => setDlg(null)} onDone={reload} />}
       {dlg?.kind === "pod" && <UploadDialog title={`Proof of delivery: ${dlg.ship.number}`} description="Signed delivery receipt or photo. Marks the shipment delivered."
         path={`/logistics/shipments/${dlg.ship.id}/pod`} success="Delivered; proof stored with the order" onOpenChange={() => setDlg(null)} onDone={reload}
-        fields={[{ name: "received_by", label: "Received by", required: true }, { name: "delivered_date", label: "Delivered on", type: "date", value: new Date().toLocaleDateString("en-CA") }]} />}
+        fields={[{ name: "received_by", label: "Received by", required: true }, { name: "delivered_date", label: "Delivered on", type: "date", value: companyToday() }]} />}
       {dlg?.kind === "doc" && <UploadDialog title={`Attach document: ${dlg.ship.number}`} path={`/logistics/shipments/${dlg.ship.id}/documents`} success="Document attached"
         onOpenChange={() => setDlg(null)} onDone={reload}
         fields={[{ name: "kind", label: "Type", value: "delivery_document", options: [{ value: "delivery_document", label: "Delivery receipt" }, { value: "packing_list", label: "Packing list" }, { value: "bill_of_lading", label: "Bill of lading" }, { value: "commercial_invoice", label: "Commercial invoice" }] }]} />}
@@ -333,7 +333,7 @@ function Shipments() {
       <DataTable rows={rows} empty={show === "active" ? "Nothing is on the way. Delivered shipments are under Delivered." : "No shipments."} loading={loading} error={error} exportDataset="shipments" onRowClick={(s) => nav(`/logistics/orders/${s.so_id}`)} columns={[
         { key: "number", label: "Shipment", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.number}</span> }, { key: "so_number", label: "Order", className: "whitespace-nowrap", render: (r) => <span className="font-mono text-xs">{r.so_number}</span> },
         { key: "customer_name", label: "Customer" }, { key: "carrier", label: "Carrier", className: "whitespace-nowrap" },
-        { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && s.status !== "delivered" && (s.committed_date >= new Date().toLocaleDateString("en-CA") ? <Badge tone="amber">ETA after commitment</Badge> : <Badge tone="red">past due</Badge>)}</span> },
+        { key: "status", label: "Status", className: "whitespace-nowrap", render: (s) => <span className="flex gap-1"><Status value={s.status} />{s.delayed && s.status !== "delivered" && (s.committed_date >= companyToday() ? <Badge tone="amber">ETA after commitment</Badge> : <Badge tone="red">past due</Badge>)}</span> },
         { key: "committed_date", label: "Committed", className: "whitespace-nowrap", render: (r) => fmtDay(r.committed_date) }, { key: "delivered_date", label: "Delivered", className: "whitespace-nowrap", render: (r) => fmtDay(r.delivered_date) },
       ]} />
     </>

@@ -17,18 +17,17 @@ import { CustomerPicker, FormDialog, TextArea, useAction, useConfirm } from "@/c
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { Box } from "@/components/feed/ItineraryRows";
 import { useClock } from "@/lib/clock";
-import { fmtTime } from "@/lib/format";
+import { companyToday, fmtCalendar, fmtDayLong, fmtTime } from "@/lib/format";
 
 const KINDS = [{ value: "visit", label: "Customer visit" }, { value: "meeting", label: "Meeting" }, { value: "activity", label: "Activity" }];
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const addDays = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+const addDays = (s, n) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const dayWords = (s, today) => {
   if (s === today) return "Today";
   if (s === addDays(today, 1)) return "Tomorrow";
   if (s === addDays(today, -1)) return "Yesterday";
-  return new Intl.DateTimeFormat("en-PH", { weekday: "short", day: "numeric", month: "short" }).format(new Date(`${s}T00:00:00`));
+  return fmtCalendar(s, { weekday: "short", day: "numeric", month: "short" });
 };
-const longDay = (s) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${s}T00:00:00`));
+const longDay = fmtDayLong;
 const hhmm = (t) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(2000, 0, 1, h, m)); };
 const timeOf = fmtTime;
 const span = (it) => (it.start ? `${hhmm(it.start)}${it.end ? ` to ${hhmm(it.end)}` : ""}` : "Any time");
@@ -169,7 +168,7 @@ export default function Itinerary() {
   const { data, error, reload } = useApi("/itinerary", date ? { date } : undefined);
   const clock = useClock();
   useSentRefresh(["itinerary_add", "itinerary_done", "itinerary_status", "itinerary_submit"], reload);
-  const today = data?.today || iso(new Date());
+  const today = data?.today || companyToday();
   const day = data?.date || date || today;
   const pendingAdds = usePending("itinerary_add").filter((p) => p.status !== "failed" && p.local?.date === day);
   const pendingTicks = new Set(usePending(["itinerary_done", "itinerary_status"]).filter((p) => p.status !== "failed").map((p) => p.local?.id));

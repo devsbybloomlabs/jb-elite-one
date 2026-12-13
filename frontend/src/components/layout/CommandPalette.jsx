@@ -23,6 +23,7 @@ import { useMyCompanies } from "@/lib/companies";
 import { useTheme } from "@/lib/theme";
 import { useTour } from "@/lib/tour";
 import { CyclingPlaceholder } from "@/components/ui/motion/VanishInput";
+import { companyYear } from "@/lib/format";
 
 const SEARCH_HINTS = ["Search pages, people, actions", "Try a customer name", "Try an invoice or PO number", "Try \"leave\" or \"payslip\""];
 
@@ -60,7 +61,7 @@ function useDynamic(open, can, companyId) {
     const key = `${companyId}|${can("admin")}|${can("finance")}`;
     if (dyn.key === key && Date.now() - dyn.at < TTL) { setData(dyn.data); return undefined; }
     let live = true;
-    const year = new Date().getFullYear();
+    const year = companyYear();
     const get = (path, params) => api.get(path, { params }).then((r) => r.data).catch(() => null);
     Promise.all([
       get("/help/guides"),

@@ -5,7 +5,7 @@
  * fetched when search opens. Everything is filtered by the signed-in user's access before it is shown.
  */
 import { brandFor } from "@/lib/brand";
-import { withoutFeatureIds } from "@/lib/format";
+import { companyToday, withoutFeatureIds } from "@/lib/format";
 
 // [path, title, keywords]. `when` limits an entry to a role check.
 const M = {
@@ -290,7 +290,7 @@ export const guideEntries = (items) => (items || []).map((g) => makeEntry({
 
 export function taxEntries(catalog) {
   if (!catalog?.items) return [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = companyToday();
   const byForm = {};
   catalog.items.forEach((r) => { (byForm[r.form] ||= []).push(r); });
   return (catalog.forms || []).map((f) => {

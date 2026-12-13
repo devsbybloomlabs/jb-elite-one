@@ -1,11 +1,11 @@
 /** Payslip to paper or file: a print sheet (the browser's Save as PDF works from it) and a CSV download. Plain
  *  light styling so it prints the same in either theme. */
 import { saveBlob } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtDateOrDash, fmtMoney } from "@/lib/format";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const GROUPS = [["earning", "Earnings"], ["deduction", "Deductions"], ["employer", "Paid by the company (not deducted)"]];
-const day = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "numeric" }) : "-");
+const day = fmtDateOrDash;
 
 export const payslipName = (slip) => `payslip-${(slip.employee?.employee_no || "me").toLowerCase()}-${slip.period || "period"}${slip.cycle ? `-c${slip.cycle}` : ""}`;
 

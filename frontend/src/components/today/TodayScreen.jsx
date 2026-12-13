@@ -16,8 +16,9 @@ import NeedsYou from "./NeedsYou";
 import Shortcuts from "./Shortcuts";
 import { TodayLists } from "./TodayList";
 import { Skeleton, SkeletonCards } from "@/components/ui/Skeleton";
+import { fmtDayLong } from "@/lib/format";
 
-export const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
+export const dayName = fmtDayLong;
 
 export function TodaySkeleton() {
   return (

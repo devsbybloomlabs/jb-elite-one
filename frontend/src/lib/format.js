@@ -69,16 +69,34 @@ export const companyToday = (back = 0, d = new Date()) => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
-// Today's date (YYYY-MM-DD) in the user's own time zone. toISOString() is UTC, which in Manila is still "yesterday"
-// until 08:00 and made default dates (receipts, claims) fall before the documents they belong to.
-export const localToday = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+/** A date (default now) as its YYYY-MM-DD day in the company's time zone. toISOString() is UTC (still "yesterday" in Manila
+ *  until 08:00) and the browser zone is the traveller's, so neither may decide "today" (UI4-4). Same as companyToday. */
+export const localToday = (d = new Date()) => companyToday(0, d);
 
-/** A month (YYYY-MM) in the user's own time zone, `back` months before this one: localMonth(1) is last month.
- * toISOString() is UTC: "the 1st of last month" read that way is the month before it in Manila until 08:00. */
+/** A month (YYYY-MM) in the company's time zone, `back` months before this one: localMonth(1) is last month. */
 export const localMonth = (back = 0, d = new Date()) => {
-  const m = new Date(d.getFullYear(), d.getMonth() - back, 1);
-  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`;
+  const [y, m] = companyToday(0, d).split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1 - back, 1));
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`;
 };
+
+/** This year in the company's time zone. */
+export const companyYear = () => Number(companyToday().slice(0, 4));
+
+/** A calendar day ("2026-12-14", or a timestamp's first ten characters) formatted with any Intl options, never shifted by a
+ *  time zone: fmtCalendar("2026-12-14", { weekday: "long", day: "numeric", month: "long" }). Without options it is fmtDate. Empty gives "". */
+export const fmtCalendar = (v, opts) => {
+  if (!opts) return fmtDate(typeof v === "string" ? v.slice(0, 10) : v);
+  const day = typeof v === "string" ? v.slice(0, 10) : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return v ? String(v) : "";
+  return new Intl.DateTimeFormat("en-PH", { ...opts, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+};
+
+/** "Monday, 14 December" for a calendar day. */
+export const fmtDayLong = (v) => fmtCalendar(v, { weekday: "long", day: "numeric", month: "long" });
+
+/** fmtDate, or "-" when there is no date (table cells). Takes the first ten characters, so a timestamp stays on its stored day. */
+export const fmtDateOrDash = (v) => (v ? fmtDate(String(v).slice(0, 10)) : "-");
 
 /** Distances: metres under 1 km ("850 m"), kilometres above ("25 km", "2.4 km"); same rule as the mobile app. */
 export const fmtDistance = (m) => {
@@ -110,3 +128,6 @@ export const withoutFeatureIds = (s) => String(s || "")
 /** True for a value that is one number ("PHP 732,500,000", "92%", 18): such a value must never break between digits.
  *  Intl writes a no-break space after a currency code, which \s covers. */
 export const isNumeric = (v) => typeof v === "number" || (typeof v === "string" && /^[^\d]{0,6}-?[\d,.]+[KMB%]?$/.test(v.trim()));
+
+/** A count with thousands separators; empty is 0. */
+export const fmtInt = (v) => (v ?? 0).toLocaleString("en-US");

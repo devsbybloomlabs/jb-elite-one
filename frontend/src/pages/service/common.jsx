@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import InfoTip from "@/components/ui/InfoTip";
-
+import { fmtDateOrDash, localToday } from "@/lib/format";
 export const PRIORITIES = ["low", "normal", "high", "critical"];
 export const PRIORITY_OPTIONS = PRIORITIES.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) }));
 export const STATUSES = ["open", "triaged", "assigned", "in_progress", "on_hold", "resolved", "closed", "cancelled"];
@@ -48,12 +48,13 @@ export const fmtMinutes = (m) => {
 };
 export const num = (v, d = 1) => (v == null ? "-" : Number(v).toFixed(d).replace(/\.0+$/, ""));
 export const pct = (v) => (v == null ? "-" : `${num(v)}%`);
+/** The day of a timestamp (string) in the company zone; a Date built by a week grid (local midnight) keeps its own calendar day. */
 export const isoDay = (d) => {
-  const x = new Date(d);
-  return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (typeof d === "string") return localToday(new Date(d));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-/** "2026-12-05" -> "Dec 5, 2026" (date-only strings have no timezone, so format them as UTC). */
-export const fmtDay = (d) => (d ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "-");
+/** "2026-12-05" -> "Dec 5, 2026", "-" when empty (the one date-only formatter, lib/format). */
+export const fmtDay = fmtDateOrDash;
 export const dayCount = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const localInput = (d) => {
   const off = d.getTimezoneOffset() * 60000;
