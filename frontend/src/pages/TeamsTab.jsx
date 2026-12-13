@@ -24,8 +24,6 @@ const loadTeamsJs = () => new Promise((resolve, reject) => {
   s.src = TEAMS_JS;
   s.integrity = TEAMS_JS_SRI;
   s.crossOrigin = "anonymous";
-  s.integrity = TEAMS_JS_SRI;
-  s.crossOrigin = "anonymous";
   s.onload = () => resolve(window.microsoftTeams);
   s.onerror = () => reject(new LoadError("Could not load Teams"));
   document.head.appendChild(s);
