@@ -90,3 +90,34 @@ def test_flow4_2_short_stock_never_fails_the_report():
     r = _ok(report(wo["id"], parts_used=[{"sku": "SPR-VAC-PAD", "qty": 9999}]))
     row = MONGO.service_reports.find_one({"_id": r["id"]})
     assert row["parts_short"] and row["parts_short"][0]["short"] > 0
+
+
+def test_flow4_4_17_treasury_receipt_marks_the_order_paid_closes_it_and_blocks_a_second_wire():
+    from p1_helpers import add_stock
+    from test_finance import PDF, accepted_order, billing, deliver
+    add_stock("SPR-SUCTION", 1)
+    so = accepted_order("SPR-SUCTION", 1)
+    deliver(so["id"])
+    inv = billing(so["id"])["milestones"][0]["invoice"]
+    inv = ok(requests.post(f"{BASE}/finance/invoices/{inv['id']}/issue", headers=h("finance"), json={}))
+    d0 = ok(requests.get(f"{BASE}/logistics/orders/{so['id']}", headers=h("logistics")))
+    assert d0["paid_minor"] == 0 and d0["status"] == "delivered"
+    ref = uniq("WIRE")
+    ok(requests.post(f"{BASE}/finance/invoices/{inv['id']}/receipts", headers=h("accountant"),
+                     json={"amount_minor": inv["total_minor"], "reference": ref, "method": "bank_transfer"}))
+    d = ok(requests.get(f"{BASE}/logistics/orders/{so['id']}", headers=h("logistics")))
+    assert d["paid_minor"] >= d["total_minor"] and next(m for m in d["milestones"] if m["key"] == "paid")["done"]
+    assert [p["source"] for p in d["payments"]] == ["treasury"] and d["status"] == "closed"
+    # the same wire entered again on the order is refused instead of posting a second receipt
+    r = requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=h("finance"),
+                      files={"file": ("wire.pdf", PDF, "application/pdf")},
+                      data={"amount": "10", "currency": "PHP", "bank_reference": ref.lower(), "invoice_no": inv["number"]})
+    assert r.status_code == 409
+
+
+def test_flow4_r2_open_and_done_status_lists_have_one_home():
+    from app.modules.dashboard import common
+    from app.modules.logistics import orders
+    from app.modules.purchasing import service
+    assert common.OPEN_SO == list(orders.OPEN_SO) and common.OPEN_PO == list(service.PO_OPEN)
+    assert set(orders.OPEN_SO).isdisjoint(orders.DONE_SO)

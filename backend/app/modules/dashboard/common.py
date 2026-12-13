@@ -18,8 +18,11 @@ from app.modules.sales.pipeline import OPEN_STAGES as _STAGES  # noqa: E402
 from app.modules.sales.quotations import REPORT_OPEN  # noqa: E402
 
 OPEN_Q = list(REPORT_OPEN)
-OPEN_PO = ["draft", "pending_approval", "approved", "sent", "partially_received"]
-OPEN_SO = ["awaiting_stock", "ready", "partially_shipped", "shipped"]
+from app.modules.logistics.orders import OPEN_SO as _OPEN_SO  # noqa: E402
+from app.modules.purchasing.service import PO_OPEN  # noqa: E402
+
+OPEN_PO = list(PO_OPEN)
+OPEN_SO = list(_OPEN_SO)
 OPEN_STAGES = list(_STAGES)
 
 # PLACEHOLDER until the client's targets arrive (input 3). Bookings targets come from the `sales_targets` rule

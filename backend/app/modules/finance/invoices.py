@@ -304,6 +304,12 @@ async def apply_receipt(inv: dict, *, amount_minor: int, on: str, by: dict, meth
         "updated_at": now()}}])
     await audit.log(by, "receipt.applied", "invoice", inv["_id"], after={"amount_minor": amount_minor, "reference": reference,
                                                                         "receipt": rcp_id}, company_id=inv["company_id"])
+    if inv.get("so_id"):  # P28 (FLOW4-17): a delivered order that is now fully paid closes
+        from app.modules.logistics.orders import close_if_settled
+        try:
+            await close_if_settled(inv["so_id"], by)
+        except Exception:  # the receipt is in the books; the order closes on the next payment or delivery check
+            pass
     return rcp
 
 

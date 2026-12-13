@@ -14,7 +14,7 @@ from app.core.ids import now
 from app.core.notifications import notify
 from app.core.auth import portal_user
 from app.modules.common import actor, search
-from app.modules.logistics.orders import STATUS_TEXT
+from app.modules.logistics.orders import DONE_SO, FULFILLED_SO, STATUS_TEXT
 from app.modules.logistics.tracking import view as tracking_view
 from app.modules.portal import common as pc
 from app.modules.sales.pipeline import new_opportunity
@@ -67,9 +67,9 @@ async def orders(user: dict = Depends(portal_user), q: str | None = None, status
     limit, skip = _page(limit, skip)
     f = {"customer_code": user["customer_code"], **search(q, "number", "customer_po")}
     if status == "open":
-        f["status"] = {"$nin": ["delivered", "closed", "cancelled"]}
+        f["status"] = {"$nin": list(DONE_SO)}
     elif status == "delivered":
-        f["status"] = {"$in": ["delivered", "closed"]}
+        f["status"] = {"$in": list(FULFILLED_SO)}
     prices = await _can(user, "pricing")
     total = await db.sales_orders.count_documents(f)
     rows = await db.sales_orders.find(f, {"events": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)

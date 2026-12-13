@@ -4,7 +4,7 @@ import re
 from datetime import date, timedelta
 
 from app.ai import gateway
-from app.core import audit, seq
+from app.core import audit, fx, seq
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import new_id, now
@@ -13,6 +13,11 @@ from app.integrations.messaging import send_email
 from app.modules.inventory import stock
 from app.modules.purchasing.service import raise_request
 
+
+# P28 (FLOW4-R2): the one definition of a sales order's open and finished statuses (never copy these lists)
+OPEN_SO = ("awaiting_stock", "ready", "partially_shipped", "shipped")
+FULFILLED_SO = ("delivered", "closed")
+DONE_SO = ("delivered", "closed", "cancelled")
 
 _ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 
@@ -125,7 +130,7 @@ async def assess_risk(so_id: str) -> bool:
     promised to the customer. Returns True if newly at risk."""
     from app.modules.purchasing.supplier_intel import delay_buffer
     so = await db.sales_orders.find_one({"_id": so_id})
-    if not so or so["status"] in ("delivered", "closed", "cancelled"):
+    if not so or so["status"] in DONE_SO:
         return False
     short = any(ln.get("shortfall") for ln in so["lines"])
     latest, predicted, buffer_days, buffer_supplier = None, None, 0, None
@@ -204,3 +209,51 @@ async def set_status(so_id: str, status: str, text: str, by: dict | None):
     await add_event(so_id, "status", text, by, status=status)
     so = await db.sales_orders.find_one({"_id": so_id})
     await customer_update(so, "status change", by)
+    if status == "delivered":
+        await close_if_settled(so_id, by)  # P28 (FLOW4-17)
+
+
+async def order_payments(so: dict) -> tuple[list[dict], int]:
+    """P28 (FLOW4-4, R3): the one definition of what a customer has paid on an order, in the order's currency: the wires
+    logged on the order (LOG-07, `payments`, each also applied to its invoice as a receipt) plus Treasury receipts on the
+    order's invoices that did not come from such a wire. Returns the rows to list (newest last) and the paid total.
+    Amounts in other currencies count at the BSP rate of the day received."""
+    from app.modules.common import out
+    rows = [out(p) async for p in db.payments.find({"so_id": so["_id"]}).sort("received_date", 1)]
+    for r in rows:
+        r["source"] = "logistics"
+    inv_ids = {i["_id"]: i["number"] async for i in db.invoices.find({"so_id": so["_id"]}, {"number": 1})}
+    if inv_ids:
+        async for r in db.receipts.find({"invoice_id": {"$in": list(inv_ids)}, "payment_id": None}).sort("date", 1):
+            rows.append({"id": r["_id"], "so_id": so["_id"], "so_number": so["number"], "invoice_no": inv_ids[r["invoice_id"]],
+                         "method": r.get("method"), "currency": r["currency"], "amount_minor": r["amount_minor"],
+                         "bank_reference": r.get("reference"), "received_date": r["date"], "source": "treasury"})
+    rows.sort(key=lambda r: r["received_date"])
+    paid = 0
+    for p in rows:
+        if p["currency"] == so["currency"]:
+            paid += p["amount_minor"]
+        else:
+            try:
+                paid += (await fx.convert(p["amount_minor"], p["currency"], so["currency"],
+                                          date.fromisoformat(p["received_date"])))["amount_minor"]
+            except LookupError:
+                pass
+    return rows, paid
+
+
+async def close_if_settled(so_id: str, by: dict | None = None) -> bool:
+    """P28 (FLOW4-17): a delivered order that is fully paid becomes `closed` (the only place that sets it). Safe to call
+    after a delivery or a payment from any module; one conditional update."""
+    so = await db.sales_orders.find_one({"_id": so_id})
+    if not so or so["status"] != "delivered":
+        return False
+    _, paid = await order_payments(so)
+    if paid < so["total_minor"]:
+        return False
+    res = await db.sales_orders.update_one({"_id": so_id, "status": "delivered"},
+                                           {"$set": {"status": "closed", "closed_at": now(), "updated_at": now()}})
+    if res.modified_count:
+        await add_event(so_id, "status", "Delivered and fully paid: order closed", by or {"id": "system", "name": "System"},
+                        status="closed")
+    return bool(res.modified_count)

@@ -1,5 +1,6 @@
 """Logistics (LOG-02..08): order tracking, shipments, shipping status, proof of delivery, payments, updates and delays."""
 
+import re
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -17,7 +18,7 @@ from app.core.rbac import can, require, scope_filter
 from app.core.auth import current_user
 from app.modules.common import actor, get_scoped, narrow_company, out, search
 from app.modules.inventory import stock
-from app.modules.logistics.orders import (add_event, assess_risk, change_committed_date, customer_update,
+from app.modules.logistics.orders import (DONE_SO, FULFILLED_SO, add_event, close_if_settled, order_payments, assess_risk, change_committed_date, customer_update,
                                           refresh_allocation, set_status)
 from app.rules import get
 
@@ -39,7 +40,7 @@ register(Dataset("payments", "Payments received", "payments", "logistics",
 
 router = APIRouter(prefix="/logistics", tags=["logistics"])
 SHIP_STATUSES = ["booked", "in_transit", "at_port", "customs", "out_for_delivery", "delivered", "exception"]
-DONE = ("delivered", "closed", "cancelled")
+DONE = DONE_SO
 
 
 
@@ -92,17 +93,7 @@ async def get_order(sid: str, user: dict = Depends(require("logistics"))):
     prs = [out(p) async for p in db.purchase_requests.find({"_id": {"$in": so.get("purchase_request_ids", [])}})]
     pos = [out(p) async for p in db.purchase_orders.find({"sales_order_ids": sid}, {"supplier_email": 0})]
     ships = [out(s) async for s in db.shipments.find({"so_id": sid}).sort("created_at", 1)]
-    pays = [out(p) async for p in db.payments.find({"so_id": sid}).sort("received_date", 1)]
-    paid = 0  # payments in other currencies count at the BSP rate of the day they were received (LOG-07)
-    for p in pays:
-        if p["currency"] == so["currency"]:
-            paid += p["amount_minor"]
-        else:
-            try:
-                paid += (await fx.convert(p["amount_minor"], p["currency"], so["currency"],
-                                          date.fromisoformat(p["received_date"])))["amount_minor"]
-            except LookupError:
-                pass
+    pays, paid = await order_payments(so)  # P28 (FLOW4-4): wires logged here plus Treasury receipts on its invoices
     shipped_all = all(ln.get("shipped_qty", 0) >= ln["qty"] for ln in so["lines"])
     is_paid = paid >= so["total_minor"]
     milestones = [
@@ -110,7 +101,7 @@ async def get_order(sid: str, user: dict = Depends(require("logistics"))):
         {"key": "stock", "label": "Stock reserved", "done": not any(ln["shortfall"] for ln in so["lines"]), "date": None},
         {"key": "shipped", "label": "Shipped", "done": shipped_all,
          "date": ships[-1].get("dispatched_date") if shipped_all and ships else None},
-        {"key": "delivered", "label": "Delivered", "done": so["status"] in ("delivered", "closed"), "date": so.get("delivered_date")},
+        {"key": "delivered", "label": "Delivered", "done": so["status"] in FULFILLED_SO, "date": so.get("delivered_date")},
         {"key": "paid", "label": "Paid", "done": is_paid, "date": pays[-1]["received_date"] if is_paid and pays else None},
     ]
     return {**out(so), "purchase_requests": prs, "purchase_orders": pos, "shipments": ships, "payments": pays,
@@ -138,7 +129,7 @@ async def cancel_order(sid: str, body: CancelOrderIn, user: dict = Depends(requi
     """P25 (FLOW2-2): cancel an order before anything shipped or was billed (a wrong PO number, a cancelled customer
     order). Its stock goes back, open purchase requests raised for it are cancelled, and sales is told."""
     so = await get_scoped("sales_orders", sid, user, "Sales order")
-    if so["status"] in ("delivered", "closed", "cancelled"):
+    if so["status"] in DONE_SO:
         raise HTTPException(409, f"Order is {so['status']}")
     if so.get("shipment_ids") or so.get("payment_ids"):
         raise HTTPException(409, "Something already shipped or was paid on this order. Close those first.")
@@ -389,6 +380,12 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
     if minor <= 0:
         raise HTTPException(400, "Amount must be positive")
     rdate = _iso_date(received_date, "Received on")
+    ref_q = {"$regex": f"^{re.escape(bank_reference.strip())}$", "$options": "i"}
+    inv_ids = [i["_id"] async for i in db.invoices.find({"so_id": sid}, {"_id": 1})]
+    if inv_ids and await db.receipts.find_one({"invoice_id": {"$in": inv_ids}, "reference": ref_q, "payment_id": None},
+                                              {"_id": 1}):
+        # P28 (FLOW4-4): the same wire already entered as a Treasury receipt would post a second receipt
+        raise HTTPException(409, f"A payment with reference {bank_reference.strip()} is already recorded on this order")
     pay_id = new_id("pay")
     ref = await files.save(file, user=user, module="logistics", entity="payment", entity_id=pay_id, kind="proof_of_transfer",
                            company_id=so["company_id"])
@@ -398,6 +395,7 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
         pay_id, so, invoice_no=invoice_no, method=method, currency=currency, amount_minor=minor,
         bank_reference=bank_reference, received_date=rdate, proof=ref, by=actor(user))
     await db.sales_orders.update_one({"_id": sid}, {"$push": {"payment_ids": pay_id}})
+    await close_if_settled(sid, actor(user))
     await add_event(sid, "payment", f"Payment {currency} {from_minor(minor, currency):,.2f} received ({bank_reference})", actor(user))
     await audit.log(user, "payment.recorded", "sales_order", sid, after={k: pay[k] for k in ("amount_minor", "currency", "method", "invoice_no",
                                                                                               "bank_reference", "received_date")},

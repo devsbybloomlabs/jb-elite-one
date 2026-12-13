@@ -14,6 +14,7 @@ from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.modules.common import AI_USER
+from app.modules.logistics.orders import DONE_SO
 from app.modules.service.tickets import open_from_channel
 
 TOOLS = [
@@ -185,7 +186,7 @@ async def _reschedule_target(client: dict, reference: str, requested_date: str):
     so = await db.sales_orders.find_one({"customer_code": client["customer_code"], "number": ref})
     if not so:
         return None, None, f"I couldn't find order {ref} on your account."
-    if so["status"] in ("delivered", "closed", "cancelled"):
+    if so["status"] in DONE_SO:
         return None, None, f"Order {ref} is already {so['status']}, so its delivery can't be moved."
     try:
         new_date = date.fromisoformat((requested_date or "").strip())
