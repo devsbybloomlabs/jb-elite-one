@@ -89,6 +89,7 @@ async def next_steps(user: dict, limit: int = 6) -> list[dict]:
                     "badge": "Quiet", "tone": "amber", "link": link, "at": o.get("updated_at"),
                     "source": {"type": "opportunity", "id": o["_id"], "label": o.get("number") or o.get("title") or "Deal",
                                "link": link}})
+    out.sort(key=lambda it: it.get("badge") != "PO received")  # P28 (FLOW4-7): a customer's PO comes first
     return out[:limit]
 
 
