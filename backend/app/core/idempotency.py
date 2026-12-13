@@ -118,7 +118,8 @@ async def middleware(request: Request, call_next):
     body = b""
     async for chunk in response.body_iterator:
         body += chunk if isinstance(chunk, bytes) else chunk.encode()
-    if response.status_code >= 400 or len(body) > MAX_STORED:
+    # P24 (SEC-B-20): sign-in, password and session replies carry fresh access tokens; never keep them in the database
+    if response.status_code >= 400 or len(body) > MAX_STORED or request.url.path.startswith("/api/auth/"):
         await db.idempotency_keys.delete_one({"_id": rid})
     else:
         await db.idempotency_keys.update_one({"_id": rid}, {"$set": {

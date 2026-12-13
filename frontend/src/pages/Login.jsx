@@ -15,6 +15,8 @@ import CodeSlots from "@/components/ui/motion/CodeSlots";
 import AuroraBackdrop from "@/components/ui/motion/AuroraBackdrop";
 import SpecularButton from "@/components/ui/motion/SpecularButton";
 
+const safeNext = (n) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/");
+
 export default function Login() {
   const { status, startSession } = useAuth();
   const nav = useNavigate();
@@ -32,10 +34,11 @@ export default function Login() {
     api.get("/auth/demo-users").then((r) => setDemo(r.data.items)).catch(() => {});
   }, []);
 
-  if (status === "ready") return <Navigate to={params.get("next") || "/"} replace />;
+  // only a path inside this app: "//evil.example" or "https://..." would leave it (P24, SEC-C-7)
+  const next = safeNext(params.get("next"));
+  if (status === "ready") return <Navigate to={next} replace />;
 
   const finish = async (data) => {
-    const next = params.get("next") || "/";
     if (!data.mfa_setup_required) queueWelcome(data.user, data.timezone, next);
     await startSession(data.access_token);
     nav(data.mfa_setup_required ? "/mfa-setup" : next, { replace: true });
