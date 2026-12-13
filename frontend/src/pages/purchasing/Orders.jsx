@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PO_OPEN, PO_CANCELLABLE, PO_NOT_INVOICEABLE, csv } from "@/lib/statuses";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LinkedFilter, { useCompanyName } from "@/components/ui/LinkedFilter";
 import { api } from "@/lib/api";
@@ -14,7 +15,7 @@ import { badPrice, priceMinor } from "./price";
 
 const lateBadge = (d) => (d == null ? "" : d > 0 ? <Badge tone="red">{d} days late</Badge> : <Badge tone="green">on time</Badge>);
 
-const PO_STATUS = [{ value: "draft,pending_approval,approved,sent,partially_received", label: "Open" }, { value: "pending_approval", label: "Waiting for approval" },
+const PO_STATUS = [{ value: csv(PO_OPEN), label: "Open" }, { value: "pending_approval", label: "Waiting for approval" },
   { value: "sent,partially_received", label: "With supplier" }, { value: "received", label: "Received" }, { value: "", label: "All" }];
 
 export function Orders() {
@@ -88,9 +89,9 @@ export function OrderDetail() {
   }).then((r) => {
     if (r) (r.data.status === "matched" ? toast.success("Invoice matched PO and receipts") : toast.warning("Invoice flagged: doesn't match the PO or receipts"));
   });
-  const open = ["approved", "sent", "partially_received"].includes(po.status);
+  const open = ["approved", "sent", "partially_received"].includes(po.status); // can receive goods (a subset of PO_OPEN)
   // same rule as the API: no supplier invoice on a draft, pending-approval or cancelled PO
-  const canInvoice = !["draft", "pending_approval", "cancelled"].includes(po.status);
+  const canInvoice = !PO_NOT_INVOICEABLE.includes(po.status);
   return (
     <>
       <PageHeader title={<>Purchase order <span className="whitespace-nowrap">{po.number}</span></>} sub={<Link className="hover:underline" to={`/purchasing/suppliers/${po.supplier_code}`}>{po.supplier_name}</Link>}
@@ -100,7 +101,7 @@ export function OrderDetail() {
           {open && <Button onClick={openRecv}>Receive goods</Button>}
           {canInvoice && <Button variant="ghost" onClick={openInv}>Record supplier invoice</Button>}
           {open && <Button variant="ghost" onClick={() => setDlg("upd")}>Log supplier update</Button>}
-          {["draft", "pending_approval", "approved", "sent"].includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => { setReason(""); setDlg("cancel"); }}>Cancel</Button>}
+          {PO_CANCELLABLE.includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => { setReason(""); setDlg("cancel"); }}>Cancel</Button>}
           {po.status === "partially_received" && can("purchasing", "approve") && <Button variant="danger" data-testid="close-short" onClick={() => { setReason(""); setDlg("short"); }}>Close short</Button>}
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-2"><Status value={po.status} />{lateBadge(po.days_late)}

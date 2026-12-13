@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SO_OPEN, csv, isPoDone, isSoDone } from "@/lib/statuses";
 import { Moved, NotFound } from "@/components/layout/RouteNotice";
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Circle } from "lucide-react";
@@ -24,7 +25,7 @@ function dateBadge(o) {
   return "";
 }
 
-const ORDER_STATUS = [{ value: "awaiting_stock,ready,partially_shipped,shipped", label: "Open" }, { value: "awaiting_stock", label: "Waiting for stock" },
+const ORDER_STATUS = [{ value: csv(SO_OPEN), label: "Open" }, { value: "awaiting_stock", label: "Waiting for stock" },
   { value: "ready", label: "Ready to ship" }, { value: "shipped,partially_shipped", label: "In transit" }, { value: "delivered", label: "Delivered" }, { value: "", label: "All" }];
 
 function Orders() {
@@ -211,8 +212,8 @@ function OrderDetail() {
   const payer = edit || can("finance", "edit");
   const waiting = o.lines.some((l) => l.shortfall > 0);
   const partial = waiting && o.lines.some((l) => l.reserved_qty > 0);
-  const openPo = o.purchase_orders.find((p) => !["received", "closed", "cancelled"].includes(p.status));
-  const done = ["delivered", "closed", "cancelled"].includes(o.status);
+  const openPo = o.purchase_orders.find((p) => !isPoDone(p.status));
+  const done = isSoDone(o.status);
   const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !done;
   // P25 (FLOW2-2): an order can be cancelled until something ships or is paid
   const canCancel = can("logistics", "approve") && !done && !(o.shipments || []).some((s) => s.status !== "cancelled") && !(o.payments || []).length;
