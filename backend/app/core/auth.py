@@ -136,7 +136,8 @@ def client_ip(request: Request | None) -> str | None:
     left is what the caller claimed), else the socket peer. The one place the app decides who is calling."""
     if not request:
         return None
-    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
+    # P25 (SEC-B2-19): TRUST_PROXY=false when nothing sits in front of uvicorn, so a caller can't pick its own address
+    fwd = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()] if config.TRUST_PROXY else []
     return fwd[-1] if fwd else (request.client.host if request.client else None)
 
 

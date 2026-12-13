@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from app.core import audit, config
-from app.core.auth import check_login_lock, client_ip, email_domain, portal_user, record_login_attempt
+from app.core.auth import _ip_counted, check_login_lock, client_ip, email_domain, portal_user, record_login_attempt
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.notifications import notify
@@ -32,6 +32,8 @@ REQUEST_ACCEPTED = {"ok": True, "message": "Thanks. If your company has portal a
                                           "email once your request is approved."}
 MIN_PASSWORD = 10
 MAX_PENDING = 25  # open requests per customer; more are dropped silently (the public form is not a flood channel)
+MAX_PER_IP_HOUR = 5  # P25 (SEC-B2-9): one address can't fill a customer's queue and block real requests
+MAX_PER_CUSTOMER_HOUR = 8
 NOTIFY_EVERY_MIN = 15  # staff get one access-request notification per customer per window
 
 
@@ -208,20 +210,25 @@ class RequestAccessIn(BaseModel):
 
 
 @router.post("/request-access", status_code=202)
-async def request_access(body: RequestAccessIn):
+async def request_access(body: RequestAccessIn, request: Request):
     """CSX-02. Always the same 202 body, so the form never reveals whether a domain or email is known."""
+    ip = client_ip(request)
+    hour = now() - timedelta(hours=1)
+    if _ip_counted(ip) and await db.portal_requests.count_documents({"ip": ip, "created_at": {"$gte": hour}}) >= MAX_PER_IP_HOUR:
+        return JSONResponse(REQUEST_ACCEPTED, status_code=202)
     email = pc.norm_email(body.email)
     dom = email_domain(email)
     cust = await db.customers.find_one({"portal_domains": dom, "active": {"$ne": False}},
                                        {"code": 1, "name": 1, "company_id": 1, "account_owner_email": 1})
     if cust and not await db.users.find_one({"email": email}, {"_id": 1}) \
-            and await db.portal_requests.count_documents({"customer_code": cust["code"], "status": "pending"}) < MAX_PENDING:
+            and await db.portal_requests.count_documents({"customer_code": cust["code"], "status": "pending"}) < MAX_PENDING \
+            and await db.portal_requests.count_documents({"customer_code": cust["code"], "created_at": {"$gte": hour}}) < MAX_PER_CUSTOMER_HOUR:
         await _expire_requests({"email": email})
         rules = await pc.access_rules()
         t = now()
         doc = {"_id": new_id("preq"), "email": email, "domain": dom, "name": body.name.strip(),
                "title": (body.title or "").strip() or None, "customer_code": cust["code"],
-               "company_id": cust.get("company_id"), "created_at": t,
+               "company_id": cust.get("company_id"), "created_at": t, "ip": ip,
                "expires_at": t + timedelta(hours=int(rules.get("request_hours") or 720))}
         r = await db.portal_requests.update_one({"email": email, "status": "pending"}, {"$setOnInsert": doc}, upsert=True)
         recent = await db.portal_requests.count_documents(

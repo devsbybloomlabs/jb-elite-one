@@ -27,6 +27,8 @@ ACCESS_TOKEN_HOURS = int(env("ACCESS_TOKEN_HOURS", "12"))
 SEED_ADMIN_PASSWORD = env("SEED_ADMIN_PASSWORD", "JBElite!2026")
 # true only on local/demo environments: shows one-click demo sign-in buttons for seeded users
 DEMO_LOGIN = env("DEMO_LOGIN", "false").lower() == "true"
+# P25: read X-Forwarded-For only behind a proxy that sets it (Emergent, Vercel). Set false when uvicorn faces the internet.
+TRUST_PROXY = env("TRUST_PROXY", "true").lower() == "true"
 FX_SOURCE = env("FX_SOURCE", "mock")  # mock | bsp
 JOBS_ENABLED = env("JOBS_ENABLED", "true").lower() == "true"
 TIMEZONE = env("TIMEZONE", "Asia/Manila")
