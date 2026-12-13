@@ -20,6 +20,7 @@ import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import Timeline from "@/components/ui/motion/Timeline";
 import { useAuth } from "@/lib/auth";
+import LinkedFilter, { useCompanyName } from "@/components/ui/LinkedFilter";
 import { canOpenPath } from "@/lib/access";
 
 const STATUS_TONE = { pending: "amber", approved: "green", rejected: "red" };
@@ -203,7 +204,10 @@ function Detail({ id, onDecide }) {
 export default function Approvals() {
   const { id } = useParams();
   const nav = useNavigate();
-  const [sp] = useSearchParams();
+  const [sp, setSp] = useSearchParams();
+  const coName = useCompanyName();
+  const stuck = sp.get("stuck") === "1";  // P28 FLOW4-1: opened from Command Deck's "Approvals with no approver"
+  const stuckCo = sp.get("company_id");
   const [tab, setTab] = useState(["inbox", "mine", "all"].includes(sp.get("tab")) ? sp.get("tab") : "inbox");
   const { data, loading, error, reload } = useApi(`/approvals/${tab}`);
   const { data: allOther } = useApi(tab === "all" ? null : "/approvals/all");  // the count only; the All tab already has it
@@ -221,7 +225,8 @@ export default function Approvals() {
   const [gone, setGone] = useState(() => new Set());  // decided here and waiting out the Undo time: out of the list at once
   useEffect(() => { if (id) window.scrollTo({ top: 0, behavior: "smooth" }); }, [id]);
   const needle = q.trim().toLowerCase();
-  const rows = data?.items?.filter((x) => !gone.has(x.id) && (!needle || `${x.title} ${typeText(x.doc_type)} ${x.requester?.name || ""}`.toLowerCase().includes(needle)));
+  const isStuck = (x) => x.status === "pending" && !!x.steps?.[x.current]?.no_holder && (!stuckCo || x.company_id === stuckCo);
+  const rows = data?.items?.filter((x) => !gone.has(x.id) && (!stuck || isStuck(x)) && (!needle || `${x.title} ${typeText(x.doc_type)} ${x.requester?.name || ""}`.toLowerCase().includes(needle)));
   const setHidden = (aid, on) => setGone((s) => { const n = new Set(s); if (on) n.add(aid); else n.delete(aid); return n; });
   const here = useRef({ id, rows });
   here.current = { id, rows };
@@ -280,6 +285,8 @@ export default function Approvals() {
       <FilterChips tabs aria-label="Approval lists" value={tab} onChange={setTab}
         options={[{ value: "inbox", label: "Waiting on me" }, { value: "mine", label: "My requests" },
           { value: "all", label: `Everyone's pending${allPending ? ` (${allPending.items.length})` : ""}` }]} />
+      {stuck && <LinkedFilter parts={["No one holds the role for the current step", stuckCo && coName(stuckCo)]} count={rows?.length} noun="approval"
+        onClear={() => setSp(tab === "inbox" ? {} : { tab }, { replace: true })} />}
       {id && !gone.has(id) && <div className="mb-4"><Detail id={id} key={id} onDecide={sendDecision} /></div>}
       <div className="mb-4"><Input aria-label="Search approvals" className="w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, type or requester" /></div>
       <DataTable loading={loading} error={error} rows={rows} exportDataset={rows?.length ? "approvals" : undefined}

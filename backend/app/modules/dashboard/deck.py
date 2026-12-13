@@ -134,6 +134,11 @@ def operations(f: Filters, ops: dict, perf: dict) -> list[dict]:
         {"key": "inventory_value", "label": "Inventory value", "value_minor": inv["value_minor"], "sub": "stock on hand at cost",
          "link": link("/inventory", in_stock=True, category=f.product_line, company_id=co)},
     ]
+    stuck = (ops.get("stuck_approvals") or {}).get("count", 0)
+    if stuck:  # FLOW4-1: only when something is stuck; the list is the Sign-off Desk filtered to those steps
+        tiles.append({"key": "no_approver", "label": "Approvals with no approver", "count": stuck, "tone": "red",
+                      "sub": "nobody holds the role for the step; the CEO can decide them",
+                      "link": link("/approvals", tab="all", stuck=True, company_id=co)})
     svc = perf.get("service")
     if svc:
         tiles += [

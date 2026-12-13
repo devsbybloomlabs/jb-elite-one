@@ -272,6 +272,11 @@ async def operations(user: dict, f: Filters, skus: dict) -> dict:
         urgent += t == "urgent"
         standard += t == "standard"
     out["inventory"] = {"value_minor": inv_value, "urgent": urgent, "standard": standard}
+    # P28 (FLOW4-1): pending approvals whose current step nobody holds (flagged `no_holder` by approvals.request / sweep)
+    stuck = 0
+    async for a in db.approvals.find({"status": "pending", "company_id": {"$in": f.company_ids}}, {"steps": 1, "current": 1}):
+        stuck += bool((a["steps"][a["current"]] or {}).get("no_holder"))
+    out["stuck_approvals"] = {"count": stuck}
     if await can(user, "finance", "view"):
         # Treasury lists work one company at a time, so each money figure also carries its split by company (P21 D):
         # every part links to that company's list
