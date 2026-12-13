@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import SearchPicker from "@/components/SearchPicker";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
+import { Card, FormDialog, KeyVals, Status, TextArea, fromMinor, toMinor, useAction, useConfirm, LoadError } from "@/components/biz";
 import { ApprovalChain, Figure, money, today, useRoles } from "./common";
 import { DecideButtons } from "./ClaimDetail";
 import { useMyCompanies } from "@/lib/companies";
@@ -151,9 +151,11 @@ export default function Advances() {
 export function AdvanceDetail() {
   const { id } = useParams();
   const { finance } = useRoles();
+  const { user } = useAuth();
   const { data: a, error, reload } = useApi(`/expenses/advances/${id}`);
   const { data: funds } = useApi(a && finance && a.status === "approved" ? "/expenses/funds/options" : null, { company_id: a?.company_id });
   const [run, busy] = useAction();
+  const [confirmUi, ask] = useConfirm();
   const [dlg, setDlg] = useState(null);
   const [f, setF] = useState({});
   if (error) return <LoadError error={error} to="/expenses/advances" back="Advances" />;
@@ -172,6 +174,9 @@ export function AdvanceDetail() {
       <PageHeader title={<>Cash advance <span className="whitespace-nowrap">{a.number}</span></>} sub={`${a.employee?.name}${a.department ? `, ${a.department}` : ""} · ${a.company_id}`}
         actions={<>
           {finance && a.status === "approved" && <Button onClick={() => { setF({ source: "bank" }); setDlg("release"); }}>Release cash</Button>}
+          {["requested", "approved"].includes(a.status) && (finance || a.employee?.id === user?.id) && <Button variant="ghost" data-testid="withdraw-advance" busy={busy === "wd"}
+            onClick={() => ask({ title: "Withdraw this advance?", text: "Nothing has been paid. It leaves the approvers' and Finance's queues.", action: "Withdraw", keep: "Keep it" },
+              async () => { if (await run("wd", () => api.post(`/expenses/advances/${id}/withdraw`, {}), "Advance withdrawn")) reload(); })}>Withdraw</Button>}
           {finance && open && t.available_minor > 0 && <Button variant="ghost" onClick={() => { setF({ amount: fromMinor(t.available_minor) }); setDlg("return"); }}>Record cash returned</Button>}
           <DecideButtons approval={a.approval} onDone={reload} />
         </>} />
@@ -199,6 +204,7 @@ export function AdvanceDetail() {
         </Card>
         <ApprovalChain approval={a.approval} />
       </div>
+      {confirmUi}
       {/* P21 H2: releasing the cash is a payout (from the bank or a petty cash fund), so it is slid */}
       <FormDialog open={!!dlg} onOpenChange={() => setDlg(null)} busy={busy === "d"} onSubmit={submit} slide={dlg === "release"}
         title={dlg === "release" ? "Release cash advance" : "Record cash returned"} submitLabel={dlg === "release" ? "Release" : "Record"}

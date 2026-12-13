@@ -100,7 +100,8 @@ export function OrderDetail() {
           {open && <Button onClick={openRecv}>Receive goods</Button>}
           {canInvoice && <Button variant="ghost" onClick={openInv}>Record supplier invoice</Button>}
           {open && <Button variant="ghost" onClick={() => setDlg("upd")}>Log supplier update</Button>}
-          {["draft", "pending_approval", "approved", "sent"].includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => setDlg("cancel")}>Cancel</Button>}
+          {["draft", "pending_approval", "approved", "sent"].includes(po.status) && can("purchasing", "approve") && <Button variant="danger" onClick={() => { setReason(""); setDlg("cancel"); }}>Cancel</Button>}
+          {po.status === "partially_received" && can("purchasing", "approve") && <Button variant="danger" data-testid="close-short" onClick={() => { setReason(""); setDlg("short"); }}>Close short</Button>}
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-2"><Status value={po.status} />{lateBadge(po.days_late)}
         {po.status === "pending_approval" && po.approval && (
@@ -178,6 +179,11 @@ export function OrderDetail() {
       <FormDialog open={!!variance} onOpenChange={(o) => !o && setVariance(null)} title="Accept invoice variance" busy={busy === "var"}
         onSubmit={async () => { if (await post("var", `invoices/${variance.id}/accept-variance`, { reason }, "Variance accepted")) setVariance(null); }}>
         <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Freight surcharge agreed by email" />
+      </FormDialog>
+      <FormDialog open={dlg === "short"} onOpenChange={(o) => setDlg(o ? "short" : null)} title="Close this PO short" submitLabel="Close short" busy={busy === "short"} hold
+        description="Use this when the supplier will not send the rest. The PO closes as received with what came in, the missing quantity goes back to its purchase request, and the orders waiting on it are told."
+        onSubmit={() => post("short", `orders/${id}/close-short`, { reason }, "PO closed short")}>
+        <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Supplier discontinued the item" />
       </FormDialog>
       <FormDialog open={dlg === "cancel"} onOpenChange={(o) => setDlg(o ? "cancel" : null)} title="Cancel PO" submitLabel="Cancel PO" busy={busy === "cancel"} hold
         onSubmit={() => post("cancel", `orders/${id}/cancel`, { approve: false, comment: reason }, "PO cancelled")}>

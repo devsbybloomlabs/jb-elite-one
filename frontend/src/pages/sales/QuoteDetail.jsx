@@ -58,7 +58,7 @@ export default function QuoteDetail() {
           {edit && ((q.status === "draft" && !q.needs_approval) || q.status === "approved") && <Button busy={busy === "send"} onClick={() => act("send", "send", "Quotation sent to the customer")}>Send to customer</Button>}
           {edit && q.status === "sent" && <Button onClick={() => { if (q.portal_po) setPo({ customer_po: q.portal_po.number, po_date: (q.portal_po.at || "").slice(0, 10) }); setDlg("accept"); }}>Record customer PO</Button>}
           {edit && ["draft", "pending_approval", "approved", "sent", "rejected"].includes(q.status) && <Button variant="danger" onClick={() => setDlg("lost")}>Mark lost</Button>}
-          {edit && q.status === "lost" && <Button busy={busy === "reopen"} onClick={() => act("reopen", "reopen", "Reopened as a draft: stock is reserved again")} data-testid="quote-reopen">Reopen</Button>}{/* FLOW3-13 */}
+          {edit && ["lost", "expired"].includes(q.status) && <Button busy={busy === "reopen"} onClick={() => act("reopen", "reopen", "Reopened as a draft: stock is reserved again")} data-testid="quote-reopen">Reopen</Button>}{/* FLOW3-13 */}
           <Button variant="ghost" busy={pdfBusy} onClick={pdf} title="Download the quotation as a PDF for the customer"><FileDown size={14} /> PDF</Button>
           <SaveToSharePoint kind="quotation" id={id} links={q.sharepoint} onSaved={reload} />{/* P26D */}
           <Button variant="ghost" onClick={() => nav(`/sales/quotations/${id}/print`)} title="Open the printable page"><Printer size={14} /> Print</Button>

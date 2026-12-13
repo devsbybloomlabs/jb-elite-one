@@ -192,7 +192,9 @@ export function RunDetail() {
       {r && (
         <>
           <PageHeader title={`${r.number} · ${fmtDay(r.period)}`} sub={`${coName(r.company_id)}, in ${r.currency}${r.supplementary ? ". Supplementary run: deals the first run of the month did not cover." : ""}`}
-            actions={canEdit && (
+            actions={canEdit && r.status === "rejected" ? (
+              <Button data-testid="reopen-run" busy={busy === "ro"} onClick={() => act("ro", "reopen", "Reopened as a draft. Fix it and submit again.")}>Edit and resubmit</Button>
+            ) : canEdit && (
               <>
                 <Button variant="ghost" busy={busy === "rc"} onClick={() => act("rc", "recompute", "Recomputed from the current rules")}>Recompute</Button>
                 <Button variant="ghost" onClick={() => setAdjusting(true)}>Add adjustment</Button>

@@ -109,6 +109,18 @@ function StatusDialog({ ship, onOpenChange, onDone }) {
   );
 }
 
+function CancelShipmentDialog({ ship, onOpenChange, onDone }) {
+  const [reason, setReason] = useState("");
+  const [run, busy] = useAction();
+  const submit = async () => { if (await run("c", () => api.post(`/logistics/shipments/${ship.id}/cancel`, { reason }), "Shipment cancelled; stock is back on the order")) { onOpenChange(false); onDone(); } };
+  return (
+    <FormDialog open onOpenChange={onOpenChange} title={`Cancel shipment ${ship.number}`} submitLabel="Cancel shipment" busy={busy === "c"} hold
+      description="Use this for a dispatch made in error, before its proof of delivery. The units go back on the shelf and are reserved for this order again." onSubmit={submit}>
+      <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong quantity packed" />
+    </FormDialog>
+  );
+}
+
 function CommitDialog({ order, onOpenChange, onDone }) {
   const [f, setF] = useState({ committed_date: order.committed_date || "", reason: "" });
   const [run, busy] = useAction();
@@ -203,7 +215,7 @@ function OrderDetail() {
   const done = ["delivered", "closed", "cancelled"].includes(o.status);
   const canShip = edit && o.lines.some((l) => l.reserved_qty > 0) && !done;
   // P25 (FLOW2-2): an order can be cancelled until something ships or is paid
-  const canCancel = can("logistics", "approve") && !done && !(o.shipments || []).length && !(o.payments || []).length;
+  const canCancel = can("logistics", "approve") && !done && !(o.shipments || []).some((s) => s.status !== "cancelled") && !(o.payments || []).length;
   return (
     <>
       <PageHeader title={<>Order <span className="whitespace-nowrap">{o.number}</span></>} sub={<><Link className="hover:underline" to={`/sales/customers/${o.customer_code}`}>{o.customer_name}</Link> · PO {o.customer_po}</>}
@@ -267,8 +279,10 @@ function OrderDetail() {
                 : <p className="mt-2 text-xs">Proof of delivery: <FileLink file={s.pod} /> (received by {s.pod.received_by})</p>)}
               {s.tracking_no && <Tracking shipment={s} onChange={reload} />}
               {s.documents.map((d) => <p key={d.id} className="mt-1 text-xs"><FileLink file={d} /></p>)}
-              {edit && s.status !== "delivered" && (
+              {s.status === "cancelled" && <p className="mt-2 text-xs text-white/60">Cancelled: {s.cancel_reason}. The stock is back on the order.</p>}
+              {edit && s.status !== "delivered" && s.status !== "cancelled" && (
                 <div className="mt-2 flex flex-wrap gap-2">
+                  {can("logistics", "approve") && <Button variant="danger" data-testid="cancel-shipment" onClick={() => setDlg({ kind: "cancelship", ship: s })}>Cancel shipment</Button>}
                   <Button variant="ghost" onClick={() => setDlg({ kind: "status", ship: s })}>Update status</Button>
                   <Button onClick={() => setDlg({ kind: "pod", ship: s })}>Upload proof of delivery</Button>
                   <Button variant="ghost" onClick={() => setDlg({ kind: "doc", ship: s })}>Attach document</Button>
@@ -282,7 +296,7 @@ function OrderDetail() {
           {o.payments.map((p) => (
             <div key={p.id} className="border-b border-white/[0.06] py-2.5 text-sm last:border-0">
               <div className="flex flex-wrap justify-between gap-2"><span>{fmtDay(p.received_date)} · {PAY_METHODS.find((m) => m.value === p.method)?.label || label(p.method)} · {p.bank_reference}</span><span className="font-semibold">{fmtMoney(p.amount_minor, p.currency)}</span></div>
-              <p className="text-xs text-white/45">Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at the BSP rate${p.fx_rate_date ? ` of ${fmtDay(p.fx_rate_date)}` : ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
+              <p className="text-xs text-white/45">{p.source === "treasury" ? "Treasury receipt · " : ""}Invoice {p.invoice_no}{p.php_equivalent_minor ? ` · ${fmtMoney(p.php_equivalent_minor, "PHP")} at the BSP rate${p.fx_rate_date ? ` of ${fmtDay(p.fx_rate_date)}` : ""}` : ""} {p.proof && <FileLink file={p.proof} />}</p>
             </div>
           ))}
         </Card>
@@ -307,6 +321,7 @@ function OrderDetail() {
         </ol>
       </Card>
       {dlg?.kind === "ship" && <ShipDialog order={o} onOpenChange={() => setDlg(null)} onDone={reload} />}
+      {dlg?.kind === "cancelship" && <CancelShipmentDialog ship={dlg.ship} onOpenChange={() => setDlg(null)} onDone={reload} />}
       {dlg?.kind === "status" && <StatusDialog ship={dlg.ship} onOpenChange={() => setDlg(null)} onDone={reload} />}
       {dlg?.kind === "pod" && <UploadDialog title={`Proof of delivery: ${dlg.ship.number}`} description="Signed delivery receipt or photo. Marks the shipment delivered."
         path={`/logistics/shipments/${dlg.ship.id}/pod`} success="Delivered; proof stored with the order" onOpenChange={() => setDlg(null)} onDone={reload}

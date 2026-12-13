@@ -103,6 +103,20 @@ function Conversation({ t, onSent }) {
       setBusy(false);
     }
   };
+  const reopen = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await portalApi.post(`/tickets/${t.id}/reopen`, { text: text.trim() });
+      setText("");
+      toast.success("Reopened. The service team has been told");
+      onSent();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
   const msgs = t.messages || [];
   return (
     <Panel title="Messages">
@@ -119,6 +133,12 @@ function Conversation({ t, onSent }) {
         <form onSubmit={send} className="mt-4 space-y-2">
           <TextArea label="Your message" rows={3} required value={text} onChange={(e) => setText(e.target.value)} placeholder="Add details, photos you can describe, or ask a question" />
           <Button type="submit" busy={busy} disabled={text.trim().length < 2} className="w-full sm:w-auto">Send</Button>
+        </form>
+      ) : t.can_reopen ? (
+        <form onSubmit={reopen} className="mt-4 space-y-2" data-testid="portal-reopen">
+          <p className="text-xs text-white/65">Marked as fixed, but it is not? Tell us what is still wrong and the same ticket goes back to the service team.</p>
+          <TextArea label="What is still wrong" rows={3} required value={text} onChange={(e) => setText(e.target.value)} />
+          <Button type="submit" busy={busy} disabled={text.trim().length < 3} className="w-full sm:w-auto">This did not fix it</Button>
         </form>
       ) : <p className="mt-3 text-xs text-white/55">This ticket is closed. Raise a new ticket if you need more help.</p>}
     </Panel>
