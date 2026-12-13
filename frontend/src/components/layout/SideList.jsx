@@ -1,8 +1,9 @@
 /** The grouped side list of Treasury (P12) and People Hub (P26E): Manager.io's shape in the JB Elite look. Groups of
- * links with optional counts; on a phone it folds into one scrolling tab row. `top` sits above the list (a business
+ * links with optional counts; on a phone it folds into two tab rows (P27, UI3-11): the groups, then the open group's
+ * pages, so 19 pages are never one flat row. `top` sits above the list (a business
  * picker). Item: { to, label, end?, key?, also?: [path prefixes that count as current] }. */
 import { useEffect, useRef, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, matchPath, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
@@ -32,15 +33,26 @@ export default function SideList({ label, groups, counts = {}, top }) {
   const maxH = useFitBelow(rail);
   const { pathname } = useLocation();
   const current = (i, isActive) => isActive || !!i.also?.some((p) => pathname.startsWith(p));
+  const phoneGroups = groups.filter((g) => g.items.length).map((g) => ({ name: g.group || g.items[0].label, items: g.items }));
+  const at = (i) => !!matchPath({ path: i.to, end: !!i.end }, pathname) || !!i.also?.some((p) => pathname.startsWith(p));
+  const active = Math.max(0, phoneGroups.findIndex((g) => g.items.some(at)));
+  const pages = phoneGroups[active]?.items || [];
   return (
     <>
-      <TabRow aria-label={label} className="lg:hidden">
-        {groups.flatMap((g) => g.items).map((i) => (
-          <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => tabClass(current(i, isActive))}>
-            {i.label}
-          </NavLink>
-        ))}
-      </TabRow>
+      <div className="lg:hidden">
+        <TabRow aria-label={label} className={cn(pages.length > 1 && "!mb-2")}>
+          {phoneGroups.map((g, i) => (
+            <Link key={g.name} to={g.items[0].to} aria-current={i === active ? "true" : undefined} className={tabClass(i === active)}>{g.name}</Link>
+          ))}
+        </TabRow>
+        {pages.length > 1 && (
+          <TabRow aria-label={`${label} pages`}>
+            {pages.map((i) => (
+              <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => tabClass(current(i, isActive))}>{i.label}</NavLink>
+            ))}
+          </TabRow>
+        )}
+      </div>
       <aside ref={rail} className="hidden lg:block">
         <div style={maxH ? { maxHeight: maxH } : undefined} className="sticky top-4 space-y-5 overflow-y-auto overscroll-auto pb-4 pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
           {top}

@@ -3,6 +3,10 @@ import { Route, Routes } from "react-router-dom";
 import { Moved, NotFound } from "@/components/layout/RouteNotice";
 import SideList from "@/components/layout/SideList";
 import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
+import { canDayCheck } from "@/components/layout/routeIndex";
+import PageLoad from "@/components/ui/motion/PageLoad";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import Overview from "./Overview";
 import Employees, { OrgChart } from "./Employees";
 import Attendance from "./Attendance";
@@ -36,7 +40,7 @@ export const HR_NAV = [
     { to: "/hr/expense-claims", label: "Expense claims" },
     { to: "/hr/payroll-reports", label: "Payroll reports" },
   ] },
-  { group: "People Hub", items: [
+  { group: "Workplace", items: [
     { to: "/hr/payroll", label: "Payroll runs" },
     { to: "/hr/attendance", label: "Attendance" },
     { to: "/hr/leave", label: "Leave and overtime" },
@@ -50,13 +54,18 @@ export const HR_NAV = [
   ] },
 ];
 
+/** Like Finance's nav: an entry shows only when this person can open it (statutory reports need export, Day check is for HR and heads). */
+const shown = (item, { can, user }) => (item.to === "/day-check" ? canDayCheck(can, user) : item.to === "/hr/statutory" ? can("hr", "export") : true);
+
 export default function Hr() {
   const counts = useApi("/hr/manager/counts");
+  const { can, user } = useAuth();
+  const groups = HR_NAV.map((g) => ({ ...g, items: g.items.filter((i) => shown(i, { can, user })) })).filter((g) => g.items.length);
   return (
     <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
-      <SideList label="People Hub" groups={HR_NAV} counts={counts.data?.items || {}} />
+      <SideList label="People Hub" groups={groups} counts={counts.data?.items || {}} />
       <div className="min-w-0">
-        <Suspense fallback={null}>
+        <Suspense fallback={<div className="relative"><SkeletonRows rows={6} /><PageLoad overlay /></div>}>
           <Routes>
             <Route index element={<Overview />} />
             <Route path="employees" element={<Employees />} />
