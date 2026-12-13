@@ -69,7 +69,9 @@ async def _decide_all(apr: dict, *, approve: bool = True, comment: str | None = 
     from app.core.db import db
     while apr["status"] == "pending":
         role = apr["steps"][apr["current"]]["role"]
-        u = await db.users.find_one({"role_ids": role, "active": True, "_id": {"$ne": apr["requester"]["id"]}})
+        # decide() only accepts approvers whose companies cover the approval (P24), so pick one in scope
+        scope = {"company_ids": {"$in": ["*", apr["company_id"]]}} if apr.get("company_id") else {}
+        u = await db.users.find_one({"role_ids": role, "active": True, "_id": {"$ne": apr["requester"]["id"]}, **scope})
         if not u:
             u = await db.users.find_one({"_id": "usr_admin"})
         apr = await approvals.decide(apr["_id"], u, approve, comment or (None if approve else "Not this time"))
