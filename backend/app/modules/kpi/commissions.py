@@ -504,6 +504,27 @@ async def submit(run_id: str, user: dict = Depends(require("kpi", "edit"))):
     return out(await db.commission_runs.find_one({"_id": run_id}))
 
 
+@router.post("/runs/{run_id}/reopen")
+async def reopen(run_id: str, user: dict = Depends(require("kpi", "edit"))):
+    """P28 (FLOW4-13): a rejected run goes back to draft with its adjustments (as a rejected payroll run is recomputed and
+    resubmitted in place): its deals are locked and priced again by the rules as they stand now, then it can be submitted."""
+    run = await _run(run_id, user)
+    if run["status"] != "rejected":
+        raise HTTPException(409, f"Only a rejected run can be reopened (this run is {run['status']})")
+    try:  # one live draft per company and month: the unique partial index makes this the claim
+        won = await db.commission_runs.update_one({"_id": run_id, "status": "rejected"}, {"$set": {
+            "status": "draft", "approval_id": None, "updated_at": now()}})
+    except DuplicateKeyError:
+        raise _dup_draft(run["company_id"], run["period"])
+    if not won.modified_count:
+        raise HTTPException(409, "The run changed meanwhile; reload it")
+    await _event(run_id, "reopened", user.get("name"))
+    run = await compute(await db.commission_runs.find_one({"_id": run_id}))
+    await sync_lines(run)
+    await audit.log(user, "commission_run.reopened", "commission_run", run_id, company_id=run["company_id"])
+    return out(await db.commission_runs.find_one({"_id": run_id}))
+
+
 @router.post("/runs/{run_id}/cancel")
 async def cancel(run_id: str, body: ReasonIn, user: dict = Depends(require("kpi", "edit"))):
     await _run(run_id, user)

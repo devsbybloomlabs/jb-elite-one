@@ -299,3 +299,19 @@ def test_flow4_12_cancel_a_dispatch_before_its_proof_of_delivery():
     assert requests.post(url, headers=h("logistics"), json={"reason": "again"}).status_code == 409
     # the order can be cancelled again now that nothing is on the road
     ok(requests.post(f"{BASE}/logistics/orders/{so['id']}/cancel", headers=h("logistics"), json={"reason": "Test cleanup"}))
+
+
+def test_flow4_13_rejected_commission_run_reopens_as_a_draft_and_can_be_resubmitted():
+    from test_kpi import decide, deal_line, draft, run as get_run, windfall_and_worked
+    worked, _ = windfall_and_worked()
+    a = draft()
+    assert deal_line(a, worked["id"])
+    ok(requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/submit", headers=h("admin")))
+    decide(a["id"], approve=False, comment="Recheck the split")
+    assert get_run(a["id"])["status"] == "rejected"
+    back = ok(requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/reopen", headers=h("finance")))
+    assert back["status"] == "draft" and back["approval_id"] is None and deal_line(back, worked["id"])
+    assert requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/reopen", headers=h("finance")).status_code == 409
+    ok(requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/submit", headers=h("admin")))
+    ok(requests.post(f"{BASE}/kpi/commissions/runs/{a['id']}/cancel", headers=h("finance"), json={"reason": "test"})) \
+        if get_run(a["id"])["status"] == "draft" else decide(a["id"], approve=False, comment="cleanup")
