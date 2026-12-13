@@ -356,7 +356,7 @@ async def _my_clock(request: Request, user: dict):
         sets["itinerary_submitted_at"] = (day or {}).get("submitted_at")
     else:
         f = await plan.facts(user["_id"], t.astimezone(TZ).date())
-        rows = plan.eod_items(f, sop["eod_items"])
+        rows = plan.eod_items(f, await plan.eod_wanted(user, sop["eod_items"]))
         sets["clock_out_eod"] = {"seen": body.eod_seen, "at": t, "open": [r["key"] for r in rows if not r["ok"]],
                                  "items": {r["key"]: {"ok": r["ok"], "count": r["count"]} for r in rows}}
     if verified:  # P22: how the person proved it was them (passkey, password, the Expo app's session) or not_verified

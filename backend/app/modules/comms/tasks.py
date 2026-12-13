@@ -83,9 +83,12 @@ async def _assignee(assignee_id: str | None, user: dict) -> dict:
     if not assignee_id or assignee_id == user["_id"]:
         return {"id": user["_id"], "name": user.get("name")}
     u = await db.users.find_one({"_id": assignee_id, "kind": {"$ne": "customer"}, "active": {"$ne": False}},
-                                {"name": 1, "company_ids": 1})
+                                {"name": 1, "company_ids": 1, "role_ids": 1})
     if not u:
         raise HTTPException(404, "Assignee not found")
+    from app.core.rbac import can
+    if not await can(u, "comms", "edit"):  # P25 (FLOW2-9): they could never open or finish it
+        raise HTTPException(422, f"{u.get('name')} can't open tasks. Pick someone who works in The Desk.")
     mine_c, theirs = set(user.get("company_ids") or []), set(u.get("company_ids") or [])
     if "*" not in mine_c and "*" not in theirs and not mine_c & theirs:
         raise HTTPException(403, f"{u.get('name')} works in another company")

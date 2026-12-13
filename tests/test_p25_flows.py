@@ -96,3 +96,12 @@ def test_flow2_8_itinerary_visit_and_field_visit_stay_in_step():
     r = requests.post(f"{BASE}/field/visits/{vid}/cancel", headers=hd, json={"reason": "Customer closed"})
     assert r.status_code == 200, r.text
     assert MONGO.itinerary.find_one({"_id": visit["id"]})["status"] == "cancelled"
+
+
+def test_flow2_9_tasks_only_for_people_who_can_open_them():
+    hr_id = requests.get(f"{BASE}/auth/me", headers=headers_for("hr@jbelite.demo")).json()["user"]["id"]
+    r = requests.post(f"{BASE}/comms/tasks", headers=headers_for("rep.ph@jbelite.demo"),
+                      json={"title": "P25 for HR", "assignee_id": hr_id})
+    assert r.status_code == 422, r.text  # the seeded HR officer role has no The Desk access
+    eod = requests.get(f"{BASE}/itinerary/eod", headers=headers_for("hr@jbelite.demo")).json()
+    assert "tasks" not in {i["key"] for i in eod["items"]}

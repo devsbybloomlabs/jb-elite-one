@@ -273,7 +273,7 @@ async def end_of_day(user: dict = Depends(current_user)):
     """SOP step 7: what is left before clocking out (soft: the clock-out never waits for it)."""
     rule = await sop_rule()
     f = await svc.facts(user["_id"], local_today())
-    rows = svc.eod_items(f, rule["eod_items"])
+    rows = svc.eod_items(f, await svc.eod_wanted(user, rule["eod_items"]))
     return {"date": f["date"], "enabled": bool(rule["eod_check"]), "items": rows, "open": sum(1 for r in rows if not r["ok"])}
 
 

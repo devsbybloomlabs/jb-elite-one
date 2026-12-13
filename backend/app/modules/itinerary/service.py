@@ -99,6 +99,12 @@ async def facts(uid: str, d: date) -> dict:
             "deals_updated": deals_updated}
 
 
+async def eod_wanted(user: dict, wanted: list[str]) -> list[str]:
+    """P25 (FLOW2-9): only rows the person can act on (no "Tasks due today" for a role without tasks)."""
+    from app.core.rbac import can
+    return [w for w in wanted if w != "tasks" or await can(user, "comms", "edit")]
+
+
 def eod_items(f: dict, wanted: list[str]) -> list[dict]:
     """The end-of-day list, each with whether it is done and where to go to finish it."""
     rows = []
