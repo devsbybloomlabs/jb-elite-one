@@ -107,3 +107,35 @@ def test_flow3_17_payslip_reference_is_the_payslips_own():
     items = ok(requests.get(f"{BASE}/hr/manager/payslips?limit=100", headers=h("hr")))["items"]
     refs = [i["reference"] for i in items]
     assert len(refs) == len(set(refs))
+
+
+def test_flow3_4_engineer_screen_and_day_plan_carry_their_jobs():
+    from datetime import date
+    from app.core.dates import local_today
+    from app.core.ids import now
+    from test_hr import MONGO
+    uid = MONGO.users.find_one({"email": "fse.ph@jbelite.demo"})["_id"]
+    wid = "wo-flow3-today"
+    MONGO.work_orders.replace_one({"_id": wid}, {"_id": wid, "number": "WO-FLOW3", "status": "on_site", "report_id": None, "type": "repair",
+                                                 "company_id": "JBE-PH", "customer_name": "Flow3 Customer", "ticket_id": None,
+                                                 "engineer": {"id": uid, "name": "Arnel Torres"}, "scheduled_start": now(), "created_at": now()}, upsert=True)
+    try:
+        scr = ok(requests.get(f"{BASE}/today", headers=h("fse.ph")))
+        keys = [s["key"] for s in scr.get("sections", [])] if "sections" in scr else [k for k in str(scr)]
+        assert "my_open_jobs" in str(scr) and "jobs_need_report" in str(scr)
+        mine = ok(requests.get(f"{BASE}/itinerary?date={local_today().isoformat()}", headers=h("fse.ph")))
+        assert any(i["source"] == "work_order" and i["id"] == wid for i in mine["items"])
+    finally:
+        MONGO.work_orders.delete_one({"_id": wid})
+
+
+def test_flow3_5_switched_off_features_read_off_not_failing(monkeypatch):
+    items = ok(requests.get(f"{BASE}/admin/integrations", headers=h("admin")))["items"]
+    by = {i["key"]: i for i in items}
+    for key in ("m365_sso", "m365_calendar", "m365_teams_app"):
+        if key not in by:
+            continue
+        res = ok(requests.post(f"{BASE}/admin/integrations/{key}/test", headers=h("admin")))
+        st = ok(requests.get(f"{BASE}/admin/integrations/{key}", headers=h("admin")))
+        if res.get("skipped"):
+            assert res.get("skipped") and st["health"] == "off", (key, st["health"])

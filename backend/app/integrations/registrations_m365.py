@@ -21,7 +21,7 @@ async def _check_sso():
     from app.integrations import m365
     from app.integrations.m365 import oidc
     if not oidc.enabled():
-        return {"ok": False, "detail": "Switch \"Sign in with Microsoft\" on and fill the IDs, then Save and Test again."}
+        return {"ok": False, "skipped": True, "detail": "Off. Switch \"Sign in with Microsoft\" on and fill the IDs, then Save and Test again."}
     if m365.mode() == "mock":
         return {"ok": True, "detail": "Mock sign-in ready: the login page simulates the Microsoft round trip"}
     import httpx
@@ -65,7 +65,7 @@ async def _check_calendar():
     from app.integrations import m365
     from app.modules.m365 import calendar_sync
     if not calendar_sync.enabled():
-        return {"ok": False, "detail": "Switch \"Outlook calendar sync\" on, then Save and Test again."}
+        return {"ok": False, "skipped": True, "detail": "Off. Switch \"Outlook calendar sync\" on, then Save and Test again."}
     if m365.mode() == "mock":
         return {"ok": True, "detail": "Mock calendar ready: events land in the app's pretend Outlook"}
     from app.integrations.m365.graph import _access_token
@@ -139,7 +139,7 @@ async def _check_teams_app():
     from app.integrations import m365
     from app.integrations.m365 import teams_app
     if not teams_app.bot_id():
-        return {"ok": False, "detail": "Add the bot's application ID (TEAMS_BOT_ID) first."}
+        return {"ok": False, "skipped": True, "detail": "Off. Add the bot's application ID (TEAMS_BOT_ID) to switch it on."}
     if m365.mode() == "mock":
         return {"ok": True, "detail": "Mock bot ready: cards land in the app's pretend Teams"}
     from app.integrations.m365 import bot

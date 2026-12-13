@@ -115,12 +115,13 @@ async def run_check(key: str, triggered_by: str = "schedule") -> dict:
     mode = await mode_of(spec)
     t0 = time.perf_counter()
     if mode == "off":
-        res = {"ok": False, "detail": "Not set up yet: add the settings on this card and switch it on.",
-               "skipped": True}
+        res = {"ok": False, "detail": "Off: add the settings on this card and switch it on.", "skipped": True}
     else:
         try:
             res = await spec["check"]() or {}
-            res = {"ok": bool(res.get("ok")), "detail": str(res.get("detail", ""))[:400]}
+            # FLOW3-5: a check may say "skipped": the feature is switched off, which is not a failure
+            res = {"ok": bool(res.get("ok")) and not res.get("skipped"), "detail": str(res.get("detail", ""))[:400],
+                   **({"skipped": True} if res.get("skipped") else {})}
         except Exception as e:  # a failing check is the point of the page
             res = {"ok": False, "detail": f"{type(e).__name__}: {str(e)[:300]}"}
     latency = round((time.perf_counter() - t0) * 1000)
@@ -187,14 +188,15 @@ async def status(key: str) -> dict:
     week = await db.integration_checks.find({"key": key, "at": {"$gte": t - timedelta(days=7)}, "skipped": {"$ne": True}},
                                             {"_id": 0}).sort("at", -1).to_list(2000)
     day = [r for r in week if r["at"] >= t - timedelta(days=1)]
-    last = week[0] if week else await db.integration_checks.find_one({"key": key}, {"_id": 0}, sort=[("at", -1)])
+    newest = await db.integration_checks.find_one({"key": key}, {"_id": 0}, sort=[("at", -1)])
+    last = week[0] if week else newest
     last_ok = next((r for r in week if r["ok"]), None)
     last_fail = next((r for r in week if not r["ok"]), None)
     lat = [r["latency_ms"] for r in week if r["ok"]]
     cfg = config_status(spec)
     fields = field_status(spec)
     filled, total = saved_counts(fields)
-    if mode == "off":
+    if mode == "off" or (newest and newest.get("skipped")):  # FLOW3-5: switched off reads Off, never Failing
         health = "off"
     elif not last:
         health = "unknown"
