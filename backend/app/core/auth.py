@@ -12,8 +12,9 @@ from app.core.security import read_token
 
 
 MEDIA_MINUTES = 30
+# P25 (SEC-B2-5): exports are not here; the app downloads them with the header, so a leaked media token never pulls a list.
 # Paths an <img>, a download link or an EventSource opens directly, so the token has to ride in the query string.
-QUERY_TOKEN_PREFIXES = ("/api/export/", "/api/files/", "/api/activity/files/", "/api/activity/presence/photo/",
+QUERY_TOKEN_PREFIXES = ("/api/files/", "/api/activity/files/", "/api/activity/presence/photo/",
                         "/api/activity/avatars/", "/api/events/stream")
 
 

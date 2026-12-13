@@ -137,13 +137,13 @@ test.describe("KPI & Commissions", () => {
     await loginAs(page, request, "usr_salesmgr", "/kpi/commissions");
     await expect(page.getByRole("heading", { name: "Commission runs" })).toBeVisible();
     await expect(page.locator("th", { hasText: /^Run$/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "CSV" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Excel" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "CSV" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Excel" })).toHaveCount(0);
     await page.goto("/kpi/people");
     await expect(page.locator("th", { hasText: /^Attainment$/ })).toBeVisible();
     await expect(page.locator("th", { hasText: /^Target$/ })).toBeVisible();
     await loginAs(page, request, "usr_fin", "/kpi/commissions");
-    await expect(page.getByRole("link", { name: "CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "CSV" })).toBeVisible();
   });
 
   test("KPI-04 deal breakdown shows whole SO numbers and exact amounts at 390 px @mobile", async ({ page, request }) => {

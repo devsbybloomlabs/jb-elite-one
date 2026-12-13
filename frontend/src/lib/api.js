@@ -111,9 +111,24 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
   return fallback;
 };
 
-/** Opens an export download in a new tab (the token rides in the query string only for /export and /files). */
-export const exportUrl = (dataset, format = "csv") =>
-  `${API}/export/${dataset}?format=${format}&token=${q()}`;
+/** Downloads an export with the signed-in header (P25, SEC-B2-5: bulk exports never take a token in the URL). */
+export async function downloadExport(dataset, format = "csv") {
+  const { toast } = await import("sonner");
+  try {
+    const r = await api.get(`/export/${dataset}`, { params: { format }, responseType: "blob" });
+    const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers["content-disposition"] || "")?.[1];
+    const url = URL.createObjectURL(r.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name ? decodeURIComponent(name) : `${dataset}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    toast.error(e?.response?.status === 403 ? "You can't export this list." : "The export didn't download. Try again.");
+  }
+}
 
 /** A stored file (photo, attachment) the browser opens directly, so the token rides in the query string. */
 export const fileUrl = (id) => `${API}/files/${id}?token=${q()}`;

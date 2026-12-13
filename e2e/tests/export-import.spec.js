@@ -4,15 +4,13 @@ const { apiAs, loginAs, uid } = require("../support/helpers");
 test.describe("PLT-12 export and PLT-10 import", () => {
   test("users and audit tables export CSV and Excel", async ({ page, request }) => {
     await loginAs(page, request, "usr_admin", "/admin/users");
-    const csvHref = await page.getByRole("link", { name: "CSV" }).getAttribute("href");
-    const csv = await request.get(csvHref);
-    expect(csv.ok()).toBeTruthy();
-    expect(await csv.text()).toContain("admin@jbelite.demo");
+    const fs = require("fs");
+    const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "CSV" }).click()]);
+    expect(fs.readFileSync(await csv.path(), "utf8")).toContain("admin@jbelite.demo");
 
     await page.goto("/admin/audit");
-    const xlsxHref = await page.getByRole("link", { name: "Excel" }).getAttribute("href");
-    const xlsx = await request.get(xlsxHref);
-    expect(xlsx.headers()["content-type"]).toContain("spreadsheetml");
+    const [xlsx] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Excel" }).click()]);
+    expect(xlsx.suggestedFilename()).toMatch(/\.xlsx$/);
   });
 
   test("staff can't export admin data", async ({ request }) => {
