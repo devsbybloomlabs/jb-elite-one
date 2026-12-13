@@ -276,3 +276,14 @@ def test_flow3_r3_microsoft_credentials_are_entered_once_and_connect_has_one_car
         names = {f["name"] for f in items[k]["fields"]}
         assert not names & {"GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET"}, k
     assert "bloom_connect" not in items and "CONNECT_EMBED_URL" in {f["name"] for f in items["bloom_connect_api"]["fields"]}
+
+
+def test_flow3_13_a_lost_quotation_can_be_reopened_with_its_deal():
+    q = ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={"customer_code": "CUS-0003", "lines": [{"sku": "SPR-BELT-TH", "qty": 1}]}))
+    assert requests.post(f"{BASE}/quotations/{q['id']}/reopen", headers=h("rep.ph")).status_code == 409  # not lost yet
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"), json={"reason": "Price: too high"}))
+    lost = ok(requests.get(f"{BASE}/quotations/{q['id']}", headers=h("rep.ph")))
+    assert lost["status"] == "lost" and lost["lost_reason_code"] == "Price"
+    back = ok(requests.post(f"{BASE}/quotations/{q['id']}/reopen", headers=h("rep.ph")))
+    assert back["status"] == "draft" and not back.get("lost_reason") and back["lines"][0]["sku"] == "SPR-BELT-TH"
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"), json={"reason": "Other: cleanup"}))

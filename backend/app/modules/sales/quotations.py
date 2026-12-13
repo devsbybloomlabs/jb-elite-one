@@ -351,6 +351,38 @@ async def lose_quote(qid: str, body: LostIn, user: dict = Depends(require("sales
     return out(await db.quotations.find_one({"_id": qid}))
 
 
+@router.post("/quotations/{qid}/reopen")
+async def reopen_quote(qid: str, user: dict = Depends(require("sales", "edit"))):
+    """FLOW3-13: a quotation marked lost by mistake (or a customer who came back) goes back to a draft: its lines are priced
+    and reserved again (what stock cannot cover shows as a shortfall, as on any new quotation), the loss reason is
+    cleared, and a deal that was closed with it moves back to Quoted. A deal that already has the customer's PO stays won."""
+    qt = await get_scoped("quotations", qid, user, "Quotation")
+    if qt["status"] != "lost":
+        raise HTTPException(409, f"Only a lost quotation can be reopened (this one is {qt['status'].replace('_', ' ')})")
+    opp = await db.opportunities.find_one({"_id": qt["opportunity_id"]}) if qt.get("opportunity_id") else None
+    if opp and opp["stage"] == "won":
+        raise HTTPException(409, "This deal already has the customer's PO; open a new quotation instead")
+    lines = [LineIn(sku=ln["sku"], qty=ln["qty"], unit_price_minor=ln.get("unit_price_minor"), description=ln.get("description"))
+             for ln in qt.get("lines", [])]
+    if not lines:
+        raise HTTPException(409, "This quotation has no lines to reopen")
+    qt = await _build(qt, lines, actor(user))
+    qt["status"], qt["approval_id"] = "draft", None
+    for k in ("lost_reason", "lost_reason_code"):
+        qt.pop(k, None)
+    qt["updated_at"] = now()
+    await db.quotations.replace_one({"_id": qid}, qt)
+    if opp and opp["stage"] == "lost":
+        await db.opportunities.update_one({"_id": opp["_id"]}, {"$set": {"stage": "quoted", "stage_changed_at": now(), "updated_at": now()},
+                                                                 "$unset": {"lost_reason": "", "lost_reason_code": ""}})
+        await audit.log(user, "opportunity.reopened", "opportunity", opp["_id"], before={"stage": "lost"}, after={"stage": "quoted"},
+                        company_id=opp.get("company_id"))
+        from app.modules.connect.sync import schedule_mirror
+        schedule_mirror(opp["_id"])
+    await audit.log(user, "quotation.reopened", "quotation", qid, company_id=qt["company_id"])
+    return out(qt)
+
+
 async def close_quote(qt: dict, status: str, user: dict | None, **extra) -> bool:
     """Lost or expired: one conditional status change, then its stock goes back and the lines stop
     claiming reserved units (SAL-05, INV-03). False when someone else changed the quotation first."""
