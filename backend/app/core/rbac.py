@@ -45,6 +45,37 @@ def _allows(perms: dict, module: str, action: str) -> bool:
     return False
 
 
+def perms_privileged(perms: dict) -> bool:
+    """P28 (SEC4-1): the one definition of a privileged role: it holds every module, any Control Room action, or
+    `approve` on any module. Only a super admin grants, edits or resets anything privileged."""
+    if "*" in perms:
+        return True
+    if perms.get("admin"):
+        return True
+    return any(a in ("approve", "*") for acts in perms.values() for a in (acts or []))
+
+
+def perms_within(perms: dict, mine: dict) -> bool:
+    """True when every module and action in `perms` is one the holder of `mine` has too."""
+    for module, acts in (perms or {}).items():
+        for a in acts or []:
+            if module == "*" or a == "*":
+                if not (_allows(mine, "*", "*") or (module != "*" and _allows(mine, module, "*") and a == "*")):
+                    return False
+            elif not _allows(mine, module, a):
+                return False
+    return True
+
+
+async def roles_privileged(role_ids: list[str]) -> bool:
+    if "super_admin" in (role_ids or []):
+        return True
+    async for role in db.roles.find({"_id": {"$in": role_ids or []}}, {"permissions": 1}):
+        if perms_privileged(role.get("permissions") or {}):
+            return True
+    return False
+
+
 async def load_permissions(user: dict) -> dict:
     """Merge every role's permission map into one {module: set(actions)}."""
     if "_perms" in user:

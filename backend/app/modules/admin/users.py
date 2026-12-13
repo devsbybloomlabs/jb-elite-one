@@ -10,7 +10,7 @@ from app.core import audit
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.org import DEPARTMENTS
-from app.core.rbac import ACTIONS, MODULE_KEYS, require
+from app.core.rbac import ACTIONS, MODULE_KEYS, load_permissions, perms_privileged, perms_within, require, roles_privileged
 from app.core.security import hash_password
 from app.core.auth import public_user
 from app.modules.common import out
@@ -68,32 +68,58 @@ def _is_super(user: dict) -> bool:
     return "super_admin" in (user.get("role_ids") or [])
 
 
-def _guard_grant(actor: dict, role_ids: list[str] | None, before: list[str] | None = None):
-    """P24 (SEC-B-16): only a super admin can make someone a super admin."""
-    if role_ids and "super_admin" in role_ids and "super_admin" not in (before or []) and not _is_super(actor):
+async def _guard_grant(actor: dict, role_ids: list[str] | None, before: list[str] | None = None):
+    """P28 (SEC4-1): a non-super admin may only hand out roles that are not privileged (see `rbac.perms_privileged`)
+    and whose permissions they hold themselves. Roles the person already had are left alone."""
+    if _is_super(actor) or not role_ids:
+        return
+    new = [r for r in role_ids if r not in (before or [])]
+    if not new:
+        return
+    if "super_admin" in new:
         raise HTTPException(403, "Only a super admin can grant the super admin role")
+    mine = await load_permissions(actor)
+    async for role in db.roles.find({"_id": {"$in": new}}, {"permissions": 1, "name": 1}):
+        perms = role.get("permissions") or {}
+        if perms_privileged(perms):
+            raise HTTPException(403, "Only a super admin can grant a role with approval, Control Room or full access")
+        if not perms_within(perms, mine):
+            raise HTTPException(403, "You can only grant roles whose access you hold yourself")
+
+
+def _guard_scope(actor: dict, company_ids: list[str] | None, before: list[str] | None = None):
+    """A non-super admin may only widen someone to companies they cover themselves."""
+    if _is_super(actor) or not company_ids:
+        return
+    mine = actor.get("company_ids") or []
+    extra = [c for c in company_ids if c not in (before or [])]
+    if "*" in mine:
+        return
+    if any(c == "*" or c not in mine for c in extra):
+        raise HTTPException(403, "You can only give access to companies you cover yourself")
 
 
 async def _guard_target(actor: dict, target: dict):
-    """P25 (SEC-B2-3): only a super admin may edit, reset or deactivate a super admin or someone holding a full-access
-    role; otherwise a delegated admin could reset a super admin's password and MFA and sign in as them."""
+    """P25 (SEC-B2-3), widened by P28 (SEC4-1): only a super admin may edit, reset or deactivate a super admin or
+    anyone holding a privileged role (approval rights, Control Room, full access)."""
     if _is_super(actor) or not target:
         return
-    roles = target.get("role_ids") or []
-    if "super_admin" in roles:
-        raise HTTPException(403, "Only a super admin can change a super admin")
-    full = await db.roles.find_one({"_id": {"$in": roles}, "$or": [{"permissions.*": {"$exists": True}},
-                                                                   {"permissions.admin": "*"}]}, {"_id": 1})
-    if full:
-        raise HTTPException(403, "Only a super admin can change someone with full access")
+    if await roles_privileged(target.get("role_ids") or []):
+        raise HTTPException(403, "Only a super admin can change someone with approval, Control Room or full access")
 
 
 def _guard_perms(actor: dict, perms: dict | None):
-    """Only a super admin can write a role that holds every module, or every action on Control Room."""
+    """A non-super admin can't write a privileged role, or one with access they don't hold themselves."""
     if not perms or _is_super(actor):
         return
-    if "*" in perms or "*" in (perms.get("admin") or []):
-        raise HTTPException(403, "Only a super admin can create a role with full access")
+    if perms_privileged(perms):
+        raise HTTPException(403, "Only a super admin can write a role with approval, Control Room or full access")
+
+
+async def _guard_role_perms(actor: dict, perms: dict | None):
+    _guard_perms(actor, perms)
+    if perms and not _is_super(actor) and not perms_within(perms, await load_permissions(actor)):
+        raise HTTPException(403, "You can only write roles whose access you hold yourself")
 
 
 @router.post("/users")
@@ -104,7 +130,8 @@ async def create_user(body: UserIn, user: dict = Depends(require("admin", "creat
     if await db.users.find_one({"email": email}):
         raise HTTPException(409, "A user with that email already exists")
     await _validate_refs(body.role_ids, body.company_ids, body.department)
-    _guard_grant(user, body.role_ids)
+    await _guard_grant(user, body.role_ids)
+    _guard_scope(user, body.company_ids)
     temp = _temp_password()
     doc = {**body.model_dump(), "_id": new_id("usr"), "email": email, "active": True, "mfa_enabled": False,
            "password_hash": hash_password(temp), "must_change_password": True, "temp_password_at": now(), "token_version": 0, "created_at": now()}
@@ -136,7 +163,10 @@ async def update_user(uid: str, body: UserPatch, user: dict = Depends(require("a
     await _guard_target(user, before)
     changes = body.model_dump(exclude_unset=True, exclude={"reason"})
     await _validate_refs(changes.get("role_ids"), changes.get("company_ids"), changes.get("department"))
-    _guard_grant(user, changes.get("role_ids"), before.get("role_ids"))
+    if uid == user["_id"] and any(k in changes for k in ("role_ids", "company_ids")):
+        raise HTTPException(403, "You can't change your own roles or companies")
+    await _guard_grant(user, changes.get("role_ids"), before.get("role_ids"))
+    _guard_scope(user, changes.get("company_ids"), before.get("company_ids"))
     losing_admin = ("role_ids" in changes and "super_admin" not in changes["role_ids"]) or changes.get("active") is False
     if "super_admin" in before.get("role_ids", []) and losing_admin and not await _super_admins_left(uid):
         raise HTTPException(400, "Keep at least one active super admin")
@@ -195,7 +225,7 @@ def _check_perms(perms: dict):
 @router.post("/roles")
 async def create_role(body: RoleIn, user: dict = Depends(require("admin", "create"))):
     _check_perms(body.permissions)
-    _guard_perms(user, body.permissions)
+    await _guard_role_perms(user, body.permissions)
     rid = body.id or body.name.strip().lower().replace(" ", "_")
     if await db.roles.find_one({"_id": rid}):
         raise HTTPException(409, "Role already exists")
@@ -220,10 +250,12 @@ async def update_role(rid: str, body: RolePatch, user: dict = Depends(require("a
         raise HTTPException(404, "Role not found")
     if before.get("system") and body.permissions is not None:
         raise HTTPException(400, "The super admin role's permissions can't be changed")
+    if not _is_super(user) and perms_privileged(before.get("permissions") or {}):
+        raise HTTPException(403, "Only a super admin can change a role with approval, Control Room or full access")
     changes = body.model_dump(exclude_unset=True, exclude={"reason"})
     if "permissions" in changes:
         _check_perms(changes["permissions"])
-        _guard_perms(user, changes["permissions"])
+        await _guard_role_perms(user, changes["permissions"])
     await db.roles.update_one({"_id": rid}, {"$set": {**changes, "updated_at": now()}})
     after = await db.roles.find_one({"_id": rid})
     await audit.log(user, "role.updated", "role", rid, before=before, after=after, reason=body.reason)
@@ -237,6 +269,8 @@ async def delete_role(rid: str, user: dict = Depends(require("admin", "delete"))
         raise HTTPException(404, "Role not found")
     if role.get("system"):
         raise HTTPException(400, "System roles can't be deleted")
+    if not _is_super(user) and perms_privileged(role.get("permissions") or {}):
+        raise HTTPException(403, "Only a super admin can delete a role with approval, Control Room or full access")
     if await db.users.count_documents({"role_ids": rid}):
         raise HTTPException(400, "Role is still assigned to users")
     await db.roles.delete_one({"_id": rid})
