@@ -504,13 +504,15 @@ async def heartbeat(body: PresenceIn, user: dict = Depends(current_user)):
     seen = user.get("last_seen_at")
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "last_seen_via": body.via}})
     if not seen or (now() - seen.replace(tzinfo=timezone.utc)).total_seconds() > ONLINE_S:  # came back online
-        events.publish("presence", {"user_id": user["_id"], "state": "online"}, everyone=True)
+        events.publish("presence", {"user_id": user["_id"], "state": "online"}, check=events.company_check(user.get("company_ids")))
     return {"ok": True}
 
 
-async def _sees_details(user: dict) -> bool:
-    from app.core.rbac import can
-    return await can(user, "hr", "view") or any([await can(user, m, "approve") for m in ("field", "service", "sales")])
+async def _detail_departments(user: dict) -> list[str] | None:
+    """P28 (SEC4-9): whose clock-in times, GPS and photo this person sees: None = everyone in their companies (HR), else
+    only the departments they head (the Day check scope). Empty = nobody's."""
+    from app.modules.itinerary.router import day_check_departments  # late import: the one definition of "who checks whom"
+    return await day_check_departments(user)
 
 
 @router.get("/presence")
@@ -540,7 +542,8 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
     day = local_today().isoformat()
     emps = {e["user_id"]: e["_id"] async for e in db.employees.find({"user_id": {"$in": [p["_id"] for p in people]}}, {"user_id": 1})}
     atts = {a["employee_id"]: a async for a in db.attendance.find({"employee_id": {"$in": list(emps.values())}, "date": day})}
-    details = await _sees_details(user)
+    deps = await _detail_departments(user)
+    details = deps is None or bool(deps)
     t = now()
     items = []
     for p in people:
@@ -554,7 +557,7 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
         state = "online" if online else "clocked_in" if clocked else "away" if seen_today else "offline"
         row = {"id": p["_id"], "name": p.get("name"), "department": p.get("department"), "state": state,
                "online": online, "clocked_in": clocked, "clocked_out": bool(a.get("time_out"))}
-        if details or p["_id"] == user["_id"]:
+        if p["_id"] == user["_id"] or (details and (deps is None or p.get("department") in deps)):
             geo = a.get("clock_in_geo") or {}
             row.update(time_in=a.get("time_in"), time_out=a.get("time_out"), last_seen_at=seen, via=p.get("last_seen_via"),
                        accuracy_m=geo.get("accuracy_m"), photo=(a.get("clock_in_photo") or {}).get("id"),
@@ -569,8 +572,13 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
 @router.get("/presence/photo/{uid}")
 async def presence_photo(uid: str, user: dict = Depends(current_user)):
     """Today's clock-in photo, for the person, HR and managers (the "Who's in" card)."""
-    if uid != user["_id"] and not await _sees_details(user):
+    deps = await _detail_departments(user)
+    if uid != user["_id"] and deps is not None and not deps:
         raise HTTPException(404, "Photo not found")
+    if uid != user["_id"] and deps is not None:
+        target = await db.users.find_one({"_id": uid}, {"department": 1}) or {}
+        if target.get("department") not in deps:
+            raise HTTPException(404, "Photo not found")  # P28 (SEC4-9): only the departments this person heads
     if uid != user["_id"] and "*" not in (user.get("company_ids") or []):
         other = await db.users.find_one({"_id": uid}, {"company_ids": 1}) or {}
         if not set(other.get("company_ids") or []) & set(user.get("company_ids") or []):

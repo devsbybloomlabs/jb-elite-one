@@ -274,3 +274,24 @@ def test_sec4_8_inbox_is_limited_to_my_messages_and_department_unless_manager():
     # a manager (comms approve) still reads the whole inbox
     mgr = requests.get(f"{BASE}/comms/messages", headers=headers_for("salesmgr@jbelite.demo"), params={"limit": 1}).json()
     assert mgr["total"] > mine["total"]
+
+
+def test_sec4_9_presence_details_stay_in_the_managers_own_departments():
+    mgr = headers_for("salesmgr@jbelite.demo")
+    r = requests.get(f"{BASE}/activity/presence", headers=mgr, params={"department": "Finance"}).json()
+    assert r["items"], "seed has finance people"
+    others = [row for row in r["items"] if row["department"] == "Finance"]
+    assert others and all("time_in" not in row and "geo" not in row and "photo" not in row for row in others)
+    own = requests.get(f"{BASE}/activity/presence", headers=mgr, params={"department": "Sales"}).json()
+    assert any("time_in" in row for row in own["items"])  # their own department keeps the details
+    fin = next(u for u in requests.get(f"{BASE}/admin/users", headers=_admin(), params={"role": "accountant"}).json()["items"])
+    assert requests.get(f"{BASE}/activity/presence/photo/{fin['id']}", headers=mgr).status_code == 404
+    hr = requests.get(f"{BASE}/activity/presence", headers=headers_for("admin@jbelite.demo"), params={"department": "Finance"}).json()
+    assert any("time_in" in row for row in hr["items"])
+
+
+def test_sec4_9_presence_event_only_reaches_the_same_company(run):
+    from app.core import events
+    chk = events.company_check(["JBE-PH"])
+    assert run(chk({"company_ids": ["JBE-PH"]})) and run(chk({"company_ids": ["*"]}))
+    assert not run(chk({"company_ids": ["JBE-SG"]}))

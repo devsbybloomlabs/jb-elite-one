@@ -23,6 +23,18 @@ MAX_AGE_S = 15 * 60  # the stream ends after this and the browser reconnects, wh
 Check = Callable[[dict], Awaitable[bool]]
 
 
+def company_check(company_ids: list[str] | None) -> Check:
+    """P28 (SEC4-9): an audience test for events about a person: only people who share a company with them (or can see
+    every company) hear it."""
+    mine = set(company_ids or [])
+
+    async def check(viewer: dict) -> bool:
+        theirs = set(viewer.get("company_ids") or [])
+        return "*" in theirs or "*" in mine or bool(theirs & mine)
+
+    return check
+
+
 @dataclass
 class Event:
     type: str

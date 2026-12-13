@@ -375,7 +375,8 @@ async def _my_clock(request: Request, user: dict):
     if geo:  # an address that was too slow to look up is filled in behind the scenes
         places.schedule_fill(geo, [("attendance", att["_id"], ["clock_geo", f"clock_{body.action}_geo"])]
                              + ([("activity", posted["_id"], ["geo"])] if posted else []))
-    events.publish("presence", {"user_id": user["_id"], "state": "clocked_in" if body.action == "in" else "clocked_out"}, everyone=True)
+    events.publish("presence", {"user_id": user["_id"], "state": "clocked_in" if body.action == "in" else "clocked_out"},
+                   check=events.company_check(user.get("company_ids")))
     unverified_note = (f"Sent offline, so the passkey or password could not be checked. Make sure it was "
                        f"{emp.get('name')} who clocked {body.action}.") if verified == "not_verified" else None
     if stamp or unverified_note:  # an unchecked clock goes to HR even when it was only queued for a few seconds
