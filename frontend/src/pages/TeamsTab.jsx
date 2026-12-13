@@ -12,14 +12,20 @@ import { useAuth } from "@/lib/auth";
 import { queueWelcome } from "@/lib/arrival";
 import AuroraBackdrop from "@/components/ui/motion/AuroraBackdrop";
 
-const TEAMS_JS = "https://res.cdn.office.net/teams-js/2.31.1/js/MicrosoftTeams.min.js";
+// P27 (UI3-13): the Teams JS library is served from this site (public/vendor, a copy of Microsoft's 2.31.1 build) and pinned
+// with an integrity hash, so no third-party CDN can change what runs in the tab. Updating it means a new file and a new hash.
+const TEAMS_JS = "/vendor/MicrosoftTeams-2.31.1.min.js";
+const TEAMS_JS_SRI = "sha384-ihAqYgEJz9hzEU+HaYodG1aTzjebC/wKXQi1nWKZG7OLAUyOL9ZrzD/SfZu79Jeu";
+class LoadError extends Error {}
 
 const loadTeamsJs = () => new Promise((resolve, reject) => {
   if (window.microsoftTeams) return resolve(window.microsoftTeams);
   const s = document.createElement("script");
   s.src = TEAMS_JS;
+  s.integrity = TEAMS_JS_SRI;
+  s.crossOrigin = "anonymous";
   s.onload = () => resolve(window.microsoftTeams);
-  s.onerror = () => reject(new Error("Could not load Teams"));
+  s.onerror = () => reject(new LoadError("Could not load Teams"));
   document.head.appendChild(s);
 });
 
@@ -37,7 +43,7 @@ export default function TeamsTab() {
       try {
         let token = params.get("mock_email") ? `mock:${params.get("mock_email")}` : null;
         if (!token) {
-          const teams = await loadTeamsJs();
+          const teams = await loadTeamsJs().catch((e) => { throw e instanceof LoadError ? e : new LoadError("Could not load Teams"); });
           await teams.app.initialize();
           token = await teams.authentication.getAuthToken();
         }
@@ -48,6 +54,7 @@ export default function TeamsTab() {
         nav("/", { replace: true });
       } catch (err) {
         const code = err?.response?.status;
+        if (err instanceof LoadError) return setState({ kind: "load" });
         setState({ kind: code === 401 ? "unlinked" : "outside", message: code === 401 ? errorText(err) : "" });
       }
     })();
@@ -59,6 +66,7 @@ export default function TeamsTab() {
     mfa: "Your account asks for a code. Open JB Elite One in your browser once to sign in, then come back to Teams.",
     unlinked: state.message || "Your Microsoft account is not linked to JB Elite One yet.",
     outside: "This page is meant to open inside Microsoft Teams.",
+    load: "Could not load Teams. Check your connection and try again.",
   }[state.kind];
   return (
     <div className="board-glow relative grid min-h-screen place-items-center px-4" data-testid="teams-tab">
@@ -70,6 +78,7 @@ export default function TeamsTab() {
           {state.kind === "working" && <Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />}
           {msg}
         </p>
+        {state.kind === "load" && <button type="button" onClick={() => window.location.reload()} className="hit-44 inline-block text-sm font-semibold text-jb-soft hover:underline">Try again</button>}
         {state.kind !== "working" && <Link to="/login" target="_top" className="inline-block text-sm font-semibold text-jb-soft hover:underline">Open the normal sign-in</Link>}
       </div>
     </div>
