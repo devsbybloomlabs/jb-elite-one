@@ -364,6 +364,28 @@ def _stage_id(stages: list[dict], jb_stage: str, label: str) -> str | None:
     return open_stages[min(i, len(open_stages) - 1)]["id"] if open_stages else None
 
 
+_BG: set = set()
+
+
+def schedule_mirror(oid: str) -> None:
+    """FLOW3-16: run the deal mirror in the background, so a drag on the board never waits for up to three Connect calls."""
+    import asyncio
+    try:
+        t = asyncio.get_running_loop().create_task(mirror_opportunity(oid))
+    except RuntimeError:  # no running loop (a script): do nothing, the next change mirrors it
+        return
+    _BG.add(t)
+    t.add_done_callback(_BG.discard)
+
+
+async def _mirror_failed(oid: str, opp: dict | None, reason: str) -> None:
+    """A failed mirror is visible: a mark on the deal (`connect_sync`) and a row in the Connect card's history."""
+    await db.opportunities.update_one({"_id": oid}, {"$set": {"connect_sync": {"status": "failed", "error": reason[:200], "at": now()}}})
+    await db.integration_checks.insert_one({"_id": new_id("chk"), "key": "bloom_connect_api", "at": now(), "mode": bloom_connect.mode(),
+                                            "ok": False, "detail": f"Deal mirror failed for {(opp or {}).get('number') or oid}: {reason}"[:400],
+                                            "latency_ms": 0, "by": "deal mirror", "skipped": True})  # skipped: history only, never an alert
+
+
 async def mirror_opportunity(oid: str):
     """JB is the source of truth: create or move the deal in Connect to match the opportunity's stage. Does nothing
     until the customer has a linked Connect contact."""
@@ -389,7 +411,14 @@ async def mirror_opportunity(oid: str):
         else:
             did = (await cl.create_deal(title=opp["title"], stage=stage, value=value, contact_id=con["connect_contact_id"]))["deal_id"]
             await db.opportunities.update_one({"_id": oid}, {"$set": {"connect_deal_id": did}})
-        await db.opportunities.update_one({"_id": oid}, {"$set": {"connect_stage": stage}})
+        await db.opportunities.update_one({"_id": oid}, {"$set": {"connect_stage": stage, "connect_sync": {"status": "ok", "at": now()}}})
         await audit.log(CONNECT_USER, "connect.deal_mirrored", "opportunity", oid, meta={"stage": stage}, actor_type="integration",
                         company_id=opp.get("company_id"))
-    await _safe("deal mirror", go())
+    try:
+        await go()
+    except ConnectError as e:
+        log.warning("bloom connect deal mirror: %s", e)
+        await _mirror_failed(oid, await db.opportunities.find_one({"_id": oid}, {"number": 1}), str(e))
+    except Exception as e:  # noqa: BLE001 - the board never depends on Connect
+        log.exception("bloom connect deal mirror failed")
+        await _mirror_failed(oid, await db.opportunities.find_one({"_id": oid}, {"number": 1}), f"{type(e).__name__}: {e}")

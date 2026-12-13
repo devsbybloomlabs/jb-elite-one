@@ -157,8 +157,8 @@ async def set_stage(opp_id: str | None, stage: str, by: dict | None, **extra):
     await db.opportunities.update_one({"_id": opp_id}, {"$set": {"stage": stage, "stage_changed_at": now(), **extra}})
     await audit.log(by, "opportunity.stage", "opportunity", opp_id, before={"stage": opp["stage"]}, after={"stage": stage},
                     company_id=opp.get("company_id"))
-    from app.modules.connect.sync import mirror_opportunity  # P26B: JB is the source of truth, Connect's deal follows
-    await mirror_opportunity(opp_id)
+    from app.modules.connect.sync import schedule_mirror  # P26B: JB is the source of truth, Connect's deal follows (FLOW3-16: in the background)
+    schedule_mirror(opp_id)
 
 
 @router.get("")
@@ -460,8 +460,8 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
     after = await db.opportunities.find_one({"_id": oid})
     await audit.log(user, "opportunity.updated", "opportunity", oid, before=d, after=after, company_id=d["company_id"])
     if changes.get("stage") or "title" in changes or "value_minor" in changes:
-        from app.modules.connect.sync import mirror_opportunity  # P26B
-        await mirror_opportunity(oid)
+        from app.modules.connect.sync import schedule_mirror  # P26B (FLOW3-16: in the background)
+        schedule_mirror(oid)
     if changes.get("stage") == "lost" and d["stage"] != "lost":
         from app.modules.sales.quotations import lose_open_for_deal  # late import: quotations imports pipeline
         await lose_open_for_deal(oid, after.get("lost_reason") or "Deal lost", user)

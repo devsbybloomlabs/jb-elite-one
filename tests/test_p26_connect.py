@@ -210,7 +210,12 @@ def test_deal_stage_is_mirrored_after_push():
         "customer_code": cust["code"], "title": f"Mirror {tag()}", "value_minor": 500000, "currency": "PHP"}))
     oid = opp.get("id") or opp.get("_id")
     ok(requests.patch(f"{BASE}/opportunities/{oid}", headers=h("salesmgr"), json={"stage": "rfq", "remarks": "customer asked for a quote"}))
-    doc = MONGO.opportunities.find_one({"_id": oid})
+    import time
+    for _ in range(40):  # P27 (FLOW3-16): the mirror runs in the background
+        doc = MONGO.opportunities.find_one({"_id": oid})
+        if doc.get("connect_deal_id") and doc.get("connect_stage"):
+            break
+        time.sleep(0.1)
     assert doc.get("connect_deal_id") and doc.get("connect_stage")
     link = ok(requests.get(f"{C}/opportunities/{oid}/link", headers=h("salesmgr")))
     assert link["connect_contact_id"] and link["connect_deal_id"]

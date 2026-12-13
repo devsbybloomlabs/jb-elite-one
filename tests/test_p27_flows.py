@@ -219,3 +219,26 @@ def test_flow3_15_saving_a_quotation_twice_keeps_one_copy():
         requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=h("rep.ph"), json={"reason": "Other: test cleanup"})
     finally:
         clear("m365_sharepoint", "SHAREPOINT_ENABLED")
+
+
+def test_flow3_16_failed_mirror_is_marked_on_the_deal_and_in_history(run, monkeypatch):
+    from app.core.db import db
+    from app.integrations.bloom_connect.base import ConnectError
+    from app.modules.connect import sync
+    from test_hr import MONGO
+    from test_p23_pipeline import new_deal
+    deal = ok(new_deal("Flow3 mirror failure", check_duplicates=False))
+    MONGO.contacts.insert_one({"_id": "con-flow3-mirror", "customer_code": deal["customer_code"], "connect_contact_id": "cc-flow3", "name": "Flow3"})
+
+    class Boom:
+        async def list_pipelines(self):
+            raise ConnectError("Connect is down")
+    monkeypatch.setattr(sync.bloom_connect, "client", lambda: Boom())
+    before = MONGO.integration_checks.count_documents({"key": "bloom_connect_api", "by": "deal mirror"})
+    try:
+        run(sync.mirror_opportunity(deal["id"]))
+    finally:
+        MONGO.contacts.delete_one({"_id": "con-flow3-mirror"})
+    doc = MONGO.opportunities.find_one({"_id": deal["id"]})
+    assert doc["connect_sync"]["status"] == "failed" and "down" in doc["connect_sync"]["error"]
+    assert MONGO.integration_checks.count_documents({"key": "bloom_connect_api", "by": "deal mirror"}) == before + 1
