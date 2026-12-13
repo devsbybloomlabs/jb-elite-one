@@ -8,6 +8,7 @@ import { useTour } from "@/lib/tour";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Empty, PageHeader } from "@/components/ui";
+import { NotFound } from "@/components/layout/RouteNotice";
 import Markdown from "@/pages/help/Markdown";
 
 const SUGGESTIONS = ["How do I record a customer receipt?", "How do I set up MFA?", "How do I file an expense claim?",
@@ -208,6 +209,7 @@ export default function Help() {
     <Routes>
       <Route index element={<HelpHome />} />
       <Route path=":slug" element={<GuidePage />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

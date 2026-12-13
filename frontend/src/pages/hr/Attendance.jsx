@@ -10,6 +10,7 @@ import { FormDialog, SectionTabs, useAction } from "@/components/biz";
 import { Link, Route, Routes, useSearchParams } from "react-router-dom";
 import { offlineNote } from "@/lib/offline";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
+import { NotFound } from "@/components/layout/RouteNotice";
 import { fmtDay } from "../dayText";
 
 const CHECK = {
@@ -230,6 +231,7 @@ export default function Attendance() {
         <Route index element={<Board />} />
         <Route path="flagged" element={<Flagged />} />
         <Route path="summary" element={<Summary />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </>
   );

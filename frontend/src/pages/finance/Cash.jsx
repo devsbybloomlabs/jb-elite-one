@@ -14,6 +14,7 @@ import { CustomerPicker, FormDialog, toMinor, useAction } from "@/components/biz
 import { amt, Panel, PaperSheet, useFinance } from "./kit";
 import { fmtDay } from "../dayText";
 import ReleasePayment from "./ReleasePayment";
+import { NotFound } from "@/components/layout/RouteNotice";
 import "./document.css";
 
 const CASH_CODES = ["1010", "1020", "1030"];
@@ -128,6 +129,7 @@ export function Receipts() {
       <Route index element={<ReceiptList />} />
       <Route path="new" element={<ReceiptForm />} />
       <Route path=":id" element={<ReceiptView />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
@@ -310,6 +312,7 @@ export function Payments() {
     <Routes>
       <Route index element={<PaymentList />} />
       <Route path="new" element={<PaymentForm />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
