@@ -12,19 +12,7 @@ import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
 import { reducedMotion } from "@/lib/effects";
 import { loadGate } from "@/components/ui/LoadOrError";
-
-function Tip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  const w = payload[0].payload;
-  return (
-    <div className="rounded-xl border border-white/10 bg-ink-900 px-3 py-2 text-xs">
-      <p className="font-semibold text-white">Week of {fmtDay(w.start)}</p>
-      <p className="text-emerald-300">In {php(w.in_minor)}</p>
-      <p className="text-amber-300">Out {php(w.out_minor)}</p>
-      <p className="text-white/80">Cash after {php(w.closing_minor)}</p>
-    </div>
-  );
-}
+import ChartTip from "@/components/ui/ChartTip";
 
 // FIN-14: what each flagged budget line means (income short of budget, spending over it, or spending nobody budgeted)
 const varianceText = (v) => (v.variance_pct == null ? "spent with no budget"
@@ -117,11 +105,11 @@ export default function Overview() {
             <div className="h-64" role="img" aria-label="13-week cash in and out">
               <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                 <BarChart data={data.projection.map((w) => ({ ...w, out_neg: -w.out_minor }))} stackOffset="sign" margin={{ left: 8, right: 8 }}>
-                  <XAxis dataKey="start" tickFormatter={(s) => s.slice(5)} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis tickFormatter={(v) => compact(v).replace("PHP ", "")} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} width={52} />
-                  <Tooltip content={<Tip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
-                  <ReferenceLine y={0} stroke="rgba(255,255,255,0.25)" />
-                  <Bar isAnimationActive={!reducedMotion()} dataKey="in_minor" stackId="a" fill="#1F99DD" radius={[4, 4, 0, 0]} name="In" />
+                  <XAxis dataKey="start" tickFormatter={(s) => s.slice(5)} stroke={cc.axis} fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis tickFormatter={(v) => compact(v).replace("PHP ", "")} stroke={cc.axis} fontSize={11} tickLine={false} axisLine={false} width={52} />
+                  <Tooltip content={<ChartTip title={(p) => `Week of ${fmtDay(p[0].payload.start)}`} rows={(p) => [{ label: "In", value: php(p[0].payload.in_minor), color: cc.accent }, { label: "Out", value: php(p[0].payload.out_minor), color: cc.muted }, { label: "Cash after", value: php(p[0].payload.closing_minor) }]} />} cursor={{ fill: cc.cursor }} />
+                  <ReferenceLine y={0} stroke={cc.axis} />
+                  <Bar isAnimationActive={!reducedMotion()} dataKey="in_minor" stackId="a" fill={cc.accent} radius={[4, 4, 0, 0]} name="In" />
                   <Bar isAnimationActive={!reducedMotion()} dataKey="out_neg" stackId="a" fill={cc.muted} radius={[0, 0, 4, 4]} name="Out" />
                 </BarChart>
               </ResponsiveContainer></div>

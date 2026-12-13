@@ -11,8 +11,10 @@ import { cn } from "@/lib/utils";
 import { CompanyPicker, periodOptions, php, whole } from "./common";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import { reducedMotion } from "@/lib/effects";
-import { companyYear } from "@/lib/format";
+import { companyYear, fmtMonth } from "@/lib/format";
 import { loadGate } from "@/components/ui/LoadOrError";
+import ChartTip from "@/components/ui/ChartTip";
+import { useChartColors } from "@/lib/theme";
 
 const DIMS = [["product_line", "Product line"], ["company", "Company"], ["department", "Department"], ["country", "Country"],
   ["customer", "Customer"], ["supplier", "Supplier"]];
@@ -50,6 +52,7 @@ function Patterns({ company }) {
   const { data, error, loading, reload } = useApi(company === "consolidated" ? null : "/finance/budget-suggestions", { company_id: company, year });
   const [run, busy] = useAction();
   const [pick, setPick] = useState(0);
+  const cc = useChartColors();
   if (company === "consolidated") return <p className="text-sm text-white/55">Choose a company to see its spending patterns and next year's suggested budget.</p>;
   const gate = loadGate({ data, error, loading, reload }, { card: true });
   if (gate) return gate;
@@ -84,10 +87,10 @@ function Patterns({ company }) {
             <div className="h-56" role="img" aria-label={`Monthly spending on ${item.name}`}>
               <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                 <BarChart data={item.months.map((m, i) => ({ m, v: item.history[i], unusual: item.unusual.some((u) => u.month === m) }))}>
-                  <XAxis dataKey="m" tickFormatter={(m) => m.slice(5)} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="m" tickFormatter={(m) => m.slice(5)} stroke={cc.axis} fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis hide />
-                  <Tooltip formatter={(v) => whole(v, data.currency)} labelStyle={{ color: "rgb(var(--fg))" }} contentStyle={{ background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12 }} />
-                  <Bar isAnimationActive={!reducedMotion()} dataKey="v" radius={[4, 4, 0, 0]} fill="#1F99DD" />
+                  <Tooltip cursor={{ fill: cc.cursor }} content={<ChartTip title={(p) => fmtMonth(p[0].payload.m)} rows={(p) => [{ value: whole(p[0].value, data.currency) }]} />} />
+                  <Bar isAnimationActive={!reducedMotion()} dataKey="v" radius={[4, 4, 0, 0]} fill={cc.accent} />
                 </BarChart>
               </ResponsiveContainer></div>
             </div>

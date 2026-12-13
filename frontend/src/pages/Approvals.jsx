@@ -7,6 +7,7 @@ import { deferWithUndo } from "@/lib/undo";
 import { fmtDateTime, fmtMoney, roleLabel } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Input, PageHeader } from "@/components/ui";
+import { SWIPE_COLORS } from "@/components/ui/SwipeRow";
 import FilterChips from "@/components/ui/FilterChips";
 import DataTable from "@/components/ui/DataTable";
 import FuseButton from "@/components/ui/motion/FuseButton";
@@ -264,8 +265,8 @@ export default function Approvals() {
   // P18A: on a phone, swipe a waiting row right to approve, left to reject (which asks the reason in a small sheet)
   const swipeActions = tab === "inbox" ? (a, i) => (a.status === "pending" ? {
     hint: i === 0,
-    right: { label: "Approve", Icon: Check, color: "#16a34a", onCommit: () => onDecide(a, true, null) },
-    left: { label: "Reject", Icon: X, color: "#dc2626", collapse: false, onCommit: () => { setWhy(""); setRejecting(a); } },
+    right: { label: "Approve", Icon: Check, color: SWIPE_COLORS.approve, onCommit: () => onDecide(a, true, null) },
+    left: { label: "Reject", Icon: X, color: SWIPE_COLORS.reject, collapse: false, onCommit: () => { setWhy(""); setRejecting(a); } },
   } : null) : undefined;
   const submitReject = () => {
     if (why.trim().length < 3) return;

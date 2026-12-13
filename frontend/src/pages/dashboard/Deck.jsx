@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui";
 import { SkeletonCards } from "@/components/ui/Skeleton";
 import { Big, HeadCard, Offices, SeeAll, moduleOf, periodWords } from "./deckParts";
 import { filterParams, pctText, php } from "./util";
+import ChartTip from "@/components/ui/ChartTip";
 
 export const SLIDE_KEYS = ["sales", "money", "operations", "people"];
 
@@ -86,11 +87,6 @@ function Tiles({ tiles, className = "grid-cols-2 lg:grid-cols-4", wide = [] }) {
 
 const monthLabel = (iso) => fmtCalendar(iso, { month: "short" });
 
-function Tip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  return <div className="rounded-full bg-ink-600 px-3 py-1 text-xs font-semibold shadow-lg">{fmtMoney(payload[0].value, "PHP")}</div>;
-}
-
 /** Bookings by month (last 12, the live figures): a picture, the numbers are on the tiles. */
 function BookingsChart({ months }) {
   const cc = useChartColors();
@@ -105,9 +101,9 @@ function BookingsChart({ months }) {
           <BarChart data={months} margin={{ top: 6, right: 0, left: -4, bottom: 0 }} barCategoryGap="22%">
             <XAxis dataKey="month" tickFormatter={monthLabel} axisLine={false} tickLine={false} tick={{ fill: cc.axis, fontSize: 11 }} interval="preserveStartEnd" />
             <YAxis axisLine={false} tickLine={false} width={60} tickFormatter={php} tick={{ fill: cc.axis, fontSize: 11 }} />
-            <Tooltip cursor={false} content={<Tip />} />
+            <Tooltip cursor={false} content={<ChartTip title={(p) => fmtCalendar(p[0].payload.month, { month: "long", year: "numeric" })} rows={(p) => [{ value: fmtMoney(p[0].value, "PHP") }]} />} />
             <Bar dataKey="php_minor" radius={[6, 6, 6, 6]} isAnimationActive={!prefersReducedMotion()}>
-              {months.map((m) => <Cell key={m.month} fill={m.month === cur ? "#1F99DD" : cc.muted} />)}
+              {months.map((m) => <Cell key={m.month} fill={m.month === cur ? cc.accent : cc.muted} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer></div>}

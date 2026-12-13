@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
+import { useChartColors } from "@/lib/theme";
 import { fmtCompact, fmtMoney, fmtWhole, localMonth } from "@/lib/format";
 import { Alert, Select } from "@/components/ui";
 import { Card, label as human } from "@/components/biz";
@@ -105,6 +106,7 @@ export function Meter({ value, className }) {
 
 /** Six-month line, no axes: the shape is the point; values are in the title. */
 export function Spark({ points, label, suffix = "", money: isMoney }) {
+  const cc = useChartColors();
   const vals = points.map((p) => (p.v == null ? null : Number(p.v)));
   const nums = vals.filter((v) => v != null);
   if (!nums.length) return <span className="text-xs text-white/35">No data</span>;
@@ -120,8 +122,8 @@ export function Spark({ points, label, suffix = "", money: isMoney }) {
   return (
     <svg width={w} height={h} role="img" aria-label={`${label}: ${points.map((p) => `${p.m} ${p.v == null ? "none" : fmt(p.v)}`).join(", ")}`}>
       <title>{points.map((p) => `${p.m}: ${p.v == null ? "-" : fmt(p.v)}`).join("\n")}</title>
-      <path d={path} fill="none" stroke="#1F99DD" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
-      {last && <circle cx={last[0]} cy={last[1]} r="2.5" fill="#1F99DD" />}
+      <path d={path} fill="none" stroke={cc.accent} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
+      {last && <circle cx={last[0]} cy={last[1]} r="2.5" fill={cc.accent} />}
     </svg>
   );
 }

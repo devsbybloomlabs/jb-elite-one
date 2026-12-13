@@ -2,8 +2,8 @@
  * A list row you can swipe on a phone (P18A): right reveals one action, left reveals another, a long swipe commits.
  * Built for approvals (green Approve on the right swipe, red Reject on the left), but it knows nothing about them.
  *
- *   <SwipeRow right={{ label: "Approve", Icon: Check, color: "#16a34a", onCommit }}
- *             left={{ label: "Reject", Icon: X, color: "#dc2626", onCommit, collapse: false }}
+ *   <SwipeRow right={{ label: "Approve", Icon: Check, color: SWIPE_COLORS.approve, onCommit }}
+ *             left={{ label: "Reject", Icon: X, color: SWIPE_COLORS.reject, onCommit, collapse: false }}
  *             hint={first} className="..." innerClassName="px-4 py-3.5">...</SwipeRow>
  *
  * Feel (the same spring as the sheets in useSwipeDismiss): the row follows the finger one to one up to the commit point,
@@ -25,6 +25,9 @@ const HINT_KEY = "jb_swipe_hint";
 
 const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
+
+/** The two swipe colours (Approve green, Reject red): approvals pages pass these, never their own hex. */
+export const SWIPE_COLORS = { approve: "#16a34a", reject: "#dc2626" };
 
 export default function SwipeRow({ as: Tag = "li", right, left, enabled = true, hint = false, className = "", innerClassName = "", children, ...rest }) {
   const root = useRef(null);

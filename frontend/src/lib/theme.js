@@ -87,7 +87,9 @@ export function useChartColors() {
   const { theme } = useTheme();
   return useMemo(() => (theme === "light"
     ? { axis: "rgba(11,12,14,0.55)", grid: "rgba(11,12,14,0.08)", cursor: "rgba(11,12,14,0.06)", ring: "#ffffff",
-        tipBg: "#ffffff", tipBorder: "rgba(11,12,14,0.12)", tipText: "#0b0c0e", muted: "rgba(11,12,14,0.25)" }
+        tipBg: "#ffffff", tipBorder: "rgba(11,12,14,0.12)", tipText: "#0b0c0e", muted: "rgba(11,12,14,0.25)",
+        accent: "#1F99DD", warn: "#B8741A", danger: "#dc2626", good: "#16a34a" }
     : { axis: "rgba(255,255,255,0.45)", grid: "rgba(255,255,255,0.06)", cursor: "rgba(255,255,255,0.04)", ring: "#131416",
-        tipBg: "#111214", tipBorder: "rgba(255,255,255,0.1)", tipText: "#ffffff", muted: "rgba(255,255,255,0.28)" }), [theme]);
+        tipBg: "#111214", tipBorder: "rgba(255,255,255,0.1)", tipText: "#ffffff", muted: "rgba(255,255,255,0.28)",
+        accent: "#1F99DD", warn: "#D18A2A", danger: "#f87171", good: "#16a34a" }), [theme]);
 }

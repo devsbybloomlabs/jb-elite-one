@@ -11,31 +11,17 @@ import { useChartColors } from "@/lib/theme";
 import InfoTip from "@/components/ui/InfoTip";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { fmtCalendar } from "@/lib/format";
+import ChartTip from "@/components/ui/ChartTip";
 
-const SERIES = [{ key: "posts", label: "Posts", color: "#1F99DD" }, { key: "comments", label: "Comments", color: "#D18A2A" }];
-const AXIS = "rgba(255,255,255,0.45)";
+const SERIES = [{ key: "posts", label: "Posts", tone: "accent" }, { key: "comments", label: "Comments", tone: "warn" }];
 const day = (iso) => fmtCalendar(iso, { month: "short", day: "numeric" });
 
-function Tip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  const d = payload[0].payload;
-  return (
-    <div className="rounded-xl bg-ink-700 px-3 py-2 text-[13px] shadow-2xl" data-overlay="true"> {/* taste-skill-ignore: floating overlay */}
-      <p className="font-semibold text-white">{day(d.date)}</p>
-      {SERIES.map((s) => (
-        <p key={s.key} className="flex items-center gap-2 text-white/85">
-          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label} {d[s.key]}
-        </p>
-      ))}
-    </div>
-  );
-}
-
 function Legend() {
+  const cc = useChartColors();
   return (
     <ul className="flex gap-4 text-[13px] text-white/75" aria-label="Legend">
       {SERIES.map((s) => (
-        <li key={s.key} className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-4 rounded" style={{ background: s.color }} />{s.label}</li>
+        <li key={s.key} className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-4 rounded" style={{ background: cc[s.tone] }} />{s.label}</li>
       ))}
     </ul>
   );
@@ -79,11 +65,11 @@ export default function ActivityCharts({ days: initial = 30 }) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data?.per_day || []} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
-                  <XAxis dataKey="date" tickFormatter={day} stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis allowDecimals={false} stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} width={48} />
-                  <Tooltip content={<Tip />} cursor={{ stroke: "rgba(255,255,255,0.25)", strokeWidth: 1 }} />
+                  <XAxis dataKey="date" tickFormatter={day} stroke={cc.axis} fontSize={11} tickLine={false} axisLine={false} minTickGap={24} />
+                  <YAxis allowDecimals={false} stroke={cc.axis} fontSize={11} tickLine={false} axisLine={false} width={48} />
+                  <Tooltip content={<ChartTip title={(p) => day(p[0].payload.date)} rows={(p) => SERIES.map((s) => ({ label: s.label, value: p[0].payload[s.key], color: cc[s.tone] }))} />} cursor={{ stroke: cc.axis, strokeWidth: 1 }} />
                   {SERIES.map((s) => (
-                    <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false}
+                    <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={cc[s.tone]} strokeWidth={2} dot={false}
                           activeDot={{ r: 4, stroke: cc.ring, strokeWidth: 2 }} isAnimationActive={false} />
                   ))}
                 </LineChart>

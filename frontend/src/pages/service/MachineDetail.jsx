@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, Responsiv
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { fmtDateTime } from "@/lib/format";
+import { fmtCalendar, fmtDateTime } from "@/lib/format";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { Card, KeyVals, useAction } from "@/components/biz";
@@ -16,9 +16,10 @@ import NativeSelect from "@/components/ui/NativeSelect";
 import FileDrop from "@/components/ui/motion/FileDrop";
 import { reducedMotion } from "@/lib/effects";
 import { SkeletonRows } from "@/components/ui/Skeleton";
+import ChartTip from "@/components/ui/ChartTip";
+import { useChartColors } from "@/lib/theme";
 
-const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
-const TIP = { contentStyle: { background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12, fontSize: 12 } };
+const axis = (cc) => ({ stroke: cc.axis, fontSize: 11, tickLine: false, axisLine: false });
 const DAYS = [{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }];
 
 /** MAI-01 / INT-08: upload a machine export (USB stick or equipment interface). */
@@ -68,6 +69,8 @@ function UploadCard({ serial, detail, onDone }) {
 
 /** MAI-02: PPJ trend, jam rate, top alarms and recurring failures. */
 function AnalysisCard({ serial }) {
+  const cc = useChartColors();
+  const AXIS = axis(cc);
   const [days, setDays] = useState("30");
   const { data: a, error } = useApi(`/service/machines/${encodeURIComponent(serial)}/analysis`, { days });
   return (
@@ -90,12 +93,12 @@ function AnalysisCard({ serial }) {
               <div className="h-48">
                 <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                   <LineChart data={a.daily}>
-                    <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                    <CartesianGrid stroke={cc.grid} vertical={false} />
                     <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} {...AXIS} />
                     <YAxis width={44} {...AXIS} />
-                    <Tooltip {...TIP} />
-                    <ReferenceLine y={a.thresholds.ppj_min} stroke="#f87171" strokeDasharray="4 4" />
-                    <Line isAnimationActive={!reducedMotion()} type="monotone" dataKey="ppj" name="PPJ" stroke="#1F99DD" strokeWidth={2} dot={false} />
+                    <Tooltip content={<ChartTip title={(p, l) => fmtCalendar(l)} />} cursor={{ stroke: cc.axis }} />
+                    <ReferenceLine y={a.thresholds.ppj_min} stroke={cc.danger} strokeDasharray="4 4" />
+                    <Line isAnimationActive={!reducedMotion()} type="monotone" dataKey="ppj" name="PPJ" stroke={cc.accent} strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer></div>
               </div>
@@ -105,11 +108,11 @@ function AnalysisCard({ serial }) {
               <div className="h-48">
                 <div className="h-full w-full overflow-x-clip"><ResponsiveContainer width="100%" height="100%" debounce={CHART_RESIZE_MS}>
                   <BarChart data={a.daily}>
-                    <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                    <CartesianGrid stroke={cc.grid} vertical={false} />
                     <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} {...AXIS} />
                     <YAxis width={36} {...AXIS} />
-                    <Tooltip {...TIP} />
-                    <Bar isAnimationActive={!reducedMotion()} dataKey="jam_rate_per_10k" name="Jams per 10k" fill="rgba(31,153,221,0.6)" radius={[3, 3, 0, 0]} />
+                    <Tooltip content={<ChartTip title={(p, l) => fmtCalendar(l)} />} cursor={{ stroke: cc.axis }} />
+                    <Bar isAnimationActive={!reducedMotion()} dataKey="jam_rate_per_10k" name="Jams per 10k" fill={cc.accent} fillOpacity={0.6} radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer></div>
               </div>

@@ -5,7 +5,7 @@ import { useApi } from "@/lib/useApi";
 import { useLive } from "@/lib/live";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { Alert, Badge, Input, PageHeader } from "@/components/ui";
-import SwipeRow from "@/components/ui/SwipeRow";
+import SwipeRow, { SWIPE_COLORS } from "@/components/ui/SwipeRow";
 import { usePhone } from "@/components/feed/phone";
 import { Card, FormDialog } from "@/components/biz";
 import { ClaimList, money, useCategories, useRoles } from "./common";
@@ -24,8 +24,8 @@ function Item({ it, onDone, onPending, catLabel, first }) {
   const swipe = phone && can;  // P18A: right approves, left rejects (and asks why)
   return (
     <SwipeRow enabled={swipe} hint={swipe && first} className="-mx-5 first:-mt-4 last:-mb-4" innerClassName="px-5 py-4" data-testid="approval-item"
-      right={{ label: "Approve", Icon: Check, color: "#16a34a", onCommit: () => decide(true) }}
-      left={{ label: "Reject", Icon: X, color: "#dc2626", collapse: false, onCommit: () => { setWhy(""); setRejecting(true); } }}>
+      right={{ label: "Approve", Icon: Check, color: SWIPE_COLORS.approve, onCommit: () => decide(true) }}
+      left={{ label: "Reject", Icon: X, color: SWIPE_COLORS.reject, collapse: false, onCommit: () => { setWhy(""); setRejecting(true); } }}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Link to={to} className="min-w-0 flex-1 hover:underline">
           <p className="truncate font-semibold text-white">{claim ? `${d.merchant || "Claim"} · ${catLabel(d.category)}` : `Cash advance: ${d.purpose}`}</p>
