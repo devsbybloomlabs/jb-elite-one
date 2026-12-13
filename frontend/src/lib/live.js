@@ -8,7 +8,7 @@
  *   useLiveState()                          "live" | "connecting" | "off"
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { API, getToken } from "@/lib/api";
+import { API, getMediaToken, getToken, refreshMediaToken } from "@/lib/api";
 
 const TYPES = ["post", "comment", "reaction", "approval", "notification", "presence"];
 const handlers = new Map();   // type -> Set(fn)
@@ -32,8 +32,13 @@ function close() {
 
 function open() {
   if (source || !users || !getToken() || document.visibilityState === "hidden") return;
+  if (!getMediaToken()) {  // the stream URL carries the short media token, never the access token
+    setState("connecting");
+    refreshMediaToken().then(() => open(), () => { retry = setTimeout(open, wait); wait = Math.min(wait * 2, 30000); });
+    return;
+  }
   setState("connecting");
-  const es = new EventSource(`${API}/events/stream?token=${encodeURIComponent(getToken())}`);
+  const es = new EventSource(`${API}/events/stream?token=${encodeURIComponent(getMediaToken())}`);
   source = es;
   es.addEventListener("hello", () => {
     wait = 1000;

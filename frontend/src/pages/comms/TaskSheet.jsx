@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, FileText, Paperclip, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorText, getToken, API } from "@/lib/api";
+import { api, errorText, getMediaToken, API } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { Button, Input, Select } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
@@ -21,7 +21,7 @@ const PRIORITY_OPTS = [{ value: "low", label: "Low" }, { value: "normal", label:
 const STATUS_WORDS = { open: "Not started", in_progress: "In progress", on_hold: "On hold", done: "Completed", abandoned: "Abandoned" };
 const words = (s) => { const t = label(s); return t ? t[0].toUpperCase() + t.slice(1) : "-"; };
 const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-const fileHref = (tid, fid) => `${API}/comms/tasks/${tid}/files/${fid}?token=${encodeURIComponent(getToken() || "")}`;
+const fileHref = (tid, fid) => `${API}/comms/tasks/${tid}/files/${fid}?token=${encodeURIComponent(getMediaToken())}`;
 const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
 /** What still stands between this task and Completed (mirrors the server's check). */

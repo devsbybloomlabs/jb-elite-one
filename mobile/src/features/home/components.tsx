@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { API } from "@/lib/config";
-import { getToken, get } from "@/lib/api";
+import { getMediaToken, get } from "@/lib/api";
 import { outbox, type OutboxItem } from "@/lib/outbox";
 import { useOutboxItems } from "@/features/jobs/useOutboxItems";
 import { colors, space } from "@/lib/theme";
@@ -405,7 +405,7 @@ export function StoryCard({ post, queued }: { post: Post; queued?: OutboxItem })
         </View>
       ))}
       {img ? (
-        <Image accessibilityLabel={img.name || "Photo"} source={{ uri: `${API}/activity/files/${post.id}/${img.id}?token=${encodeURIComponent(getToken() || "")}` }}
+        <Image accessibilityLabel={img.name || "Photo"} source={{ uri: `${API}/activity/files/${post.id}/${img.id}?token=${encodeURIComponent(getMediaToken())}` }}
           style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: 12, backgroundColor: "#000" }} resizeMode="cover" />
       ) : null}
       {tags.length ? (

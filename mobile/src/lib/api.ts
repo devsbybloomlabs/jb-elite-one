@@ -5,8 +5,28 @@ import { API } from "./config";
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
-export const setToken = (t: string | null) => { token = t; };
+export const setToken = (t: string | null) => {
+  token = t;
+  media = null;
+  if (t) refreshMediaToken().catch(() => {});
+};
 export const getToken = () => token;
+
+// P24 (SEC-B-10): image URLs carry a 30-minute media token that only opens photos and files, never the access token.
+let media: { token: string; until: number } | null = null;
+let renewing: Promise<string> | null = null;
+export function refreshMediaToken(): Promise<string> {
+  if (!token) return Promise.resolve("");
+  renewing = renewing || request<{ token: string; expires_in: number }>("/auth/media-token", { method: "POST" })
+    .then(({ data }) => { media = { token: data.token, until: Date.now() + (data.expires_in - 120) * 1000 }; return data.token; })
+    .finally(() => { renewing = null; });
+  return renewing;
+}
+/** The current media token; renews it in the background when it is close to running out. */
+export const getMediaToken = () => {
+  if (!media || media.until - Date.now() < 5 * 60 * 1000) refreshMediaToken().catch(() => {});
+  return media && media.until > Date.now() ? media.token : "";
+};
 export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthorized = fn; };
 
 export class ApiError extends Error {

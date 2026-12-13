@@ -28,5 +28,8 @@ def test_export_needs_permission():
 
 
 def test_token_query_param_for_downloads(admin):
-    token = admin["Authorization"].split()[1]
-    assert requests.get(f"{BASE}/export/approvals", params={"token": token}).status_code == 200
+    # P24: a download URL carries the short media token, never the access token
+    access = admin["Authorization"].split()[1]
+    assert requests.get(f"{BASE}/export/approvals", params={"token": access}).status_code == 401
+    media = requests.post(f"{BASE}/auth/media-token", headers=admin).json()["token"]
+    assert requests.get(f"{BASE}/export/approvals", params={"token": media}).status_code == 200

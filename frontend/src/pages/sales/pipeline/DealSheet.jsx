@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Paperclip, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { toast } from "sonner";
-import { API, api, errorText, getToken } from "@/lib/api";
+import { API, api, errorText, getMediaToken } from "@/lib/api";
 import { ScrollLock } from "@/lib/scrollLock";
 import { fmtMoney, timeAgo } from "@/lib/format";
 import { Status } from "@/components/biz";
@@ -56,7 +56,7 @@ function Row({ k, children }) {
 }
 
 const STAGE_ORDER = ["lead", "rfq", "quoted", "lost"];
-const fileHref = (f) => `${API}/activity/files/${f.post_id}/${f.id}?token=${encodeURIComponent(getToken() || "")}`;
+const fileHref = (f) => `${API}/activity/files/${f.post_id}/${f.id}?token=${encodeURIComponent(getMediaToken())}`;
 
 /** P23 SOP step 5: one update for the deal: stage, next step date, remarks (kept on the feed; the reason when it is
  *  lost) and supporting files, saved together. */

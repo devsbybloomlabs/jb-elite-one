@@ -11,16 +11,29 @@ from app.core.ids import now
 from app.core.security import read_token
 
 
-def _bearer(request: Request) -> str:
+MEDIA_MINUTES = 30
+# Paths an <img>, a download link or an EventSource opens directly, so the token has to ride in the query string.
+QUERY_TOKEN_PREFIXES = ("/api/export/", "/api/files/", "/api/activity/files/", "/api/activity/presence/photo/",
+                        "/api/activity/avatars/", "/api/events/stream")
+
+
+def _query_token_path(path: str) -> bool:
+    if path.startswith(QUERY_TOKEN_PREFIXES):
+        return True
+    if path.startswith("/api/hr/attendance/") and "/photo/" in path:  # HR attendance clock-in photos (P14B)
+        return True
+    return path.startswith("/api/comms/tasks/") and "/files/" in path  # P23 task photos and documents
+
+
+def _bearer(request: Request) -> tuple[str, str]:
+    """(token, type). The header carries the access token. A URL may carry only a short-lived media token (P24,
+    SEC-B-10): read-only, for these GET paths, so a token that leaks through a log, history or Referer opens files for
+    half an hour at most and never the API."""
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
-        return header[7:]
-    # allow ?token= for file downloads opened in a new tab or an <img> (exports, stored documents, feed photos)
-    path = request.url.path
-    hr_photo = path.startswith("/api/hr/attendance/") and "/photo/" in path  # HR attendance clock-in photos (P14B)
-    hr_photo = hr_photo or (path.startswith("/api/comms/tasks/") and "/files/" in path)  # P23 task photos and documents
-    if (hr_photo or path.startswith(("/api/export/", "/api/files/", "/api/activity/files/", "/api/activity/presence/photo/", "/api/activity/avatars/", "/api/events/stream"))) and request.query_params.get("token"):
-        return request.query_params["token"]
+        return header[7:], "access"
+    if request.method == "GET" and _query_token_path(request.url.path) and request.query_params.get("token"):
+        return request.query_params["token"], "media"
     raise HTTPException(401, "Not signed in")
 
 
@@ -35,7 +48,8 @@ async def mfa_required_for(user: dict) -> bool:
 
 async def _load(request: Request) -> dict:
     try:
-        data = read_token(_bearer(request), "access")
+        token, typ = _bearer(request)
+        data = read_token(token, typ)
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired or invalid")
     user = await db.users.find_one({"_id": data["sub"]})
@@ -84,7 +98,10 @@ async def portal_user(request: Request) -> dict:
     on every request that the user's email domain is still approved for their customer (CSX-02), so removing a
     domain cuts its users off at once."""
     try:
-        data = read_token(_bearer(request), "portal")
+        token, via = _bearer(request)
+        if via != "access":  # portal routes take the header only
+            raise jwt.InvalidTokenError("portal tokens never ride in a URL")
+        data = read_token(token, "portal")
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired or invalid")
     user = await db.users.find_one({"_id": data["sub"], "kind": "customer"})

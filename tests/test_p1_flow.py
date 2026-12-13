@@ -62,7 +62,7 @@ def test_rfq_to_delivery_end_to_end():
                             files={"file": ("pod.pdf", PDF, "application/pdf")}, data={"received_by": "Guard on duty"}))
     assert ship["status"] == "delivered" and ship["pod"]["id"]
     # POD downloads with the token in the URL (new tab), and is blocked for sales
-    tok = h("logistics")["Authorization"].split()[1]
+    tok = requests.post(f"{BASE}/auth/media-token", headers=h("logistics")).json()["token"]
     r = requests.get(f"{BASE}/files/{ship['pod']['id']}?token={tok}")
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     assert requests.get(f"{BASE}/files/{ship['pod']['id']}", headers=h("hr")).status_code == 403

@@ -90,3 +90,18 @@ def test_sec_c2_logout_ends_the_session_on_the_server():
     assert requests.get(f"{BASE}/auth/me", headers=h).status_code == 200
     assert requests.post(f"{BASE}/auth/logout", headers=h).status_code == 200
     assert requests.get(f"{BASE}/auth/me", headers=h).status_code == 401, "a copied token stops working after sign-out"
+
+
+def test_sec_b10_urls_take_only_the_short_media_token():
+    from conftest import login
+    access = login("qa@jbelite.demo")["access_token"]
+    h = {"Authorization": f"Bearer {access}"}
+    assert requests.get(f"{BASE}/export/approvals", params={"token": access}).status_code == 401
+    media = requests.post(f"{BASE}/auth/media-token", headers=h).json()["token"]
+    # the media token opens the file paths only by GET, and never the API through the header
+    assert requests.get(f"{BASE}/activity/avatars/usr_qa", params={"token": media}).status_code in (200, 404)
+    assert requests.get(f"{BASE}/auth/me", headers={"Authorization": f"Bearer {media}"}).status_code == 401
+    assert requests.get(f"{BASE}/auth/me", params={"token": media}).status_code == 401
+    # signing out the device ends its media token too
+    requests.post(f"{BASE}/auth/logout", headers=h)
+    assert requests.get(f"{BASE}/activity/avatars/usr_qa", params={"token": media}).status_code == 401

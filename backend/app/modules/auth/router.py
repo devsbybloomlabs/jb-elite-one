@@ -368,6 +368,16 @@ async def end_session(sid: str, user: dict = Depends(current_user_allow_setup)):
     return {"ok": True}
 
 
+@router.post("/media-token")
+async def media_token(request: Request, user: dict = Depends(current_user_allow_setup)):
+    """A 30-minute token for URLs the browser opens itself (photos, downloads, the live stream). Bound to this device's
+    session, so signing out ends it too."""
+    from app.core.auth import MEDIA_MINUTES
+    sid = getattr(request.state, "sid", None)
+    claims = {"tv": user.get("token_version", 0), **({"sid": sid} if sid else {})}
+    return {"token": make_token(user["_id"], "media", MEDIA_MINUTES, **claims), "expires_in": MEDIA_MINUTES * 60}
+
+
 @router.post("/logout")
 async def logout(request: Request, user: dict = Depends(current_user_allow_setup)):
     """Sign out this device: its session ends on the server, so the token (and any copy of it) stops working at once."""

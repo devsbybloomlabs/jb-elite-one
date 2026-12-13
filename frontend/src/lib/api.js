@@ -9,7 +9,25 @@ export const getToken = () => {
 };
 export const setToken = (t) => {
   try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  if (!t) setMedia(null);
 };
+
+/* P24 (SEC-B-10): URLs the browser opens itself (photos, downloads, the live stream) carry a 30-minute media token that
+   only opens those GET paths, never the session's access token. Refreshed after sign-in and every 20 minutes. */
+const MEDIA_KEY = "jb_media";
+let media = (() => { try { return JSON.parse(localStorage.getItem(MEDIA_KEY)); } catch { return null; } })();
+function setMedia(m) {
+  media = m;
+  try { m ? localStorage.setItem(MEDIA_KEY, JSON.stringify(m)) : localStorage.removeItem(MEDIA_KEY); } catch { /* private mode */ }
+}
+export const getMediaToken = () => (media && media.until > Date.now() ? media.token : "");
+export async function refreshMediaToken() {
+  if (!getToken()) return "";
+  const { data } = await api.post("/auth/media-token");
+  setMedia({ token: data.token, until: Date.now() + (data.expires_in - 120) * 1000 });
+  return data.token;
+}
+const q = () => encodeURIComponent(getMediaToken());
 
 export const api = axios.create({ baseURL: API, timeout: 60000 }); // no spinner forever if the server hangs
 
@@ -95,17 +113,17 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
 
 /** Opens an export download in a new tab (the token rides in the query string only for /export and /files). */
 export const exportUrl = (dataset, format = "csv") =>
-  `${API}/export/${dataset}?format=${format}&token=${encodeURIComponent(getToken() || "")}`;
+  `${API}/export/${dataset}?format=${format}&token=${q()}`;
 
 /** A stored file (photo, attachment) the browser opens directly, so the token rides in the query string. */
-export const fileUrl = (id) => `${API}/files/${id}?token=${encodeURIComponent(getToken() || "")}`;
+export const fileUrl = (id) => `${API}/files/${id}?token=${q()}`;
 
 /** A photo or file on a feed post (checked against the post, so it works for files of any module). */
 export const presencePhotoUrl = (userId) =>
-  `${API}/activity/presence/photo/${userId}?token=${encodeURIComponent(getToken() || "")}`;
+  `${API}/activity/presence/photo/${userId}?token=${q()}`;
 
 export const activityFileUrl = (postId, fileId) =>
-  `${API}/activity/files/${postId}/${fileId}?token=${encodeURIComponent(getToken() || "")}`;
+  `${API}/activity/files/${postId}/${fileId}?token=${q()}`;
 
 
 /* ---------- Customer portal (P8a): its own token so a staff session and a portal session never mix ---------- */
@@ -138,11 +156,11 @@ portalApi.interceptors.response.use(
 
 /** A colleague's profile photo (versioned so the browser caches it until they change it). */
 export const avatarUrl = (userId, version) =>
-  `${API}/activity/avatars/${userId}?v=${version}&token=${encodeURIComponent(getToken() || "")}`;
+  `${API}/activity/avatars/${userId}?v=${version}&token=${q()}`;
 
 /** A photo the API serves by path (profile photo or clock-in photo), with the token for <img>. */
-export const photoUrl = (path) => `${API}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(getToken() || "")}`;
+export const photoUrl = (path) => `${API}${path}${path.includes("?") ? "&" : "?"}token=${q()}`;
 
 /** A clock-in or clock-out photo on an attendance row, for HR and managers (P14B). */
 export const attendancePhotoUrl = (attendanceId, which = "in") =>
-  `${API}/hr/attendance/${attendanceId}/photo/${which}?token=${encodeURIComponent(getToken() || "")}`;
+  `${API}/hr/attendance/${attendanceId}/photo/${which}?token=${q()}`;

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api, getToken, setToken } from "@/lib/api";
+import { api, getToken, refreshMediaToken, setToken } from "@/lib/api";
 import { adoptFeedback } from "@/lib/haptics";
 import { adoptEffectsPrefs } from "@/lib/effects";
 import { forgetUser } from "@/lib/offline";
@@ -17,7 +17,7 @@ export function AuthProvider({ children }) {
       adoptFeedback(me.user?.prefs?.feedback);  // P18A: sounds and haptics follow the person across devices
       // P21 H1: Motion and effects, Menu and Background follow the person too (background only where the rule offers it)
       adoptEffectsPrefs(me.user?.prefs, { backgrounds: !!me.appearance?.backgrounds });
-      const nav = (await api.get("/meta/nav")).data;
+      const [{ data: nav }] = await Promise.all([api.get("/meta/nav"), refreshMediaToken().catch(() => null)]);
       setState({ status: "ready", user: me.user, appearance: me.appearance || {}, timezone: me.timezone, modules: nav.modules, permissions: nav.permissions });
     } catch (e) {
       const code = e.response?.status;
@@ -39,6 +39,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // P24: photos, downloads and the live stream use a 30-minute media token; renew it while signed in
+  useEffect(() => {
+    if (state.status !== "ready") return undefined;
+    const t = setInterval(() => { refreshMediaToken().catch(() => {}); }, 20 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [state.status]);
 
   const startSession = useCallback(async (token) => { setToken(token); await load(); }, [load]);
   const logout = useCallback(async ({ server = true } = {}) => {
