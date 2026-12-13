@@ -141,15 +141,15 @@ def test_sec_b15_temporary_passwords_expire_and_clear_on_change():
     assert not _temp_password_expired({"temp_password_at": now() - timedelta(days=30)}), "changed already"
 
 
-def test_sec_b16_only_super_admins_grant_super_admin_or_full_access():
+def test_sec_b16_only_super_admins_grant_super_admin_or_full_access(run):
     import pytest
     from fastapi import HTTPException
     from app.modules.admin.users import _guard_grant, _guard_perms
     editor, root = {"role_ids": ["ceo"]}, {"role_ids": ["super_admin"]}
     with pytest.raises(HTTPException):
-        _guard_grant(editor, ["staff", "super_admin"], ["staff"])
-    _guard_grant(editor, ["staff", "super_admin"], ["super_admin"])  # already had it: keeping it is fine
-    _guard_grant(root, ["super_admin"], [])
+        run(_guard_grant(editor, ["staff", "super_admin"], ["staff"]))
+    run(_guard_grant(editor, ["staff", "super_admin"], ["super_admin"]))  # already had it: keeping it is fine
+    run(_guard_grant(root, ["super_admin"], []))
     with pytest.raises(HTTPException):
         _guard_perms(editor, {"*": ["*"]})
     with pytest.raises(HTTPException):
