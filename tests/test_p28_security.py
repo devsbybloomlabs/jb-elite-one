@@ -346,3 +346,30 @@ def test_sec4_10_row_cap():
     big = "a,b\n" + "1,2\n" * (MAX_ROWS + 1)
     with pytest.raises(ValueError):
         read_rows("x.csv", big.encode())
+
+
+def _an_order():
+    rows = requests.get(f"{BASE}/logistics/orders", headers=_admin(), params={"limit": 20}).json()["items"]
+    return next(o for o in rows if o["status"] not in ("cancelled",))
+
+
+def test_sec4_15_payment_amount_is_validated_before_the_proof_is_stored():
+    so = _an_order()
+    pdf = {"file": ("w.pdf", b"%PDF-1.4 test", "application/pdf")}
+    for bad in ("1e30", "NaN", "Infinity", "-5", "999999999999999"):
+        r = requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=_admin(), files=pdf,
+                          data={"amount": bad, "currency": "PHP", "bank_reference": f"p28-{uuid.uuid4().hex[:6]}", "invoice_no": "x"})
+        assert r.status_code == 400, (bad, r.status_code, r.text)
+
+
+def test_sec4_12_payment_typed_by_logistics_is_flagged_for_finance():
+    so = _an_order()
+    pdf = {"file": ("w.pdf", b"%PDF-1.4 test", "application/pdf")}
+    ref = f"p28-{uuid.uuid4().hex[:8]}"
+    r = requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=headers_for("logistics@jbelite.demo"), files=pdf,
+                      data={"amount": "1.00", "currency": "PHP", "bank_reference": ref, "invoice_no": "p28"})
+    assert r.status_code == 200, r.text
+    assert r.json().get("unverified") is True and r.json().get("recorded_via") == "logistics"
+    r2 = requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=headers_for("finance@jbelite.demo"), files=pdf,
+                       data={"amount": "1.00", "currency": "PHP", "bank_reference": ref + "f", "invoice_no": "p28"})
+    assert r2.status_code == 200 and not r2.json().get("unverified")

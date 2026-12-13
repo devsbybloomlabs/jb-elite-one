@@ -391,6 +391,7 @@ async def list_shipments(user: dict = Depends(require("logistics")), status: str
 
 # ---------- payments (LOG-07) ----------
 
+MAX_PAYMENT = Decimal("1000000000000")
 PAYMENT_METHODS = ("bank_transfer", "usd_wire", "check", "cash", "card")  # same set as finance receipts
 
 async def payment_editor(user: dict = Depends(current_user)) -> dict:
@@ -416,9 +417,12 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
     if method == "usd_wire" and currency != "USD":
         raise HTTPException(400, "A USD wire must be in USD; use bank transfer for other currencies")
     try:
-        minor = to_minor(Decimal(amount.replace(",", "")), currency)
-    except (InvalidOperation, ValueError):
-        raise HTTPException(400, "Amount must be a number")
+        dec = Decimal(amount.replace(",", ""))
+        if not dec.is_finite() or abs(dec) > MAX_PAYMENT:  # P28 (SEC4-15): 1e30 used to fail at BSON after the proof was stored
+            raise ValueError
+        minor = to_minor(dec, currency)
+    except (InvalidOperation, ValueError, OverflowError):
+        raise HTTPException(400, "Amount must be a number below 1 trillion")
     if minor <= 0:
         raise HTTPException(400, "Amount must be positive")
     rdate = _iso_date(received_date, "Received on")
@@ -437,12 +441,19 @@ async def record_payment(sid: str, file: UploadFile = File(...), amount: str = F
         pay_id, so, invoice_no=invoice_no, method=method, currency=currency, amount_minor=minor,
         bank_reference=bank_reference, received_date=rdate, proof=ref, by=actor(user))
     await db.sales_orders.update_one({"_id": sid}, {"$push": {"payment_ids": pay_id}})
+    if not await can(user, "finance", "edit"):
+        # P28 (SEC4-12): a payment typed in by logistics is not matched to a bank line yet: flag it and tell finance
+        await db.payments.update_one({"_id": pay_id}, {"$set": {"unverified": True, "recorded_via": "logistics"}})
+        await notify(title=f"Payment on {so['number']} recorded by logistics: please check it",
+                     body=f"{currency} {from_minor(minor, currency):,.2f}, reference {bank_reference.strip()}. Match it to a bank line.",
+                     roles=["finance_manager", "accountant"], link=f"/logistics/orders/{sid}", entity="payment", entity_id=pay_id,
+                     company_id=so["company_id"])
     await close_if_settled(sid, actor(user))
     await add_event(sid, "payment", f"Payment {currency} {from_minor(minor, currency):,.2f} received ({bank_reference})", actor(user))
     await audit.log(user, "payment.recorded", "sales_order", sid, after={k: pay[k] for k in ("amount_minor", "currency", "method", "invoice_no",
                                                                                               "bank_reference", "received_date")},
-                    company_id=so["company_id"])
-    return out(pay)
+                    meta={"recorded_by_logistics_only": not await can(user, "finance", "edit")}, company_id=so["company_id"])
+    return out(await db.payments.find_one({"_id": pay_id}))
 
 
 @router.get("/payments")
