@@ -4,6 +4,7 @@
  * phone), grouped by department. A successful sign-in queues the welcome (components/arrival/Welcome.jsx).
  * Light and Off: everything is simply there (index.css "Arrival").
  */
+import MicrosoftLogo from "@/components/ui/MicrosoftLogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -137,7 +138,7 @@ export default function Login() {
             {!mfaToken && msOn && (
               <a href={`${API}/auth/microsoft/start?app=${encodeURIComponent(window.location.origin)}`} data-testid="ms-signin"
                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-[14px] font-semibold text-white transition hover:bg-white/10">
-                <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden><rect width="10" height="10" fill="#f25022" /><rect x="11" width="10" height="10" fill="#7fba00" /><rect y="11" width="10" height="10" fill="#00a4ef" /><rect x="11" y="11" width="10" height="10" fill="#ffb900" /></svg>
+                <MicrosoftLogo />
                 Sign in with Microsoft
               </a>
             )}

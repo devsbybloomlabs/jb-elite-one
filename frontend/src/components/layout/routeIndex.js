@@ -18,6 +18,7 @@ const M = {
     ["/sales/quotations/new", "New quotation", "create quote build quote price list discount"],
     // each quotation's PDF and print view (/sales/quotations/:id/print) open from the quotation itself
     ["/sales/quotations", "Quotation PDF and print", "print pdf download quotation document paper terms payment vat validity signature conforme"],
+    ["/sales", "Why deals were lost (loss report)", "loss report lost reasons price competitor timing no budget win rate lost deals"],
     ["/sales/customers", "Customers", "clients accounts companies contacts crm"],
     ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
     ["/sales/connect/chats", "Bloom Connect chats", "bloom connect chats inbox messages whatsapp conversations reply customers"],
@@ -223,6 +224,8 @@ const OWN = [
   ["account", "/account/settings", "Menu", "sidebar compact normal branched navigation"],
   ["account", "/account/settings", "Background", "dot grid ghost fibers admin background"],
   ["account", "/account/settings", "Privacy and location", "clock in photo location notice consent"],
+  ["account", "/account/settings", "Linked Microsoft account", "microsoft sign in teams outlook calendar link unlink work account send as me morning brief"],
+  ["account", "/account/settings", "Connected apps", "personal access token mcp claude chatgpt cursor connect assistant server address revoke"],
   ["account", "/account/settings", "Notification settings", "email phone alerts push preferences"],
 ];
 
