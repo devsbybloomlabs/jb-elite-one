@@ -17,6 +17,9 @@ The **Service** tab handles every machine problem from the first report to the f
 
 Tickets from Teams, email and the client portal arrive here on their own.
 
+## How to reply to a customer
+On the ticket, write in **Add a note** and tick **Share with the customer in the portal**, then click **Send reply**. Notes without the tick stay inside JB Elite. Customer replies from the portal show in the same list, marked (customer), and the assigned engineer is notified.
+
 ## What the SLA clock shows
 Each open ticket shows a chip such as "SLA 3h left" or "SLA breached 2h ago". Green is on track, amber is at risk (three quarters of the window used, or an hour or less left), red is breached. Before the first response the clock counts to **Response due**; after it, to **Resolution due**. Changing the priority recomputes the deadlines, and customers on a premium contract get faster SLAs. The SLA hours per priority are a PLACEHOLDER rule the admin sets before go-live.
 

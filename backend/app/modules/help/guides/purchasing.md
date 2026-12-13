@@ -37,6 +37,7 @@ This step can be set to automatic by your admin (a PLACEHOLDER rule), in which c
 4. When a supplier replies, click **Enter quote** next to them, choose the **Currency** and copy each **Unit price** and **Lead (days)** from their email. Tick **Supplier declined** if they won't quote. Click **Save**.
 5. The **Side-by-side comparison (PHP at BSP rate)** shows each offer converted to pesos. A trophy marks the lowest price per item, a lightning bolt the fastest, and **best total** the cheapest complete offer.
 6. Click **Award** next to the supplier you choose. A draft purchase order is created for them.
+7. If every supplier declines or the need changes, click **Cancel RFQ** and give a reason. The request goes back to approved, so you can ask other suppliers or order directly. Cancelling a purchase order does the same for its request.
 
 ## How to order directly without an RFQ
 For small orders you can skip the RFQ.

@@ -101,7 +101,7 @@ The payment is applied to the order's invoice in Finance. Payments in another cu
 | partially shipped | Part of the order has left the warehouse. |
 | shipped | Everything has been dispatched. |
 | delivered | Every shipment has proof of delivery. |
-| closed / cancelled | The order is finished or was cancelled. |
+| closed / cancelled | The order is finished or was cancelled. A logistics manager can **Cancel order** (with a reason) until something ships or is paid: its stock is released and open purchase requests for it are cancelled. |
 | late | The order is past its committed date. |
 | at risk | The supplier or carrier date now lands after the committed date. |
 

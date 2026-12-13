@@ -91,7 +91,7 @@ Funds are listed under **Petty cash funds** on **Advances and petty cash**. Each
 | approved | Approved and posted; waiting for payroll or settled from an advance or petty cash. |
 | in payroll | Included in a payroll run. |
 | reimbursed | Paid back to you. |
-| rejected | Not approved. File a new claim if needed. |
+| rejected | Not approved. Open it and click **Edit and resubmit** to fix it and send it again. |
 
 Cash advance statuses: **requested** (waiting for approval), **approved** (waiting to be released), **released**, **liquidating**, **closed**, **overdue** (past the cutoff) and **rejected**.
 

@@ -53,7 +53,7 @@ Track your requests on the **My RFQs** tab. Each shows Received, Quoted, Ordered
 1. Open **Tickets** and click **New ticket** (or use **Report a problem** on a machine).
 2. Enter a **Subject**, pick the **Machine** (or "Not about a specific machine"), set **Urgency** (Normal, or Urgent: production is affected) and describe the problem in **Details**.
 3. Click **Raise ticket**. JB Elite's service team is notified at once.
-4. Open the ticket to see the assigned **Engineer**, **Target resolution** time, engineer visits and **Updates**. Use **Show** to switch between open, closed and all tickets.
+4. Open the ticket to see the assigned **Engineer**, **Target resolution** time, engineer visits and **Updates**. Use **Show** to switch between open, closed and all tickets. While the ticket is open, write in **Messages** and click **Send** to add details or ask a question; the service team is notified, and their replies appear there too.
 
 ## How a portal admin approves people from their own company
 Portal admins and top management see **Users**.

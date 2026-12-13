@@ -22,7 +22,7 @@ You cannot clock in on a day of approved leave. If a time is wrong, ask HR to co
 3. Choose the **Type** (for example Vacation leave, Sick leave or Leave without pay), the **From** and **To** dates and a **Reason**.
 4. Click **File**. Your department head is asked to approve it.
 
-Only working days count. You cannot file more days than your balance, or overlap leave you already filed. While a request is still pending you can click **Cancel** on its row.
+Only working days count. You cannot file more days than your balance, or overlap leave you already filed. While a request is still pending you can click **Cancel** on its row. Approved leave can still be cancelled with **Cancel** until its first day; after that, ask HR.
 
 ## How to file overtime
 1. Open **Account** > **My work** > **Overtime** and click **File overtime**.
@@ -48,7 +48,7 @@ Your own KPIs are under **Account** > **My work** > **My KPIs** (see the KPI and
 3. Tax ID, social security number and bank details are encrypted. Only HR sees them in full; others see them masked.
 4. Click **Add**. To change a record later, open it and click **Edit** (blank sensitive fields keep what is stored).
 
-**Org chart** shows reporting lines and department heads. You cannot create or link your own employee record; another HR officer must do it.
+**Org chart** shows reporting lines and department heads. You cannot create or link your own employee record; another HR officer must do it. An employee record is linked to the staff login with the same email automatically. When it shows **Platform login: Not linked**, click **Link to login** and enter the email of their login (an admin adds logins in Control Room > Users).
 
 ## How to correct attendance
 1. Open **People Hub** > **Attendance** > **Daily board** and pick the **Day**.
@@ -64,7 +64,7 @@ A leave or overtime request needs two sign-offs: the person's department head fi
 2. Add a comment if you like (a comment is required to reject).
 3. Click **Approve** or **Reject**.
 
-HR can follow every request in **People Hub** > **Leave and overtime**, filter with **Show**, open the **Approval**, or **Cancel** a pending one. Approved leave marks attendance; approved overtime goes to payroll.
+HR can follow every request in **People Hub** > **Leave and overtime**, filter with **Show**, open the **Approval**, or **Cancel** a pending one. Approved leave marks attendance; approved overtime goes to payroll. HR can also **Cancel** an approved leave at any time (a trip called off, a mistake); its days go back to the balance and count as working days again.
 
 ![People Hub > Payroll runs](img/hr-payroll-2.jpg)
 
