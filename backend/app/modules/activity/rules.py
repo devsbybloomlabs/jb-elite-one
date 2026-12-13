@@ -140,3 +140,5 @@ async def seed_rules(db):
                               {"$set": {"value": DEFAULT_TEMPLATES}})
     await seed(db, "report_templates", DEFAULT_TEMPLATES, category="activity", label="Report templates",
                description="Two-minute report forms per team; ticked options become ziptags (P11)", placeholder=True)
+    from app.modules.activity.team import seed_rules as team_rules  # P26F: activity_points
+    await team_rules(db)

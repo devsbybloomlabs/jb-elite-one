@@ -132,6 +132,8 @@ async def set_stage(opp_id: str | None, stage: str, by: dict | None, **extra):
     await db.opportunities.update_one({"_id": opp_id}, {"$set": {"stage": stage, "stage_changed_at": now(), **extra}})
     await audit.log(by, "opportunity.stage", "opportunity", opp_id, before={"stage": opp["stage"]}, after={"stage": stage},
                     company_id=opp.get("company_id"))
+    from app.modules.connect.sync import mirror_opportunity  # P26B: JB is the source of truth, Connect's deal follows
+    await mirror_opportunity(opp_id)
 
 
 @router.get("")
@@ -270,6 +272,51 @@ async def summary(user: dict = Depends(require("sales")), mine: bool = False, st
             "steps": steps}
 
 
+# P26F (Squadzip "reason for loss" and loss report). PLACEHOLDER until JB Elite names its own reasons.
+DEFAULT_LOSS_REASONS = ["Price", "Chose a competitor", "No budget", "Bad timing", "No response", "Specification not met", "Other"]
+
+
+@router.get("/loss-reasons")
+async def loss_reasons(user: dict = Depends(require("sales"))):
+    return {"items": await get("loss_reasons", DEFAULT_LOSS_REASONS) or DEFAULT_LOSS_REASONS}
+
+
+def _reason_key(text: str | None, known: list[str]) -> str:
+    """The reason a lost deal is filed under: a known reason at the start of the text ("Price: too high"), else Other."""
+    t = (text or "").strip().lower()
+    for k in known:
+        if t == k.lower() or t.startswith(k.lower() + ":"):
+            return k
+    return "Other" if "Other" in known else "Other"
+
+
+@router.get("/loss-report")
+async def loss_report(user: dict = Depends(require("sales")), mine: bool = False, start: date | None = None,
+                      end: date | None = None, owner: str | None = None):
+    """Lost deals in the range by reason and by owner (Squadzip's loss report, by team or person)."""
+    f, start, end = _range_filter(user, start, end, mine, owner)
+    known = await get("loss_reasons", DEFAULT_LOSS_REASONS) or DEFAULT_LOSS_REASONS
+    reasons: dict[str, dict] = {}
+    owners: dict[str, dict] = {}
+    total_value = 0
+    async for d in db.opportunities.find({**f, "stage": "lost"}, {"lost_reason": 1, "owner": 1, "value_minor": 1}):
+        k = _reason_key(d.get("lost_reason"), known)
+        r = reasons.setdefault(k, {"reason": k, "count": 0, "value_minor": 0})
+        r["count"] += 1
+        r["value_minor"] += d.get("value_minor") or 0
+        o = owners.setdefault((d.get("owner") or {}).get("id") or "-", {"id": (d.get("owner") or {}).get("id"),
+                                                                       "name": (d.get("owner") or {}).get("name") or "Unassigned", "count": 0, "reasons": {}})
+        o["count"] += 1
+        o["reasons"][k] = o["reasons"].get(k, 0) + 1
+        total_value += d.get("value_minor") or 0
+    n = sum(r["count"] for r in reasons.values())
+    rows = sorted(reasons.values(), key=lambda r: -r["count"])
+    for r in rows:
+        r["pct"] = pct(r["count"], n)
+    return {"start": start.isoformat(), "end": end.isoformat(), "lost": n, "value_minor": total_value, "reasons": rows,
+            "owners": sorted(owners.values(), key=lambda o: -o["count"])}
+
+
 @router.post("")
 async def create(body: OppIn, user: dict = Depends(require("sales", "create"))):
     cust = await db.customers.find_one({"code": body.customer_code, **scope_filter(user)})
@@ -368,6 +415,9 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
     await db.opportunities.update_one({"_id": oid}, {"$set": changes})
     after = await db.opportunities.find_one({"_id": oid})
     await audit.log(user, "opportunity.updated", "opportunity", oid, before=d, after=after, company_id=d["company_id"])
+    if changes.get("stage") or "title" in changes or "value_minor" in changes:
+        from app.modules.connect.sync import mirror_opportunity  # P26B
+        await mirror_opportunity(oid)
     if changes.get("stage") == "lost" and d["stage"] != "lost":
         from app.modules.sales.quotations import lose_open_for_deal  # late import: quotations imports pipeline
         await lose_open_for_deal(oid, after.get("lost_reason") or "Deal lost", user)
