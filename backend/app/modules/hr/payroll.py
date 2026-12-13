@@ -107,6 +107,37 @@ async def claim_coverage(run: dict, employee_ids: list[str]) -> list[str]:
 
 async def release_coverage(run_id: str):
     await db.payroll_coverage.delete_many({"run_id": run_id})
+    for coll in ("leave_requests", "overtime_requests"):  # P28 (FLOW4-5): what this run took goes back to the pool
+        await db[coll].update_many({"payroll_run_id": run_id}, {"$unset": {"payroll_run_id": ""}})
+
+
+async def _late_requests(by_id: dict, start: date, run_id: str) -> dict:
+    """P28 (FLOW4-5, R5): unpaid leave and overtime approved *after* the payslip of their cycle was computed (so no run
+    has them) and dated before this cycle. They are paid or deducted in this run, once: each is marked with the run
+    that took it (`payroll_run_id`) and put back when that run is cancelled or rejected."""
+    out = {"leave": [], "overtime": []}
+    first = start.isoformat()
+
+    async def missed(eid: str, day: str, decided) -> bool:
+        if not decided:
+            return False
+        async for s in db.payslips.find({"employee_id": eid, "start": {"$lte": day}, "end": {"$gte": day},
+                                         "run_id": {"$ne": run_id}}, {"run_id": 1, "created_at": 1}):
+            if await db.payroll_coverage.find_one({"run_id": s["run_id"], "employee_id": eid}, {"_id": 1}) \
+                    and s["created_at"] < decided:
+                return True
+        return False
+
+    pool = {"payroll_run_id": {"$in": [None, run_id]}}
+    async for lv in db.leave_requests.find({"employee_id": {"$in": list(by_id)}, "status": "approved", "paid": False,
+                                            "end": {"$lt": first}, **pool}):
+        if await missed(lv["employee_id"], lv["end"], lv.get("decided_at")):
+            out["leave"].append(lv)
+    async for o in db.overtime_requests.find({"employee_id": {"$in": list(by_id)}, "status": "approved",
+                                              "date": {"$lt": first}, **pool}):
+        if await missed(o["employee_id"], o["date"], o.get("decided_at")):
+            out["overtime"].append(o)
+    return out
 
 
 async def backfill_coverage():
@@ -233,10 +264,26 @@ async def _compute(run: dict, user: dict) -> dict:
         s, e = max(date.fromisoformat(lv["start"]), start), min(date.fromisoformat(lv["end"]), end)
         unpaid[lv["employee_id"]] += len(await working_days(s, e))
     ot = {e: {} for e in by_id}
+    in_window = []
     async for o in db.overtime_requests.find({"employee_id": {"$in": list(by_id)}, "status": "approved",
                                               "date": {"$gte": start.isoformat(), "$lte": end.isoformat()}}):
         k = o.get("kind") or "regular"
         ot[o["employee_id"]][k] = round(ot[o["employee_id"]].get(k, 0) + float(o["hours"]), 2)
+        in_window.append(o["_id"])
+    late = await _late_requests(by_id, start, run_id)
+    for lv in late["leave"]:
+        unpaid[lv["employee_id"]] += len(await working_days(date.fromisoformat(lv["start"]), date.fromisoformat(lv["end"])))
+    for o in late["overtime"]:
+        k = o.get("kind") or "regular"
+        ot[o["employee_id"]][k] = round(ot[o["employee_id"]].get(k, 0) + float(o["hours"]), 2)
+    if late["leave"] or late["overtime"]:
+        warnings.append(f"{len(late['overtime'])} overtime and {len(late['leave'])} unpaid leave request(s) approved after "
+                        "their cycle's payroll are included in this run")
+    for coll, rows in (("overtime_requests", [{"_id": i} for i in in_window] + late["overtime"]),
+                       ("leave_requests", late["leave"])):
+        if rows:
+            await db[coll].update_many({"_id": {"$in": [r["_id"] for r in rows]}, "payroll_run_id": {"$in": [None, run_id]}},
+                                       {"$set": {"payroll_run_id": run_id}})
     # payroll inputs (reimbursements, commissions, advance deductions) queued up to this period
     keep, per_emp = [], {e: [] for e in by_id}
     q = {"company_id": run["company_id"], "period": {"$lte": run["period"]},

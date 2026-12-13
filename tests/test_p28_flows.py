@@ -121,3 +121,36 @@ def test_flow4_r2_open_and_done_status_lists_have_one_home():
     from app.modules.purchasing import service
     assert common.OPEN_SO == list(orders.OPEN_SO) and common.OPEN_PO == list(service.PO_OPEN)
     assert set(orders.OPEN_SO).isdisjoint(orders.DONE_SO)
+
+
+def test_flow4_5_overtime_approved_after_its_cycle_was_run_is_paid_in_the_next_run():
+    from datetime import date, timedelta
+    from test_hr import PERIOD, TODAY, approve_all, new_person, next_weekday, semi_cycle
+    emp, me = new_person(base=44_000_00)
+    cyc = semi_cycle()
+    start = TODAY.replace(day=1) if cyc == 1 else TODAY.replace(day=16)
+    d = next_weekday(start)
+    if d > TODAY:
+        d = start  # early in the cycle: file on its first day anyway
+    run_a = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
+        "company_id": "JBE-PH", "period": PERIOD, "cycle": cyc, "employee_ids": [emp["id"]]}))
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run_a['id']}/compute", headers=h("hr")))
+    ot = ok(requests.post(f"{BASE}/hr/me/overtime", headers=me, json={"date": d.isoformat(), "hours": 2}))
+    approve_all(ot["id"], ["salesmgr", "hr"])
+    nxt_period, nxt_cycle = (PERIOD, 2) if cyc == 1 else ((TODAY.replace(day=28) + timedelta(days=5)).strftime("%Y-%m"), 1)
+    run_b = ok(requests.post(f"{BASE}/hr/payroll/runs", headers=h("hr"), json={
+        "company_id": "JBE-PH", "period": nxt_period, "cycle": nxt_cycle, "employee_ids": [emp["id"]]}))
+    got = ok(requests.post(f"{BASE}/hr/payroll/runs/{run_b['id']}/compute", headers=h("hr")))
+    full = ok(requests.get(f"{BASE}/hr/payroll/runs/{run_b['id']}", headers=h("hr")))
+    slip = ok(requests.get(f"{BASE}/hr/payslips/{full['payslips'][0]['id']}", headers=h("hr")))
+    assert {ln["code"]: ln["amount_minor"] for ln in slip["lines"]}.get("ot_regular") == 62_500
+    assert any("approved after" in w for w in full.get("warnings", []))
+    assert MONGO.overtime_requests.find_one({"_id": ot["id"]})["payroll_run_id"] == run_b["id"]
+    # a recompute keeps it once; a later run does not pay it again; cancelling the run gives it back
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run_b['id']}/compute", headers=h("hr")))
+    rb = ok(requests.get(f"{BASE}/hr/payroll/runs/{run_b['id']}", headers=h("hr")))
+    slip = ok(requests.get(f"{BASE}/hr/payslips/{rb['payslips'][0]['id']}", headers=h("hr")))
+    assert {ln["code"]: ln["amount_minor"] for ln in slip["lines"]}.get("ot_regular") == 62_500
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run_b['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
+    assert "payroll_run_id" not in MONGO.overtime_requests.find_one({"_id": ot["id"]})
+    ok(requests.post(f"{BASE}/hr/payroll/runs/{run_a['id']}/cancel", headers=h("hr"), json={"reason": "test cleanup"}))
