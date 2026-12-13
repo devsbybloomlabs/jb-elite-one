@@ -27,6 +27,7 @@ from app.modules.finance import ledger, queries
 from app.modules.finance.common import (ACC, AP_UNPAID, INVOICE_OPEN, DEFAULT_COGS_PCT, DEFAULT_MILESTONES, REVENUE_BY_CATEGORY, company,
                                         convert, due_date, split_pct)
 from app.rules import get
+from app.modules.finance.common import AP_UNPAID
 
 register(Dataset("invoices", "Customer invoices", "invoices", "finance",
                  [("number", "Invoice"), ("company_id", "Company"), ("customer_name", "Customer"),
@@ -922,7 +923,7 @@ async def aging(kind: str = Query("ar", pattern="^(ar|ap)$"), company_id: str | 
     if kind == "ar":
         cur = db.invoices.find({**f, "status": {"$in": list(OPEN)}})
     else:
-        cur = db.supplier_invoices.find({**f, "ap.status": {"$in": ["open", "scheduled", "partially_paid"]}})
+        cur = db.supplier_invoices.find({**f, "ap.status": {"$in": list(AP_UNPAID)}})
     async for d in cur:
         if kind == "ar":
             key, name, bal, due = d["customer_code"], d["customer_name"], d["balance_minor"], d["due_date"]

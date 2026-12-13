@@ -15,7 +15,7 @@ import PortalAccessCard from "@/pages/sales/PortalAccessCard";
 import Composer from "@/components/feed/Composer";
 import Feed from "@/components/feed/Feed";
 import { usePhone } from "@/components/feed/phone";
-import { DealActions, StageBadge } from "./deals";
+import { DealActions, StageBadge, isClosedStage } from "./deals";
 
 const nullIfBlank = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === "" ? null : v]));
 
@@ -121,7 +121,7 @@ export default function CustomerDetail() {
   // SALES-15: who to call, and what is open, without opening a tab
   const live = c.contacts.filter((x) => x.active !== false);
   const primary = live.find((x) => x.is_primary) || live.find((x) => x.decision_maker) || live[0];
-  const openDeals = c.opportunities.filter((o) => !["won", "lost"].includes(o.stage)).length;
+  const openDeals = c.opportunities.filter((o) => !isClosedStage(o.stage)).length;
   const edit = can("sales", "edit");
   const close = (o) => !o && setDlg(null);
   const setActive = async (x, active) => {

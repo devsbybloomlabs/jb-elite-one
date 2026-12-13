@@ -31,6 +31,7 @@ EVENT_TYPES = ("lead.created", "reply.received", "credits.used", "credits.reload
 MAX_AGE_S = 300
 # Free-mail and ISP domains never identify a company (PLACEHOLDER list, extend as needed).
 from app.core.email_domains import FREE_MAIL  # noqa: E402  shared with the portal
+from app.modules.sales.pipeline import CLOSED_STAGES
 COUNTRY_COMPANY = {"PH": "JBE-PH", "TH": "JBE-TH", "SG": "JBE-SG", "US": "JBE-US"}
 DEFAULT_COMPANY = "JBE-PH"
 # Acts for the sync in code that expects a user (audit actor type "integration"; sees every company).
@@ -108,7 +109,7 @@ async def open_opportunity(cust: dict, source: str, name: str) -> dict | None:
     sync_rule = await rules.get("bloom_sync", {}) or {}
     if not sync_rule.get("create_opportunity", True):
         return None
-    if await db.opportunities.find_one({"customer_code": cust["code"], "stage": {"$nin": ["won", "lost"]}}, {"_id": 1}):
+    if await db.opportunities.find_one({"customer_code": cust["code"], "stage": {"$nin": list(CLOSED_STAGES)}}, {"_id": 1}):
         return None
     if not await _claim_opportunity(cust["code"]):  # another event for this customer is opening one right now
         return None
@@ -140,7 +141,7 @@ async def _claim_opportunity(code: str) -> bool:
                 stale = old.get("at") and now() - old["at"] > timedelta(minutes=5)  # a crashed claim
                 if not stale:
                     return False
-            elif await db.opportunities.find_one({"_id": oid, "stage": {"$nin": ["won", "lost"]}}, {"_id": 1}):
+            elif await db.opportunities.find_one({"_id": oid, "stage": {"$nin": list(CLOSED_STAGES)}}, {"_id": 1}):
                 return False
             await db.marketing_opp_claims.delete_one({"_id": code, "opportunity_id": oid})
     return False

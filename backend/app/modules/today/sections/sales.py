@@ -94,12 +94,12 @@ async def next_steps(user: dict, limit: int = 6) -> list[dict]:
 async def deal_next_steps(user: dict, day: date):
     items = [{k: v for k, v in it.items() if k not in ("at", "source")} for it in await next_steps(user)]
     return {"items": items, "empty": "Every deal and quotation is with the customer or an approver.",
-            "more_link": "/sales/quotations?mine=1&status=draft,pending_approval,approved,sent", "more_label": "My open quotations"}
+            "more_link": "/sales/quotations?mine=1&open=1", "more_label": "My open quotations"}
 
 
 @section("quotes_need_you", "Quotations waiting on you", "needs", "sales",
          help="The oldest quotations whose next step is yours", keywords=("quote", "follow up"),
-         more="/sales/quotations?mine=1&status=draft,pending_approval,approved,sent")
+         more="/sales/quotations?mine=1&open=1")
 async def quotes_need_you(user: dict, day: date):
     rows = await next_steps(user, 3)
     return [{"key": it["key"], "title": it["title"], "detail": it["detail"], "link": it["link"], "urgency": 3,

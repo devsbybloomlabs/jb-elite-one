@@ -12,7 +12,7 @@ import LinkedFilter, { useCompanyName } from "@/components/ui/LinkedFilter";
 // SALES-22: what the rep does next with a quotation in this state
 const NEXT = { draft: (x) => (x.needs_approval ? "Request approval" : "Send to customer"), rejected: () => "Edit and resubmit",
   pending_approval: () => "Waiting for the approver", approved: () => "Send to customer", sent: () => "Record the customer PO" };
-const STATUS_OPTIONS = [{ value: "", label: "All statuses" }, { value: "draft,pending_approval,approved,sent", label: "Open" }, { value: "draft,rejected", label: "Draft" },
+const STATUS_OPTIONS = [{ value: "", label: "All statuses" }, { value: "open", label: "Open" }, { value: "draft,rejected", label: "Draft" },
   { value: "pending_approval", label: "Pending approval" }, { value: "approved", label: "Approved, not sent" }, { value: "sent", label: "Sent" },
   { value: "accepted", label: "Accepted" }, { value: "lost,expired", label: "Lost or expired" }];
 
@@ -21,12 +21,13 @@ export default function Quotations() {
   const { can } = useAuth();
   const [q, setQ] = useState("");
   const [sp, setSp] = useSearchParams();  // Command Deck links here with ?status= and ?company_id= (SVC-02, P21 D)
-  const [status, setStatus] = useState(sp.get("status") || "");
+  // "Open" is the server's one definition (quotations.REPORT_OPEN, ?open=1), never a copied status list (P24, FLOW-11)
+  const [status, setStatus] = useState(sp.get("open") === "1" ? "open" : sp.get("status") || "");
   const company = sp.get("company_id") || "";
   const coName = useCompanyName();
   const dq = useDebounced(q);
   const mine = sp.get("mine") === "1" ? 1 : undefined;  // ?mine=1 from the rep's first screen
-  const { data, loading, error } = useApi("/quotations", { q: dq || undefined, status: status || undefined, mine, company_id: company || undefined });
+  const { data, loading, error } = useApi("/quotations", { q: dq || undefined, ...(status === "open" ? { open: 1 } : { status: status || undefined }), mine, company_id: company || undefined });
   const linked = sp.toString() ? [STATUS_OPTIONS.find((o) => o.value === status)?.label || status, company && coName(company)] : [];
   return (
     <>

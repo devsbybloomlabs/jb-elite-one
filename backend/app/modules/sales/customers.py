@@ -17,6 +17,7 @@ from app.core.ids import new_id, now
 from app.core.money import CURRENCIES
 from app.core.rbac import require, scope_filter
 from app.modules.common import ensure_company, get_scoped, out, page, search
+from app.modules.sales.pipeline import CLOSED_STAGES
 
 register(Dataset("customers", "Customers", "customers", "sales",
                  [("code", "Code"), ("name", "Name"), ("company_id", "Company"), ("country", "Country"),
@@ -150,7 +151,7 @@ async def list_customers(user: dict = Depends(require("sales")), q: str | None =
     counts = {d["_id"]: d["n"] async for d in db.installed_equipment.aggregate(
         [{"$match": {"customer_code": {"$in": codes}}}, {"$group": {"_id": "$customer_code", "n": {"$sum": 1}}}])}
     open_opps = {d["_id"]: d for d in [x async for x in db.opportunities.aggregate([
-        {"$match": {"customer_code": {"$in": codes}, "stage": {"$nin": ["won", "lost"]}}},
+        {"$match": {"customer_code": {"$in": codes}, "stage": {"$nin": list(CLOSED_STAGES)}}},
         {"$group": {"_id": "$customer_code", "n": {"$sum": 1}}}])]}
     owners = await _owners(c.get("account_owner_email") for c in res["items"])
     for c in res["items"]:

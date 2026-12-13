@@ -11,6 +11,7 @@ import { fmtMoney, timeAgo } from "@/lib/format";
 import { Status } from "@/components/biz";
 import { Button, Input } from "@/components/ui";
 import NativeSelect from "@/components/ui/NativeSelect";
+import { isClosedStage } from "../deals";
 
 function useWide() {
   const q = "(min-width: 768px)";
@@ -165,7 +166,7 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, canEd
 
   const quotes = full ? full.quotations || [] : null;
   const latest = quotes?.[0];
-  const closed = deal?.stage === "won" || deal?.stage === "lost";
+  const closed = isClosedStage(deal?.stage);
   const go = (to) => { onClose(); nav(to); };
   const items = deal?.rfq?.items || [];
 

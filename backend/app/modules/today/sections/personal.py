@@ -66,7 +66,7 @@ async def my_open_quotes(user: dict, day: date):
     n = await db.quotations.count_documents(q)
     drafts = await db.quotations.count_documents({**q, "status": "draft"})
     return {"count": n, "sub": f"{drafts} not sent yet" if drafts else "all sent or waiting",
-            "link": "/sales/quotations?mine=1&status=draft,pending_approval,approved,sent"}
+            "link": "/sales/quotations?mine=1&open=1"}
 
 
 @section("my_visits_today", "My visits today", "figure", "field", help="Customer visits planned for you today",

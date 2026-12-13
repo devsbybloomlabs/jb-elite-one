@@ -4,7 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { Alert, Badge, Button, Input, PageHeader, Select, Textarea } from "@/components/ui";
-import { stageLabel } from "./deals";
+import { isClosedStage, stageLabel } from "./deals";
 import { Card, CustomerPicker, SkuPicker, fromMinor, toMinor, useAction } from "@/components/biz";
 
 // a discount stays within 0..100 so the summary never shows a negative total
@@ -106,7 +106,7 @@ export default function QuoteBuilder() {
                 options={[{ value: "", label: "Primary contact" }, ...(detail?.contacts || []).filter((c) => c.active !== false || c.id === contactId).map((c) => ({ value: c.id, label: `${c.name}${c.title ? `, ${c.title}` : ""}` }))]} />
               {!id && detail?.opportunities?.length > 0 && (
                 <Select label="Deal (optional)" value={opportunity} onChange={(e) => pickDeal(e.target.value)}
-                  options={[{ value: "", label: "None" }, ...detail.opportunities.filter((o) => !["won", "lost"].includes(o.stage)).map((o) => ({ value: o.id, label: `${o.title} (${stageLabel(o.stage)})` }))]} />
+                  options={[{ value: "", label: "None" }, ...detail.opportunities.filter((o) => !isClosedStage(o.stage)).map((o) => ({ value: o.id, label: `${o.title} (${stageLabel(o.stage)})` }))]} />
               )}
             </div>
           </Card>

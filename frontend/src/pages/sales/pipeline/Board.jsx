@@ -15,6 +15,7 @@ import { FormDialog } from "@/components/biz";
 import DealSheet from "./DealSheet";
 import "./pipeline.css";
 import { initialsOf } from "@/components/layout/Avatar";
+import { isClosedStage } from "../deals";
 
 const LABEL = { lead: "Lead", rfq: "RFQ received", quoted: "Quoted", won: "PO received", lost: "Lost" };
 const reduced = reducedMotion;  // P21 H1: Motion and effects (lib/effects.js)
@@ -86,7 +87,7 @@ const Card = memo(function Card({ o, staleDays, canDrag, gapBefore, lifted, sett
   const movable = canDrag && o.stage !== "won";
   const { attributes, listeners, setNodeRef, setActivatorNodeRef } = useDraggable({ id: o.id, data: { deal: o }, disabled: !movable });
   const { onKeyDown, ...pointer } = listeners || {};
-  const closed = o.stage === "won" || o.stage === "lost";
+  const closed = isClosedStage(o.stage);
   return (
     <li data-deal-id={o.id} className={`pl-wrap ${lifted ? "is-lifted" : ""} ${settling ? "is-settling" : ""}`} style={{ marginTop: gapBefore || 0 }}>
       <div className="pl-clip">

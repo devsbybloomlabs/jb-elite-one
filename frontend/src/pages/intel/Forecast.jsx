@@ -8,11 +8,12 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, Tile, useAction } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
+import { STAGES } from "@/pages/sales/deals";
 
 /** Sales forecast by period and dimension with best / most likely / worst (FCT-01/02/04/07/08, SAL-13). */
 
 // Stage keys in the pipeline board's words.
-export const STAGE_WORDS = { lead: "Lead", rfq: "RFQ received", quoted: "Quoted", won: "PO received", lost: "Lost" };
+export const STAGE_WORDS = Object.fromEntries(STAGES.map((s) => [s.value, s.label]));  // one set of stage labels (sales/deals)
 
 export const php = (m) => (m == null ? "-" : fmtWhole(m, "PHP"));
 export const pct = (p) => (p == null ? "-" : `${Math.round(p * 100)}%`);

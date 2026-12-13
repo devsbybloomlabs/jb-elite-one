@@ -13,6 +13,9 @@ export const STAGES = [
 ];
 const STAGE_TONE = { lead: "neutral", rfq: "blue", quoted: "blue", won: "green", lost: "red" };
 export const stageLabel = (s) => STAGES.find((x) => x.value === s)?.label || s;
+/** Won and lost close a deal: the one closed test for every sales screen (mirrors backend sales/pipeline.CLOSED_STAGES). */
+export const CLOSED_STAGES = ["won", "lost"];
+export const isClosedStage = (s) => CLOSED_STAGES.includes(s);
 
 export function StageBadge({ stage }) {
   return <Badge tone={STAGE_TONE[stage] || "neutral"}>{stageLabel(stage)}</Badge>;
@@ -25,7 +28,7 @@ export function DealActions({ deal, onChanged, compact }) {
   const [run, busy] = useAction();
   const [lostOpen, setLostOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const closed = ["won", "lost"].includes(deal.stage);
+  const closed = isClosedStage(deal.stage);
   const move = async (stage, extra = {}) => {
     const r = await run("stage", () => api.patch(`/opportunities/${deal.id}`, { stage, ...extra }), `Moved to ${stageLabel(stage)}`);
     if (r) { setLostOpen(false); onChanged?.(); }

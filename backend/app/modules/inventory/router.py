@@ -10,6 +10,7 @@ from app.core.rbac import require, scope_filter
 from app.modules.common import actor, ensure_company, out, page, search
 from app.modules.inventory import stock
 from app.modules.inventory.stock import tier
+from app.modules.purchasing.service import PO_OPEN
 
 register(Dataset("inventory", "Inventory", "inventory_items", "inventory",
                  [("sku", "SKU"), ("description", "Description"), ("category", "Category"), ("location", "Location"),
@@ -211,7 +212,7 @@ async def _covering_requests(rows: list[dict]):
     """OPS-8: the open purchase request or order that already covers each alert (same company and SKU)."""
     skus = list({r["sku"] for r in rows})
     cover: dict[tuple, dict] = {}
-    async for po in db.purchase_orders.find({"status": {"$in": ["draft", "pending_approval", "approved", "sent", "partially_received"]},
+    async for po in db.purchase_orders.find({"status": {"$in": list(PO_OPEN)},
                                              "lines.sku": {"$in": skus}}, {"number": 1, "company_id": 1, "lines.sku": 1}):
         for ln in po["lines"]:
             cover[(po["company_id"], ln["sku"])] = {"number": po["number"], "link": f"/purchasing/orders/{po['_id']}"}

@@ -12,6 +12,9 @@ from app.core.notifications import notify
 from app.modules.common import actor
 from app.rules import get
 
+# P24 (FLOW-10): a purchase order still on its way (stock it will bring in), the one list for purchasing and inventory
+PO_OPEN = ("draft", "pending_approval", "approved", "sent", "partially_received")
+
 OPEN_PR = ["submitted", "approved", "rfq"]
 SOURCE_TEXT = {"manual": "Raised by hand", "reorder": "Reorder alert", "sales_order": "Sales order short of stock"}
 
@@ -86,7 +89,7 @@ async def open_request_skus(company_id: str) -> set[str]:
     async for pr in db.purchase_requests.find({"company_id": company_id, "status": {"$in": OPEN_PR}}, {"lines.sku": 1}):
         out |= {ln["sku"] for ln in pr["lines"]}
     async for po in db.purchase_orders.find({"company_id": company_id,
-                                             "status": {"$in": ["draft", "pending_approval", "approved", "sent", "partially_received"]}},
+                                             "status": {"$in": list(PO_OPEN)}},
                                             {"lines.sku": 1}):
         out |= {ln["sku"] for ln in po["lines"]}
     return out

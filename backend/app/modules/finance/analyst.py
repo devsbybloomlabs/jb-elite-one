@@ -21,6 +21,7 @@ from app.modules.finance import ledger
 from app.modules.finance.common import ACC, DEFAULT_FINANCE_ALERTS
 from app.modules.finance.reports import GROUP, budget_vs_actual_data
 from app.rules import get
+from app.modules.finance.common import AP_UNPAID
 
 router = APIRouter(prefix="/finance", tags=["finance"])
 SCHEMA = {"type": "object", "properties": {
@@ -64,7 +65,7 @@ async def projection(user: dict, weeks: int = 13) -> dict:
         i = slot(inv.get("promise_date") or inv["due_date"])
         if i is not None:
             rows[i]["in_minor"] += await php(inv["balance_minor"], inv["currency"])
-    async for si in db.supplier_invoices.find({**sf, "ap.status": {"$in": ["open", "scheduled", "partially_paid"]}}):
+    async for si in db.supplier_invoices.find({**sf, "ap.status": {"$in": list(AP_UNPAID)}}):
         i = slot(si["ap"]["due_date"])
         if i is not None:
             rows[i]["out_minor"] += await php(si["ap"]["balance_minor"], si["currency"])
@@ -192,7 +193,7 @@ async def overview(user: dict = Depends(require("finance")), company_id: str | N
             ar_overdue += p
     ap = ap_due_30 = 0
     soon = (local_today() + timedelta(days=30)).isoformat()
-    async for si in db.supplier_invoices.find({**sf, "ap.status": {"$in": ["open", "scheduled", "partially_paid"]}},
+    async for si in db.supplier_invoices.find({**sf, "ap.status": {"$in": list(AP_UNPAID)}},
                                               {"ap": 1, "currency": 1}):
         p = await php(si["ap"]["balance_minor"], si["currency"])
         ap += p
