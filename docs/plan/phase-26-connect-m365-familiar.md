@@ -19,19 +19,19 @@ Decisions (answers 2026-12-13):
 ## Phases
 
 ### P26A Bloom Connect page in the Deal Room
-- [ ] `/sales/connect` page: full-height BloomEmbed of Connect (skeleton, refused-frame fallback, Open in new tab),
+- [x] `/sales/connect` page: full-height BloomEmbed of Connect (skeleton, refused-frame fallback, Open in new tab),
       sub-paths for Chats, Contacts, Deals, Tasks; the Deal Room "Bloom Connect" button goes there (no more modal).
-- [ ] Deep links: customer page and deal sheet "Open in Connect" land on that contact's chat.
-- [ ] Search entries and brand/glossary entries.
+- [x] Deep links: customer page and deal sheet "Open in Connect" land on that contact's chat.
+- [x] Search entries and brand/glossary entries.
 
 ### P26B Bloom Connect API (live adapter + sync)
-- [ ] `integrations/bloom_connect/` client (mock + live) over the v1 API: contacts, send message, messages and chat
+- [x] `integrations/bloom_connect/` client (mock + live) over the v1 API: contacts, send message, messages and chat
       sessions, notes, deals and pipelines, tasks, appointments, analytics (credits, AI cost), webhooks.
-- [ ] Integrations hub card: API key, Test, auto-register the webhook subscription and store its signing secret.
-- [ ] Webhook receiver for Connect events (Contact Created, New Message, Human Alerted, Task Created/Completed,
+- [x] Integrations hub card: API key, Test, auto-register the webhook subscription and store its signing secret.
+- [x] Webhook receiver for Connect events (Contact Created, New Message, Human Alerted, Task Created/Completed,
       Appointment Booked, Credits Spent/Low Credit Balance, Daily Summary Created) into leads, customer Stories,
       tasks, notifications and the credit meter.
-- [ ] JB to Connect: customer contacts push, WhatsApp/message from the customer page (Chats tab with the thread and a
+- [x] JB to Connect: customer contacts push, WhatsApp/message from the customer page (Chats tab with the thread and a
       reply box), notes from visits, deal stage mirror (JB pipeline is the source of truth).
 
 ### P26C MCP both ways
