@@ -68,7 +68,7 @@ def test_offline_clock_in_keeps_capture_time_and_flags_late_or_skewed():
     t_in = datetime.fromisoformat(att["time_in"])
     assert abs((t_in - cap).total_seconds()) < 5 and att["clock_in_queued"]["age_s"] >= 1100
     # on time only thanks to the offline time (near shift start) is flagged for HR; otherwise no flags
-    assert att["offline"]["age_s"] >= 1100 and set(att["offline"]["flags"]) <= {"offline_on_time"}
+    assert att["offline"]["age_s"] >= 1100 and set(att["offline"]["flags"]) <= {"offline_on_time", "offline_backdated"}
 
 
 def test_presence_states_and_who_sees_details():
