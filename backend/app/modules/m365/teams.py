@@ -20,6 +20,7 @@ from app.core.auth import current_user
 from app.core.dates import local_today
 from app.core.db import db
 from app.core.ids import now
+from app.core.settings_store import get_setting
 from app.integrations import m365
 from app.integrations.m365 import bot, teams_app
 from app.modules.m365 import cards, links
@@ -27,9 +28,12 @@ from app.modules.m365 import cards, links
 log = logging.getLogger("m365.teams")
 router = APIRouter(prefix="/teams", tags=["m365"])
 
+# Which notifications may go to a shared channel, by entity. P27 (SEC3-6): personal HR notifications (leave decisions, payroll,
+# expense rejections) are never here: they go to the person's own chat only, never to everyone in a channel.
 ENTITY_MODULE = {"approval": "approvals", "invoice": "finance", "ar_invoice": "finance", "quotation": "sales",
                  "opportunity": "sales", "ticket": "service", "work_order": "service", "sales_order": "logistics",
-                 "shipment": "logistics", "purchase_order": "purchasing", "leave": "hr", "payroll": "hr"}
+                 "shipment": "logistics", "purchase_order": "purchasing"}
+PERSONAL_ENTITIES = {"leave", "payroll", "overtime", "payslip", "expense", "expense_claim", "claim", "advance", "attendance"}
 
 
 # ---------- who is this ----------
@@ -204,12 +208,13 @@ async def push_alerts() -> dict:
                     chat += 1
                 except Exception as e:
                     log.warning("alert not sent: %s", e)
-        mod = ENTITY_MODULE.get(n.get("entity") or "")
+        mod = None if n.get("entity") in PERSONAL_ENTITIES else ENTITY_MODULE.get(n.get("entity") or "")
         ch = (cfg.get("channels") or {}).get(mod or "", {})
-        if mod and ch.get("enabled") and ch.get("webhook_url") and n.get("tier") in (ch.get("tiers") or []):
+        hook = get_setting(f"TEAMS_CHANNEL_{mod.upper()}_WEBHOOK") if mod else None
+        if mod and ch.get("enabled") and hook and n.get("tier") in (ch.get("tiers") or []):
             if await _sent_once(f"chan:{mod}:{n.get('entity')}:{n.get('entity_id') or n['_id']}:{n['title'][:40]}"):
                 try:
-                    await bot.post_channel(ch["webhook_url"], card, key=mod)
+                    await bot.post_channel(hook, card, key=mod)
                     chan += 1
                 except Exception as e:
                     log.warning("channel post failed: %s", e)

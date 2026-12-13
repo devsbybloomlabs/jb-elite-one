@@ -105,6 +105,10 @@ register("m365_teams", "Microsoft Teams", "Microsoft", mode_fn=_m365_mode, check
                    help="The Teams account clients message. Replies post as this account once the reply route is chosen."),
              field("TEAMS_CLIENT_STATE", "Webhook secret (clientState)", secret=True, generate=True,
                    help="A long random string, 32 characters or more. Microsoft sends it back with every notification so we know it is genuine."),
+             *[field(f"TEAMS_CHANNEL_{m.upper()}_WEBHOOK", f"{m.capitalize()} channel address", secret=True, kind="url", optional=True,
+                     help="The Teams channel's incoming webhook (Workflows) address. Anyone who holds it can post to the channel, so it is kept "
+                          "secret here. Alerts for this area post to it when the Teams notifications rule turns it on.")
+               for m in ("sales", "finance", "service", "logistics", "hr", "approvals")],
          ]),
          inbound=lambda: _inbound("support_events", "received_at", "Teams webhook"),
          blurb="Client Support agent: Teams chat notifications in, replies out.",
