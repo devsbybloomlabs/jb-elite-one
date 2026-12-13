@@ -257,3 +257,20 @@ def test_sec4_7_transfer_needs_access_to_the_destination_company_and_adjust_is_b
     assert r.status_code == 422, r.text
     r = requests.post(f"{BASE}/inventory/adjust", headers=me, json={"sku": sku, "location": l1["id"], "qty": 5000, "reason": "too big"})
     assert r.status_code == 403, r.text
+
+
+def test_sec4_8_inbox_is_limited_to_my_messages_and_department_unless_manager():
+    admin = _admin()
+    allm = requests.get(f"{BASE}/comms/messages", headers=admin, params={"limit": 500}).json()
+    acct = headers_for("accountant@jbelite.demo")
+    mine = requests.get(f"{BASE}/comms/messages", headers=acct, params={"limit": 500}).json()
+    assert mine["total"] < allm["total"]
+    me = requests.get(f"{BASE}/auth/me", headers=acct).json()
+    uid = (me.get("user") or me)["id"]
+    assert all((m.get("assigned_to") or {}).get("id") == uid or m.get("department") == "finance" for m in mine["items"])
+    hidden = next(m for m in allm["items"] if m["id"] not in {x["id"] for x in mine["items"]})
+    assert requests.get(f"{BASE}/comms/messages/{hidden['id']}", headers=acct).status_code == 404
+    assert requests.get(f"{BASE}/comms/messages/{hidden['id']}", headers=admin).status_code == 200
+    # a manager (comms approve) still reads the whole inbox
+    mgr = requests.get(f"{BASE}/comms/messages", headers=headers_for("salesmgr@jbelite.demo"), params={"limit": 1}).json()
+    assert mgr["total"] > mine["total"]

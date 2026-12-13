@@ -3,12 +3,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.core import quota
 from app.ai import llm
 from app.core import audit, offline
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
-from app.core import quota
 from app.core.rbac import can, require, scope_filter
 from app.integrations.m365 import mail, mode as m365_mode
 from app.integrations.messaging.channels import CHANNELS
@@ -33,6 +33,30 @@ router = APIRouter(prefix="/comms", tags=["comms"])
 LIST_FIELDS = {"body": 0, "actions": 0, "entities": 0}
 
 
+async def _my_inbox(user: dict) -> dict:
+    """P28 (SEC4-8): comms managers (approve) read the whole company inbox; everyone else reads the messages assigned to
+    them or routed to their department (routing already sets `assigned_to` and `department`)."""
+    if await can(user, "comms", "approve"):
+        return {}
+    ors: list[dict] = [{"assigned_to.id": user["_id"]}]
+    dept = (user.get("department") or "").strip().lower()
+    if dept:
+        ors.append({"department": dept})
+    return {"$or": ors}
+
+
+def _and(f: dict, mine: dict) -> dict:
+    return {"$and": [f, mine]} if mine else f
+
+
+async def _message(mid: str, user: dict) -> dict:
+    msg = await get_scoped("messages", mid, user, "Message")
+    mine = await _my_inbox(user)
+    if mine and not await db.messages.count_documents({"_id": mid, **mine}):
+        raise HTTPException(404, "Message not found")
+    return msg
+
+
 def _message_filter(user: dict, q: str | None, status: str | None, mine: bool, channel: str | None) -> dict:
     """The inbox list's filter (category aside), shared with /stats so a category count is what its chip opens."""
     f = {**scope_filter(user), **search(q, "subject", "from_email", "from_name", "summary")}
@@ -51,7 +75,7 @@ def _message_filter(user: dict, q: str | None, status: str | None, mine: bool, c
 async def list_messages(user: dict = Depends(require("comms")), q: str | None = None, category: str | None = None,
                         status: str | None = None, mine: bool = False, channel: str | None = None,
                         limit: int = Query(100, ge=1, le=500), skip: int = Query(0, ge=0)):
-    f = _message_filter(user, q, status, mine, channel)
+    f = _and(_message_filter(user, q, status, mine, channel), await _my_inbox(user))
     if category:
         f["category"] = category
     total = await db.messages.count_documents(f)
@@ -64,8 +88,10 @@ async def stats(user: dict = Depends(require("comms")), mine: bool = False, q: s
                 status: str | None = None, channel: str | None = None, listed: bool = False):
     """`listed=true` (the Inbox chips) counts each category with the list's own filters (mine, status, search), so the
     number on a chip is what it opens (SALES-18). Without it: open messages company-wide, as before."""
-    f = scope_filter(user)
-    match = _message_filter(user, q, status, mine, channel) if listed else {**f, "status": {"$nin": ["closed", "spam"]}}
+    inbox_mine = await _my_inbox(user)
+    f = _and(scope_filter(user), inbox_mine)
+    match = _and(_message_filter(user, q, status, mine, channel), inbox_mine) if listed \
+        else _and({**scope_filter(user), "status": {"$nin": ["closed", "spam"]}}, inbox_mine)
     by_cat = {r["_id"]: r["n"] async for r in db.messages.aggregate([
         {"$match": match}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}])}
     by_status = {r["_id"]: r["n"] async for r in db.messages.aggregate([
@@ -76,7 +102,7 @@ async def stats(user: dict = Depends(require("comms")), mine: bool = False, q: s
 
 @router.get("/messages/{mid}")
 async def get_message(mid: str, user: dict = Depends(require("comms"))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     d = out(msg)
     if msg.get("task_id"):
         d["task"] = out(await db.tasks.find_one({"_id": msg["task_id"]}))
@@ -102,7 +128,7 @@ class ReassignIn(BaseModel):
 async def assignees(mid: str, user: dict = Depends(require("comms", "edit")), q: str | None = Query(None, max_length=60)):
     """P24 (FLOW-17): the people this message can be handed to: active staff of its company who work the inbox."""
     import re
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     f: dict = {"kind": {"$ne": "customer"}, "active": True}
     if msg.get("company_id"):
         f["company_ids"] = {"$in": [msg["company_id"], "*"]}
@@ -119,7 +145,7 @@ async def assignees(mid: str, user: dict = Depends(require("comms", "edit")), q:
 
 @router.post("/messages/{mid}/reassign")
 async def reassign(mid: str, body: ReassignIn, user: dict = Depends(require("comms", "edit"))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     person = await db.users.find_one({"_id": body.user_id, "active": True})
     if not person:
         raise HTTPException(404, "User not found")
@@ -151,7 +177,7 @@ class RecategorizeIn(BaseModel):
 @router.post("/messages/{mid}/recategorize")
 async def recategorize(mid: str, body: RecategorizeIn, user: dict = Depends(require("comms", "edit"))):
     """A person corrects the AI's category; the message is re-routed and that category's automation runs."""
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     if body.category not in CATEGORIES:
         raise HTTPException(400, f"Category must be one of {', '.join(CATEGORIES)}")
     await db.messages.update_one({"_id": mid}, {"$set": {"category": body.category, "updated_at": now(),
@@ -177,7 +203,7 @@ class LinkCustomerIn(BaseModel):
 @router.post("/messages/{mid}/link-customer")
 async def link_customer(mid: str, body: LinkCustomerIn, user: dict = Depends(require("comms", "edit"))):
     """OPS-14: an RFQ from an unknown sender can be matched to a customer, or turned into a new prospect, so it can be quoted."""
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     if not await can(user, "sales", "create"):
         raise HTTPException(403, "You don't have create access to sales")
     if (msg.get("sender") or {}).get("type") != "unknown":
@@ -215,7 +241,7 @@ async def link_customer(mid: str, body: LinkCustomerIn, user: dict = Depends(req
 
 @router.post("/messages/{mid}/draft-quote")
 async def draft_quote(mid: str, user: dict = Depends(require("comms", "edit"))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     if not await can(user, "sales", "create"):
         raise HTTPException(403, "You don't have create access to sales")
     return await rfq.draft_from_message(msg)
@@ -223,13 +249,13 @@ async def draft_quote(mid: str, user: dict = Depends(require("comms", "edit"))):
 
 @router.post("/messages/{mid}/track-supplier")
 async def track_supplier(mid: str, user: dict = Depends(require("comms", "edit"))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     return await suppliers.track(msg)
 
 
 @router.post("/messages/{mid}/draft-reply")
 async def draft_reply(mid: str, user: dict = Depends(require("comms", "edit")), _q: dict = Depends(quota.limit("model_ask", 60, model=True))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     if msg.get("category") in replies.NO_REPLY:
         raise HTTPException(400, "No reply is drafted for this category")
     if (msg.get("draft_reply") or {}).get("status") == "sent":
@@ -244,7 +270,7 @@ class ReplyIn(BaseModel):
 @router.put("/messages/{mid}/reply")
 async def edit_reply(mid: str, body: ReplyIn, user: dict = Depends(require("comms", "edit"))):
     """A person writes or edits the reply; it is theirs now, so it is ready to send."""
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     dr = msg.get("draft_reply") or {}
     if dr.get("status") == "sent":
         raise HTTPException(409, "A reply was already sent")
@@ -258,7 +284,7 @@ async def edit_reply(mid: str, body: ReplyIn, user: dict = Depends(require("comm
 
 @router.post("/messages/{mid}/reply/send")
 async def send_reply(mid: str, user: dict = Depends(require("comms", "edit"))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     dr = msg.get("draft_reply") or {}
     if dr.get("status") == "sent":
         raise HTTPException(409, "A reply was already sent")
@@ -289,7 +315,7 @@ async def send_reply(mid: str, user: dict = Depends(require("comms", "edit"))):
 
 @router.post("/messages/{mid}/close")
 async def close_message(mid: str, user: dict = Depends(require("comms", "edit"))):
-    msg = await get_scoped("messages", mid, user, "Message")
+    msg = await _message(mid, user)
     await db.messages.update_one({"_id": mid}, {"$set": {"status": "closed", "closed_by": actor(user), "updated_at": now()}})
     if msg.get("task_id"):
         await db.tasks.update_one({"_id": msg["task_id"], "status": "open"},
