@@ -8,8 +8,8 @@ _cache: dict[str, dict] = {}
 
 
 def h(who: str) -> dict:
-    if who not in _cache:
-        _cache[who] = headers_for(f"{who}@jbelite.demo")
+    # headers_for reuses a working sign-in and signs in again when one was ended, so no stale copy is kept here
+    _cache[who] = headers_for(f"{who}@jbelite.demo")
     return _cache[who]
 
 

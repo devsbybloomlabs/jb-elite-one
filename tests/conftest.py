@@ -22,10 +22,22 @@ def login(email: str, password: str = PASSWORD) -> dict:
 _PASSWORDS: dict[str, str] = {}  # Authorization header -> password, so reauth() can confirm it's them (P22)
 
 
+_SIGNED_IN: dict[tuple[str, str], dict] = {}
+
+
 def headers_for(email: str, password: str = PASSWORD) -> dict:
+    """Signed-in headers for a person, reusing their earlier sign-in while it still works.
+    P25 keeps at most 20 sessions per person (oldest by last_seen go first, and last_seen only moves every 5 minutes),
+    so a fast suite that signed in afresh on every call evicted sign-ins other test files had cached. Tests that need a
+    session of their own to end (logout, end-all) call login() directly."""
+    key = (email, password)
+    hd = _SIGNED_IN.get(key)
+    if hd and requests.get(f"{BASE}/auth/me", headers=hd, timeout=10).status_code == 200:
+        return dict(hd)
     hd = {"Authorization": f"Bearer {login(email, password)['access_token']}"}
     _PASSWORDS[hd["Authorization"]] = password
-    return hd
+    _SIGNED_IN[key] = hd
+    return dict(hd)
 
 
 def reauth(headers: dict, purpose: str = "clock") -> dict:
