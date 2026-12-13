@@ -35,7 +35,10 @@ async def runtime_config(user: dict = Depends(current_user)):
 
 @router.get("/companies")
 async def companies(user: dict = Depends(current_user)):
-    return {"items": [out(c) async for c in db.companies.find().sort("_id")]}
+    # only the businesses this person works in (P24, SEC-B-23); CEO and group roles have "*"
+    mine = [c for c in (user.get("company_ids") or []) if c != "*"]
+    f = {} if "*" in (user.get("company_ids") or []) else {"_id": {"$in": mine}}
+    return {"items": [out(c) async for c in db.companies.find(f).sort("_id")]}
 
 
 @router.get("/departments")

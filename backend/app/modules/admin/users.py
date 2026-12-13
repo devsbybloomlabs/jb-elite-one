@@ -1,5 +1,6 @@
 """Super admin: users and roles (PLT-03)."""
 
+import re
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -43,7 +44,8 @@ async def list_users(user: dict = Depends(require("admin", "view")), q: str | No
                      active: bool | None = None):
     f: dict = {"kind": {"$ne": "customer"}}  # customer portal users are managed per customer, not here
     if q:
-        f["$or"] = [{"email": {"$regex": q, "$options": "i"}}, {"name": {"$regex": q, "$options": "i"}}]
+        rx = re.escape(q.strip()[:100])
+        f["$or"] = [{"email": {"$regex": rx, "$options": "i"}}, {"name": {"$regex": rx, "$options": "i"}}]
     if role:
         f["role_ids"] = role
     if active is not None:

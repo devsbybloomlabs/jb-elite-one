@@ -1,6 +1,7 @@
 """/api/support: Teams webhook (TMS-02), the support inbox (TMS-10), takeover (TMS-09), response times (TMS-11),
 client verification (TMS-03) and the approved knowledge the agent may use (TMS-04)."""
 
+import hmac
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -52,8 +53,16 @@ async def webhook(request: Request, validationToken: str | None = None):
     from app.core.startup_checks import DEV_TEAMS_CLIENT_STATE, dev_webhook_secrets_allowed, weak_webhook_secret
     expected = client_state()
     trusted = dev_webhook_secrets_allowed() or not weak_webhook_secret(expected, DEV_TEAMS_CLIENT_STATE)
-    for n in body.get("value", []):
-        if not trusted or n.get("clientState") != expected:  # PLT-08: never trust the public dev default
+    items = body.get("value") if isinstance(body, dict) else None
+    if not isinstance(items, list):
+        raise HTTPException(400, "Invalid body")
+    for n in items:
+        if not isinstance(n, dict):
+            rejected += 1
+            continue
+        given = n.get("clientState")
+        # PLT-08: never trust the public dev default; compared in constant time (P24, SEC-B-22)
+        if not trusted or not isinstance(given, str) or not hmac.compare_digest(given.encode(), (expected or "").encode()):
             rejected += 1
             continue
         m = RESOURCE_RX.search(n.get("resource", ""))

@@ -91,6 +91,22 @@ def problems(*, jwt_secret: str | None, demo_login: bool, env: dict | None = Non
     if weak_webhook_secret(env.get("BLOOM_WEBHOOK_SECRET"), DEV_BLOOM_SECRET):
         out.append(f"BLOOM_WEBHOOK_SECRET must be set ({MIN_WEBHOOK_SECRET_LEN}+ characters, not the public default) "
                    "in every BLOOM_MODE")
+    # P24 (SEC-B-19): a wildcard lets any site call the API from a signed-in browser and makes passkeys trust any origin
+    origins = [o.strip() for o in (env.get("CORS_ORIGINS") or "*").split(",") if o.strip()]
+    if not origins or "*" in origins:
+        out.append("CORS_ORIGINS must list the app and website origins, not *")
+    return out
+
+
+def hosted_warnings(env: dict | None = None) -> list[str]:
+    """Settings a hosted server should have; logged at start, not blocking (P24)."""
+    env = _Env(env)
+    out = []
+    if not (env.get("FIELD_ENCRYPTION_KEY") or "").strip():
+        out.append("FIELD_ENCRYPTION_KEY is unset: MFA secrets and saved integration keys are encrypted with a key derived "
+                   "from JWT_SECRET, so a leaked JWT secret also opens them")
+    if (env.get("MFA_ENFORCE") or "false").lower() != "true":
+        out.append("MFA_ENFORCE is off: roles marked as needing two-step sign-in can still sign in without it")
     return out
 
 
@@ -102,6 +118,9 @@ def dev_webhook_secrets_allowed() -> bool:
 def enforce():
     for w in webhook_warnings():
         log.warning("INSECURE (dev only): %s", w)
+    if not config.DEMO_LOGIN or app_env() in HOSTED_ENVS:
+        for w in hosted_warnings():
+            log.warning("INSECURE: %s", w)
     found = problems(jwt_secret=config.JWT_SECRET, demo_login=config.DEMO_LOGIN)
     if found:
         for p in found:

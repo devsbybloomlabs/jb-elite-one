@@ -119,7 +119,7 @@ def test_plt08_mkt04_startup_refuses_dev_webhook_secrets_in_every_mode():
         assert problems(jwt_secret=strong, demo_login=False, env=env), env
         assert not problems(jwt_secret=strong, demo_login=True, env=env), "local dev and demos still start"
         assert webhook_warnings(env), "dev secrets are warned about in every mode"
-    good = {"BLOOM_WEBHOOK_SECRET": "z" * 32, "TEAMS_CLIENT_STATE": "y" * 32}
+    good = {"BLOOM_WEBHOOK_SECRET": "z" * 32, "TEAMS_CLIENT_STATE": "y" * 32, "CORS_ORIGINS": "https://app.example.com"}
     assert not problems(jwt_secret=strong, demo_login=False, env=good) and not webhook_warnings(good)
 
 

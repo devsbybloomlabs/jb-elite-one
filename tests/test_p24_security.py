@@ -2,7 +2,7 @@
 from app.core.startup_checks import problems, seed_password_problem
 
 STRONG = "x" * 48
-HOOKS = {"TEAMS_CLIENT_STATE": "y" * 32, "BLOOM_WEBHOOK_SECRET": "z" * 32}
+HOOKS = {"TEAMS_CLIENT_STATE": "y" * 32, "BLOOM_WEBHOOK_SECRET": "z" * 32, "CORS_ORIGINS": "https://app.example.com"}
 
 
 def test_sec_b1_seed_password_must_be_set_and_not_default_outside_demo():
@@ -165,3 +165,32 @@ def test_sec_b9_web_push_only_to_browser_push_services():
     for bad in ("https://internal-admin.local/x", "https://169.254.169.254/latest", "https://fcm.googleapis.com:8443/x",
                 "http://fcm.googleapis.com/x", "https://evilgoogleapis.com/x"):
         assert not push_endpoint_ok(bad), bad
+
+
+def test_sec_b19_hosted_start_refuses_wildcard_cors_and_warns_about_mfa_and_key():
+    from app.core.startup_checks import hosted_warnings
+    assert any("CORS_ORIGINS" in p for p in problems(jwt_secret=STRONG, demo_login=False, env={**HOOKS, "CORS_ORIGINS": "*"}))
+    assert not problems(jwt_secret=STRONG, demo_login=False, env=HOOKS)
+    w = hosted_warnings({})
+    assert any("FIELD_ENCRYPTION_KEY" in x for x in w) and any("MFA_ENFORCE" in x for x in w)
+    assert not hosted_warnings({"FIELD_ENCRYPTION_KEY": "k", "MFA_ENFORCE": "true"})
+
+
+def test_sec_b17_admin_search_escapes_regex():
+    r = requests.get(f"{BASE}/admin/users", headers=headers_for("admin@jbelite.demo"), params={"q": "(a+)+$"})
+    assert r.status_code == 200
+    r = requests.get(f"{BASE}/admin/audit", headers=headers_for("admin@jbelite.demo"), params={"action": "auth.["})
+    assert r.status_code == 200
+
+
+def test_sec_b23_companies_list_is_scoped():
+    ids = {c["id"] for c in requests.get(f"{BASE}/meta/companies", headers=headers_for("rep.th@jbelite.demo")).json()["items"]}
+    assert ids == {"JBE-TH"}
+    assert len(requests.get(f"{BASE}/meta/companies", headers=headers_for("ceo@jbelite.demo")).json()["items"]) > 1
+
+
+def test_sec_b22_teams_webhook_rejects_malformed_bodies():
+    assert requests.post(f"{BASE}/support/teams/webhook", json=["x"]).status_code == 400
+    assert requests.post(f"{BASE}/support/teams/webhook", json={"value": "x"}).status_code == 400
+    r = requests.post(f"{BASE}/support/teams/webhook", json={"value": [1, {"clientState": 5}]})
+    assert r.status_code in (200, 202)

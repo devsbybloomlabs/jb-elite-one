@@ -1,5 +1,6 @@
 """Super admin API (PLT-03): JB Elite manages users, roles, rules and settings itself."""
 
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -42,7 +43,7 @@ async def list_audit(
         if value:
             q[field] = value
     if action:
-        q["action"] = {"$regex": f"^{action}"}
+        q["action"] = {"$regex": f"^{re.escape(action)}"}
     else:
         q["action"] = {"$ne": "auth.demo_login"}  # one-click demo sign-ins bury real changes; ask for them by name
     if since or until:
