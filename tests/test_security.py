@@ -43,6 +43,9 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/microsoft/exchange"): "P26D trades a single-use two-minute code for the normal sign-in (MFA, lockout apply)",
     ("POST", "/api/auth/microsoft/teams"): "P26D Teams SSO token checked against the tenant keys; the person must be linked",
     ("POST", "/api/m365/teams/bot/messages"): "P26D Bot Framework; signed JWT verified in graph mode, unsigned only on a DEMO_LOGIN mock server",
+    ("POST", "/api/mcp"): "P26C MCP server; checks a hashed personal access token itself (401 without one), then runs as its owner",
+    ("GET", "/api/mcp"): "P26C answers 405 (no server-to-client stream); nothing served",
+    ("POST", "/api/connect/webhook"): "P26B Bloom Connect; v1 HMAC-SHA256 signature over timestamp and body, 5-minute window",
 }
 
 
