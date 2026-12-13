@@ -5,7 +5,7 @@
  * customer, priority, requirements and the photo rule.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, FileText, Paperclip, Trash2 } from "lucide-react";
+import { Check, FileText, RotateCcw, Paperclip, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, getMediaToken, API } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
@@ -110,6 +110,11 @@ export default function TaskSheet({ id, onClose, onChanged }) {
       : api.post(`/comms/tasks/${id}/remarks`, { remarks: remarks.trim() })), "Update saved");
     if (r) { setRemarks(""); await load(); onChanged(); }
   };
+  const closed = t?.status === "done" || t?.status === "abandoned";
+  const reopen = async () => {
+    const r = await run("reopen", () => api.post(`/comms/tasks/${id}/reopen`, {}), "Task reopened. It is Not started again.");
+    if (r) { await load(); onChanged(); }
+  };
   const complete = async () => {
     const r = await run("done", () => api.post(`/comms/tasks/${id}/done`, { remarks: remarks.trim() || null }), "Task completed");
     if (r) { onChanged(); onClose(); }
@@ -120,7 +125,11 @@ export default function TaskSheet({ id, onClose, onChanged }) {
     {confirmUi}
     <AdaptiveSheet open onOpenChange={(o) => !o && onClose()} title={t?.title || "Task"}
       description={err || (t ? `${STATUS_WORDS[t.status] || t.status_label} · owner ${t.assigned_to?.name || "-"}` : "Loading")}
-      footer={can && (
+      footer={t?.can_reopen && closed ? (
+        <Button type="button" variant="ghost" onClick={reopen} busy={busy === "reopen"} className="h-12 w-full text-[16px]" data-testid="task-reopen">
+          <RotateCcw size={17} aria-hidden /> Reopen task
+        </Button>
+      ) : can && (
         <div className="flex flex-col gap-2">
           <Button type="button" onClick={complete} busy={busy === "done"} disabled={miss.length > 0} className="h-12 w-full text-[16px]" data-testid="task-complete">
             <Check size={17} aria-hidden /> Mark completed

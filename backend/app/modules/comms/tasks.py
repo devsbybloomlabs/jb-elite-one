@@ -332,9 +332,11 @@ async def get_task(tid: str, user: dict = Depends(require("comms"))):
         c = await db.customers.find_one({"code": task["customer_code"]}, {"name": 1})
         d["customer_name"] = (c or {}).get("name")
     d["status_label"] = LABELS.get(task.get("status"), task.get("status"))
-    d["can_edit"] = task.get("status") in ACTIVE and await can(user, "comms", "edit") and (
+    mine = await can(user, "comms", "edit") and (
         user["_id"] in ((task.get("assigned_to") or {}).get("id"), (task.get("created_by") or {}).get("id"))
         or await can(user, "comms", "approve"))
+    d["can_edit"] = task.get("status") in ACTIVE and mine
+    d["can_reopen"] = task.get("status") in ("done", "abandoned") and mine  # P28 FLOW4-19: the Reopen button
     return d
 
 
