@@ -14,6 +14,7 @@ import { Pin, PinOff, Sparkles, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
+import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import { FigureRow, NeedsYou, SummaryCard, TodayList } from "@/components/today";
 import PageLoad from "@/components/ui/motion/PageLoad";
@@ -42,6 +43,7 @@ export default function Studio() {
   const [sp, setSp] = useSearchParams();
   const { data: sugg, error: suggErr } = useApi("/today/studio/suggestions");
   const { data: views, reload } = useApi("/today/studio/views");
+  const { reload: reloadAuth } = useAuth();
   const [prompt, setPrompt] = useState("");
   const [picked, setPicked] = useState([]);  // section keys, in order
   const [title, setTitle] = useState("");
@@ -98,7 +100,10 @@ export default function Studio() {
     } catch (e) { toast.error(errorText(e)); }
   };
   const patch = async (v, body, msg) => {
-    try { await api.patch(`/today/studio/views/${v.id}`, body); toast.success(msg); reload(); } catch (e) { toast.error(errorText(e)); }
+    try {
+      await api.patch(`/today/studio/views/${v.id}`, body); toast.success(msg); reload();
+      if ("first" in body) reloadAuth();  // where sign-in lands follows the first-screen choice
+    } catch (e) { toast.error(errorText(e)); }
   };
   const [confirmUi, ask] = useConfirm();
   const remove = (v) => ask({ title: `Delete ${v.name}?`, text: v.first ? "Your role's screen comes back as your first screen." : undefined, action: "Delete", hold: true }, async () => {

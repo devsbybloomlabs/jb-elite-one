@@ -115,7 +115,7 @@ function FlagsEditor({ value, onChange, modules }) {
   );
 }
 
-const SALES_ROLES = ["sales_rep", "sales_manager", "field_rep"];
+const SALES_ROLES = ["sales_rep", "sales_manager"];
 const toPeso = (minor) => (minor == null ? "" : String(Math.round(minor) / 100));
 const toMinor = (peso) => Math.round(Number(String(peso).replace(/,/g, "")) * 100);
 

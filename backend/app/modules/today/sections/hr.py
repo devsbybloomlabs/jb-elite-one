@@ -268,7 +268,7 @@ async def hr_ending_list(user: dict, day: date):
 FIGURES = ["hr_headcount", "hr_in_today", "hr_flagged_clockins", "hr_requests_waiting"]
 LISTS = ["hr_requests_list", "hr_flagged_list", "hr_payroll_list", "hr_ending_list"]
 
-register_screen(("hr_officer", "hr_manager"), {
+register_screen(("hr_officer",), {
     "title": "People today",
     "figures": FIGURES,
     "needs": ["approvals_waiting", "hr_face_checks", "hr_payroll_held", "overdue_tasks"],

@@ -13,27 +13,30 @@
 export const ROLE_FIRST = [
   ["ceo", "dashboard"], ["super_admin", "dashboard"],
   ["finance_manager", "finance"], ["accountant", "finance"],
-  ["hr_officer", "hr"], ["hr_manager", "hr"],
+  ["hr_officer", "hr"],
   ["purchasing_manager", "purchasing"], ["purchasing_officer", "purchasing"],
   ["logistics_manager", "logistics"], ["logistics_officer", "logistics"],
   ["service_manager", "service"], ["service_engineer", "service"],
-  ["sales_manager", "sales"], ["sales_rep", "field"], ["field_rep", "field"],
+  ["sales_manager", "sales"], ["sales_rep", "field"],
 ];
 // No role match: the first working module the person can open. Sign-off and The Desk come last because nearly
 // everyone can open them, so they would otherwise hide the module the person actually works in.
 export const FIRST_PICKS = ["sales", "field", "dashboard", "finance", "hr", "purchasing", "logistics", "service", "inventory", "approvals", "comms"];
 
-// [role, {path, module}]: where the person lands. A role not listed falls through to HOME.
+// [role, {path, module}]: where the person lands. A role not listed falls through to HOME. Listed in the same order
+// as the server's screen priorities (today/registry: CEO 0, department heads 10, HR 20, staff 50), so a person with
+// two roles lands where /api/today would show them.
 export const LANDING = [
+  ["ceo", { path: "/dashboard", module: "dashboard" }],  // P24 (FLOW-1): the CEO opens on Command Deck
   // P21 B: department heads land on "Your department today"; their phone tab stays their module (ROLE_FIRST)
   ["sales_manager", { path: "/today", module: "sales" }],
   ["service_manager", { path: "/today", module: "service" }],
   ["purchasing_manager", { path: "/today", module: "purchasing" }],
   ["logistics_manager", { path: "/today", module: "logistics" }],
   ["finance_manager", { path: "/today", module: "finance" }],
-  ["sales_rep", { path: "/today" }], ["field_rep", { path: "/today" }],  // P21 A: the rep's day
   // P21 C: HR lands on People Hub's Overview
-  ["hr_officer", { path: "/hr", module: "hr" }], ["hr_manager", { path: "/hr", module: "hr" }],
+  ["hr_officer", { path: "/hr", module: "hr" }],
+  ["sales_rep", { path: "/today" }],  // P21 A: the rep's day
 ];
 export const HOME = "/home";
 
@@ -45,8 +48,9 @@ export function primaryModule(modules, roles, can) {
   return FIRST_PICKS.find((k) => keys.has(k) && can(k)) || (modules || []).find((m) => m.key !== "ai" && m.key !== "admin")?.key;
 }
 
-/** Where this person lands after sign-in (the index route). */
-export function landingPath(roles, can) {
+/** Where this person lands after sign-in (the index route). A saved Lead studio first screen wins (it shows on /today). */
+export function landingPath(roles, can, firstView = false) {
+  if (firstView) return "/today";
   const hit = LANDING.find(([r, l]) => (roles || []).includes(r) && (!l.module || can(l.module)));
   return hit ? hit[1].path : HOME;
 }

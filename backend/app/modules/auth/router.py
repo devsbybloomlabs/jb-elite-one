@@ -200,7 +200,10 @@ async def may_choose_background(user: dict) -> bool:
 @router.get("/me")
 async def me(user: dict = Depends(current_user_allow_setup)):
     # timezone (P21 G): the welcome greets by the company's time of day and date, not the browser's
-    return {"user": public_user(user), "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
+    # P24 (FLOW-1): a lead who chose a Lead studio view as their first screen lands on /today, where it is shown
+    first_view = bool(await db.dashboard_views.count_documents({"user_id": user["_id"], "first": True}, limit=1))
+    return {"user": {**public_user(user), "first_view": first_view},
+            "mfa_setup_required": config.MFA_ENFORCE and not user.get("mfa_enabled") and await mfa_required_for(user),
             "appearance": {"backgrounds": await may_choose_background(user)}, "timezone": config.TIMEZONE}
 
 

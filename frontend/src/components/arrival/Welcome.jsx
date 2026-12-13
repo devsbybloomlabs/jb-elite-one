@@ -81,7 +81,7 @@ export default function Welcome() {
     if (status === "error" || status === "mfa_setup") { leave(); return; }
     if (status !== "ready") return;
     started.current = true;
-    const path = w.next && w.next !== "/" ? w.next.split("?")[0] : landingPath(user?.role_ids, can);
+    const path = w.next && w.next !== "/" ? w.next.split("?")[0] : landingPath(user?.role_ids, can, user?.first_view);
     Promise.all([
       path === "/today" ? prime("/today") : null,
       loadRuntimeConfig(),

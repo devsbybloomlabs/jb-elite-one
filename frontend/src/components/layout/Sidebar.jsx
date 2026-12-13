@@ -229,7 +229,7 @@ function Flyout({ section, top, onClose, onNavigate }) {
 
 export default function Sidebar({ modules, state, mobile, onNavigate }) {
   const { user, can } = useAuth();
-  const landing = landingPath(user?.role_ids, can);  // P21: roles with their own first screen get a Today entry
+  const landing = landingPath(user?.role_ids, can, user?.first_view);  // P21: roles with their own first screen get a Today entry
   const baseSections = useMemo(() => buildSections(modules), [modules]);
   const { collapsed, setCollapsed, open, toggle, activeKey, pinned } = state;
   const rail = collapsed && !mobile;

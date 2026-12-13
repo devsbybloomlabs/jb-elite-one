@@ -16,7 +16,7 @@ const LANDING_NAME = { "/home": "Home Base", "/today": "your day", "/hr": "Peopl
 
 function Notice({ title, kind, children }) {
   const { user, can } = useAuth();
-  const to = landingPath(user?.role_ids, can);
+  const to = landingPath(user?.role_ids, can, user?.first_view);
   return (
     <section aria-labelledby="route-notice" data-testid="route-notice" data-kind={kind} className="mx-auto mt-10 max-w-md rounded-[20px] bg-ink-800 p-6 text-center sm:mt-16">
       <h1 id="route-notice" className="text-[22px] font-bold leading-tight tracking-tight text-white">{title}</h1>

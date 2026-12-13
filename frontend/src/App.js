@@ -95,7 +95,7 @@ function MeMoved() {
 // P21: each role lands on its own first screen (lib/landing.js); everyone else on Home.
 function Home() {
   const { user, can } = useAuth();
-  return <Navigate to={landingPath(user?.role_ids, can)} replace />;
+  return <Navigate to={landingPath(user?.role_ids, can, user?.first_view)} replace />;
 }
 
 // A module opens only when the role may view it and its feature flag is on (/meta/nav lists exactly those).

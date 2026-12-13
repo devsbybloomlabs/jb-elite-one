@@ -112,7 +112,7 @@ function TodayPreview() {
 
 export function ChapterDay() {
   const { user, can } = useAuth();
-  const path = landingPath(user?.role_ids, can);
+  const path = landingPath(user?.role_ids, can, user?.first_view);
   const l = LANDINGS[path] || LANDINGS["/home"];
   const Icon = l.icon;
   return (

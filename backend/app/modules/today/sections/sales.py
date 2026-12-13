@@ -129,7 +129,7 @@ async def tasks_due(user: dict, day: date):
          help="Your PO value this month against your sales target", keywords=("target", "kpi", "attainment", "quota"))
 async def my_month(user: dict, day: date):
     from app.modules.kpi import metrics as m
-    if "sales_rep" not in (user.get("role_ids") or []) and "field_rep" not in (user.get("role_ids") or []):
+    if "sales_rep" not in (user.get("role_ids") or []):
         return None
     start = day.replace(day=1)
     end = (start + timedelta(days=32)).replace(day=1)
@@ -162,4 +162,4 @@ REP_SCREEN = {
                   shortcut("find_customer", "Find a customer", "sales", do="search", q="customer ")],
 }
 
-register_screen(("sales_rep", "field_rep"), REP_SCREEN, priority=50)
+register_screen(("sales_rep",), REP_SCREEN, priority=50)
