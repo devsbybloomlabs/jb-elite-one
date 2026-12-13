@@ -89,8 +89,17 @@ IDs: SEC-B (backend security), SEC-C (client security), FLOW (user flows), UX (U
 - [x] UX-4, UX-5 hex accent checkboxes, `bg-white` surfaces
 - [x] UX-11 unlabelled inputs (UX-12 file inputs already sit inside labelled labels)
 - [x] UX-15 unused `openMyDay`/`openAccount` aliases
-- Later, larger refactors: UX-14 CeoView rename, UX-16 Composer/PhoneComposer duplication, UX-20 portal ui duplicates,
-  UX-21 to UX-24 duplicate Avatar/Empty/status maps, UX-25 Moved alias sunset
+- [x] UX-14 `CeoView.jsx` renamed `deckParts.jsx` (it only holds shared Command Deck pieces)
+- [x] UX-24 Service Bay `Stat` tiles show their glossary tip; "(s)" plurals replaced with `plural()`
+- UX-21 reviewed: the feed avatar's neutral initials circle is a deliberate look beside the blue identity avatar; both
+  already share `initialsOf` and the photo map. No change.
+- UX-22 reviewed: `kpi/common.Loading` also shows the error and MyWork's `Empty` carries an action; kept.
+- UX-20 reviewed: the portal keeps its own shell and primitives by design (separate app for customers); its date format
+  gives the same output as the staff one. No change.
+- Deferred, needs a visual pass with Angelo first (memory: iterate visuals before lock-in): UX-16 shared composer state
+  and template fields for Composer and PhoneComposer; UX-23 one central status-to-tone table (changes colours on ~12
+  pages).
+- UX-25: the `<Moved>` aliases stay until 90 days after go-live (about 2027-03-21), then they go in one change.
 
 ## Not fixed here (environment, noted for the next pass)
 
