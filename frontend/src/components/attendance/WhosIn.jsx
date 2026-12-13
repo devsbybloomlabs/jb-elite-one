@@ -10,9 +10,10 @@ import { Avatar } from "@/components/feed/StoryCard";
 import PlaceButton from "@/components/PlaceButton";
 import InfoTip from "@/components/ui/InfoTip";
 import AvatarStack from "@/components/ui/motion/AvatarStack";
+import { fmtTime } from "@/lib/format";
 
 const SHOWN = 8;
-const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+const hhmm = fmtTime;
 
 export default function WhosIn({ department, refreshKey }) {
   const { data, reload } = useApi("/activity/presence", { department, refreshKey });

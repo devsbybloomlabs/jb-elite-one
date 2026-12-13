@@ -24,8 +24,9 @@ import { useQuickActions } from "@/pages/home/QuickActions";
 import { usePhone } from "@/components/feed/phone";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useLive } from "@/lib/live";
+import { fmtTime } from "@/lib/format";
 
-const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+const hhmm = fmtTime;
 const dayName = (iso) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00`));
 
 function greeting() {

@@ -12,6 +12,7 @@ import { offlineNote } from "@/lib/offline";
 import { CompanySelect, Figure, Figures, thisMonth, timeOf, todayIso } from "./common";
 import { NotFound } from "@/components/layout/RouteNotice";
 import { fmtDay } from "../dayText";
+import { fmtTime } from "@/lib/format";
 
 const CHECK = {
   match: ["green", "Photo matched"], accepted: ["green", "Photo accepted"], unsure: ["amber", "Photo unsure"],
@@ -56,7 +57,7 @@ export const FLAG = {
   approximate_only: ["Approximate location", "Only an approximate location was shared"],
   no_photo: ["No photo", "Sent without a photo"],
 };
-const hhmm = (t) => (t ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(t)) : "");
+const hhmm = fmtTime;
 
 /** Flags on a day's clock-in and clock-out, plus clock events held for HR (sent offline but not applied). */
 export function ClockFlags({ rec, forHr = false }) {

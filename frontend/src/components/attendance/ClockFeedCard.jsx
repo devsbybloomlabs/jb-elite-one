@@ -10,8 +10,9 @@ import { fmtMinutes, useClock, useClockPromptRef } from "@/lib/clock";
 import { StateTick } from "@/components/ui";
 import SlideCommit from "@/components/ui/motion/SlideCommit";
 import { useOfficeFence } from "@/pages/home/DayCards";
+import { fmtTime } from "@/lib/format";
 
-const hhmm = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+const hhmm = fmtTime;
 
 export default function ClockFeedCard({ className = "" }) {
   const { state, busy, done, begin, minutesIn } = useClock();

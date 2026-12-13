@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, getToken, refreshMediaToken, setToken } from "@/lib/api";
 import { adoptFeedback } from "@/lib/haptics";
 import { adoptEffectsPrefs } from "@/lib/effects";
+import { setTimeZone } from "@/lib/format";
 import { forgetUser } from "@/lib/offline";
 
 const AuthCtx = createContext(null);
@@ -14,6 +15,7 @@ export function AuthProvider({ children }) {
     try {
       const me = (await api.get("/auth/me")).data;
       if (me.mfa_setup_required) return setState({ status: "mfa_setup", user: me.user, modules: [], permissions: {} });
+      setTimeZone(me.timezone);  // P24: times on every screen in the company's zone
       adoptFeedback(me.user?.prefs?.feedback);  // P18A: sounds and haptics follow the person across devices
       // P21 H1: Motion and effects, Menu and Background follow the person too (background only where the rule offers it)
       adoptEffectsPrefs(me.user?.prefs, { backgrounds: !!me.appearance?.backgrounds });

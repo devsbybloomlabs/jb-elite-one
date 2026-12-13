@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCheck, FileText, Globe, Lock, MessageCircle, PartyPopper, ThumbsUp, Users } from "lucide-react";
 import { api, activityFileUrl, errorText } from "@/lib/api";
-import { fmtDateTime, timeAgo } from "@/lib/format";
+import { fmtDateTime, timeAgo, fmtDayShort, fmtTime } from "@/lib/format";
 import PlaceButton, { PlacePreview } from "@/components/PlaceButton";
 import { STATE_LABEL, usePresenceOf } from "@/lib/presence";
 import { useAuth } from "@/lib/auth";
@@ -260,9 +260,9 @@ const VIA_NAME = { ios: "iOS", android: "Android", web: "Web" };
 /** "Today, 6:50 PM", "Dec 9, 6:50 PM", or with the year when it is not this year. */
 export function whenShort(iso) {
   const d = new Date(iso), now = new Date();
-  const t = new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(d);
+  const t = fmtTime(iso);
   if (d.toDateString() === now.toDateString()) return `Today, ${t}`;
-  const day = new Intl.DateTimeFormat("en-PH", d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }).format(d);
+  const day = fmtDayShort(iso, d.getFullYear() !== now.getFullYear());
   return `${day}, ${t}`;
 }
 

@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth";
 import ClockDialog from "@/components/attendance/ClockDialog";
 import DayGate from "@/components/attendance/DayGate";
 import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
+import { fmtTime } from "@/lib/format";
 
 /** "Confirm it's you" before a clock: a step-up token, "" (offline, go on) or null (cancelled). */
 export function askClockStepUp(action, state) {
@@ -144,7 +145,7 @@ export function ClockProvider({ children }) {
         // SOP: "verify that the clock-in was successfully recorded": say the time and the place that were saved
         const place = r.data?.clock_geo?.place;
         const at = r.data?.[action === "in" ? "time_in" : "time_out"];
-        const when = at ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(at)) : "";
+        const when = fmtTime(at);
         toast.success(`${action === "in" ? "Clocked in" : "Clocked out"}${when ? ` at ${when}` : ""}`, { description: g.lat == null ? "No location was saved." : place || undefined });
       }
       await changed();

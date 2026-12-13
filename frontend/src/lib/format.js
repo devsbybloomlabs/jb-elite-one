@@ -19,8 +19,19 @@ export const fmtCompact = (minor, currency) => {
   return `${currency || "PHP"} ${s}`;
 };
 
-export const fmtDateTime = (iso) =>
-  iso ? new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "";
+/* P24 (UX-17): times show in the company's time zone (TIMEZONE, from /auth/me), not the viewer's browser zone, so a
+   Manila clock-in reads 8:02 AM for a manager travelling in Bangkok too. Set once after sign-in. */
+let ZONE;
+export const setTimeZone = (tz) => { ZONE = tz || undefined; };
+const zoned = (opts) => { try { return new Intl.DateTimeFormat("en-PH", { ...opts, timeZone: ZONE }); } catch { return new Intl.DateTimeFormat("en-PH", opts); } };
+
+export const fmtDateTime = (iso) => (iso ? zoned({ dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "");
+
+/** A timestamp's time of day, "8:02 AM", in the company's zone. */
+export const fmtTime = (iso) => (iso ? zoned({ hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+
+/** A timestamp's day, "Dec 13" (or "Dec 13, 2025" in another year), in the company's zone. */
+export const fmtDayShort = (iso, withYear) => (iso ? zoned(withYear ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" }).format(new Date(iso)) : "");
 
 /** A date-only value ("2026-02-10") or timestamp as "Feb 10, 2026". Date-only strings are read as calendar days, not shifted by timezone. */
 export const fmtDate = (v) => {

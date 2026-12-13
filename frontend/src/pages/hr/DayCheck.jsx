@@ -10,8 +10,9 @@ import { attendancePhotoUrl } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
+import { fmtTime } from "@/lib/format";
 
-const time = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+const time = fmtTime;
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const OPEN_WORDS = { itinerary: "itinerary", tasks: "tasks", stories: "story", reports: "report", deals: "pipeline" };
 

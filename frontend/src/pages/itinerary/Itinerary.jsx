@@ -17,6 +17,7 @@ import { CustomerPicker, FormDialog, TextArea, useAction, useConfirm } from "@/c
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { Box } from "@/components/feed/ItineraryRows";
 import { useClock } from "@/lib/clock";
+import { fmtTime } from "@/lib/format";
 
 const KINDS = [{ value: "visit", label: "Customer visit" }, { value: "meeting", label: "Meeting" }, { value: "activity", label: "Activity" }];
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -29,7 +30,7 @@ const dayWords = (s, today) => {
 };
 const longDay = (s) => new Intl.DateTimeFormat("en-PH", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${s}T00:00:00`));
 const hhmm = (t) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(2000, 0, 1, h, m)); };
-const timeOf = (isoT) => (isoT ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(isoT)) : "");
+const timeOf = fmtTime;
 const span = (it) => (it.start ? `${hhmm(it.start)}${it.end ? ` to ${hhmm(it.end)}` : ""}` : "Any time");
 const STATUS_WORDS = { done: "Done", skipped: "Skipped", cancelled: "Cancelled" };
 

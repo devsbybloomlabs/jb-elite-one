@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "@/lib/api";
+import { fmtDateTime, fmtTime } from "@/lib/format";
 
 const DB = "jb_offline", STORE = "outbox";
 const listeners = new Set();
@@ -273,7 +274,7 @@ function deliveredAt(o, rec) {
   const at = o.received_at || rec.received_at;
   if (!at) return "";
   const d = new Date(at), today = new Date().toDateString() === d.toDateString();
-  return new Intl.DateTimeFormat("en-PH", today ? { hour: "numeric", minute: "2-digit" } : { dateStyle: "medium", timeStyle: "short" }).format(d);
+  return today ? fmtTime(at) : fmtDateTime(at);
 }
 
 export function useOnline() {

@@ -18,7 +18,7 @@ import { api, presencePhotoUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { brandName } from "@/lib/brand";
 import { fmtMinutes, useClock } from "@/lib/clock";
-import { roleLabel } from "@/lib/format";
+import { roleLabel, fmtTime } from "@/lib/format";
 import { promptInstall, reopenInstall, useInstall } from "@/lib/install";
 import { useTheme } from "@/lib/theme";
 import { useTour } from "@/lib/tour";
@@ -39,7 +39,7 @@ const THEMES = [
   { value: "system", label: "Auto", icon: Monitor },
 ];
 
-const fmtTime = (iso) => new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
 const rolesOf = (user) => (user?.role_ids || []).map(roleLabel).join(", ");
 
 const rowCls = "group flex min-h-12 lg:min-h-10 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[15px] font-medium text-white/90 transition-colors hover:bg-white/[0.06] active:scale-[0.985] active:bg-white/[0.09]";

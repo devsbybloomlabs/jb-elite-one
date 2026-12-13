@@ -18,6 +18,7 @@ import { LocationHelpBody } from "@/components/attendance/LocationHelp";
 import { sendOrQueue } from "@/lib/offline";
 import { confirmItsYou, isReauthError, stepUpHeaders } from "@/lib/stepup";
 import { cue } from "@/lib/haptics";
+import { fmtTime } from "@/lib/format";
 
 const LOW_ACCURACY_M = 150;
 
@@ -231,7 +232,7 @@ export default function ClockDialog({ open, onOpenChange, action = "in", user, p
   const label = action === "in" ? "Clock in" : "Clock out";
 
   if (saved) {
-    const when = saved.at ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(saved.at)) : "";
+    const when = fmtTime(saved.at);
     return (
       <AdaptiveSheet open={open} onOpenChange={onOpenChange} title={saved.queued ? "Saved offline" : action === "in" ? "Clocked in" : "Clocked out"}
         description={saved.queued ? `Your clock-${action} will send with this time when you are back online.` : "This is what was recorded."}

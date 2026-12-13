@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import StatusMark from "@/components/ui/motion/StatusMark";
 import { errorText } from "@/lib/api";
 import { sendOrQueue, usePending, useSentRefresh } from "@/lib/offline";
+import { fmtTime } from "@/lib/format";
 
 /** Can this row be ticked here? Tasks (with task rights) and the person's own itinerary entries; visits tick by checking in. */
 export const tickable = (it, canDone) => !it.done && (it.type === "entry" || (it.type === "task" && canDone));
@@ -19,7 +20,7 @@ export const rowMeta = (it, hhmm) => `${it.kind_label || (it.type === "visit" ? 
 export const ItineraryCtx = createContext(null);
 export const useItinerary = () => useContext(ItineraryCtx);
 
-const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "");
+const hhmm = fmtTime;
 
 /**
  * Ticking a task off (P20): goes through the outbox, so it is done on screen at once even with no connection.
