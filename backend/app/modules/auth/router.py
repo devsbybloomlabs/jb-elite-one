@@ -221,6 +221,14 @@ class OnboardingIn(BaseModel):
     skipped: bool | None = None
 
 
+class TagMarkIn(BaseModel):
+    """P27 (UI3-14): one bookmarked ziptag, kept with the account so it follows the person to a phone."""
+    model_config = {"extra": "forbid"}
+    slug: str = Field(..., min_length=1, max_length=120)
+    label: str = Field("", max_length=120)
+    type: str = Field("", max_length=20)
+
+
 class PrefsIn(BaseModel):
     theme: str | None = Field(None, pattern="^(system|light|dark)$")
     ceo_view: str | None = Field(None, pattern="^(simplified|full)$")  # P14B: the CEO dashboard's Simplified or Full view
@@ -232,6 +240,7 @@ class PrefsIn(BaseModel):
     nav: str | None = Field(None, pattern="^(normal|compact)$")  # P21 H1: the sidebar as a list or a compact branch menu
     background: str | None = Field(None, pattern="^(none|dots|fibers)$")  # P21 H1: rule appearance_backgrounds decides who
     onboarding: OnboardingIn | None = None  # P21 G: {step, done_at, skipped}; merged field by field
+    tag_bookmarks: list[TagMarkIn] | None = Field(None, max_length=20)  # P27: bookmarked ziptags, newest first
 
 
 @router.patch("/me/prefs")

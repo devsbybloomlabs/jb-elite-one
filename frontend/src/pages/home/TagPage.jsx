@@ -1,12 +1,12 @@
 /**
  * A ziptag's own page (P11, Squadzip tag page): a header with the type icon, who made the tag and when, post and comment
  * counts and a bookmark; tabs Posts and User Dash; on a Posts tab a "What's happening?" composer that starts with the tag
- * (activity tags) and a Filter feed row. Bookmarks are kept per person on this device (`lib/tagBookmarks.js`).
+ * (activity tags) and a Filter feed row. Bookmarks are saved with the account (`lib/tagBookmarks.js`), so they follow the person to any device.
  */
 import { tabClass } from "@/lib/tabs";
 import TabRow from "@/components/ui/motion/TabRow";
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Bookmark, Building2, CalendarDays, Hash, Package, User } from "lucide-react";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -16,6 +16,7 @@ import Feed from "@/components/feed/Feed";
 import Composer from "@/components/feed/Composer";
 import { Avatar } from "@/components/feed/StoryCard";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 const TYPE = { activity: "Activity", company: "Company", person: "Person", product: "Product", event: "Event", group: "Group" };
 const ICON = { activity: Hash, company: Building2, person: User, product: Package, event: CalendarDays };
@@ -33,11 +34,16 @@ export default function TagPage() {
   const marked = marks.has(slug);
   return (
     <div className="mx-auto max-w-[760px] pb-16">
-      {error && <p role="alert" className="text-red-300">{error}</p>}
+      {error && (
+        <div role="alert" className="mb-4 rounded-xl bg-red-500/10 px-3.5 py-3 text-[14px] text-red-300">
+          <p>{/404|not found/i.test(String(error)) ? "That tag doesn't exist, or you can't see it." : error}</p>
+          <Link to="/home" className="hit-44 mt-1 inline-flex items-center font-semibold underline underline-offset-2">Back to Home Base</Link>
+        </div>
+      )}
       <header className="flex items-start gap-4">
         <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-jb/15 text-jb-soft"><Icon size={26} /></span>
         <div className="min-w-0 flex-1">
-          <h1 className="break-words text-[30px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">{title || " "}</h1>
+          <h1 className="break-words text-[30px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">{title || (!error && <Skeleton className="mt-2 h-8 w-48" />)}</h1>
           {data && (
             <>
               <p className="mt-1 text-[15px] text-white/60">
