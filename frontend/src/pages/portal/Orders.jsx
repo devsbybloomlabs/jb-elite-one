@@ -5,7 +5,7 @@ import { Check, Truck } from "lucide-react";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { Alert, Input, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, usePortalApi } from "@/pages/portal/ui";
+import { BackLink, Facts, fmtDate, Header, Pager, Panel, Pill, RowList, usePortalApi, PortalNotFound } from "@/pages/portal/ui";
 
 const LIMIT = 20;
 
@@ -142,6 +142,7 @@ export default function Orders() {
     <Routes>
       <Route index element={<OrderList />} />
       <Route path=":id" element={<OrderDetail />} />
+      <Route path="*" element={<PortalNotFound />} />
     </Routes>
   );
 }

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link, Route, Routes, useParams } from "react-router-dom";
 import { Alert, Input } from "@/components/ui";
-import { usePortal, BackLink, Facts, fmtDate, Header, Panel, Pill, RowList, usePortalApi } from "@/pages/portal/ui";
+import { usePortal, BackLink, Facts, fmtDate, Header, Panel, Pill, RowList, usePortalApi, PortalNotFound } from "@/pages/portal/ui";
 
 function MachineList() {
   const [q, setQ] = useState("");
@@ -82,6 +82,7 @@ export default function Machines() {
     <Routes>
       <Route index element={<MachineList />} />
       <Route path=":serial" element={<MachineDetail />} />
+      <Route path="*" element={<PortalNotFound />} />
     </Routes>
   );
 }

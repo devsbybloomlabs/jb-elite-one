@@ -5,7 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import { getPortalToken, portalApi, setPortalToken } from "@/lib/api";
-import { PortalCtx, usePortal } from "@/pages/portal/ui";
+import { PortalCtx, PortalNotFound, usePortal } from "@/pages/portal/ui";
 import { PortalLogin, RequestAccess, SetPassword } from "@/pages/portal/AuthPages";
 
 const Orders = lazy(() => import("@/pages/portal/Orders"));
@@ -95,10 +95,23 @@ function Home() {
   return <Navigate to={first.to} replace />;
 }
 
+function Offline({ retry }) {
+  return (
+    <div className="grid min-h-[50vh] place-items-center px-4 text-center" role="alert">
+      <div>
+        <p className="font-semibold text-white">We couldn't reach the portal.</p>
+        <p className="mt-1 text-sm text-white/65">Check your connection and try again. You are still signed in.</p>
+        <button type="button" onClick={retry} className="mt-4 rounded-xl bg-jb px-4 py-2 text-sm font-semibold text-white">Try again</button>
+      </div>
+    </div>
+  );
+}
+
 function Private() {
-  const { me, status } = usePortal();
+  const { me, status, reload } = usePortal();
   const loc = useLocation();
   if (status === "loading") return <Loading />;
+  if (status === "error") return <Offline retry={reload} />;
   if (!me) return <Navigate to={`/portal/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
   return (
     <Shell>
@@ -110,7 +123,7 @@ function Private() {
           <Route path="machines/*" element={<Need section="machines"><Machines /></Need>} />
           <Route path="tickets/*" element={<Need section="tickets"><Tickets /></Need>} />
           <Route path="users" element={<Need section="users"><Users /></Need>} />
-          <Route path="*" element={<Navigate to="/portal" replace />} />
+          <Route path="*" element={<PortalNotFound />} />
         </Routes>
       </Suspense>
     </Shell>
@@ -124,13 +137,20 @@ export default function Portal() {
 
   const load = useCallback(async () => {
     if (!getPortalToken()) { setMe(null); setStatus("ready"); return; }
+    setStatus((s) => (s === "error" ? "loading" : s));
     try {
       setMe((await portalApi.get("/me")).data);
-    } catch {
-      setPortalToken(null);
-      setMe(null);
-    } finally {
       setStatus("ready");
+    } catch (e) {
+      // Only a rejected session signs the customer out; a network or server error keeps the token.
+      const code = e?.response?.status;
+      if (code === 401 || code === 403) {
+        setPortalToken(null);
+        setMe(null);
+        setStatus("ready");
+      } else {
+        setStatus("error");
+      }
     }
   }, []);
   useEffect(() => { load(); }, [load]);

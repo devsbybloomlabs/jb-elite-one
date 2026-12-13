@@ -137,3 +137,12 @@ export function TextArea({ label, id, rows = 4, ...props }) {
     </div>
   );
 }
+
+export function PortalNotFound() {
+  return (
+    <div className="rounded-2xl bg-ink-800 p-6 text-sm text-white/80" role="status" data-testid="portal-not-found">
+      <p className="font-semibold text-white">This page doesn't exist.</p>
+      <p className="mt-1 text-white/65">The link may be old. Go back to <Link to="/portal" className="text-jb-soft hover:underline">your portal</Link>.</p>
+    </div>
+  );
+}
