@@ -237,7 +237,8 @@ export default function Fields({ it, onStatus, testBusy, onTest, result, setResu
       const st = await api.get(`/admin/integrations/${it.key}`);
       onStatus(st.data);
       setResult(null);
-      toast.success("Webhook registered", { description: `Connect now sends events to ${data.url}. Press Test to check it.` });
+      if (data.mode === "mock") toast.info("Demo mode: nothing was registered in Connect", { description: data.note });  // FLOW3-12
+      else toast.success("Webhook registered", { description: `Connect now sends events to ${data.url}. Press Test to check it.` });
     } catch (e) {
       toast.error("Could not register the webhook", { description: errorText(e) });
     } finally {

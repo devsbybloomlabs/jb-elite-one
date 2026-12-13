@@ -106,6 +106,12 @@ async def register_webhook(request: Request, body: RegisterIn | None = None, use
     """Create the webhook subscription in Connect that points at our receiver, and keep its signing secret. Replaces the
     subscription made before (one subscription named JB Elite One)."""
     url = (body.url if body and body.url else None) or f"{base_url(request, 'PUBLIC_API_URL', 'APP_BASE_URL', 'PORTAL_BASE_URL')}/api/connect/webhook"
+    live = bloom_connect.mode() == "live"
+    if live:  # FLOW3-12: Connect would accept an address it can never reach and the hub would show a green "registered"
+        from app.core import netguard
+        if not await netguard.public_url(url):
+            raise HTTPException(422, "Connect can only deliver to a public https address. Set the public API address "
+                                     "(PUBLIC_API_URL or APP_BASE_URL) or pass a url that resolves to a public host.")
     cl = bloom_connect.client()
     try:
         old = get_setting("BLOOM_CONNECT_WEBHOOK_ID")
@@ -124,7 +130,8 @@ async def register_webhook(request: Request, body: RegisterIn | None = None, use
     await settings_store.save("BLOOM_CONNECT_WEBHOOK_ID", str(w["id"]), user)
     await settings_store.save("BLOOM_CONNECT_WEBHOOK_URL", url, user)
     await audit.log(user, "connect.webhook_registered", "integration", "bloom_connect_api", meta={"url": url, "events": sync.SUBSCRIBE})
-    return {"registered": True, "id": w["id"], "url": url, "events": sync.SUBSCRIBE}
+    return {"registered": True, "id": w["id"], "url": url, "events": sync.SUBSCRIBE, "mode": "live" if live else "mock",
+            "note": None if live else "Demo mode: no real subscription was made in Connect; the receiver accepts simulated events only."}
 
 
 @router.delete("/webhook/register")

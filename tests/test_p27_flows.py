@@ -158,3 +158,18 @@ def test_flow3_7_inbound_connect_message_is_announced_to_sales_viewers_only(run)
         events.hub.detach(sub)
     assert ev.type == "connect_message" and ev.data == {"customer_code": "CUS-0001", "contact_id": "cc-1"}
     assert rep_hears is True and eng_hears is False
+
+
+def test_flow3_12_register_webhook_says_when_it_is_only_a_mock():
+    r = ok(requests.post(f"{BASE}/connect/webhook/register", headers=h("admin"), json={"url": "https://example.com/api/connect/webhook"}))
+    try:
+        assert r["registered"] is True and r["mode"] == "mock" and r["note"]
+    finally:
+        requests.delete(f"{BASE}/connect/webhook/register", headers=h("admin"))
+
+
+def test_flow3_12_live_mode_refuses_private_urls(monkeypatch, run):
+    import app.modules.connect.router as cr
+    from app.core import netguard
+    assert run(netguard.public_url("http://localhost:3000/api/connect/webhook")) is False
+    assert run(netguard.public_url("http://10.0.0.5/x")) is False
