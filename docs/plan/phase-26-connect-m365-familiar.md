@@ -42,12 +42,14 @@ Decisions (answers 2026-12-13):
       ("Connect MCP servers to your bot"), Copilot Studio / Teams agents and Claude.
 
 ### P26D Microsoft 365 and Teams
-- [ ] Sign in with Microsoft (Entra ID OIDC, auth code + PKCE; links to the user with the same email; MFA rules hold).
-- [ ] Outlook: itinerary entries and visits sync to the person's calendar; mail sends as the user where allowed.
-- [ ] SharePoint/OneDrive: file storage adapter (`FILES_BACKEND=gridfs|sharepoint`) and "Save to SharePoint" on documents.
-- [ ] Teams app package (`teams-app/manifest.json`, icons, zip script): personal tab (JB Elite One with Teams SSO),
+- [x] Sign in with Microsoft (Entra ID OIDC, auth code + PKCE; links to the user with the same email; MFA rules hold).
+- [x] Outlook: itinerary entries and visits sync to the person's calendar; mail sends as the user where allowed.
+- [x] SharePoint/OneDrive: file storage adapter (`FILES_BACKEND=gridfs|sharepoint`) and "Save to SharePoint" on documents.
+- [x] Teams app package (`teams-app/manifest.json`, icons, zip script): personal tab (JB Elite One with Teams SSO),
       bot (approvals and alerts as Adaptive Cards, Approve/Reject from Teams), channel notifications per module.
-- [ ] Integrations hub cards and setup steps for each; mock paths for demos.
+- [x] Integrations hub cards and setup steps for each; mock paths for demos.
+- Built 2026-12-13 on mock (Graph paths unproven until a tenant): `modules/m365/` (sso, calendar_sync, sharepoint, teams, cards, rules), `integrations/m365/` (oidc, calendar, sharepoint, bot, teams_app), hub cards in `integrations/registrations_m365.py`, `teams-app/`, tests `tests/test_p26_m365.py`.
+- Not built: delegated-permission calendar route (app permission only), Undo window on Teams approvals, quote/invoice/report PDFs other than quotations in Save to SharePoint (uploaded files of any module work).
 
 ### P26E People Hub in Manager.io's shape
 - [x] Grouped side list like Treasury: Employees, Payslips, Payslip Earnings Items, Payslip Deduction Items,

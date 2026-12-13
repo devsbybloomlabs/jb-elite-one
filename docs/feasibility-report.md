@@ -49,6 +49,10 @@ The whole agent loop runs in the product against mock Graph adapters (`backend/a
 - Agree the reply route in writing, then finalise this report.
 - Name the escalation people (client input 8). Until then, escalations go to the first active service manager.
 
+## 4a. Bot route for staff (P26D)
+
+Separate from the client reply route above: JB Elite staff get a Teams bot (`/api/m365/teams/bot/messages`) that sends approvals and alerts as Adaptive Cards and takes Approve or Reject. It only talks to linked staff in personal chats, so it does not depend on clients installing anything. Inbound calls are verified against Bot Framework's signing keys; mock mode accepts unsigned calls on DEMO_LOGIN servers only. Needs an Azure Bot registration, its secret, and the Teams app package (`teams-app/`). The Teams tab must be served without `X-Frame-Options: DENY` (allow `frame-ancestors` for teams.microsoft.com and *.office.com on the frontend host).
+
 ## 5. Known limits
 
 - Mock mode only. The Graph adapters (`integrations/m365/graph.py`) are written against Graph v1.0 but have not been run.
