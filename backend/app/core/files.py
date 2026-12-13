@@ -23,6 +23,14 @@ MAX_AUDIO_BYTES = 50 * 1024 * 1024
 INLINE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "application/pdf"}
 
 
+async def read_capped(upload, max_bytes: int = MAX_BYTES) -> bytes:
+    """P24 (SEC-B-12): read an upload into memory only up to the limit, so a huge file is refused, not loaded."""
+    data = await upload.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(413, f"File is over {max_bytes // (1024 * 1024)} MB")
+    return data
+
+
 def serve_headers(name: str | None, content_type: str | None) -> tuple[str, dict]:
     """(media type, headers) for sending a stored upload: escaped filename, inline only for images, PDFs and audio,
     and a sandbox CSP on everything but PDFs (Chrome's PDF viewer will not open inside a sandboxed document)."""

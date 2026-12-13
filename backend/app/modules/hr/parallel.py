@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from app.core import audit
+from app.core import audit, files
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import require, scope_filter
@@ -43,7 +43,7 @@ async def import_register(company_id: str = Form(...), period: str = Form(..., p
                           file: UploadFile = File(...), user: dict = Depends(require("hr", "edit"))):
     """CSV export of the current payroll register: employee_no, name, gross, deductions, net (major units)."""
     ensure_company(user, company_id)
-    text = (await file.read()).decode("utf-8-sig", errors="replace")
+    text = (await files.read_capped(file)).decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
     need = {"employee_no", "net"}
     if not reader.fieldnames or not need.issubset({f.strip() for f in reader.fieldnames}):

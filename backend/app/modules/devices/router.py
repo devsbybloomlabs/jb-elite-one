@@ -68,9 +68,23 @@ class WebPushIn(BaseModel):
     user_agent: str | None = Field(None, max_length=300)
 
 
+# P24 (SEC-B-9): the server posts to every subscription, so only the browsers' own push services are accepted
+PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com")
+PUSH_HOST_SUFFIXES = (".notify.windows.com", ".push.apple.com", ".googleapis.com")
+
+
+def push_endpoint_ok(endpoint: str) -> bool:
+    from urllib.parse import urlparse
+    u = urlparse(endpoint)
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and not u.port and (host in PUSH_HOSTS or host.endswith(PUSH_HOST_SUFFIXES))
+
+
 @router.post("/web-push")
 async def web_push_subscribe(body: WebPushIn, user: dict = Depends(current_user)):
     """P18B: a browser or the installed web app subscribes. One row per endpoint; it follows the latest sign-in."""
+    if not push_endpoint_ok(body.endpoint):
+        raise HTTPException(400, "That is not a browser push service address")
     t = now()
     await db.web_push_subscriptions.update_one(
         {"endpoint": body.endpoint},

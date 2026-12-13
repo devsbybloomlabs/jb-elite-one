@@ -255,7 +255,7 @@ def test_p18_notifications_reach_only_their_person():
 # ---- web push ----
 
 def _endpoint():
-    return f"https://push.example.test/{uuid.uuid4().hex}"
+    return f"https://fcm.googleapis.com/fcm/send/{uuid.uuid4().hex}"
 
 
 def test_p18_web_push_subscribe_resubscribe_and_unsubscribe():

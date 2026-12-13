@@ -381,7 +381,7 @@ async def upload_recording(vid: str, audio: UploadFile = File(...), consent: boo
     _editable(v)
     if not consent:
         raise HTTPException(400, "Record only with the customer's consent")
-    data = await audio.read()
+    data = await files.read_capped(audio, files.MAX_AUDIO_BYTES)
     ref = await files.save(audio, user=user, module="field", entity="visit", entity_id=vid, kind="recording",
                            company_id=v["company_id"], allowed=files.AUDIO, max_bytes=files.MAX_AUDIO_BYTES, data=data)
     try:

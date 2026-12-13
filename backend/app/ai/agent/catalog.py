@@ -51,6 +51,16 @@ DENY: list[tuple[str, set | None, str]] = [
     (r"^/kpi/commissions", {"POST", "PUT", "PATCH", "DELETE"}, "Commission runs are made in KPI & Commissions"),
     (r"^/expenses/(funds|advances/[^/]+/(release|return))", {"POST", "PUT", "PATCH", "DELETE"}, "Cash movement"),
     (r"^/inventory/(adjust|transfer)$", None, "Stock changes go through the stock screens"),
+    # P24 (SEC-B-8): the Manager-style books, tax filings and other money or people records
+    (r"^/accounting(/|$)", {"POST", "PUT", "PATCH", "DELETE"}, "Money movement and the books are changed in Treasury"),
+    (r"^/finance/(lock-date|depreciation-runs|fixed-assets|journal-requests)", {"POST", "PUT", "PATCH", "DELETE"}, "The books are changed in Treasury"),
+    (r"^/finance/(invoices|supplier-invoices)/[^/]+/(credit|debit)-notes$", None, "Credit and debit notes are made in Treasury"),
+    (r"^/purchasing/invoices/[^/]+/accept-variance$", None, "Supplier invoice variances are accepted by a person"),
+    (r"^/purchasing/orders/[^/]+/cancel$", None, "Purchase orders are cancelled by a person"),
+    (r"^/expenses/claims/[^/]+/verify$", None, "Expense claims are verified by a person"),
+    (r"^/hr/(employees|departments)", {"POST", "PUT", "PATCH", "DELETE"}, "Employee records are changed in People Hub"),
+    (r"^/(sync|location)(/|$)", None, "Device sync and location pings"),
+    (r"^/approvals(?!/preview$)(/|$)", {"POST", "PUT", "PATCH", "DELETE"}, "Approvals are requested and decided by a person"),
 ]
 BINARY_HINTS = ("upload", "/photos", "/pod", "/documents", "/recording", "/receipts", "/import", "/summary/export")
 

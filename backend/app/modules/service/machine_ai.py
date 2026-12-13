@@ -566,7 +566,7 @@ async def upload_data(serial: str, file: UploadFile = File(...), source: str = F
     ctype = (file.content_type or "application/octet-stream").split(";")[0].strip()
     if ctype not in CSV_TYPES and not name.lower().endswith((".csv", ".txt", ".log")):
         raise HTTPException(415, "Upload the machine's CSV export")
-    data = await file.read()
+    data = await files.read_capped(file, MAX_FILE)
     if not data:
         raise HTTPException(400, "Empty file")
     if len(data) > MAX_FILE:

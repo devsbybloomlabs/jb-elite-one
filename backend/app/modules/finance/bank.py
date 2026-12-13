@@ -336,7 +336,7 @@ async def create_account(body: AccountIn, user: dict = Depends(ledger.finance_ma
 @router.post("/accounts/{aid}/import")
 async def import_statement(aid: str, file: UploadFile = File(...), user: dict = Depends(require("finance", "edit"))):
     acct = await get_scoped("bank_accounts", aid, user, "Bank account")
-    data = await file.read()
+    data = await files.read_capped(file)
     name = (file.filename or "statement").lower()
     if name.endswith(".ofx") or name.endswith(".qfx"):
         rows = parse_ofx(data.decode("utf-8", errors="replace"), acct["currency"])

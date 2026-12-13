@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from app.core import audit
+from app.core import audit, files
 from app.core.db import db
 from app.core.ids import now
 from app.core.money import to_minor
@@ -371,7 +371,7 @@ async def import_budgets(company_id: str, year: int, file: UploadFile = File(...
     ensure_company(user, company_id)
     cur = (await company(company_id))["currency"]
     try:
-        rows = read_rows(file.filename or "budget.csv", await file.read())
+        rows = read_rows(file.filename or "budget.csv", await files.read_capped(file))
     except Exception:
         raise HTTPException(400, "Couldn't read that file. Use CSV or Excel (.xlsx).")
     if not 2020 <= year <= 2100:

@@ -155,3 +155,13 @@ def test_sec_b16_only_super_admins_grant_super_admin_or_full_access():
     with pytest.raises(HTTPException):
         _guard_perms(editor, {"admin": ["*"]})
     _guard_perms(editor, {"sales": ["view", "edit"]})
+
+
+def test_sec_b9_web_push_only_to_browser_push_services():
+    from app.modules.devices.router import push_endpoint_ok
+    assert push_endpoint_ok("https://fcm.googleapis.com/fcm/send/abc")
+    assert push_endpoint_ok("https://wns2-par02p.notify.windows.com/w/?token=x")
+    assert push_endpoint_ok("https://web.push.apple.com/QGx")
+    for bad in ("https://internal-admin.local/x", "https://169.254.169.254/latest", "https://fcm.googleapis.com:8443/x",
+                "http://fcm.googleapis.com/x", "https://evilgoogleapis.com/x"):
+        assert not push_endpoint_ok(bad), bad

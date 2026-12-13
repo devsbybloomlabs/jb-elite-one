@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
-from app.core import audit, jobs
+from app.core import audit, jobs, files
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.rbac import require
@@ -66,7 +66,7 @@ async def _store_batch(entity, report, filename, user, source="upload") -> str:
 @router.post("/{name}/validate")
 async def validate_file(name: str, file: UploadFile = File(...), user: dict = Depends(require("admin", "create"))):
     e = _entity(name)
-    content = await file.read()
+    content = await files.read_capped(file)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "File is larger than 15 MB")
     if not file.filename.lower().endswith((".xlsx", ".csv")):

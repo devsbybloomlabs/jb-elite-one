@@ -60,7 +60,7 @@ async def scan_receipt(file: UploadFile = File(...), company_id: str | None = Fo
     receipt was photographed, if it waited offline."""
     occ = await offline.when(captured_at, "receipt")
     cid = default_company(user, company_id)
-    data = await file.read()
+    data = await files.read_capped(file)
     rid = new_id("rcp")
     ref = await files.save(file, data=data, user=user, module="expenses", entity="expense_receipt", entity_id=rid,
                            kind="receipt", company_id=cid, allowed=RECEIPT_TYPES)

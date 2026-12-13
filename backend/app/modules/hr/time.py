@@ -12,7 +12,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from app.core import approvals, audit, jobs, seq
+from app.core import approvals, audit, files, jobs, seq
 from app.core.db import db
 from app.core.export import Dataset, register
 from app.core.ids import new_id, now
@@ -251,7 +251,7 @@ async def set_attendance(body: AttendanceIn, user: dict = Depends(require("hr", 
 @router.post("/attendance/import")
 async def import_attendance(file: UploadFile = File(...), user: dict = Depends(require("hr", "edit"))):
     """CSV from the biometric/timekeeping export: employee_no, date, time_in, time_out[, status]."""
-    raw = (await file.read()).decode("utf-8-sig", errors="replace")
+    raw = (await files.read_capped(file)).decode("utf-8-sig", errors="replace")
     rows = list(csv.DictReader(io.StringIO(raw)))
     if not rows or "employee_no" not in (rows[0].keys()) or "date" not in rows[0].keys():
         raise HTTPException(400, "The CSV needs the columns employee_no, date, time_in, time_out (status optional)")
