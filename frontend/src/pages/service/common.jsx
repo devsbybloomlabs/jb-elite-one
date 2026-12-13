@@ -4,6 +4,7 @@ import { Clock } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import InfoTip from "@/components/ui/InfoTip";
 
 export const PRIORITIES = ["low", "normal", "high", "critical"];
 export const PRIORITY_OPTIONS = PRIORITIES.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) }));
@@ -95,7 +96,7 @@ export function Stat({ label, value, note, tone }) {
     <div className="min-w-0">
       <p className={cn("break-words text-xl font-bold tracking-tight tabular-nums sm:text-2xl",
         tone === "red" ? "text-red-300" : tone === "blue" ? "text-jb-soft" : tone === "amber" ? "text-amber-300" : "text-white")}>{value}</p>
-      <p className="mt-1 text-sm text-white/70">{label}</p>
+      <p className="mt-1 flex items-center gap-1 text-sm text-white/70">{label}<InfoTip label={label} size={12} /></p>
       {note && <p className="text-xs text-white/55">{note}</p>}
     </div>
   );

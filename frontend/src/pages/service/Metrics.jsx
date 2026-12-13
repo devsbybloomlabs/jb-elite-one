@@ -7,6 +7,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card } from "@/components/biz";
 import CompanySelect from "@/components/CompanySelect";
 import { Stat, Stats, fmtMinutes, isoDay, num, pct } from "./common";
+import { plural } from "@/lib/format";
 
 const hours = (h) => (h == null ? "-" : `${num(h)} h`);
 
@@ -34,7 +35,7 @@ export default function Metrics() {
         <Stat label="Avg first response" value={fmtMinutes(s.response_minutes)} tone="blue" />
         <Stat label="Avg resolution" value={hours(s.resolution_hours)} note={`Repair time ${hours(s.repair_hours)}`} />
         <Stat label="First-time fix" value={pct(s.first_time_fix_pct)} tone={s.first_time_fix_pct != null && s.first_time_fix_pct < 70 ? "amber" : undefined} />
-        <Stat label="SLA met" value={pct(s.sla_met_pct)} note={`${s.sla_breaches ?? 0} breach(es)`} tone={s.sla_breaches ? "red" : undefined} />
+        <Stat label="SLA met" value={pct(s.sla_met_pct)} note={plural(s.sla_breaches ?? 0, "breach", "breaches")} tone={s.sla_breaches ? "red" : undefined} />
         <Stat label="Repeat failures" value={s.repeat_failures ?? "-"} tone={s.repeat_failures ? "amber" : undefined} />
       </Stats>
       <section aria-label="By engineer" className="mb-6">

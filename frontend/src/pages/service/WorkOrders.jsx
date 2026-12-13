@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -56,7 +56,7 @@ function Week({ engineerId }) {
               const n = grid.reduce((a, [, r]) => a + (r.days[k]?.length || 0), 0);
               return (
                 <button key={k} type="button" aria-pressed={k === day} onClick={() => setPicked(k)}
-                  aria-label={`${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}, ${n} visit(s)`}
+                  aria-label={`${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}, ${plural(n, "visit")}`}
                   className={cn("flex min-h-[44px] flex-col items-center justify-center rounded-xl text-xs",
                     k === day ? "bg-jb text-white" : k === today ? "bg-jb/10 text-jb-soft" : "bg-white/[0.04] text-white/70")}>
                   <span>{d.toLocaleDateString("en-US", { weekday: "short" })}</span>

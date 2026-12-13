@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertTriangle, BookOpen, Bot, CalendarPlus, Pencil, RefreshCw, UserCheck } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtDateTime, timeAgo } from "@/lib/format";
+import { fmtDateTime, timeAgo, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, Input, PageHeader, Select } from "@/components/ui";
@@ -342,7 +342,7 @@ export default function TicketDetail() {
               ["Resolution due", fmtDateTime(t.sla?.resolution_due_at) || null],
               ["First response", t.first_response_at ? fmtDateTime(t.first_response_at) : "Waiting"],
               t.resolved_at && ["Resolved", fmtDateTime(t.resolved_at)],
-              t.reopen_count > 0 && ["Reopened", `${t.reopen_count} time(s)`],
+              t.reopen_count > 0 && ["Reopened", plural(t.reopen_count, "time")],
               t.first_time_fix != null && ["First-time fix", t.first_time_fix ? "Yes" : "No"],
             ]} />
           </Card>

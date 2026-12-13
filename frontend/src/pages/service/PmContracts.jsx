@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FileSignature, Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
@@ -124,7 +124,7 @@ function Contracts() {
       <DataTable rows={data ? rows : undefined} loading={loading} empty="No contracts match."
         columns={[
           { key: "number", label: "No.", render: (c) => <span className="whitespace-nowrap font-mono text-xs text-white">{c.number}</span> },
-          { key: "customer_name", label: "Customer", render: (c) => <><span className="text-white">{c.customer_name}</span><span className="block text-xs text-white/55">{c.serials?.length ? `${c.serials.length} machine(s)` : "All machines"}</span></> },
+          { key: "customer_name", label: "Customer", render: (c) => <><span className="text-white">{c.customer_name}</span><span className="block text-xs text-white/55">{c.serials?.length ? plural(c.serials.length, "machine") : "All machines"}</span></> },
           { key: "tier", label: "Tier", render: (c) => <Badge tone={c.tier === "premium" ? "blue" : "neutral"}>{c.tier}</Badge> },
           { key: "end", label: "Period", render: (c) => {
             const d = c.days_left ?? daysTo(c.end);

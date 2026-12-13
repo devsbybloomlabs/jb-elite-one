@@ -3,7 +3,7 @@ import { Mail, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, plural } from "@/lib/format";
 import { Badge, Button, Input } from "@/components/ui";
 import { FormDialog, Status, TextArea, label, useAction } from "@/components/biz";
 import { fmtDay } from "../dayText";
@@ -29,7 +29,7 @@ export default function Tracking({ shipment, onChange }) {
       const c = res.data.changed;
       if (c.delivered) return "Carrier confirmed delivery";
       if (c.status) return `Carrier status: ${label(c.status)}`;
-      return c.new_events ? `${c.new_events} new carrier scan(s)` : "Tracking is up to date";
+      return c.new_events ? `${plural(c.new_events, "new carrier scan")}` : "Tracking is up to date";
     });
     if (r) done();
   };
