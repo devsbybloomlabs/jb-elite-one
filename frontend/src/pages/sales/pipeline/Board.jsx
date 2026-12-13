@@ -1,6 +1,7 @@
 /** The pipeline board: five stage columns that scroll on their own, cards you lift and drop with the mouse, a finger
  *  (press and hold) or the keyboard (Space, arrows, Space). The slot a card will land in is worked out from where the
  *  lifted card is on screen, so it works the same for all three inputs and while the board or a column scrolls. */
+import LostReason from "@/pages/sales/lostReason";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -10,7 +11,6 @@ import { api, errorText } from "@/lib/api";
 import { fmtCompact, fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { reducedMotion } from "@/lib/effects";
-import { Input } from "@/components/ui";
 import { FormDialog } from "@/components/biz";
 import DealSheet from "./DealSheet";
 import "./pipeline.css";
@@ -435,7 +435,7 @@ export default function Board({ data, reload, onSaved, filter, onAdd, onLost }) 
       <div role="status" aria-live="polite" className="sr-only">{say}</div>
       <FormDialog open={!!lostAsk} onOpenChange={(o) => !o && setLostAsk(null)} title={lostAsk ? `Mark "${lostAsk.title}" lost` : ""} submitLabel="Mark lost"
         onSubmit={() => { const d = lostAsk; setLostAsk(null); move(d, "lost", 0, { lost_reason: reason }); }}>
-        <Input label="Why was it lost?" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer chose a competitor" />
+        {lostAsk && <LostReason onChange={setReason} />}
       </FormDialog>
     </>
   );

@@ -4,8 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { FilePlus2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Badge, Button, Input, Select } from "@/components/ui";
+import { Badge, Button, Select } from "@/components/ui";
 import { FormDialog, useAction } from "@/components/biz";
+import LostReason from "@/pages/sales/lostReason";
 
 export const STAGES = [
   { value: "lead", label: "Lead" }, { value: "rfq", label: "RFQ received" }, { value: "quoted", label: "Quoted" },
@@ -53,7 +54,7 @@ export function DealActions({ deal, onChanged, compact }) {
       )}
       <FormDialog open={lostOpen} onOpenChange={setLostOpen} title={`Mark "${deal.title}" lost`} submitLabel="Mark lost" busy={busy === "stage"}
         onSubmit={() => move("lost", { lost_reason: reason })}>
-        <Input label="Why was it lost?" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer chose a competitor" />
+        {lostOpen && <LostReason onChange={setReason} />}
       </FormDialog>
     </div>
   );

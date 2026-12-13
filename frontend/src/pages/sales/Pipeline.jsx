@@ -1,3 +1,4 @@
+import LossReport from "@/pages/sales/pipeline/LossReport";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, Search, Trash2, X } from "lucide-react";
@@ -151,6 +152,7 @@ function Summary({ mine, refresh }) {
           {data.stale > 0 && <li className="text-amber-300">{data.stale} active not updated in {data.stale_days}+ days</li>}
         </ol>
       )}
+      {data?.lost > 0 && <LossReport mine={mine} start={start} refresh={refresh} />}
     </section>
   );
 }
