@@ -37,9 +37,9 @@ class PasswordIn(BaseModel):
     new_password: str
 
 
-def _access(user: dict, mfa: bool, sid: str | None = None) -> str:
-    extra = {"sid": sid} if sid else {}
-    return make_token(user["_id"], "access", config.ACCESS_TOKEN_HOURS * 60, mfa=mfa, tv=user.get("token_version", 0), **extra)
+def _access(user: dict, mfa: bool, sid: str) -> str:
+    """Staff access token. Always bound to a device session: `_load` refuses tokens without a live one (P25)."""
+    return make_token(user["_id"], "access", config.ACCESS_TOKEN_HOURS * 60, mfa=mfa, tv=user.get("token_version", 0), sid=sid)
 
 
 def _device_label(ua: str) -> str:

@@ -7,6 +7,8 @@ import re
 
 from fastapi import HTTPException
 
+from app.core.db import db
+from app.core.ids import new_id, now
 from app.core.security import make_token
 from app.core.auth import email_domain
 from app.modules.portal.rules import DEFAULT_ACCESS, DEFAULT_VISIBILITY, PORTAL_ROLES
@@ -86,7 +88,14 @@ def public_user(user: dict) -> dict:
 
 async def session(user: dict, customer: dict) -> dict:
     hours = int((await access_rules()).get("session_hours") or 12)
-    token = make_token(user["_id"], "portal", hours * 60, tv=user.get("token_version", 0))
+    # P25 (SEC-B2-1): like staff tokens, a portal token names a server-side session, so it cannot be forged
+    sid = new_id("pse")
+    await db.auth_sessions.insert_one({"_id": sid, "user_id": user["_id"], "kind": "portal", "device": "Customer portal",
+                                       "last_seen": now()})
+    old = [s["_id"] async for s in db.auth_sessions.find({"user_id": user["_id"]}, {"_id": 1}).sort("last_seen", -1).skip(20)]
+    if old:
+        await db.auth_sessions.delete_many({"_id": {"$in": old}})
+    token = make_token(user["_id"], "portal", hours * 60, tv=user.get("token_version", 0), sid=sid)
     me = {**user, "customer": {"code": customer["code"], "name": customer.get("name")}}
     return {"access_token": token, **await me_payload(me)}
 

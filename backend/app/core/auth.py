@@ -60,12 +60,15 @@ async def _load(request: Request) -> dict:
     if user.get("kind") == "customer":  # customer portal users never reach staff routes (CSX-01)
         raise HTTPException(403, "Customer accounts sign in at the customer portal")
     sid = data.get("sid")
-    if sid:  # a signed-in device: removing it from Account and security ends that token (older tokens carry no sid)
-        sess = await db.auth_sessions.find_one({"_id": sid, "user_id": user["_id"]}, {"last_seen": 1})
-        if not sess:
-            raise HTTPException(401, "Session revoked")
-        if (now() - sess["last_seen"].replace(tzinfo=timezone.utc)).total_seconds() > 300:
-            await db.auth_sessions.update_one({"_id": sid}, {"$set": {"last_seen": now()}})
+    # P25 (SEC-B2-1): every staff token names a live device session. A token signed with a leaked or default
+    # JWT_SECRET cannot name one (session ids are random and kept server-side), so forging a token gets nobody in.
+    if not sid:
+        raise HTTPException(401, "Session expired or invalid")
+    sess = await db.auth_sessions.find_one({"_id": sid, "user_id": user["_id"]}, {"last_seen": 1})
+    if not sess:
+        raise HTTPException(401, "Session revoked")
+    if (now() - sess["last_seen"].replace(tzinfo=timezone.utc)).total_seconds() > 300:
+        await db.auth_sessions.update_one({"_id": sid}, {"$set": {"last_seen": now()}})
     request.state.user = user
     request.state.sid = sid
     return user
@@ -109,6 +112,8 @@ async def portal_user(request: Request) -> dict:
         raise HTTPException(401, "Account disabled")
     if user.get("token_version", 0) != data.get("tv", 0):
         raise HTTPException(401, "Session revoked")
+    if not data.get("sid") or not await db.auth_sessions.find_one({"_id": data["sid"], "user_id": user["_id"]}, {"_id": 1}):
+        raise HTTPException(401, "Session expired or invalid")  # P25 (SEC-B2-1)
     cust = await db.customers.find_one({"code": user.get("customer_code"), "active": {"$ne": False}},
                                        {"portal_domains": 1, "name": 1, "company_id": 1})
     if not cust or email_domain(user["email"]) not in (cust.get("portal_domains") or []):

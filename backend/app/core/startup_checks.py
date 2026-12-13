@@ -121,6 +121,11 @@ def enforce():
     if not config.DEMO_LOGIN or app_env() in HOSTED_ENVS:
         for w in hosted_warnings():
             log.warning("INSECURE: %s", w)
+    if config.DEMO_LOGIN and not app_env():
+        # P25 (SEC-B2-1): the guard trusts DEMO_LOGIN only off a hosted APP_ENV. Tokens are bound to server sessions, so
+        # the default JWT secret cannot mint a sign-in, but a hosted server should still say what it is.
+        log.warning("APP_ENV is unset with DEMO_LOGIN on: startup checks are relaxed. Set APP_ENV=local here, or "
+                    "staging/production on a hosted server")
     found = problems(jwt_secret=config.JWT_SECRET, demo_login=config.DEMO_LOGIN)
     if found:
         for p in found:
