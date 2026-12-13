@@ -393,7 +393,7 @@ async def submit(run_id: str, user: dict) -> dict:
     linked = await db.payroll_runs.update_one({"_id": run_id, "status": "pending_approval"},
                                               {"$set": {"approval_id": apr["_id"]}})
     if not linked.modified_count:  # cancelled while the approval was being raised: withdraw it
-        await db.approvals.update_one({"_id": apr["_id"], "status": "pending"}, {"$set": {"status": "cancelled"}})
+        await approvals.withdraw(run_id, user, "run cancelled while submitting")  # P28 (FLOW4-R4)
         raise HTTPException(409, "The run was cancelled while submitting")
     await audit.log(user, "payroll.submitted", "payroll_run", run_id, before={"status": run["status"]},
                     after={"status": "pending_approval"}, company_id=run["company_id"])
@@ -479,7 +479,7 @@ async def cancel(run_id: str, user: dict, reason: str | None) -> dict:
     await release_inputs(run)
     await release_coverage(run_id)
     if run.get("approval_id"):
-        await db.approvals.update_one({"_id": run["approval_id"], "status": "pending"}, {"$set": {"status": "cancelled"}})
+        await approvals.withdraw(run_id, user, "payroll run cancelled")  # P28 (FLOW4-R4)
     await db.payslips.update_many({"run_id": run_id}, {"$set": {"status": "cancelled"}})
     await audit.log(user, "payroll.cancelled", "payroll_run", run_id, before={"status": run["status"]},
                     after={"status": "cancelled"}, reason=reason, company_id=run["company_id"])

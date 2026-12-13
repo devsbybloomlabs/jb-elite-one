@@ -404,9 +404,7 @@ async def cancel_request(coll: str, rid: str, emp_id: str | None, user: dict) ->
     if approved_leave:  # the days go back to normal working days (no clock times are touched)
         await db.attendance.delete_many({"employee_id": req["employee_id"], "date": {"$gte": req["start"], "$lte": req["end"]},
                                          "source": "leave", "time_in": None})
-    if req.get("approval_id"):
-        await db.approvals.update_one({"_id": req["approval_id"], "status": "pending"},
-                                      {"$set": {"status": "cancelled"}})
+    await approvals.withdraw(rid, user, "request cancelled")  # P28 (FLOW4-R4): one audited way to call an approval off
     await audit.log(user, f"{coll}.cancelled", coll, rid, before={"status": req["status"]}, after={"status": "cancelled"},
                     company_id=req.get("company_id"))
     return out(await db[coll].find_one({"_id": rid}))

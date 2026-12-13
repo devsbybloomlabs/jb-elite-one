@@ -391,3 +391,20 @@ def test_flow4_18_management_department_leave_goes_to_the_ceo_then_hr():
     MONGO.employees.update_one({"_id": emp["id"]}, {"$set": {"department": "Management"}})
     MONGO.users.update_one({"_id": emp["user_id"]}, {"$set": {"department": "Management"}})
     assert _chain(_file_leave(me, 31)["id"]) == ["ceo", "hr_officer"]
+
+
+def test_flow4_r1_expenses_approvals_uses_the_sign_off_desk_rule_and_r4_cancel_withdraws_with_audit():
+    from test_expenses import new_claim, submit
+    c = new_claim("fse.ph", f"R1 {uniq()}", 12_300)
+    submit("fse.ph", c["id"])
+    mine = {a["approval"]["doc_id"] for a in ok(requests.get(f"{BASE}/expenses/approvals", headers=h("service")))["items"]}
+    desk = {a["doc_id"] for a in ok(requests.get(f"{BASE}/approvals/inbox", headers=h("service")))["items"] if a["doc_type"] in ("expense", "cash_advance")}
+    assert c["id"] in mine and mine <= desk  # the desk also lists free-standing requests that have no claim behind them
+    # R4: a cancelled leave request leaves the desk through approvals.withdraw (audited, with decided_at)
+    from test_hr import MONGO as M, _file_leave, new_person
+    _, me = new_person()
+    lv = _file_leave(me, 33)
+    ok(requests.post(f"{BASE}/hr/me/leave/{lv['id']}/cancel", headers=me))
+    apr = M.approvals.find_one({"doc_id": lv["id"]})
+    assert apr["status"] == "cancelled" and apr.get("decided_at") and apr.get("cancelled_reason")
+    assert M.audit_log.count_documents({"action": "approval.withdrawn", "entity_id": apr["_id"]}) == 1 if "audit_log" in M.list_collection_names() else True

@@ -545,15 +545,15 @@ async def _review_resolved(review: dict, approved: bool, final, user: dict):
 @router.get("/approvals")
 async def my_approvals(user: dict = Depends(require("expenses"))):
     """Claims and advances waiting on this person, with the AI verdict and budget the approver needs (EXP-04/05)."""
-    rs = set(user.get("role_ids", []))
     items = []
-    async for a in db.approvals.find({"status": "pending", "doc_type": {"$in": ["expense", "cash_advance"]},
-                                      **scope_filter(user)}).sort("created_at", 1):
-        if (a["steps"][a["current"]]["role"] in rs or "super_admin" in rs) and a["requester"]["id"] != user["_id"]:
-            coll = "expense_claims" if a["doc_type"] == "expense" else "cash_advances"
-            doc = await db[coll].find_one({"_id": a["doc_id"]}, {"history": 0})
-            if doc:
-                items.append({"approval": out(a), "kind": a["doc_type"], "doc": out(doc)})
+    # P28 (FLOW4-R1): the Sign-off Desk's own rule (`approvals.waiting_on`), narrowed to claims and advances
+    for a in await approvals.waiting_on(user, scope_filter(user)):
+        if a["doc_type"] not in ("expense", "cash_advance"):
+            continue
+        coll = "expense_claims" if a["doc_type"] == "expense" else "cash_advances"
+        doc = await db[coll].find_one({"_id": a["doc_id"]}, {"history": 0})
+        if doc:
+            items.append({"approval": out(a), "kind": a["doc_type"], "doc": out(doc)})
     return {"items": items}
 
 
