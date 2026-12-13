@@ -1,5 +1,6 @@
 /** A deal opens in a sheet: a side sheet on a computer, a bottom sheet on a phone. The first thing it offers is what
  *  the deal needs next (a quotation, or the quote it already has); the customer page is one quiet link away. */
+import LostReason from "@/pages/sales/lostReason";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ChevronRight, FilePlus2, FileText, Paperclip, X } from "lucide-react";
@@ -58,6 +59,7 @@ function DealUpdate({ deal, stages, onSaved }) {
   const [stage, setStage] = useState(deal.stage);
   const [next, setNext] = useState((deal.next_step_at || "").slice(0, 10));
   const [remarks, setRemarks] = useState("");
+  const [reason, setReason] = useState("");
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
@@ -68,12 +70,12 @@ function DealUpdate({ deal, stages, onSaved }) {
   const nothing = !moved && !nextChanged && !remarks.trim() && !picked.length;
   const save = async (e) => {
     e.preventDefault();
-    if (lost && remarks.trim().length < 3) { toast.error("Say why it was lost in the remarks."); return; }
+    if (lost && !reason) { toast.error("Pick why it was lost."); return; }
     setBusy(true);
     try {
       if (moved || nextChanged || (remarks.trim() && !picked.length)) {
         await api.patch(`/opportunities/${deal.id}`, {
-          ...(moved ? { stage } : {}), ...(lost ? { lost_reason: remarks.trim() } : {}), ...(nextChanged && next ? { next_step_at: next } : {}),
+          ...(moved ? { stage } : {}), ...(lost ? { lost_reason: reason } : {}), ...(nextChanged && next ? { next_step_at: next } : {}),
           ...(remarks.trim() && !lost ? { remarks: remarks.trim() } : {}),
         });
       }
@@ -100,12 +102,14 @@ function DealUpdate({ deal, stages, onSaved }) {
         </div>
         <ClosePicker id={`deal-next-${deal.id}`} label="Next step" value={next} onPick={setNext} />
       </div>
-      <div>
-        <label htmlFor={`deal-remarks-${deal.id}`} className="mb-1.5 block text-[13px] text-white/55">{lost ? "Why was it lost? (required)" : "Remarks"}</label>
-        <textarea id={`deal-remarks-${deal.id}`} rows={2} value={remarks} maxLength={2000} onChange={(e) => setRemarks(e.target.value)}
-          placeholder={lost ? "e.g. Customer chose a competitor" : "What happened: a call, a visit, the customer's answer"}
-          className="w-full resize-y rounded-xl border border-white/10 bg-panel px-3 py-2 text-[14px] text-white outline-none focus:border-jb" data-testid="deal-remarks" />
-      </div>
+      {lost ? <LostReason onChange={setReason} /> : (  /* FLOW3-1: the shared picker, not the remarks box */
+        <div>
+          <label htmlFor={`deal-remarks-${deal.id}`} className="mb-1.5 block text-[13px] text-white/55">Remarks</label>
+          <textarea id={`deal-remarks-${deal.id}`} rows={2} value={remarks} maxLength={2000} onChange={(e) => setRemarks(e.target.value)}
+            placeholder="What happened: a call, a visit, the customer's answer"
+            className="w-full resize-y rounded-xl border border-white/10 bg-panel px-3 py-2 text-[14px] text-white outline-none focus:border-jb" data-testid="deal-remarks" />
+        </div>
+      )}
       {picked.length > 0 && <p className="text-[13px] text-white/65">{picked.map((f) => f.name).join(", ")}</p>}
       <div className="flex items-center gap-2">
         <Button type="button" variant="ghost" onClick={() => fileRef.current?.click()}><Paperclip size={14} aria-hidden /> Attach</Button>
@@ -252,7 +256,7 @@ export default function DealSheet({ deal, stageLabel, canCreate, canIntel, canEd
                   <Row k="Added">{day(deal.created_at)}</Row>
                   <Row k="Next step">{day(full?.next_step_at || deal.next_step_at)}</Row>
                   <Row k="Customer RFQ">{deal.rfq?.reference}</Row>
-                  {deal.stage === "lost" && <Row k="Why it was lost">{deal.lost_reason}</Row>}
+                  {deal.stage === "lost" && <Row k="Why it was lost">{deal.lost_reason || "Not recorded"}</Row>}
                 </dl>
 
                 {items.length > 0 && (

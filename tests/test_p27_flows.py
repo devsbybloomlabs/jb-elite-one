@@ -1,0 +1,73 @@
+"""P27 third user flow audit (FLOW3-n) regressions. Run against the live mock-only backend."""
+
+import requests
+
+from conftest import BASE
+from p1_helpers import h, ok
+
+
+def _loss(rep="rep.ph"):
+    return ok(requests.get(f"{BASE}/opportunities/loss-report?mine=1", headers=h(rep)))
+
+
+def _n(rep, key):
+    return next((r["count"] for r in rep["reasons"] if r["reason"] == key), 0)
+
+
+def test_flow3_1_free_text_is_filed_under_other_with_a_code():
+    from test_p23_pipeline import new_deal
+    before = _loss()
+    deal = ok(new_deal("Flow3 free text loss", check_duplicates=False))
+    d = ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"),
+                          json={"stage": "lost", "lost_reason": "they stopped answering the phone"}))
+    assert d["lost_reason"].startswith("Other: ") and d["lost_reason_code"] == "Other"
+    deal2 = ok(new_deal("Flow3 picker loss", check_duplicates=False))
+    d2 = ok(requests.patch(f"{BASE}/opportunities/{deal2['id']}", headers=h("rep.ph"),
+                           json={"stage": "lost", "lost_reason": "Price: competitor was cheaper"}))
+    assert d2["lost_reason_code"] == "Price" and d2["lost_reason"] == "Price: competitor was cheaper"
+    after = _loss()
+    assert _n(after, "Other") == _n(before, "Other") + 1 and _n(after, "Price") == _n(before, "Price") + 1
+
+
+def test_flow3_1_rows_without_a_code_read_not_recorded():
+    from app.modules.sales.pipeline import NOT_RECORDED, _reason_key
+    known = ["Price", "Other"]
+    assert _reason_key({"lost_reason": "whatever it said"}, known) == NOT_RECORDED
+    assert _reason_key({"lost_reason": "Price: x"}, known) == "Price"
+    assert _reason_key({"lost_reason": "x", "lost_reason_code": "Other"}, known) == "Other"
+
+
+def test_flow3_13_reopened_deal_forgets_the_reason_and_needs_a_new_one():
+    from test_p23_pipeline import new_deal
+    deal = ok(new_deal("Flow3 reopen", check_duplicates=False))
+    ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "lost", "lost_reason": "Price"}))
+    back = ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "rfq", "remarks": "customer came back"}))
+    assert not back.get("lost_reason") and not back.get("lost_reason_code")
+    r = requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "lost"})
+    assert r.status_code == 400  # no silent reuse of the old reason
+
+
+def test_flow3_9_loss_report_counts_by_lost_date_not_created_date():
+    from datetime import timedelta
+    from app.core.ids import now
+    from test_hr import MONGO
+    from test_p23_pipeline import new_deal
+    before = _loss()
+    deal = ok(new_deal("Flow3 old deal lost today", check_duplicates=False))
+    MONGO.opportunities.update_one({"_id": deal["id"]}, {"$set": {"created_at": now() - timedelta(days=200)}})
+    ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "lost", "lost_reason": "Bad timing"}))
+    assert _loss()["lost"] == before["lost"] + 1
+
+
+def test_flow3_14_stage_cannot_go_back_past_quoted_with_an_open_quotation():
+    from test_hr import MONGO
+    from test_p23_pipeline import new_deal
+    deal = ok(new_deal("Flow3 backward move", check_duplicates=False))
+    ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "quoted", "remarks": "quoted"}))
+    MONGO.quotations.insert_one({"_id": f"qt-flow3-{deal['id']}", "opportunity_id": deal["id"], "status": "sent", "company_id": "JBE-PH"})
+    try:
+        r = requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "rfq", "remarks": "back"})
+        assert r.status_code == 409
+    finally:
+        MONGO.quotations.delete_one({"_id": f"qt-flow3-{deal['id']}"})
+    ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "rfq", "remarks": "back"}))

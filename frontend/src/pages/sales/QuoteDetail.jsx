@@ -1,4 +1,5 @@
 import { useState } from "react";
+import LostReason from "@/pages/sales/lostReason";
 import SaveToSharePoint from "@/components/SaveToSharePoint";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileDown, Printer } from "lucide-react";
@@ -131,7 +132,7 @@ export default function QuoteDetail() {
       </FormDialog>
       <FormDialog open={dlg === "lost"} onOpenChange={(o) => setDlg(o ? "lost" : null)} title="Mark quotation lost" submitLabel="Mark lost" busy={busy === "lost"} onSubmit={lost}
         description={q.opportunity_id ? "Reserved stock is released. If no other quotation on this deal is open, the deal moves to Lost too." : "Reserved stock is released."}>
-        <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Lost on price to competitor" />
+        {dlg === "lost" && <LostReason onChange={setReason} />}{/* FLOW3-1: the shared picker */}
       </FormDialog>
     </>
   );

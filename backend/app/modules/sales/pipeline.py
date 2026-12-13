@@ -121,9 +121,34 @@ def _rfq(r: RfqIn | None) -> dict | None:
     return d
 
 
+async def check_open_quotes_for_backward(opp_id: str, current: str, target: str) -> None:
+    """FLOW3-14: one stage rule for the board and the code paths. set_stage never goes backwards; a person may drag a
+    deal back, but not past Quoted while a quotation on it is still open (the board would then disagree with the quote)."""
+    if target in STAGE_KEYS and current in STAGE_KEYS and target != "lost" and current != "lost" \
+            and STAGE_KEYS.index(target) < STAGE_KEYS.index(current) and STAGE_KEYS.index(target) < STAGE_KEYS.index("quoted"):
+        from app.modules.sales.quotations import REPORT_OPEN
+        if await db.quotations.find_one({"opportunity_id": opp_id, "status": {"$in": list(REPORT_OPEN)}}):
+            raise HTTPException(409, "This deal has an open quotation; mark it lost or accepted before moving the deal back")
+
+
+async def loss_fields(text: str | None) -> dict:
+    """FLOW3-1: the stored shape of a loss reason. `lost_reason` is "Reason" or "Reason: note" with Reason one of the
+    company's reasons; anything else (free text from an API caller) is filed as "Other: <text>". `lost_reason_code`
+    is the reason the loss report groups on. Rows without a code (older ones) read "Not recorded"."""
+    known = await get("loss_reasons", DEFAULT_LOSS_REASONS) or DEFAULT_LOSS_REASONS
+    t = (text or "").strip()
+    low = t.lower()
+    for k in known:
+        if low == k.lower() or low.startswith(k.lower() + ":"):
+            return {"lost_reason": t, "lost_reason_code": k}
+    return {"lost_reason": f"Other: {t}" if t else "Other", "lost_reason_code": "Other"}
+
+
 async def set_stage(opp_id: str | None, stage: str, by: dict | None, **extra):
     if not opp_id:
         return
+    if "lost_reason" in extra:
+        extra.update(await loss_fields(extra["lost_reason"]))
     opp = await db.opportunities.find_one({"_id": opp_id})
     if not opp or (opp["stage"] in ("won", "lost") and stage not in ("won", "lost")):
         return
@@ -193,13 +218,15 @@ def _reached(d: dict) -> int:
     return 2 if d.get("quotation_ids") else 1 if d.get("rfq") else 0
 
 
-def _range_filter(user: dict, start: date | None, end: date | None, mine: bool, owner: str | None) -> tuple[dict, date, date]:
-    """Deals created between start and end (local days, default the last 90) and, optionally, one owner's."""
+def _range_filter(user: dict, start: date | None, end: date | None, mine: bool, owner: str | None,
+                  field: str = "created_at") -> tuple[dict, date, date]:
+    """Deals created (or, with `field`, changed stage) between start and end (local days, default the last 90) and,
+    optionally, one owner's."""
     end = end or local_today()
     start = start or (end - timedelta(days=90))
     if start > end:
         raise HTTPException(422, "The start date is after the end date")
-    f = {**scope_filter(user), "created_at": {"$gte": datetime.combine(start, datetime.min.time(), TZ),
+    f = {**scope_filter(user), field: {"$gte": datetime.combine(start, datetime.min.time(), TZ),
                                               "$lt": datetime.combine(end + timedelta(days=1), datetime.min.time(), TZ)}}
     if owner:
         f["owner.id"] = owner
@@ -281,26 +308,33 @@ async def loss_reasons(user: dict = Depends(require("sales"))):
     return {"items": await get("loss_reasons", DEFAULT_LOSS_REASONS) or DEFAULT_LOSS_REASONS}
 
 
-def _reason_key(text: str | None, known: list[str]) -> str:
-    """The reason a lost deal is filed under: a known reason at the start of the text ("Price: too high"), else Other."""
-    t = (text or "").strip().lower()
+NOT_RECORDED = "Not recorded"
+
+
+def _reason_key(d: dict, known: list[str]) -> str:
+    """The reason a lost deal is filed under: its stored code, else a known reason at the start of the old free text
+    ("Price: too high"), else "Not recorded" (rows from before the picker never said why)."""
+    code = d.get("lost_reason_code")
+    if code:
+        return code
+    t = (d.get("lost_reason") or "").strip().lower()
     for k in known:
         if t == k.lower() or t.startswith(k.lower() + ":"):
             return k
-    return "Other" if "Other" in known else "Other"
+    return NOT_RECORDED
 
 
 @router.get("/loss-report")
 async def loss_report(user: dict = Depends(require("sales")), mine: bool = False, start: date | None = None,
                       end: date | None = None, owner: str | None = None):
     """Lost deals in the range by reason and by owner (Squadzip's loss report, by team or person)."""
-    f, start, end = _range_filter(user, start, end, mine, owner)
+    f, start, end = _range_filter(user, start, end, mine, owner, field="stage_changed_at")  # FLOW3-9: lost in the period
     known = await get("loss_reasons", DEFAULT_LOSS_REASONS) or DEFAULT_LOSS_REASONS
     reasons: dict[str, dict] = {}
     owners: dict[str, dict] = {}
     total_value = 0
-    async for d in db.opportunities.find({**f, "stage": "lost"}, {"lost_reason": 1, "owner": 1, "value_minor": 1}):
-        k = _reason_key(d.get("lost_reason"), known)
+    async for d in db.opportunities.find({**f, "stage": "lost"}, {"lost_reason": 1, "lost_reason_code": 1, "owner": 1, "value_minor": 1}):
+        k = _reason_key(d, known)
         r = reasons.setdefault(k, {"reason": k, "count": 0, "value_minor": 0})
         r["count"] += 1
         r["value_minor"] += d.get("value_minor") or 0
@@ -401,8 +435,9 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
             raise HTTPException(400, f"stage must be one of {STAGE_KEYS}")
         if d["stage"] == "won" and changes["stage"] != "won":
             raise HTTPException(409, "This deal already has the customer's PO; its stage can't change")
-        if changes["stage"] == "lost" and not (body.lost_reason or d.get("lost_reason")):
-            raise HTTPException(400, "Give a reason when marking an opportunity lost")
+        if changes["stage"] == "lost" and d["stage"] != "lost" and not body.lost_reason:
+            raise HTTPException(400, "Give a reason when marking an opportunity lost")  # FLOW3-13: never reuse an old reason
+        await check_open_quotes_for_backward(oid, d["stage"], changes["stage"])
         if changes["stage"] == "won" and not d.get("sales_order_id"):
             raise HTTPException(400, "An opportunity is won when the customer's PO is recorded on its quotation")
         if changes["stage"] != d["stage"] and not remarks and changes["stage"] != "lost" \
@@ -412,7 +447,16 @@ async def update(oid: str, body: OppPatch, user: dict = Depends(require("sales",
     if "expected_close" in changes:
         changes["expected_close"] = changes["expected_close"].isoformat()
     changes["updated_at"] = now()
-    await db.opportunities.update_one({"_id": oid}, {"$set": changes})
+    unset = {}
+    if changes.get("stage") == "lost" and d["stage"] != "lost":
+        changes.update(await loss_fields(body.lost_reason))
+    elif "lost_reason" in changes:
+        changes.update(await loss_fields(changes["lost_reason"]))
+    if d["stage"] == "lost" and changes.get("stage") not in (None, "lost"):
+        unset = {"lost_reason": "", "lost_reason_code": ""}  # FLOW3-13: a reopened deal forgets why it was lost
+        changes.pop("lost_reason", None)
+        changes.pop("lost_reason_code", None)
+    await db.opportunities.update_one({"_id": oid}, {"$set": changes, **({"$unset": unset} if unset else {})})
     after = await db.opportunities.find_one({"_id": oid})
     await audit.log(user, "opportunity.updated", "opportunity", oid, before=d, after=after, company_id=d["company_id"])
     if changes.get("stage") or "title" in changes or "value_minor" in changes:

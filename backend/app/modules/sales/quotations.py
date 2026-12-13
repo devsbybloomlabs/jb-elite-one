@@ -19,7 +19,7 @@ from app.modules.common import actor, ensure_company, get_scoped, narrow_company
 from app.modules.inventory import stock
 from app.modules.logistics.orders import create_from_quote
 from app.modules.sales import pricing, quote_pdf, terms
-from app.modules.sales.pipeline import set_stage
+from app.modules.sales.pipeline import loss_fields, set_stage
 from app.rules import get
 
 register(Dataset("quotations", "Quotations", "quotations", "sales",
@@ -343,10 +343,11 @@ async def lose_quote(qid: str, body: LostIn, user: dict = Depends(require("sales
     qt = await get_scoped("quotations", qid, user, "Quotation")
     if qt["status"] not in OPEN:
         raise HTTPException(409, f"Quotation is {qt['status']}")
-    if not await close_quote(qt, "lost", user, lost_reason=body.reason):
+    lf = await loss_fields(body.reason)  # FLOW3-1: the same reason shape as the deal's
+    if not await close_quote(qt, "lost", user, **lf):
         raise HTTPException(409, "The quotation changed meanwhile; reload it")
-    await audit.log(user, "quotation.lost", "quotation", qid, reason=body.reason, company_id=qt["company_id"])
-    await _close_deal_if_lost(qt.get("opportunity_id"), body.reason, user)
+    await audit.log(user, "quotation.lost", "quotation", qid, reason=lf["lost_reason"], company_id=qt["company_id"])
+    await _close_deal_if_lost(qt.get("opportunity_id"), lf["lost_reason"], user)
     return out(await db.quotations.find_one({"_id": qid}))
 
 
@@ -369,7 +370,7 @@ async def lose_open_for_deal(opp_id: str, reason: str, user: dict) -> int:
     The reverse of _close_deal_if_lost; it never touches the deal, so the two can't call each other."""
     n = 0
     async for qt in db.quotations.find({"opportunity_id": opp_id, "status": {"$in": list(OPEN)}}):
-        if await close_quote(qt, "lost", user, lost_reason=reason):
+        if await close_quote(qt, "lost", user, **(await loss_fields(reason))):
             await audit.log(user, "quotation.lost", "quotation", qt["_id"], reason=reason, company_id=qt["company_id"],
                             meta={"via": "deal lost", "opportunity_id": opp_id})
             n += 1
