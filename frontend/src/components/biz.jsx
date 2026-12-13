@@ -9,7 +9,7 @@ import TabRow from "@/components/ui/motion/TabRow";
 import { ArrowLeft, Check, ChevronsUpDown, Loader2, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorText, fileUrl } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, isNumeric } from "@/lib/format";
 import { Badge, Button } from "@/components/ui";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -272,16 +272,19 @@ export function KeyVals({ items, narrow }) {
 
 const FIGURE_TONE = { red: "text-red-300", blue: "text-jb-soft", green: "text-emerald-300", amber: "text-amber-300" };
 const FIGURE_SIZE = {
-  lg: "text-[clamp(1.15rem,5.6vw,1.65rem)] [overflow-wrap:anywhere] sm:text-4xl", // headline dashboards (KPI, finance): shrinks on a phone, wraps at the space, never cut with an ellipsis
+  lg: "text-[clamp(1.15rem,5.6vw,1.65rem)] sm:text-4xl", // headline dashboards (KPI, finance): shrinks on a phone, wraps at the space, never cut with an ellipsis
   md: "whitespace-nowrap text-lg sm:text-2xl xl:text-3xl", // denser grids (HR, expenses)
   sm: "text-xl sm:text-2xl",
 };
+
+// A number never breaks inside its digits (UI4-3); only text values may wrap anywhere.
+const valueWrap = (v) => (isNumeric(v) ? "whitespace-nowrap" : "[overflow-wrap:anywhere]");
 
 /** A headline number with its label: one style for every module's figure row. */
 export function Figure({ label, value, note, tone, title, size = "lg", info }) {
   return (
     <div className="min-w-0" title={title} data-metric="">
-      <p className={cn("font-bold leading-tight tracking-tight tabular-nums", FIGURE_SIZE[size], FIGURE_TONE[tone] || "text-white")}><CountUp value={value} /></p>
+      <p className={cn("font-bold leading-tight tracking-tight tabular-nums", FIGURE_SIZE[size], size === "lg" && valueWrap(value), FIGURE_TONE[tone] || "text-white")}><CountUp value={value} /></p>
       <p className="mt-1 flex items-center gap-1 text-sm text-white/70">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} />}</p>
       {note && <p className="text-xs text-white/45">{note}</p>}
     </div>
@@ -292,11 +295,11 @@ export function Figure({ label, value, note, tone, title, size = "lg", info }) {
 export function Tile({ label, value, sub, tone, info }) {
   const cls = tone === "warn" ? FIGURE_TONE.amber : FIGURE_TONE[tone] || tone || "";
   // "PHP 207,500,000": the currency code goes small and the number never breaks between digits (PLAT-18)
-  const money = typeof value === "string" ? value.match(/^([A-Z]{3}) (-?[\d,.]+[KMB]?)$/) : null;
+  const money = typeof value === "string" ? value.match(/^([A-Z]{3})\s(-?[\d,.]+[KMB]?)$/) : null;
   return (
     <div className="card p-4" data-metric="">
       <p className="flex items-center gap-1 text-xs text-white/50">{label}{info !== false && <InfoTip label={typeof label === "string" ? label : undefined} text={info || undefined} size={13} />}</p>
-      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums [overflow-wrap:anywhere] sm:text-[1.4rem]", cls)}>{money ? <><span className="text-[0.62em] font-semibold opacity-60">{money[1]}</span> <span className="whitespace-nowrap"><CountUp value={money[2]} /></span></> : <CountUp value={value} />}</p>
+      <p className={cn("mt-1 text-[1.3rem] font-bold tabular-nums sm:text-[1.4rem]", valueWrap(value), cls)}>{money ? <><span className="text-[0.62em] font-semibold opacity-60">{money[1]}</span> <span className="whitespace-nowrap"><CountUp value={money[2]} /></span></> : <CountUp value={value} />}</p>
       {sub && <p className="mt-0.5 text-xs text-white/40">{sub}</p>}
     </div>
   );

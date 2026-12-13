@@ -106,3 +106,7 @@ export const withoutFeatureIds = (s) => String(s || "")
   .replace(/\s*\(PHP minor units\)/g, "")
   .replace(/\s+\./g, ".")
   .trim();
+
+/** True for a value that is one number ("PHP 732,500,000", "92%", 18): such a value must never break between digits.
+ *  Intl writes a no-break space after a currency code, which \s covers. */
+export const isNumeric = (v) => typeof v === "number" || (typeof v === "string" && /^[^\d]{0,6}-?[\d,.]+[KMB%]?$/.test(v.trim()));
