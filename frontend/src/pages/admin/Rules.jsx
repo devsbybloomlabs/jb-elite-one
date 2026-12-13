@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, errorText } from "@/lib/api";
-import { fmtDateTime, fmtWhole, withoutFeatureIds } from "@/lib/format";
+import { fmtDateTime, fmtWhole, roleLabel, withoutFeatureIds } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useMedia } from "@/lib/useMedia";
 import { toast } from "sonner";
@@ -196,8 +196,26 @@ function JsonEditor({ value, onChange, onValid }) {
   );
 }
 
+/** P28 FLOW4-18: roles the saved matrix or department heads name that nobody active holds, per company. */
+function ApproverGaps({ data }) {
+  const rows = data?.items || [];
+  if (!rows.length) return null;
+  const byRole = {};
+  rows.forEach((g) => { (byRole[g.role] ||= { where: g.used_for, companies: [] }).companies.push(g.company_id); });
+  return (
+    <Alert kind="warning">
+      <span data-testid="approver-gaps">
+        Nobody active holds {Object.entries(byRole).map(([role, g]) => `${roleLabel(role)} (${g.companies.join(", ")})`).join("; ")}.
+        {" "}Requests that reach these steps skip them, or wait for the CEO when no step is left. Give the role to someone in People Hub or Control Room > Users, or pick another role here.
+      </span>
+    </Alert>
+  );
+}
+
 function Editor({ ruleKey, roles, modules, onSaved }) {
   const { data: rule, reload } = useApi(`/admin/rules/${ruleKey}`);
+  const watchesHolders = ruleKey === "authority_matrix" || ruleKey === "department_heads";
+  const gaps = useApi(watchesHolders ? "/admin/approval-gaps" : null);
   const [value, setValue] = useState(null);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState({});
@@ -212,6 +230,7 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
       toast.success(`${withoutFeatureIds(rule.label)} saved`, { description: "Logged in the audit trail." });
       setReason("");
       reload();
+      gaps.reload?.();
       onSaved();
     } catch (e) { setMsg({ err: errorText(e) }); }
   };
@@ -228,6 +247,7 @@ function Editor({ ruleKey, roles, modules, onSaved }) {
         <span className="ml-auto text-xs text-white/40">v{rule.version} · {fmtDateTime(rule.updated_at)}</span>
       </div>
       <p className="text-sm text-white/55">{description}</p>
+      {watchesHolders && <ApproverGaps data={gaps.data} />}
       {rule.placeholder && <Alert kind="info">These are starting values. Replace them with JB Elite's rulebook, then save as confirmed.</Alert>}
       {E ? <E value={value} onChange={setValue} onValid={setValid} roles={roles} modules={modules} /> : <JsonEditor value={value} onChange={setValue} onValid={setValid} />}
       <Input label="Reason for change (goes in the audit trail)" value={reason} required aria-required="true"

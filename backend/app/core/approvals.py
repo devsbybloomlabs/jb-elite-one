@@ -16,7 +16,7 @@ from app.core.ids import new_id, now
 from app.core.notifications import notify
 from app.core.rbac import in_scope
 from app.rules import get
-from app.rules.authority import DEFAULT_MATRIX, chain
+from app.rules.authority import DEFAULT_DEPT_HEADS, DEFAULT_MATRIX, DEPT_MANAGER, DOC_TYPES, chain
 
 ON_DECIDED: dict[str, Callable[[dict], Awaitable[None]]] = {}
 
@@ -62,6 +62,30 @@ async def has_holder(role: str, company_id: str | None, exclude_user: str | None
     if exclude_user:
         q["_id"] = {"$ne": exclude_user}
     return bool(await db.users.count_documents(q, limit=1))
+
+
+async def approver_gaps() -> list[dict]:
+    """P28 (FLOW4-18): the roles the authority matrix and the department heads rule name that no active person holds, per
+    company, so Control Room > Rules can warn before a request gets stuck. `used_for` says where the role is named."""
+    matrix = await get("authority_matrix", DEFAULT_MATRIX)
+    heads = await get("department_heads", DEFAULT_DEPT_HEADS) or {}
+    used: dict[str, list[str]] = {}
+    for doc_type in DOC_TYPES:
+        for tier in matrix.get(doc_type) or []:
+            role = tier.get("approver_role")
+            if role and role != DEPT_MANAGER:
+                used.setdefault(role, [])
+                if doc_type not in used[role]:
+                    used[role].append(doc_type)
+    for dept, role in heads.items():
+        used.setdefault(role, [])
+        used[role].append(f"{dept} department head")
+    gaps = []
+    async for co in db.companies.find({}, {"_id": 1}).sort("_id", 1):
+        for role, where in sorted(used.items()):
+            if not await has_holder(role, co["_id"]):
+                gaps.append({"role": role, "company_id": co["_id"], "used_for": where})
+    return gaps
 
 
 async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,

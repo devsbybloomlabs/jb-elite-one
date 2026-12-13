@@ -75,6 +75,13 @@ async def list_rules(user: dict = Depends(require("admin", "view")), category: s
     return {"items": [out(r) async for r in db.rules.find(q).sort([("category", 1), ("_id", 1)])]}
 
 
+@router.get("/approval-gaps")
+async def approval_gaps(user: dict = Depends(require("admin", "view"))):
+    """P28 (FLOW4-18): roles the authority matrix or department heads rule names that nobody active holds, per company."""
+    from app.core import approvals
+    return {"items": await approvals.approver_gaps()}
+
+
 @router.get("/rules/{key}")
 async def get_rule(key: str, user: dict = Depends(require("admin", "view"))):
     r = await db.rules.find_one({"_id": key})
