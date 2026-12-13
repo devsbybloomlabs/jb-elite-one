@@ -71,3 +71,21 @@ def test_flow3_14_stage_cannot_go_back_past_quoted_with_an_open_quotation():
     finally:
         MONGO.quotations.delete_one({"_id": f"qt-flow3-{deal['id']}"})
     ok(requests.patch(f"{BASE}/opportunities/{deal['id']}", headers=h("rep.ph"), json={"stage": "rfq", "remarks": "back"}))
+
+
+def test_flow3_2_hr_sees_claims_that_reached_payroll_but_not_submitted_ones():
+    from test_hr import MONGO
+    ids = {}
+    for st in ("submitted", "approved", "in_payroll"):
+        ids[st] = f"clm-flow3-{st}"
+        MONGO.expense_claims.replace_one({"_id": ids[st]}, {"_id": ids[st], "number": f"FLOW3-{st}", "status": st, "company_id": "JBE-PH",
+                                                            "employee": {"id": "someone-else", "name": "Flow3 Person"}, "department": "sales",
+                                                            "amount_minor": 100, "currency": "PHP", "created_at": __import__("app.core.ids", fromlist=["now"]).now()}, upsert=True)
+    try:
+        got = ok(requests.get(f"{BASE}/expenses/claims?q=FLOW3-&limit=50", headers=h("hr")))["items"]
+        seen = {c["status"] for c in got}
+        assert "approved" in seen and "in_payroll" in seen and "submitted" not in seen
+        assert requests.get(f"{BASE}/expenses/claims/{ids['approved']}", headers=h("hr")).status_code == 200
+        assert requests.get(f"{BASE}/expenses/claims/{ids['submitted']}", headers=h("hr")).status_code == 404
+    finally:
+        MONGO.expense_claims.delete_many({"_id": {"$in": list(ids.values())}})

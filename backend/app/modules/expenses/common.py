@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.core import fx
 from app.core.db import db
-from app.core.rbac import scope_filter
+from app.core.rbac import can, scope_filter
 from app.modules.common import ensure_company
 from app.modules.finance import queries as books
 from app.modules.finance.common import EXPENSE_CATEGORIES, convert, functional_currency
@@ -52,7 +52,11 @@ async def visibility(user: dict, scope: str = "all") -> dict:
     team = {**base, "department": {"$in": depts}} if depts else None
     if scope == "team":
         return {**(team or {"_id": None}), "employee.id": {"$ne": user["_id"]}}
-    return {"$or": [own, team]} if team else own
+    # FLOW3-2: HR runs the payroll that reimburses claims, so People Hub sees every claim that reached payroll (approved
+    # on) in their companies. Not submitted ones: approving stays with the approval chain. PLACEHOLDER (CLIENT-BLOCKERS).
+    hr = {**base, "status": {"$in": list(POSTED_CLAIM)}} if scope == "all" and await can(user, "hr", "view") else None
+    parts = [x for x in (own, team, hr) if x]
+    return parts[0] if len(parts) == 1 else {"$or": parts}
 
 
 def default_company(user: dict, company_id: str | None) -> str:

@@ -182,7 +182,7 @@ export function ExpenseClaims() {
         </TabRow>
       </div>
       {error && <Alert>{error}</Alert>}
-      <DataTable rows={data?.items} loading={loading} pager={pager} onRowClick={(c) => nav(`/expenses/claims/${c.id}`)} empty="No expense claims you can see. Expenses decides who sees which claim (your own, your team's, or all for Finance)."
+      <DataTable rows={data?.items} loading={loading} pager={pager} onRowClick={(c) => nav(`/expenses/claims/${c.id}`)} empty="No claims have reached payroll in your companies yet. This is the Expenses list: HR sees claims once they are approved."
         columns={[
           { key: "date", label: "Date", className: "whitespace-nowrap", render: (c) => fmtDay(c.date || c.created_at?.slice(0, 10)) },
           { key: "number", label: "Reference", className: "whitespace-nowrap" },
