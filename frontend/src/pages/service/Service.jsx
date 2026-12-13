@@ -10,6 +10,7 @@ import Metrics from "./Metrics";
 import Assistant from "./Assistant";
 import MyJobs from "./MyJobs";
 import { useIsManager } from "./common";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 // the pages with a map pull in Leaflet, so the ticket list loads without it
 const DispatchMap = lazy(() => import("./DispatchMap"));
@@ -36,7 +37,7 @@ export default function Service() {
   return (
     <>
       <SectionTabs tabs={tabs} />
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route index element={manager ? <Tickets /> : <Navigate to="/service/my" replace />} />
           <Route path="tickets" element={<Tickets />} />

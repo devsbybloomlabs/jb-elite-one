@@ -15,6 +15,7 @@ import { CHART_RESIZE_MS } from "@/lib/motion";
 import NativeSelect from "@/components/ui/NativeSelect";
 import FileDrop from "@/components/ui/motion/FileDrop";
 import { reducedMotion } from "@/lib/effects";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const AXIS = { stroke: "rgba(255,255,255,0.35)", fontSize: 11, tickLine: false, axisLine: false };
 const TIP = { contentStyle: { background: "rgb(var(--ink-800))", border: "1px solid rgb(var(--fg) / 0.1)", borderRadius: 12, fontSize: 12 } };
@@ -281,7 +282,7 @@ export default function MachineDetail() {
   const [version, setVersion] = useState(0);
   const refresh = () => { reload(); setVersion((v) => v + 1); };
   if (error) return <><Link to="/service/machines" className="mb-3 inline-flex items-center gap-1 text-sm text-jb-soft"><ArrowLeft size={14} /> Machines</Link><Alert>{error}</Alert></>;
-  if (!data) return <p className="text-sm text-white/50" role="status">Loading machine...</p>;
+  if (!data) return <SkeletonRows rows={5} label="Loading machine" />;
   const m = data.machine;
   return (
     <>

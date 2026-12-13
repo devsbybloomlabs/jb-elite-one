@@ -55,7 +55,7 @@ function BriefView({ id }) {
   const { data: b, error, loading } = useApi(id ? `/intel/briefs/${id}` : null);
   if (!id) return <Empty>Choose a brief, or write a new one.</Empty>;
   if (error) return <Alert>{error}</Alert>;
-  if (loading || !b) return <Empty>Loading brief...</Empty>;
+  if (loading || !b) return <SkeletonRows rows={4} label="Loading brief" />;
   return (
     <article aria-label="Brief">
       <div className="mb-3 flex flex-wrap items-center gap-2">

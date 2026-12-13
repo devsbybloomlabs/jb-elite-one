@@ -10,6 +10,7 @@ import Bank from "./Bank";
 import Ledger from "./Ledger";
 import { FixedAssets, Notes } from "./Books";
 import { FinanceNav, FinanceProvider } from "./kit";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 // charts (recharts) only load on the pages that draw them
 const Overview = lazy(() => import("./Overview"));
@@ -43,7 +44,7 @@ export default function Finance() {
       <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
         <FinanceNav />
         <div className="min-w-0">
-          <Suspense fallback={null}>
+          <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route index element={<Summary />} />
               <Route path="insights" element={<Overview />} />

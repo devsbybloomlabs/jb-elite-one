@@ -23,6 +23,7 @@ import BirSheet, { BirPrint } from "./BirSheet";
 import { fmtDay } from "../dayText";
 import "./document.css";
 import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const BASE = "/accounting/bir";
 const STATUS = { not_started: ["Not started", "neutral"], draft: ["Draft", "amber"], filed: ["Filed", "green"] };
@@ -284,7 +285,7 @@ function FormPage({ form, period, subject, companyId }) {
   const [steps, track] = useSteps();  // rebuilding a form walks through where its figures come from
   useEffect(() => { setPending({}); }, [form, period, subject, companyId]);
   if (error) return <Alert>{error}</Alert>;
-  if (loading && !v) return <p className="text-sm text-white/50">Loading the form...</p>;
+  if (loading && !v) return <SkeletonRows rows={5} label="Loading the form" />;
   if (!v) return null;
   const frozen = v.frozen;
   const canEdit = can("finance", "edit") && !frozen;

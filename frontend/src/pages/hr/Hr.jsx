@@ -5,8 +5,6 @@ import SideList from "@/components/layout/SideList";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { canDayCheck } from "@/components/layout/routeIndex";
-import PageLoad from "@/components/ui/motion/PageLoad";
-import { SkeletonRows } from "@/components/ui/Skeleton";
 import Overview from "./Overview";
 import Employees, { OrgChart } from "./Employees";
 import Attendance from "./Attendance";
@@ -18,6 +16,7 @@ import Assets from "./Assets";
 import Parallel from "./Parallel";
 import Geofences from "./Geofences";
 import Statutory from "./Statutory";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 const mgr = (name) => lazy(() => import("./Manager").then((m) => ({ default: m[name] })));
 const Payslips = mgr("Payslips");
@@ -65,7 +64,7 @@ export default function Hr() {
     <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
       <SideList label="People Hub" groups={groups} counts={counts.data?.items || {}} />
       <div className="min-w-0">
-        <Suspense fallback={<div className="relative"><SkeletonRows rows={6} /><PageLoad overlay /></div>}>
+        <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route index element={<Overview />} />
             <Route path="employees" element={<Employees />} />

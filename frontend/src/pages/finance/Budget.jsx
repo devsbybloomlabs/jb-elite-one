@@ -12,14 +12,15 @@ import { CompanyPicker, periodOptions, php, whole } from "./common";
 import { CHART_RESIZE_MS } from "@/lib/motion";
 import { reducedMotion } from "@/lib/effects";
 import { companyYear } from "@/lib/format";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 const DIMS = [["product_line", "Product line"], ["company", "Company"], ["department", "Department"], ["country", "Country"],
   ["customer", "Customer"], ["supplier", "Supplier"]];
 
 function BudgetVsActual({ company, period }) {
-  const { data, error } = useApi("/finance/budget-vs-actual", { company_id: company, period });
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  const { data, error, loading, reload } = useApi("/finance/budget-vs-actual", { company_id: company, period });
+  const gate = loadGate({ data, error, loading, reload }, { card: true });
+  if (gate) return gate;
   const cur = data.currency;
   const t = data.totals;
   return (
@@ -46,11 +47,12 @@ function BudgetVsActual({ company, period }) {
 function Patterns({ company }) {
   const { can } = useAuth();
   const year = companyYear() + 1;
-  const { data } = useApi(company === "consolidated" ? null : "/finance/budget-suggestions", { company_id: company, year });
+  const { data, error, loading, reload } = useApi(company === "consolidated" ? null : "/finance/budget-suggestions", { company_id: company, year });
   const [run, busy] = useAction();
   const [pick, setPick] = useState(0);
   if (company === "consolidated") return <p className="text-sm text-white/55">Choose a company to see its spending patterns and next year's suggested budget.</p>;
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload }, { card: true });
+  if (gate) return gate;
   const item = data.items[pick];
   const apply = () => run("a", () => api.post("/finance/budget-suggestions/apply", { company_id: company, year }),
     (r) => `${r.data.saved} budget lines saved for ${year}${r.data.skipped ? `, ${r.data.skipped} kept as they were` : ""}`);

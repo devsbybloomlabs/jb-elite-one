@@ -16,6 +16,7 @@ import { php } from "./util";
 import InfoTip from "@/components/ui/InfoTip";
 import { useSpotlight } from "@/components/ui/motion/Spotlight";
 import CountUp from "@/components/ui/motion/CountUp";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 // the dotted office map is its own chunk, loaded only when the full Command Deck opens
 const WorldMap = lazy(() => import("@/components/ui/motion/WorldMap"));
@@ -35,7 +36,7 @@ export function Offices({ companies, className = "" }) {
     <section className={`card p-4 ${className}`} aria-label="Our offices">
       <h2 className="card-title">Our offices</h2>
       <div className="mx-auto mt-2 aspect-[800/434] w-full max-w-[420px]">
-        <Suspense fallback={null}>
+        <Suspense fallback={<RouteFallback />}>
           <WorldMap places={shown} links={shown.filter((o) => o.key !== "PH").map((o) => ["PH", o.key])} />
         </Suspense>
       </div>

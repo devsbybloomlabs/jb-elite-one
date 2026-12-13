@@ -17,6 +17,7 @@ import { cue, feedbackOn, setFeedbackOn } from "@/lib/haptics";
 import MfaSetup from "@/pages/MfaSetup";
 import Avatar from "@/components/layout/Avatar";
 import { Alert, Button, Input } from "@/components/ui";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import CodeSlots from "@/components/ui/motion/CodeSlots";
 import RubberSegment from "@/components/ui/motion/RubberSegment";
 import { useEffects } from "@/lib/effects";
@@ -139,7 +140,8 @@ function MfaEditor() {
 
 function Devices() {
   const [items, setItems] = useState(null);
-  const load = useCallback(() => api.get("/auth/sessions").then((r) => setItems(r.data.items)).catch(() => setItems([])), []);
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(() => api.get("/auth/sessions").then((r) => { setLoadError(""); setItems(r.data.items); }).catch((e) => { setLoadError(errorText(e)); setItems([]); }), []);
   useEffect(() => { load(); }, [load]);
   const [confirmUi, ask] = useConfirm();
   const end = (id) => ask({ title: "Sign out of that device?", text: "Whoever uses it will have to sign in again.", action: "Sign out" }, async () => {
@@ -157,7 +159,8 @@ function Devices() {
   return (
     <div className="space-y-1">
       {confirmUi}
-      {items === null && <p className="px-1 py-3 text-sm text-white/40">Loading</p>}
+      {items === null && <SkeletonRows rows={2} />}
+      {loadError && <Alert action={<Button variant="ghost" onClick={load}>Try again</Button>}>{loadError}</Alert>}
       {(items || []).map((s) => {
         const Icon = /iPhone|iPad|Android/.test(s.device) ? Smartphone : Laptop;
         return (
@@ -188,7 +191,8 @@ function Passkeys() {
   const [busy, setBusy] = useState(false);
   const [confirmUi, ask] = useConfirm();
   const supported = passkeysSupported();
-  const load = useCallback(() => api.get("/auth/passkeys").then((r) => setItems(r.data.items)).catch(() => setItems([])), []);
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(() => api.get("/auth/passkeys").then((r) => { setLoadError(""); setItems(r.data.items); }).catch((e) => { setLoadError(errorText(e)); setItems([]); }), []);
   useEffect(() => { load(); }, [load]);
 
   const start = async () => {
@@ -222,7 +226,8 @@ function Passkeys() {
 
   return (
     <div className="space-y-1" data-testid="passkeys">
-      {items === null && <p className="px-1 py-3 text-sm text-white/40">Loading</p>}
+      {items === null && <SkeletonRows rows={2} />}
+      {loadError && <Alert action={<Button variant="ghost" onClick={load}>Try again</Button>}>{loadError}</Alert>}
       {(items || []).map((p) => (
         <div key={p.id} className="flex items-center gap-3 rounded-xl px-1 py-2" data-testid="passkey-row">
           <Fingerprint size={18} aria-hidden className="shrink-0 text-white/40" />

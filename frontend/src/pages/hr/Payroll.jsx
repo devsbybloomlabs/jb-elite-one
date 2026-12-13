@@ -18,6 +18,7 @@ import { fmtDay } from "../dayText";
 import { downloadPayslipCsv, printPayslip } from "./payslipExport";
 import MultiStepLoader, { useSteps } from "@/components/ui/motion/MultiStepLoader";
 import { companyToday } from "@/lib/format";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const PAY_STEPS = ["Reading attendance and leave", "Adding overtime, allowances and claims", "Working out SSS, PhilHealth and Pag-IBIG", "Withholding tax", "Writing the payslips"];
 
@@ -173,7 +174,8 @@ function EmployeePicker({ companyId, value, onChange }) {
             </label>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1 text-white/50">{data ? "No active employees match." : "Loading..."}</li>}
+        {!data && <li className="px-2 py-1"><SkeletonRows rows={3} label="Loading employees" /></li>}
+        {data && !shown.length && <li className="px-2 py-1 text-white/50">No active employees match.</li>}
       </ul>
       <p className="text-xs text-white/50">{value.length} selected</p>
     </div>

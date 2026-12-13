@@ -7,19 +7,20 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import { Card, FormDialog, useAction, useConfirm } from "@/components/biz";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 export default function PortalAccessCard({ customer }) {
   const { can } = useAuth();
   const edit = can("sales", "edit");
-  const { data, error, reload } = useApi(`/portal/admin/customers/${customer.code}`);
+  const { data, error, loading, reload } = useApi(`/portal/admin/customers/${customer.code}`);
   const [run, busy] = useAction();
   const [domain, setDomain] = useState("");
   const [roleFor, setRoleFor] = useState({});
   const [invite, setInvite] = useState(null);
   const [confirmUi, ask] = useConfirm();
 
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload }, { rows: 2, card: true });
+  if (gate) return gate;
   const saveDomains = async (domains) => {
     if (await run("dom", () => api.put(`/portal/admin/customers/${customer.code}/domains`, { domains }), "Approved domains saved")) {
       setDomain("");

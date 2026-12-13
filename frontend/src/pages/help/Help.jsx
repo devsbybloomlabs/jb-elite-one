@@ -148,7 +148,7 @@ function HelpHome() {
         </div>
         <SearchResults q={q} />
         {error && <Alert>{error}</Alert>}
-        {loading && !data && <p className="text-sm text-white/50">Loading guides…</p>}
+        {loading && !data && <SkeletonRows rows={4} label="Loading guides" />}
         <section aria-label="Guides">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-white/55">Guides</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

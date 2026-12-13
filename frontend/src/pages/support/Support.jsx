@@ -11,11 +11,12 @@ import DataTable from "@/components/ui/DataTable";
 import SearchPicker from "@/components/SearchPicker";
 import { Card, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 
 const secs = (s) => (s == null ? "-" : s < 1 ? "under 1 s" : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
-function Metrics({ data }) {
-  if (!data) return null;
+function Metrics({ data, loading }) {
+  if (!data) return loading ? <SkeletonCards count={6} className="mb-5" /> : null;
   const tiles = [
     ["Requests (30 days)", data.requests],
     ["Avg first reply", secs(data.avg_first_reply)],
@@ -65,14 +66,14 @@ function Conversations() {
   const [mine, setMine] = useState(false);
   const [sim, setSim] = useState(false);
   const { data, loading, error, reload } = useApi("/support/conversations", { status: status || undefined, mine: mine || undefined });
-  const { data: metrics } = useApi("/support/metrics");
+  const { data: metrics, loading: metricsLoading } = useApi("/support/metrics");
   // the simulator only exists with the mock Teams connection (M365_MODE=mock), as Inbox does for mail
   const mock = metrics?.mode === "mock";
   return (
     <>
       <PageHeader title="Teams support" sub="Client conversations the AI answers in Microsoft Teams, with owner, status and response times."
         actions={mock && can("support", "create") && <Button onClick={() => setSim(true)}><MessageSquare className="h-4 w-4" /> Simulate Teams message</Button>} />
-      <Metrics data={metrics} />
+      <Metrics data={metrics} loading={metricsLoading} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select aria-label="Conversation status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
           options={[{ value: "", label: "All" }, ...["open", "waiting_staff", "waiting_client", "resolved"].map((s) => ({ value: s, label: label(s) }))]} />

@@ -12,6 +12,7 @@ import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
 import { companyToday, fmtTime } from "@/lib/format";
 import { TeamTabs } from "@/pages/home/Team";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const time = fmtTime;
 const todayIso = () => companyToday();
@@ -31,7 +32,7 @@ function Timeline({ who, date, onClose }) {
   return (
     <AdaptiveSheet open={!!who} onOpenChange={(o) => !o && onClose()} title={who?.name || "Day"} description={`${who?.department || ""} · ${date}`}>
       {error && <Alert>{error}</Alert>}
-      {!data && !error && <p className="text-white/60">Loading the day</p>}
+      {!data && !error && <SkeletonRows rows={3} label="Loading the day" />}
       {data && !data.events.length && <p className="text-[14px] text-white/60">Nothing recorded that day.</p>}
       <ol className="grid gap-2 pb-4">
         {(data?.events || []).map((e, i) => (
@@ -78,7 +79,7 @@ export default function DayCheck() {
           {data.scope === "department" ? " (your department)" : ""}.{data.work_day === false ? " Not a work day: only people who worked are checked." : ""}
         </p>
       )}
-      {loading && !data && <p className="text-white/60">Loading</p>}
+      {loading && !data && <SkeletonRows rows={4} />}
       <ul className="grid gap-2">
         {rows.map((r) => (
           <li key={r.user_id}>

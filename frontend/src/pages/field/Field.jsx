@@ -5,6 +5,7 @@ import { SectionTabs } from "@/components/biz";
 import Visits from "./Visits";
 import Matching from "./Matching";
 import Targets from "./Targets";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 // the two pages with a map pull in Leaflet (~47 KB gzip), so the visits list loads without it
 const VisitDetail = lazy(() => import("./VisitDetail"));
@@ -19,7 +20,7 @@ export default function Field() {
         { to: "/field/matching", label: "PO matching" },
         { to: "/field/targets", label: "Targets" },
       ]} />
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route index element={<Visits />} />
         <Route path="visits/:id" element={<VisitDetail />} />

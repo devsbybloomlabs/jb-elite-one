@@ -6,6 +6,7 @@ import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
 import { Card, FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { CompanySelect, todayIso } from "./common";
 import { fmtDay } from "../dayText";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected"];
 const NEXT = { applied: "screening", screening: "interview", interview: "offer" };
@@ -125,7 +126,7 @@ export default function Recruitment() {
         options={[{ value: "open", label: "Open" }, { value: "filled", label: "Filled" }, { value: "all", label: "All" }]} /></div>
       <div className="space-y-5">
         {error && <Alert>{error}</Alert>}
-        {loading && !data && <p className="text-sm text-white/50" role="status">Loading requisitions</p>}
+        {loading && !data && <SkeletonRows rows={3} label="Loading requisitions" />}
         {(data?.items || []).map((r) => <Pipeline key={r.id + version} req={r} edit={can("hr", "edit")} onChange={() => setVersion((v) => v + 1)} />)}
         {data && !data.items.length && <p className="text-sm text-white/50">No requisitions.</p>}
         <Onboarding version={version} />

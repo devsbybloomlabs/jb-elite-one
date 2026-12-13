@@ -18,6 +18,8 @@ import { fmtMinutes, useClock } from "@/lib/clock";
 import { companyYear, fmtDate, localToday } from "@/lib/format";
 import { offlineNote } from "@/lib/offline";
 import { fmtDay, fmtRange } from "@/pages/dayText";
+import { loadGate } from "@/components/ui/LoadOrError";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 const MyKpis = lazy(() => import("@/pages/kpi/MyKpis"));
 
@@ -180,11 +182,11 @@ const monthName = (m) => fmtDay(m);
 
 function Attendance() {
   const [month, setMonth] = useState(thisMonth());
-  const { data, error, reload } = useApi("/hr/me/attendance", { month });
+  const { data, error, loading, reload } = useApi("/hr/me/attendance", { month });
   const { begin, busy, version, state, minutesIn } = useClock();
   useEffect(() => { if (version) reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload });
+  if (gate) return gate;
   const s = data.summary;
   const t = state?.has_employee ? state : data.today;
   const timeIn = t?.time_in;
@@ -241,15 +243,15 @@ function CancelButton({ r, busy, onAsk, approvedUntil }) {
 }
 
 function MyLeave() {
-  const { data, error, reload } = useApi("/hr/me/leave");
+  const { data, error, loading, reload } = useApi("/hr/me/leave");
   const [run, busy] = useAction();
   const [confirmUi, ask] = useConfirm();
   const [f, setF] = useState(null);
   // FIN-17: leave in another year (filed now for January) is checked against that year's balance, as the server does
   const fYear = f?.start ? Number(f.start.slice(0, 4)) : null;
   const other = useApi(fYear && data?.year && fYear !== data.year ? "/hr/me/leave" : null, { year: fYear });
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload });
+  if (gate) return gate;
   const start = () => {
     const d = nextWorkday();
     const first = data.balances.find((b) => b.balance == null || b.balance > 0) || data.balances[0];
@@ -497,7 +499,7 @@ export default function Me() {
         <div className="mb-4"><Alert>{error} <button type="button" className="ml-2 font-semibold underline" onClick={reload}>Try again</button></Alert></div>
       )}
       {(me || error) && <SectionTabs tabs={tabs} />}
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route index element={me ? (has ? <Profile me={me} /> : <NoRecord me={me} />) : null} />
           {has && <Route path="attendance" element={<Attendance />} />}

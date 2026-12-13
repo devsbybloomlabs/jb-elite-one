@@ -13,14 +13,16 @@ import { localToday } from "@/lib/format";
 import { money } from "./common";
 import { fmtDay } from "../dayText";
 import { DueBadge, useFinance } from "./kit";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 const BUCKET_LABEL = { current: "Not yet due", "1_30": "1-30 days", "31_60": "31-60 days", "61_90": "61-90 days", over_90: "Over 90 days" };
 
 export function Aging({ kind, companyId }) {
-  const { data } = useApi("/finance/aging", { kind, ...(companyId && { company_id: companyId }) });
+  const { data, error, loading, reload } = useApi("/finance/aging", { kind, ...(companyId && { company_id: companyId }) });
   const phone = usePhone();
   const [more, setMore] = useState(false);  // on a phone the age split is one tap away so the list stays in view
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload }, { rows: 3, card: true });
+  if (gate) return gate;
   const total = data.totals.total_php_minor || 1;
   const title = `${kind === "ar" ? "Receivables" : "Payables"} by age`;
   const amt = (m) => money(m, data.currency || "PHP");  // exact, so it can be ticked against the Summary

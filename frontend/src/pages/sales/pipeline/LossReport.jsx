@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { useApi } from "@/lib/useApi";
 import InfoTip from "@/components/ui/InfoTip";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 export default function LossReport({ mine, start, refresh }) {
   const [open, setOpen] = useState(false);
-  const { data } = useApi(open ? "/opportunities/loss-report" : null, { mine, start, refresh });
+  const { data, error, loading, reload } = useApi(open ? "/opportunities/loss-report" : null, { mine, start, refresh });
+  const gate = open ? loadGate({ data, error, loading, reload }, { rows: 3 }) : null;
   return (
     <div className="mt-3">
       <div className="flex items-center gap-1">
@@ -13,6 +15,7 @@ export default function LossReport({ mine, start, refresh }) {
               className="min-h-11 rounded-full text-[13px] font-semibold text-jb-soft hover:underline">{open ? "Hide loss report" : "Why deals were lost"}</button>
       <InfoTip label="Why deals were lost" />
       </div>
+      {gate}
       {open && data && (
         <div className="mt-1 grid gap-4 md:grid-cols-2" data-testid="loss-report">
           <ul className="grid gap-1.5" aria-label="Lost by reason">

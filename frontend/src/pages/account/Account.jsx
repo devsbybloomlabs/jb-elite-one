@@ -6,6 +6,7 @@
 import { lazy, Suspense } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { NotFound } from "@/components/layout/RouteNotice";
+import RouteFallback from "@/components/ui/RouteFallback";
 
 const MyWork = lazy(() => import("@/pages/account/MyWork"));
 const Settings = lazy(() => import("@/pages/account/Settings"));
@@ -34,7 +35,7 @@ export default function Account() {
     <div className="mx-auto w-full max-w-6xl">
       <h1 className="mb-4 text-[28px] font-bold leading-tight tracking-tight">Account</h1>
       <Groups />
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route index element={<Navigate to="work" replace />} />
           <Route path="work/*" element={<MyWork />} />

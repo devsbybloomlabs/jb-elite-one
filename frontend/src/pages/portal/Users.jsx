@@ -3,12 +3,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { errorText, portalApi } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
-import { Alert, Button, Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { usePortal, Header, Panel, Pill, usePortalApi } from "@/pages/portal/ui";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 export default function Users() {
   const { me, reload: reloadMe } = usePortal();
-  const { data, error, reload } = usePortalApi("/users");
+  const { data, error, loading, reload } = usePortalApi("/users");
   const [roleFor, setRoleFor] = useState({});
   const [busy, setBusy] = useState(null);
   // `undo`: a call that puts it back, offered as an Undo button on the toast (deactivating or changing a role is reversible)
@@ -27,8 +28,8 @@ export default function Users() {
       setBusy(null);
     }
   };
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload }, { rows: 3, card: true });
+  if (gate) return gate;
   const roles = data.roles;
   return (
     <>

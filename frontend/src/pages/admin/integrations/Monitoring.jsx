@@ -2,7 +2,9 @@ import { useEffect, useId, useState } from "react";
 import { useApi } from "@/lib/useApi";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Alert } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const pct = (v) => (v == null ? "n/a" : `${v}%`);
 
@@ -42,7 +44,7 @@ function Stat({ label, value, tip }) {
 
 /** Uptime, latency and the latest checks for one integration, from the monitoring job's history. */
 export default function Monitoring({ it, monitoring, refreshKey }) {
-  const { data, loading, reload } = useApi(`/admin/integrations/${it.key}/history`, { limit: 20 });
+  const { data, error, loading, reload } = useApi(`/admin/integrations/${it.key}/history`, { limit: 20 });
   const [all, setAll] = useState(false);
   useEffect(() => { if (refreshKey) reload(); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = data?.items || [];
@@ -71,7 +73,8 @@ export default function Monitoring({ it, monitoring, refreshKey }) {
         </p>
       )}
       <ul className="mt-3 divide-y divide-white/[0.05]" aria-label="Latest checks">
-        {loading && !data && <li className="py-3 text-sm text-white/40">Loading checks...</li>}
+        {loading && !data && !error && <li className="py-3"><SkeletonRows rows={2} label="Loading checks" /></li>}
+        {error && <li className="py-3"><Alert>{error}</Alert></li>}
         {data && rows.length === 0 && <li className="py-3 text-sm text-white/45">No checks yet. Press Test to run the first one.</li>}
         {shown.map((r) => (
           <li key={r.at + r.by} className="flex items-start gap-3 py-2.5">

@@ -7,6 +7,7 @@ import { LogOut } from "lucide-react";
 import { getPortalToken, portalApi, setPortalToken } from "@/lib/api";
 import { PortalCtx, PortalNotFound, usePortal } from "@/pages/portal/ui";
 import { PortalForgot, PortalLogin, PortalPassword, RequestAccess, SetPassword } from "@/pages/portal/AuthPages";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const Orders = lazy(() => import("@/pages/portal/Orders"));
 const Pricing = lazy(() => import("@/pages/portal/Pricing"));
@@ -23,7 +24,7 @@ export const SECTION_NAV = [
 ];
 
 function Loading() {
-  return <div role="status" className="grid min-h-[50vh] place-items-center text-sm text-white/60">Loading…</div>;
+  return <div className="mx-auto w-full max-w-md py-10"><SkeletonRows rows={5} /></div>;
 }
 
 export function Brand({ sub }) {

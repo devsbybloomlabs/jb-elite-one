@@ -11,6 +11,7 @@ import { fmtDateTime } from "@/lib/format";
 import { fmtDay } from "../dayText";
 import { useFinance } from "./kit";
 import { reducedMotion } from "@/lib/effects";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 function Tip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -31,11 +32,11 @@ const varianceText = (v) => (v.variance_pct == null ? "spent with no budget"
 
 function Analyst({ companyId }) {
   const params = companyId ? { company_id: companyId } : undefined;
-  const { data, error, reload } = useApi(companyId ? "/finance/insights" : null, params);
+  const { data, error, loading, reload } = useApi(companyId ? "/finance/insights" : null, params);
   const [run, busy] = useAction();
   const refresh = async () => { if (await run("r", () => api.post("/finance/insights/run", null, { params }), "Analysis updated")) reload(); };
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload }, { rows: 3, card: true });
+  if (gate) return gate;
   const f = data.flags;
   return (
     <Card title="Financial analyst" actions={<Button variant="ghost" busy={busy === "r"} onClick={refresh}>Run again</Button>}>

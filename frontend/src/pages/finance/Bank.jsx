@@ -12,11 +12,13 @@ import { useSearchParams } from "react-router-dom";
 import { money } from "./common";
 import { fmtDay } from "../dayText";
 import { ReconciliationRecords } from "./Cash";
+import { loadGate } from "@/components/ui/LoadOrError";
 
 function Summary({ accountId, version }) {
-  const { data, reload } = useApi(`/finance/bank/accounts/${accountId}/reconciliation`);
+  const { data, error, loading, reload } = useApi(`/finance/bank/accounts/${accountId}/reconciliation`);
   useEffect(() => { reload(); }, [version, reload]);
-  if (!data) return null;
+  const gate = loadGate({ data, error, loading, reload }, { rows: 2, card: true });
+  if (gate) return gate;
   const cur = data.account.currency;
   return (
     <section className="card mb-5 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4 [&>div]:min-w-0" aria-label="Reconciliation">
