@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NotFound } from "@/components/layout/RouteNotice";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Hand, MessageSquare, Play, ShieldCheck, User } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
@@ -254,7 +254,7 @@ function Tickets() {
   const { data, loading, error } = useApi("/support/tickets", { status: status || undefined });
   return (
     <>
-      <PageHeader title="Service tickets" sub="Tickets the Teams agent opened for clients. Dispatch, work orders and reports are in Service." />
+      <PageHeader title="Service tickets" sub="Tickets the Teams agent opened for clients. Dispatch, work orders and reports are in Service Bay." />
       <Select aria-label="Ticket status" className="mb-4 w-40" value={status} onChange={(e) => setStatus(e.target.value)}
         options={[{ value: "open", label: "Open" }, { value: "", label: "All" }]} />
       <DataTable rows={data?.items} loading={loading} error={error} empty="No tickets."

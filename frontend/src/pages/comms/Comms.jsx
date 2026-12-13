@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NotFound } from "@/components/layout/RouteNotice";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";

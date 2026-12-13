@@ -16,7 +16,7 @@ test.describe("HR and payroll", () => {
     await page.getByRole("textbox", { name: "Search" }).fill("Arnel");
     await page.getByRole("cell", { name: /Arnel Torres/ }).click();
     await expect(page.getByRole("heading", { name: "Arnel Torres" })).toBeVisible();
-    await expect(page.getByText("Shown in full because you are in HR.")).toBeVisible();
+    await expect(page.getByText("Shown in full because you work in People Hub.")).toBeVisible();
     await page.getByRole("link", { name: "Org chart" }).click();
     await expect(page.getByRole("link", { name: "J. Briones Jr." })).toBeVisible();
   });

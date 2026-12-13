@@ -219,7 +219,7 @@ function Minutes({ visit, reload, editable }) {
                 <input aria-label={`Action ${i + 1}`} className="min-w-0 flex-1 bg-transparent px-1 text-sm text-white focus:outline-none" value={a.text} readOnly={ro}
                   onChange={(e) => setAt("action_items", i, { text: e.target.value })} />
                 <NativeSelect aria-label={`Action ${i + 1} owner`} wrapClassName="w-auto" value={a.kind} disabled={ro} onChange={(e) => setAt("action_items", i, { kind: e.target.value })}>
-                  <option value="task">Me (task)</option><option value="logistics">Logistics</option>
+                  <option value="task">Me (task)</option><option value="logistics">Freight Hub (logistics)</option>
                 </NativeSelect>
                 <label className="flex items-center gap-1 text-xs text-white/50">due in
                   <input aria-label={`Action ${i + 1} due days`} type="number" min="0" className={`${NATIVE_SELECT} w-16`} value={a.due_days} readOnly={ro}

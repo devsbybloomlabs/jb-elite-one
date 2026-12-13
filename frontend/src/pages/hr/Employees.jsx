@@ -107,9 +107,9 @@ function EmployeeDetail({ id }) {
             ["Platform login", e.user?.email || "Not linked"]]} />
         </Card>
         <Card title="Government IDs and bank">
-          <p className="mb-3 text-xs text-white/45">{e.sensitive_visible ? "Shown in full because you are in HR."
-            : e.bank_visible ? "Bank details shown for salary payment. Government IDs are masked; only HR can see them in full."
-              : "Masked. Only HR can see the full values."}</p>
+          <p className="mb-3 text-xs text-white/45">{e.sensitive_visible ? "Shown in full because you work in People Hub."
+            : e.bank_visible ? "Bank details shown for salary payment. Government IDs are masked; only People Hub (HR) can see them in full."
+              : "Masked. Only People Hub (HR) can see the full values."}</p>
           <KeyVals narrow items={[...Object.entries(e.gov_ids || {}).map(([k, v]) => [ID_LABEL[k] || k.toUpperCase(), v]),
             ...Object.entries(e.bank || {}).map(([k, v]) => [BANK_LABEL[k] || words(k), v])]} />
         </Card>

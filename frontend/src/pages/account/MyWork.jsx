@@ -70,7 +70,7 @@ function NoRecord({ me }) {
     { to: "/account/work/kpis", label: "My KPIs", text: "Your own figures and targets for the period." },
     { to: "/account/settings", label: "Account settings", text: "Your name, password, theme and notifications." },
     { to: "/home", label: "Home", text: "The feed, your tasks and what your teams posted." },
-    can("hr", "edit") && { to: "/hr/employees", label: "Link an employee record", text: "Create or link one in HR if you want leave, payslips and attendance here." },
+    can("hr", "edit") && { to: "/hr/employees", label: "Link an employee record", text: "Create or link one in People Hub if you want leave, payslips and attendance here." },
   ].filter(Boolean);
   return (
     <div className="space-y-5">

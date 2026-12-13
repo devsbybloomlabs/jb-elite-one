@@ -147,7 +147,7 @@ export function BudgetPanel({ budget }) {
 export function ApprovalChain({ approval }) {
   if (!approval) return null;
   return (
-    <Card title="Approvals">
+    <Card title="Sign-off">
       {/* a timeline: the rail draws in, each step is a Status Mark (P21 H2): tick, cross, the waiting step's turning arc */}
       <Timeline items={approval.steps.map((s, i) => {
         const current = approval.status === "pending" && i === approval.current;

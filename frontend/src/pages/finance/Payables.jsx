@@ -92,7 +92,7 @@ export default function Payables() {
         <Input label="Search" className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Invoice, supplier or PO" />
       </div>
       {error && <Alert>{error}</Alert>}
-      {data?.awaiting_match > 0 && <p className="mb-3 text-sm text-amber-300">{data.awaiting_match} supplier invoices are waiting on a three-way match in Purchasing before they can be paid.</p>}
+      {data?.awaiting_match > 0 && <p className="mb-3 text-sm text-amber-300">{data.awaiting_match} supplier invoices are waiting on a three-way match in Sourcing before they can be paid.</p>}
       <DataTable rows={data?.items} loading={loading} exportDataset="payables" onRowClick={(r) => nav(`/finance/purchase-invoices/${r.id}`)} empty="No payables match."
         columns={[
           { key: "invoice_date", label: "Issued", className: "whitespace-nowrap", render: (r) => fmtDay(r.invoice_date) },
