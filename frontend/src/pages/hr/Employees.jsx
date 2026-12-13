@@ -85,6 +85,7 @@ function EmployeeDetail({ id }) {
   const { data: e, error, reload } = useApi(`/hr/employees/${id}`);
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
+  const [link, setLink] = useState(null);  // P25 (FLOW2-1): the login email to connect this record to
   const coName = useCompanyName();
   if (error) return <LoadError error={error} to="/hr/employees" back="Employees" />;
   if (!e) return null;
@@ -104,7 +105,11 @@ function EmployeeDetail({ id }) {
           <KeyVals items={[["Status", <Badge key="s" tone={e.status === "active" ? "green" : "neutral"}>{e.status}</Badge>], ["Type", typeText(e.employment_type)], ["Hire date", fmtDay(e.hire_date)], ...ends,
             ["Manager", e.manager?.name], ["Email", e.email], ["Phone", e.phone], ["Country", e.country],
             ["Pay", e.pay ? `${money(e.pay.base_minor, e.pay.currency)} ${e.pay.basis === "daily" ? "a day" : "a month"}` : "-"],
-            ["Platform login", e.user?.email || "Not linked"]]} />
+            ["Platform login", e.user?.email || (can("hr", "edit")
+              ? <span key="l" className="inline-flex flex-wrap items-center gap-2">Not linked
+                  <Button variant="ghost" className="h-8 px-3 text-xs" onClick={() => setLink(e.email || "")}>Link to login</Button></span>
+              : "Not linked")]]} />
+          {!e.user && <p className="mt-3 text-xs text-white/50">Without a login this person can't clock in, ask for leave or see payslips.</p>}
         </Card>
         <Card title="Government IDs and bank">
           <p className="mb-3 text-xs text-white/45">{e.sensitive_visible ? "Shown in full because you work in People Hub."
@@ -124,6 +129,13 @@ function EmployeeDetail({ id }) {
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title={`Edit ${e.name}`} busy={busy === "s"} onSubmit={save} wide>
           <EmployeeForm f={f} setF={setF} />
+        </FormDialog>
+      )}
+      {link !== null && (
+        <FormDialog open onOpenChange={() => setLink(null)} title={`Link ${e.name} to a login`} busy={busy === "l"} submitLabel="Link"
+          description="Enter the email of their staff login. An admin adds logins in Control Room > Users."
+          onSubmit={async () => { if (await run("l", () => api.post(`/hr/employees/${id}/link-login`, { email: link }), "Linked")) { setLink(null); reload(); } }}>
+          <Input label="Login email" type="email" required value={link} onChange={(ev) => setLink(ev.target.value)} autoComplete="off" />
         </FormDialog>
       )}
     </>

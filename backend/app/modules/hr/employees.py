@@ -198,6 +198,17 @@ async def _check(body: dict, company_id: str, eid: str | None = None, current: d
             raise HTTPException(409, f"That user is already linked to {other['name']}")
 
 
+async def login_for_email(email: str | None) -> str | None:
+    """The staff login with this email that no employee record holds yet, else None."""
+    e = (email or "").strip().lower()
+    if not e:
+        return None
+    u = await db.users.find_one({"email": e, "kind": {"$ne": "customer"}}, {"_id": 1})
+    if not u or await db.employees.find_one({"user_id": u["_id"]}, {"_id": 1}):
+        return None
+    return u["_id"]
+
+
 async def create_employee(body: dict, user: dict | None, *, seed: str | None = None) -> dict:
     cid = body["company_id"]
     if cid not in COUNTRY_OF:
@@ -210,6 +221,9 @@ async def create_employee(body: dict, user: dict | None, *, seed: str | None = N
     doc.update({"_id": new_id("emp"), "employee_no": body.get("employee_no") or await seq.next_number("EMP", cid),
                 "country": COUNTRY_OF[cid], "pay": pay, "gov_ids_enc": encrypt_fields(body.get("gov_ids")),
                 "bank_enc": encrypt_fields(body.get("bank")), "created_at": now(), "updated_at": now()})
+    if not doc.get("user_id") and doc.get("email") and not seed:
+        # P25 (FLOW2-1): a staff login with the same email is linked at once, so clock-in, leave and payslips work
+        doc["user_id"] = await login_for_email(doc["email"])
     if not doc.get("user_id"):
         doc.pop("user_id", None)  # the unique index only covers string user ids
     if seed:
@@ -312,6 +326,28 @@ async def add_employee(body: EmployeeIn, user: dict = Depends(require("hr", "cre
         raise HTTPException(403, "You can't create your own employee record; ask another HR officer")
     doc = await create_employee(body.model_dump(exclude_none=True), user)
     return await employee_out(doc, user)
+
+
+class LinkLoginIn(BaseModel):
+    email: str = Field(..., max_length=254)
+
+
+@router.post("/employees/{eid}/link-login")
+async def link_login(eid: str, body: LinkLoginIn, user: dict = Depends(require("hr", "edit"))):
+    """P25 (FLOW2-1): connect an employee record to the staff login with this email."""
+    e = await get_employee(eid, user)
+    email = body.email.strip().lower()
+    target = await db.users.find_one({"email": email, "kind": {"$ne": "customer"}}, {"_id": 1})
+    if not target:
+        raise HTTPException(404, "No staff login uses that email. Ask an admin to add the user in Control Room first.")
+    if target["_id"] == user["_id"]:
+        raise HTTPException(403, "You can't link your own record; ask another HR officer")
+    if e.get("user_id") and e["user_id"] != target["_id"]:
+        raise HTTPException(409, "This record is already linked to another login")
+    await _check({"user_id": target["_id"]}, e["company_id"], eid)
+    await db.employees.update_one({"_id": eid}, {"$set": {"user_id": target["_id"], "updated_at": now()}})
+    await audit.log(user, "employee.login_linked", "employee", eid, after={"user_id": target["_id"]}, company_id=e["company_id"])
+    return await employee_out(await db.employees.find_one({"_id": eid}), user)
 
 
 SELF_LOCKED = ("pay", "position", "status", "employment_type", "department", "manager_id", "hire_date", "user_id",

@@ -110,6 +110,9 @@ async def create_user(body: UserIn, user: dict = Depends(require("admin", "creat
            "password_hash": hash_password(temp), "must_change_password": True, "temp_password_at": now(), "token_version": 0, "created_at": now()}
     await db.users.insert_one(doc)
     await audit.log(user, "user.created", "user", doc["_id"], after=doc)
+    # P25 (FLOW2-1): an employee record with this email and no login gets this one
+    await db.employees.update_one({"email": {"$in": list({email, body.email.strip()})}, "user_id": None},
+                                  {"$set": {"user_id": doc["_id"], "updated_at": now()}})
     return {"user": public_user(doc), "temporary_password": temp}
 
 
