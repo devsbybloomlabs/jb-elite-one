@@ -11,15 +11,36 @@ from app.modules.inventory import stock
 log = logging.getLogger(__name__)
 
 
+async def _pm_reservation(rpt: dict) -> str | None:
+    """The quotation whose reservations were held for this PM visit (`pm_schedules.quote.id`), if the report is for one."""
+    if not rpt.get("pm_schedule_id"):
+        return None
+    sched = await db.pm_schedules.find_one({"_id": rpt["pm_schedule_id"]}, {"quote": 1})
+    return ((sched or {}).get("quote") or {}).get("id")
+
+
 async def issue(rpt: dict, user: dict) -> dict:
-    """Issue each part from the company's stock rows (most free first); returns what was issued and what was short."""
+    """Issue each part, first from the units reserved for this PM visit (drawn down through `stock.consume`, so the
+    reservation and the stock both fall), then from the company's stock rows (most free first); returns what was issued
+    and what was short."""
     issued, short = [], []
+    held = await _pm_reservation(rpt)
     for p in rpt.get("parts_used") or []:
         left = p["qty"]
+        taken = 0
+        if held:
+            try:
+                got = await stock.consume(held, p["sku"], left, by=actor(user), ref_type="service_report", ship_ref=rpt["_id"])
+            except Exception as e:  # keep going from free stock
+                log.error("service part draw-down %s failed: %r", p["sku"], e)
+                got = 0
+            left -= got
+            taken += got
         rows = await db.inventory_items.find({"sku": p["sku"], "company_id": rpt["company_id"]}).to_list(50)
         rows.sort(key=lambda r: r.get("qty_on_hand", 0) - r.get("qty_reserved", 0), reverse=True)
-        taken = 0
         for r in rows:
+            if left <= 0:
+                break
             free = r.get("qty_on_hand", 0) - r.get("qty_reserved", 0)
             n = min(free, left)
             if n <= 0:
