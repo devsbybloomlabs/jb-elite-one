@@ -3,6 +3,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Badge, PageHeader } from "@/components/ui";
 import { Card, Status } from "@/components/biz";
 import { Figure, money } from "./common";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
 
@@ -23,7 +24,7 @@ export default function Liquidation() {
       </section>
       {error && <Alert>{error}</Alert>}
       <Card title="Open advances">
-        {!items.length && <p className="text-sm text-white/50">{data ? "No open advances." : "Loading…"}</p>}
+        {!items.length && (data ? <p className="text-sm text-white/50">No open advances.</p> : <SkeletonRows rows={3} />)}
         <ul className="divide-y divide-white/[0.06]">
           {items.map((a) => (
             <li key={a.id} className="py-3 first:pt-0 last:pb-0">

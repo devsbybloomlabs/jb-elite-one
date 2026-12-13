@@ -6,6 +6,7 @@ import { Card, KeyVals, Money, Tile } from "@/components/biz";
 import { PoweredBy } from "@/components/bloom/BloomEmbed";
 import { useApi } from "@/lib/useApi";
 import { fmtDate } from "@/lib/format";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const n = (v) => (v ?? 0).toLocaleString("en-US");
 const projected = (d) => (d ? fmtDate(d) : "Not projected");
@@ -17,7 +18,7 @@ export default function Credits({ poweredBy }) {
     <>
       <PageHeader title="Credits & licence" sub="BloomEngage and BloomConnect usage credits, reloads and the lifetime licence." />
       {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
-      {!s && !error && <p className="text-sm text-white/40">Loading…</p>}
+      {!s && !error && <SkeletonRows rows={3} />}
       {s && (
         <>
           {s.warning && (

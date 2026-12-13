@@ -9,6 +9,7 @@ import { Card, label as human } from "@/components/biz";
 import { cn } from "@/lib/utils";
 import { fmtMinutes } from "@/lib/clock";
 import { Figure as BizFigure } from "@/components/biz";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 /** Whole units, rounded (not truncated): for big dashboard figures. */
 export const php = fmtWhole;
@@ -255,6 +256,6 @@ function TrendCell({ label, points, suffix, money: isMoney }) {
 
 export function Loading({ error, data }) {
   if (error) return <Alert>{error}</Alert>;
-  if (!data) return <p className="py-10 text-center text-sm text-white/40">Loading…</p>;
+  if (!data) return <SkeletonRows rows={3} />;
   return null;
 }

@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
 import { Card } from "@/components/biz";
 import { COUNTRIES, Sources, useWriteBrief } from "./Briefs";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 /** CMI-07: competitor accounts and products to target, ranked, each with a penetration plan. */
 export default function Targets() {
@@ -27,7 +28,7 @@ export default function Targets() {
           options={[{ value: "", label: "All competitors" }, ...(comps.data?.items || []).map((c) => ({ value: c.id, label: c.name }))]} />
         {data && <p className="pb-2 text-xs text-white/55" role="status">{plural(data.items.length, "account")}. Ranking weights are placeholders.</p>}
       </div>
-      {loading && !data ? <Empty>Loading...</Empty> : !data?.items?.length ? <Card><Empty>No competitor accounts match.</Empty></Card> : (
+      {loading && !data ? <SkeletonRows rows={3} /> : !data?.items?.length ? <Card><Empty>No competitor accounts match.</Empty></Card> : (
         <ol className="space-y-3" aria-label="Ranked target accounts">
           {data.items.map((r) => (
             <li key={r.account_key} className="card p-4">

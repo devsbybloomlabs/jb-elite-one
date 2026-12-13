@@ -8,6 +8,7 @@ import { Alert, Button, Empty, PageHeader } from "@/components/ui";
 import { Card, KeyVals } from "@/components/biz";
 import { CompetitorForm } from "./Competitors";
 import { Sources, useWriteBrief } from "./Briefs";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 function List({ items, empty }) {
   if (!items?.length) return <p className="text-sm text-white/45">{empty}</p>;
@@ -22,7 +23,7 @@ export default function CompetitorDetail() {
   const [editing, setEditing] = useState(false);
   const [write, writing] = useWriteBrief();
   if (error) return <Alert>{error}</Alert>;
-  if (loading && !a) return <Empty>Loading...</Empty>;
+  if (loading && !a) return <SkeletonRows rows={3} />;
   if (!a) return null;
   const c = a.competitor;
   return (

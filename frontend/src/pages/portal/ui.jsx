@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { errorText, portalApi } from "@/lib/api";
 import { Alert, Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 export const PortalCtx = createContext(null);
 export const usePortal = () => useContext(PortalCtx);
@@ -64,7 +65,7 @@ export function Header({ title, sub, actions }) {
 /** A list of tappable rows that reads well from 390 px up (no wide tables in the portal). */
 export function RowList({ items, loading, error, empty, label, render, to }) {
   if (error) return <Alert>{error}</Alert>;
-  if (loading && !items) return <p className="px-1 py-6 text-sm text-white/60">Loading…</p>;
+  if (loading && !items) return <SkeletonRows rows={3} />;
   if (!items?.length) return <p className="card px-4 py-10 text-center text-sm text-white/60">{empty}</p>;
   return (
     <ul aria-label={label} className="card divide-y divide-white/[0.06]">

@@ -7,6 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Empty, PageHeader, Select } from "@/components/ui";
 import { Card, Status, useAction } from "@/components/biz";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const KINDS = [
   { value: "competitor", label: "Competitor" },
@@ -125,7 +126,7 @@ export default function Briefs() {
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <Card title="Briefs">
-          {loading && !data ? <Empty>Loading...</Empty> : !data?.items?.length ? <Empty>No briefs yet.</Empty> : (
+          {loading && !data ? <SkeletonRows rows={3} /> : !data?.items?.length ? <Empty>No briefs yet.</Empty> : (
             <ul className="-mx-2 space-y-1" aria-label="Briefs list">
               {data.items.map((b) => (
                 <li key={b.id}>

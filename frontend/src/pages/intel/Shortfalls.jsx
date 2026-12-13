@@ -8,6 +8,7 @@ import { Card, useAction } from "@/components/biz";
 import { useCompanies } from "@/lib/companies";
 import { fmtDate, plural } from "@/lib/format";
 import { PERIODS, php, today } from "./Forecast";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 /** Reps and companies forecast below target, with AI-recommended actions that become tasks (FCT-05). */
 
@@ -82,7 +83,7 @@ export default function Shortfalls() {
         </div>
       )}
       {data?.summary && <p className="mb-4 text-sm text-white/60">{data.summary}</p>}
-      {loading && !data && <p className="text-sm text-white/40">Loading...</p>}
+      {loading && !data && <SkeletonRows rows={3} />}
       {data && !reps.length && <p className="text-sm text-white/40">No reps with targets in your scope.</p>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {reps.map((r) => <RepCard key={`${r.rep_id}-${data.start}`} rep={r} start={data.start} canCreate={can("intel", "create")} onDone={reload} />)}

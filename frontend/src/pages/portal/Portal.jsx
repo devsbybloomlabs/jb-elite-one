@@ -23,7 +23,7 @@ export const SECTION_NAV = [
 ];
 
 function Loading() {
-  return <div className="grid min-h-[50vh] place-items-center text-sm text-white/60">Loading…</div>;
+  return <div role="status" className="grid min-h-[50vh] place-items-center text-sm text-white/60">Loading…</div>;
 }
 
 export function Brand({ sub }) {

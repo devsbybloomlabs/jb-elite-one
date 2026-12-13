@@ -12,6 +12,7 @@ import { ApprovalChain, Figure, money, today, useRoles } from "./common";
 import { DecideButtons } from "./ClaimDetail";
 import { useMyCompanies } from "@/lib/companies";
 import { fmtDay } from "../dayText";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 function AdvanceRow({ a, showWho }) {
   return (
@@ -131,7 +132,7 @@ export default function Advances() {
       )}
       <Card title="My cash advances">
         {mine.data?.items?.length ? <ul className="-mx-2 divide-y divide-white/[0.05]">{mine.data.items.map((a) => <AdvanceRow key={a.id} a={a} />)}</ul>
-          : <p className="text-sm text-white/50">{mine.data ? "No cash advances." : "Loading…"}</p>}
+          : (mine.data ? <p className="text-sm text-white/50">No cash advances.</p> : <SkeletonRows rows={3} />)}
       </Card>
       <Funds />
       <FormDialog open={open} onOpenChange={setOpen} title="Request a cash advance" busy={busy === "req"} onSubmit={submit} submitLabel="Send for approval"

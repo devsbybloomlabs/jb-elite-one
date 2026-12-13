@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const TYPES = [{ value: "text", label: "Text" }, { value: "checkbox_group", label: "Checkboxes (become ziptags)" },
   { value: "company", label: "Company" }, { value: "photo", label: "Photos" }];
@@ -93,7 +94,7 @@ export default function TemplateBuilder() {
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
   if (rule.error) return <Alert>{rule.error}</Alert>;
-  if (!list) return <p className="text-white/60">Loading templates</p>;
+  if (!list) return <SkeletonRows rows={3} label="Loading templates" />;
   return (
     <div>
       <PageHeader plain title="Report templates" sub="The forms people fill in from Home and the Templates page. Ticked options become ziptags." />

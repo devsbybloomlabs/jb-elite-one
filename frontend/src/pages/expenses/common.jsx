@@ -13,6 +13,7 @@ import { fmtDay } from "../dayText";
 import { useCompanyName } from "../hr/common";
 import Timeline from "@/components/ui/motion/Timeline";
 import StatusMark from "@/components/ui/motion/StatusMark";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 export const money = (m, c) => fmtMoney(m, c);
 export const today = () => localToday();
@@ -68,7 +69,7 @@ export function ClaimRow({ c, showWho }) {
 }
 
 export function ClaimList({ items, empty, showWho }) {
-  if (!items) return <p className="px-3 py-6 text-sm text-white/50">Loading…</p>;
+  if (!items) return <SkeletonRows rows={3} />;
   if (!items.length) return <p className="px-3 py-6 text-sm text-white/50">{empty}</p>;
   return <ul className="-mx-2 divide-y divide-white/[0.05]">{items.map((c) => <ClaimRow key={c.id} c={c} showWho={showWho} />)}</ul>;
 }

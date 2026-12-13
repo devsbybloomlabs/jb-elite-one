@@ -4,6 +4,7 @@ import { useApi } from "@/lib/useApi";
 import { toast } from "sonner";
 import { Alert, Badge, Button, Input } from "@/components/ui";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 /** Module x action permission grid (PLT-02). */
 export default function Roles() {
@@ -24,7 +25,7 @@ export default function Roles() {
     if (role) { setPerms(role.permissions || {}); setMfa(!!role.mfa_required); setMsg({}); }
   }, [role]);
 
-  if (!roles.data || !meta.data) return <p className="text-sm text-white/40">Loading…</p>;
+  if (!roles.data || !meta.data) return <SkeletonRows rows={3} />;
   const { modules, actions } = meta.data;
   const has = (m, a) => (perms[m] || []).includes(a) || (perms[m] || []).includes("*") || (perms["*"] || []).includes(a) || (perms["*"] || []).includes("*");
   const dirty = !!role && (JSON.stringify(perms) !== JSON.stringify(role.permissions || {}) || mfa !== !!role.mfa_required);

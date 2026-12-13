@@ -10,6 +10,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Empty, PageHeader } from "@/components/ui";
 import { NotFound } from "@/components/layout/RouteNotice";
 import Markdown from "@/pages/help/Markdown";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const SUGGESTIONS = ["How do I record a customer receipt?", "How do I set up MFA?", "How do I file an expense claim?",
   "How do I check in to a visit?", "How do I approve a leave request?"];
@@ -183,7 +184,7 @@ function GuidePage() {
     <>
       <Link to="/help" className="mb-3 inline-flex items-center gap-1 text-sm text-white/60 hover:text-white"><ArrowLeft size={14} aria-hidden />All guides</Link>
       {error && <Alert>{error}</Alert>}
-      {loading && !data && <p className="text-sm text-white/50">Loading…</p>}
+      {loading && !data && <SkeletonRows rows={3} />}
       {data && (
         <div className="flex gap-8">
           <article className="min-w-0 max-w-3xl flex-1">

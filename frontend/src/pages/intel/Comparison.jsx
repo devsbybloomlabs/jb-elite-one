@@ -4,6 +4,7 @@ import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Empty, PageHeader, Select } from "@/components/ui";
 import { Card } from "@/components/biz";
 import { Sources } from "./Briefs";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const fmt = (v) => (v == null ? "-" : typeof v === "number" ? v.toLocaleString() : v);
 
@@ -37,7 +38,7 @@ export default function Comparison() {
           options={theirModels.map((s) => ({ value: s.model, label: `${s.brand} ${s.model}${s.counterpart ? ` (vs ${s.counterpart})` : ""}` }))} />
       </div>
       <Alert>{error}</Alert>
-      {loading && !c ? <Empty>Loading...</Empty> : c && (
+      {loading && !c ? <SkeletonRows rows={3} /> : c && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <Card title={`${c.ours.brand} ${c.ours.model} vs ${c.theirs.brand} ${c.theirs.model}`}>
             {c.placeholder && <p className="mb-3 text-xs text-amber-300">Placeholder specs until JB Elite confirms the figures.</p>}

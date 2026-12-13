@@ -10,6 +10,7 @@ import { usePhone } from "@/components/feed/phone";
 import { Card, FormDialog } from "@/components/biz";
 import { ClaimList, money, useCategories, useRoles } from "./common";
 import { DecideButtons, useDecision } from "./ClaimDetail";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 function Item({ it, onDone, onPending, catLabel, first }) {
   const d = it.doc;
@@ -68,7 +69,7 @@ export default function Approvals() {
       <Card title={`Waiting on you${items ? ` (${items.length})` : ""}`} className="mb-5">
         {items?.length ? (
           <ul className="divide-y divide-white/[0.06]">{items.map((it, i) => <Item key={it.approval.id} first={i === 0} it={it} catLabel={cats.label} onPending={(on) => hide(it.approval.id, on)} onDone={() => { reload(); team.reload(); }} />)}</ul>
-        ) : <p className="text-sm text-white/50">{data ? "No claims or advances waiting on you." : "Loading…"}</p>}
+        ) : (data ? <p className="text-sm text-white/50">No claims or advances waiting on you.</p> : <SkeletonRows rows={3} />)}
         {other > 0 && <p className="mt-3 text-sm text-white/60">{other} other {other === 1 ? "item" : "items"} waiting on you are not expenses. <Link to="/approvals" className="text-jb-soft hover:underline">Open the Sign-off Desk</Link></p>}
       </Card>
       <Card title={seesAll ? "Recent claims" : "Team claims"}>

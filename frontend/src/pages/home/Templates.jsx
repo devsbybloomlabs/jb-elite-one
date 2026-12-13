@@ -11,6 +11,7 @@ import { Alert, Input, PageHeader } from "@/components/ui";
 import Composer from "@/components/feed/Composer";
 import PhoneComposer from "@/components/feed/PhoneComposer";
 import { usePhone } from "@/components/feed/phone";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 
 const fieldWords = (t) => t.fields.map((f) => f.label).join(", ");
 
@@ -70,7 +71,7 @@ export default function Templates() {
         <Input aria-label="Search templates" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates" className="[&_input]:pl-9" />
       </div>
       {error && <Alert>{error}</Alert>}
-      {loading && !data && <p className="text-[14px] text-white/50" role="status">Loading templates</p>}
+      {loading && !data && <SkeletonRows rows={3} label="Loading templates" />}
       {data && !items.length && <p className="text-[14px] text-white/60">No templates yet. An administrator adds them in Control Room, Templates.</p>}
       <Group title="Recently used" items={recent} onPick={pick} />
       <Group title="For your role" items={mine} onPick={pick} />
