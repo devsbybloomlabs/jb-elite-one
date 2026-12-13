@@ -91,8 +91,18 @@ class RuleIn(BaseModel):
     placeholder: bool | None = None
 
 
+# P25 (SEC-B2-3): rules that decide who signs off, how people prove who they are, what the AI may do and what customers
+# see. Only a super admin changes these.
+SUPER_ONLY_RULES = {"authority_matrix", "automation_matrix", "department_heads", "feature_flags", "ai_routing", "ai_redaction",
+                    "ai_confidence_threshold", "clock_reauth", "attendance_capture", "privacy_notice", "clockin_face_check",
+                    "portal_access", "portal_visibility", "website_inquiry", "finance_lock_date", "appearance_backgrounds",
+                    "location_tracking", "support_matrix"}
+
+
 @router.put("/rules/{key}")
 async def put_rule(key: str, body: RuleIn, user: dict = Depends(require("admin", "edit"))):
+    if key in SUPER_ONLY_RULES and "super_admin" not in (user.get("role_ids") or []):
+        raise HTTPException(403, "Only a super admin can change this rule")
     if not body.reason.strip():
         raise HTTPException(422, "Say why you are changing this rule")
     try:

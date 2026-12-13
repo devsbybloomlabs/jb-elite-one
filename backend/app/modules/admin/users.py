@@ -74,6 +74,20 @@ def _guard_grant(actor: dict, role_ids: list[str] | None, before: list[str] | No
         raise HTTPException(403, "Only a super admin can grant the super admin role")
 
 
+async def _guard_target(actor: dict, target: dict):
+    """P25 (SEC-B2-3): only a super admin may edit, reset or deactivate a super admin or someone holding a full-access
+    role; otherwise a delegated admin could reset a super admin's password and MFA and sign in as them."""
+    if _is_super(actor) or not target:
+        return
+    roles = target.get("role_ids") or []
+    if "super_admin" in roles:
+        raise HTTPException(403, "Only a super admin can change a super admin")
+    full = await db.roles.find_one({"_id": {"$in": roles}, "$or": [{"permissions.*": {"$exists": True}},
+                                                                   {"permissions.admin": "*"}]}, {"_id": 1})
+    if full:
+        raise HTTPException(403, "Only a super admin can change someone with full access")
+
+
 def _guard_perms(actor: dict, perms: dict | None):
     """Only a super admin can write a role that holds every module, or every action on Control Room."""
     if not perms or _is_super(actor):
@@ -116,6 +130,7 @@ async def update_user(uid: str, body: UserPatch, user: dict = Depends(require("a
     before = await db.users.find_one({"_id": uid})
     if not before:
         raise HTTPException(404, "User not found")
+    await _guard_target(user, before)
     changes = body.model_dump(exclude_unset=True, exclude={"reason"})
     await _validate_refs(changes.get("role_ids"), changes.get("company_ids"), changes.get("department"))
     _guard_grant(user, changes.get("role_ids"), before.get("role_ids"))
@@ -135,8 +150,10 @@ async def update_user(uid: str, body: UserPatch, user: dict = Depends(require("a
 
 @router.post("/users/{uid}/reset-password")
 async def reset_password(uid: str, user: dict = Depends(require("admin", "edit"))):
-    if not await db.users.find_one({"_id": uid}):
+    target = await db.users.find_one({"_id": uid})
+    if not target:
         raise HTTPException(404, "User not found")
+    await _guard_target(user, target)
     temp = _temp_password()
     await db.users.update_one({"_id": uid}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True, "temp_password_at": now()},
                                              "$inc": {"token_version": 1}})
@@ -146,6 +163,7 @@ async def reset_password(uid: str, user: dict = Depends(require("admin", "edit")
 
 @router.post("/users/{uid}/reset-mfa")
 async def reset_mfa(uid: str, user: dict = Depends(require("admin", "edit"))):
+    await _guard_target(user, await db.users.find_one({"_id": uid}))
     r = await db.users.update_one({"_id": uid}, {"$set": {"mfa_enabled": False},
                                                  "$unset": {"mfa_secret_enc": "", "mfa_pending_secret_enc": ""},
                                                  "$inc": {"token_version": 1}})

@@ -34,3 +34,31 @@ def test_sec_b2_1_portal_token_needs_a_session():
     uid = r.json()["user"]["id"]
     forged = _forge(uid, "portal", tv=0)
     assert requests.get(f"{BASE}/portal/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
+
+
+def _delegated_admin():
+    """A fresh user holding a custom role with Control Room view and edit (not super admin)."""
+    import uuid
+    admin = headers_for("admin@jbelite.demo")
+    rid = f"p25_deleg_{uuid.uuid4().hex[:6]}"
+    r = requests.post(f"{BASE}/admin/roles", headers=admin, json={"id": rid, "name": "P25 delegated admin",
+                                                                   "permissions": {"admin": ["view", "edit"]}})
+    assert r.status_code == 200, r.text
+    email = f"p25-deleg-{uuid.uuid4().hex[:6]}@jbelite.demo"
+    made = requests.post(f"{BASE}/admin/users", headers=admin, json={"email": email, "name": "P25 Delegated", "role_ids": [rid]})
+    assert made.status_code == 200, made.text
+    tok = requests.post(f"{BASE}/auth/login", json={"email": email, "password": made.json()["temporary_password"]}).json()
+    return {"Authorization": f"Bearer {tok['access_token']}"}, admin, rid, made.json()["user"]["id"]
+
+
+def test_sec_b2_3_delegated_admin_cannot_take_over_a_super_admin():
+    me, admin, rid, my_id = _delegated_admin()
+    supers = requests.get(f"{BASE}/admin/users", headers=admin, params={"role": "super_admin"}).json()
+    sa = next(u for u in (supers.get("items") or supers.get("users") or supers) if "super_admin" in u.get("role_ids", []))
+    assert requests.post(f"{BASE}/admin/users/{sa['id']}/reset-password", headers=me).status_code == 403
+    assert requests.post(f"{BASE}/admin/users/{sa['id']}/reset-mfa", headers=me).status_code == 403
+    assert requests.patch(f"{BASE}/admin/users/{sa['id']}", headers=me, json={"active": False}).status_code == 403
+    r = requests.put(f"{BASE}/admin/rules/clock_reauth", headers=me, json={"value": {"enabled": False}, "reason": "x"})
+    assert r.status_code == 403
+    # clean up
+    requests.patch(f"{BASE}/admin/users/{my_id}", headers=admin, json={"active": False})
