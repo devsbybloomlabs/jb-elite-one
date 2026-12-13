@@ -745,3 +745,4 @@ register("backups", "Backups", "Core", mode_fn=_backup_mode, check=_check_backup
 
 
 from app.integrations import registrations_m365 as _registrations_m365  # noqa: E402,F401  P26D cards
+from app.integrations import mcp_hub as _mcp_hub  # noqa: E402,F401  P26C MCP server cards

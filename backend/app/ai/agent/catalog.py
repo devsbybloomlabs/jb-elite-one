@@ -61,6 +61,9 @@ DENY: list[tuple[str, set | None, str]] = [
     (r"^/hr/(employees|departments)", {"POST", "PUT", "PATCH", "DELETE"}, "Employee records are changed in People Hub"),
     (r"^/(sync|location)(/|$)", None, "Device sync and location pings"),
     (r"^/approvals(?!/preview$)(/|$)", {"POST", "PUT", "PATCH", "DELETE"}, "Approvals are requested and decided by a person"),
+    # P26C: the MCP server and its tokens are the outside door to this catalog; the assistant never mints or lists them
+    (r"^/(mcp|mcp-tokens)(/|$)", None, "The MCP server and personal access tokens"),
+    (r"^/admin/mcp(/|$)", None, "MCP server settings and tokens are managed in Control Room"),
 ]
 BINARY_HINTS = ("upload", "/photos", "/pod", "/documents", "/recording", "/receipts", "/import", "/summary/export")
 
@@ -77,13 +80,17 @@ class Tool:
     write: bool
     params: dict = field(default_factory=dict)  # name -> "path" | "query"
     has_body: bool = False
+    mcp: dict | None = None  # P26C: a tool of a connected MCP server: {server, tool, label}; runs through app/ai/mcp
 
     def public(self) -> dict:
-        return {"name": self.name, "method": self.method, "path": f"/api{self.path}", "module": self.module,
-                "write": self.write, "description": self.description}
+        path = f"mcp:{self.mcp['server']}" if self.mcp else f"/api{self.path}"
+        return {"name": self.name, "method": self.method, "path": path, "module": self.module,
+                "write": self.write, "description": self.description, **({"server": self.mcp["label"]} if self.mcp else {})}
 
     def llm(self) -> dict:
-        return {"name": self.name, "description": self.description, "input_schema": self.input_schema, "strict": False}
+        # model APIs allow only letters, digits, _ and - in a tool name, so `connect.list` goes out as `connect__list`
+        return {"name": self.name.replace(".", "__"), "description": self.description, "input_schema": self.input_schema,
+                "strict": False}
 
 
 @dataclass
@@ -221,14 +228,22 @@ def catalog(app) -> Catalog:
     return _cache[key]
 
 
-async def available(app, user: dict) -> list[Tool]:
-    """The tools this user's roles allow (every requirement met, module switched on)."""
+async def available(app, user: dict, include_mcp: bool = True) -> list[Tool]:
+    """The tools this user's roles allow (every requirement met, module switched on), plus the tools of connected MCP servers."""
     perms = await rbac.load_permissions(user)
     flags = await rbac.feature_flags()
     out = []
     for t in catalog(app).tools.values():
         if all(rbac._allows(perms, m, a) and (m == "admin" or flags.get(m, True) is not False) for m, a in t.requires):
             out.append(t)
+    if include_mcp:
+        try:
+            from app.ai.mcp import servers
+            out.extend(t for t in await servers.tools_for()
+                       if all(rbac._allows(perms, m, a) and flags.get(m, True) is not False for m, a in t.requires))
+        except Exception:  # noqa: BLE001  a broken connected server must never take the built-in tools down
+            import logging
+            logging.getLogger(__name__).exception("MCP tools unavailable")
     return out
 
 

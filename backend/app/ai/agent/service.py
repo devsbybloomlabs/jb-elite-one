@@ -205,9 +205,30 @@ async def _run_mock(app, user, token, session, message: str, tools: dict[str, ca
                               "summary": w["say"]})
                 continue
             await _mock_step(app, user, token, session, w, by_route, steps)
+        if not plan:  # P26C: nothing built in fits, so try the connected MCP servers' tools by keyword
+            await _mock_mcp(app, user, token, session, message, tools, steps)
     finally:
         plain.ME.reset(me_token)
     return planner.answer(message, steps), steps
+
+
+async def _mock_mcp(app, user, token, session, message: str, tools: dict[str, cat.Tool], steps: list[dict]) -> None:
+    """The keyword stand-in for the model: the best-matching connected-server tool. Reads run; a write is proposed with
+    the person's words as its text, which they see on the confirm card and can cancel."""
+    mcp_tools = [t for t in tools.values() if t.mcp]
+    best = cat.search(mcp_tools, message, limit=1)
+    if not best:
+        return
+    tool = best[0]
+    q = set(cat.words(message))
+    hits = len(q & set(cat.words(tool.path.replace("/", " ").replace("_", " ")))) * 3 + len(q & set(cat.words(tool.description)))
+    if hits < 4:
+        return
+    props = tool.input_schema.get("properties") or {}
+    args = {k: message for k in tool.input_schema.get("required", []) if (props.get(k) or {}).get("type", "string") == "string"}
+    if not tool.write:
+        args.update({k: 5 for k, v in props.items() if k in ("limit",) and v.get("type") == "integer"})
+    steps.append(await _do_tool(app, user, token, session, tool, args))
 
 
 async def _mock_step(app, user, token, session, w: dict, by_route: dict, steps: list[dict]) -> None:
@@ -274,7 +295,8 @@ async def _run_llm(app, user, token, session, message: str, tools: dict[str, cat
             found = cat.search(list(tools.values()), (turn.get("input") or {}).get("query", ""), limit=SHORTLIST)
             offered.update({t.name: t for t in found})
             result = "\n".join(f"{t.name}: {t.description}" for t in found) or "No matching tools."
-        elif name in tools:
+        elif name in tools or name.replace("__", ".", 1) in tools:
+            name = name if name in tools else name.replace("__", ".", 1)  # MCP tool names (connect.list) go out as connect__list
             step = await _do_tool(app, user, token, session, tools[name], turn.get("input") or {})
             offered[name] = tools[name]
             result = step.pop("model_text")

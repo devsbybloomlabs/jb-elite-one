@@ -55,6 +55,7 @@ UI_PAGES = [
     ("/dashboard", "/dashboard", "Command Deck"), ("/approvals", "/approvals", "Sign-off Desk"),
     ("/ai/reviews", "/ai/reviews", "Sign-off Desk · AI review queue"), ("/notifications", "/notifications", "Alerts"),
     ("/activity", "/home", "Home Base"), ("/help", "/help", "Help Desk"),
+    ("/connected", "/home", "Connected app"),
 ]
 
 
@@ -91,6 +92,9 @@ def split_args(tool: Tool, args: dict) -> tuple[str, dict, Any, str | None]:
 
 async def run(app, token: str, tool: Tool, args: dict, *, idempotency_key: str | None = None) -> dict:
     """{ok, status, data, error}. Never raises for an HTTP error; the route's own message comes back as `error`."""
+    if tool.mcp:  # a connected MCP server's tool (P26C); the server has its own key, there is no route to call
+        from app.ai.mcp import servers
+        return await servers.call(tool.mcp["server"], tool.mcp["tool"], args or {})
     url, query, body, err = split_args(tool, args or {})
     if err:
         return {"ok": False, "status": 422, "data": None, "error": err}
@@ -184,6 +188,8 @@ def _first(row: dict, keys) -> str | None:
 
 def row_label(row: dict) -> str:
     name, code = _first(row, NAME_KEYS), _first(row, CODE_KEYS)
+    if not name and not code:  # rows from a connected MCP server: no known name field, so lead with its first text value
+        name = next((v for k, v in row.items() if isinstance(v, str) and v and k != "id" and len(v) <= 80), None)
     parts = [p for p in (name, code) if p] or [str(row.get("id") or "Record")]
     head = " - ".join(dict.fromkeys(parts))
     extra = []

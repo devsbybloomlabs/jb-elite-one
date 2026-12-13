@@ -409,7 +409,7 @@ async def my_sessions(request: Request, user: dict = Depends(current_user_allow_
     items = [{"id": s["_id"], "device": _device_label(s["ua"]) if s.get("ua") is not None else (s.get("device") or "Unknown browser"),
               "ip": s.get("ip"), "where": _where(s.get("ip")),
               "created_at": s.get("created_at"), "last_seen": s.get("last_seen"), "current": s["_id"] == cur}
-             async for s in db.auth_sessions.find({"user_id": user["_id"]}).sort("last_seen", -1)]
+             async for s in db.auth_sessions.find({"user_id": user["_id"], "kind": {"$ne": "mcp"}}).sort("last_seen", -1)]  # P26C: connected apps are listed under their own heading
     return {"items": items}
 
 
