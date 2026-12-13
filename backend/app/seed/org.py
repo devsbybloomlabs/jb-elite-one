@@ -32,6 +32,10 @@ async def seed_users(db):
     missing = [u for u in USERS if u[0] not in existing]
     if not missing:
         return
+    from app.core.startup_checks import InsecureConfig, seed_password_problem
+    problem = seed_password_problem(config.SEED_ADMIN_PASSWORD, demo_login=config.DEMO_LOGIN)
+    if problem:
+        raise InsecureConfig(f"Refusing to seed users: {problem}")
     pw = hash_password(config.SEED_ADMIN_PASSWORD)
     await db.users.insert_many([
         {

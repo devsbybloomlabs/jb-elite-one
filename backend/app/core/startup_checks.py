@@ -7,6 +7,7 @@ public development defaults would let anyone forge Bloom events or Teams notific
 """
 
 import logging
+import os
 
 from app.core import config
 from app.core.settings_store import get_setting
@@ -14,6 +15,9 @@ from app.core.settings_store import get_setting
 log = logging.getLogger(__name__)
 
 DEV_JWT_SECRETS = {"", "dev-insecure-change-me", "change-me", "changeme", "secret"}
+DEV_SEED_PASSWORD = "JBElite!2026"
+MIN_PASSWORD_LEN = 10
+HOSTED_ENVS = {"staging", "production", "prod"}
 MIN_SECRET_LEN = 32
 
 
@@ -52,9 +56,29 @@ def webhook_warnings(env: dict | None = None) -> list[str]:
     return out
 
 
+def app_env(env: dict | None = None) -> str:
+    v = _Env(env).get("APP_ENV") if env is not None else os.environ.get("APP_ENV")
+    return (v or "").strip().lower()
+
+
+def seed_password_problem(password: str | None, *, demo_login: bool) -> str | None:
+    """Seeded accounts (super admin included) all get SEED_ADMIN_PASSWORD. Never seed an empty or short one, and never the
+    public development default outside a demo host."""
+    pw = password or ""
+    if len(pw.strip()) < MIN_PASSWORD_LEN:
+        return f"SEED_ADMIN_PASSWORD is empty or shorter than {MIN_PASSWORD_LEN} characters"
+    if pw == DEV_SEED_PASSWORD and not demo_login:
+        return "SEED_ADMIN_PASSWORD is the public development default"
+    return None
+
+
 def problems(*, jwt_secret: str | None, demo_login: bool, env: dict | None = None) -> list[str]:
-    """What blocks a start with these settings (empty when it may start)."""
-    if demo_login:
+    """What blocks a start with these settings (empty when it may start). Local dev and demos (DEMO_LOGIN on, APP_ENV not
+    a hosted environment) are never blocked; DEMO_LOGIN on a hosted APP_ENV no longer switches the guard off."""
+    where = app_env(env)
+    if demo_login and where in {"production", "prod"}:
+        return ["DEMO_LOGIN must be off in production: it allows passwordless sign-in as the super admin"]
+    if demo_login and where not in HOSTED_ENVS:
         return []
     env = _Env(env)
     out = []
