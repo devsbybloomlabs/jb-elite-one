@@ -78,10 +78,22 @@ async def check(product: str, app_origin: str | None) -> dict:
     from app.core.netguard import public_url
     if not await public_url(url):
         return {"frameable": None, "reason": "", "url": url}
+    # P25 (SEC-B2-6): follow redirects by hand and check every hop, so a public address cannot bounce the server to an
+    # internal one
     try:
-        async with httpx.AsyncClient(timeout=5, follow_redirects=True, max_redirects=3) as http:
-            async with http.stream("GET", url, headers={"User-Agent": "JB Elite One embed check"}) as r:
-                res = {**verdict(r.headers, app_origin, _origin(str(r.url)) or _origin(url)), "url": url}
+        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as http:
+            hop = url
+            for _ in range(4):
+                async with http.stream("GET", hop, headers={"User-Agent": "JB Elite One embed check"}) as r:
+                    nxt = r.headers.get("location") if r.is_redirect else None
+                    if not nxt:
+                        res = {**verdict(r.headers, app_origin, _origin(hop) or _origin(url)), "url": url}
+                        break
+                hop = str(httpx.URL(hop).join(nxt))
+                if not await public_url(hop):
+                    return {"frameable": None, "reason": "", "url": url}
+            else:
+                return {"frameable": None, "reason": "", "url": url}
     except httpx.HTTPError:
         return {"frameable": None, "reason": "", "url": url}
     _cache[key] = (time.monotonic(), res)
