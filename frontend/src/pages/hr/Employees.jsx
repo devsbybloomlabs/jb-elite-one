@@ -9,6 +9,7 @@ import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, fromMinor, toMinor, useAction, LoadError } from "@/components/biz";
 import { CompanySelect, money, useCompanyName } from "./common";
 import { fmtDay } from "../dayText";
+import { amt } from "../finance/kit";
 
 // FIN-24: stored keys in words
 const ID_LABEL = { tin: "TIN", sss: "SSS", philhealth: "PhilHealth", pagibig: "Pag-IBIG", hdmf: "Pag-IBIG", umid: "UMID" };
@@ -207,6 +208,8 @@ export default function Employees() {
   const [sp, setSp] = useSearchParams();
   const ending = /^\d{1,3}$/.test(sp.get("ending") || "") ? sp.get("ending") : null;
   const { data, loading, error, reload } = useApi(id ? null : "/hr/employees", { company_id: company || undefined, status, q: dq || undefined, ending: ending || undefined });
+  const balances = useApi(id ? null : "/hr/manager/employee-balances", { company_id: company || undefined });
+  const bal = balances.data?.items || {};  // net pay approved but not yet paid, as Manager's Balance
   const [run, busy] = useAction();
   const [f, setF] = useState(null);
   if (id) return <EmployeeDetail id={id} />;
@@ -233,11 +236,17 @@ export default function Employees() {
       <DataTable rows={data?.items} loading={loading} error={error} exportDataset="employees" onRowClick={(r) => nav(`/hr/employees/${r.id}`)}
         empty="No employees match."
         columns={[
-          { key: "name", label: "Name", render: (r) => <><span className="font-medium text-white">{r.name}</span><span className="block text-xs text-white/45">{r.employee_no}</span></> },
+          // Manager's Employees columns first (Code, Name, Email, Control account, Balance, Status), then the JB Elite extras
+          { key: "employee_no", label: "Code", className: "whitespace-nowrap" },
+          { key: "name", label: "Name", render: (r) => <span className="font-medium text-white">{r.name}</span> },
+          { key: "email", label: "Email address", render: (r) => r.email || "-" },
+          { key: "control", label: "Control account", className: "whitespace-nowrap", render: () => <span className="text-white/60">Salaries payable</span> },
+          { key: "balance", label: "Balance", className: "whitespace-nowrap text-right tabular-nums", render: (r) => amt(bal[r.id] || 0, { dash: true }) },
+          { key: "status", label: "Status", render: (r) => r.status !== "active" ? <Badge>Inactive</Badge>
+            : (bal[r.id] || 0) > 0 ? <Badge tone="amber">Unpaid</Badge> : <Badge tone="green">Paid</Badge> },
           { key: "position", label: "Position" }, { key: "department", label: "Department" }, { key: "company_id", label: "Company", className: "whitespace-nowrap", render: (r) => coName(r.company_id) },
           { key: "manager_name", label: "Manager", render: (r) => r.manager_name || "-" },
           ...(ending ? [{ key: "ends", label: "Ends", render: (r) => [r.probation_end && `Probation ${fmtDay(r.probation_end)}`, r.contract_end && `Contract ${fmtDay(r.contract_end)}`].filter(Boolean).join(", ") || "-" }] : []),
-          { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "active" ? "green" : "neutral"}>{r.status}</Badge> },
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="Add employee" busy={busy === "a"} onSubmit={add} wide submitLabel="Add">

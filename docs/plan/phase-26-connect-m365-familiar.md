@@ -50,10 +50,10 @@ Decisions (answers 2026-12-13):
 - [ ] Integrations hub cards and setup steps for each; mock paths for demos.
 
 ### P26E People Hub in Manager.io's shape
-- [ ] Grouped side list like Treasury: Employees, Payslips, Payslip Earnings Items, Payslip Deduction Items,
+- [x] Grouped side list like Treasury: Employees, Payslips, Payslip Earnings Items, Payslip Deduction Items,
       Payslip Contribution Items, Expense Claims, Payroll reports; JB extras (Attendance, Leave, Overtime, Day check,
       Geofences, Recruitment, Skills, Assets, Statutory, Parallel run) in their own group.
-- [ ] Manager's forms: payslip with earnings/deductions/contributions lines, employee form, item lists with totals.
+- [x] Manager's forms: payslip with earnings/deductions/contributions lines, employee form, item lists with totals.
 
 ### P26F Squadzip fidelity
 Research: `docs/research/squadzip/SPEC.md` section 7 (online research 2026-12-13). The app already matches most of
