@@ -67,7 +67,7 @@ async def has_holder(role: str, company_id: str | None, exclude_user: str | None
 async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, amount_minor: int | None = None,
                   currency: str = "PHP", pct: float | None = None, company_id: str | None = None,
                   reason: str | None = None, link: str | None = None, extra_roles: list[str] | None = None,
-                  department: str | None = None, skip_own_role: bool | str = True) -> dict:
+                  department: str | None = None, skip_own_role: bool | str = True, free_standing: bool = False) -> dict:
     """extra_roles are appended after the matrix chain (skipping roles already in it), e.g. an over-budget
     expense adding management, or the President's final sign-off (EXP-05).
 
@@ -112,7 +112,7 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
         "currency": currency, "pct": pct, "basis": plan["basis"], "company_id": company_id,
         "requester": {"id": requester["_id"], "name": requester.get("name")}, "reason": reason, "link": link,
         "steps": steps, "current": 0, "status": "pending" if steps else "approved",
-        "skipped_roles": skipped, "escalation_role": ESCALATION_ROLE,
+        "skipped_roles": skipped, "escalation_role": ESCALATION_ROLE, "free_standing": free_standing,
         "created_at": t, "step_started_at": t, "reminded_at": None, "escalated_at": None,
     }
     try:
@@ -124,7 +124,8 @@ async def request(*, doc_type: str, doc_id: str, title: str, requester: dict, am
     if steps:
         events.publish("approval", {"id": doc["_id"], "status": "pending", "why": "created"},
                        roles=[steps[0]["role"]], users=[requester["_id"]])
-        await notify(title=f"Approval needed: {title}", body=reason or "",
+        await notify(title=(f"Free request, no document attached: {title}" if free_standing else f"Approval needed: {title}"),
+                     body=reason or "",
                      roles=[steps[0]["role"], *([ESCALATION_ROLE] if steps[0].get("no_holder") else [])],
                      link=f"/approvals/{doc['_id']}", entity="approval", entity_id=doc["_id"], company_id=company_id)
     return doc

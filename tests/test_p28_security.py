@@ -297,6 +297,28 @@ def test_sec4_9_presence_event_only_reaches_the_same_company(run):
     assert not run(chk({"company_ids": ["JBE-SG"]}))
 
 
+def test_sec4_11_free_standing_approval_always_has_a_company_and_is_flagged_at_insert():
+    body = {"doc_type": "purchase", "title": "Pay supplier X, CEO agreed", "amount_minor": 100, "currency": "PHP"}
+    admin = _admin()
+    r = requests.post(f"{BASE}/approvals", headers=admin, json=body)  # the admin covers every company
+    assert r.status_code == 200, r.text
+    assert r.json()["free_standing"] is True and r.json()["company_id"] == "JBE-PH"
+    got = requests.get(f"{BASE}/approvals/{r.json()['id']}", headers=admin).json()
+    assert got["free_standing"] is True
+
+
+def test_sec4_11_free_standing_approvals_are_rate_limited_per_person(run):
+    import pytest
+    from fastapi import HTTPException
+    from app.core import quota
+    user = {"_id": f"usr_fa_{uuid.uuid4().hex[:6]}"}
+    for _ in range(20):
+        run(quota.hit(user, "free_approval", 20))
+    with pytest.raises(HTTPException) as e:
+        run(quota.hit(user, "free_approval", 20))
+    assert e.value.status_code == 429
+
+
 def test_sec4_10_import_needs_the_modules_own_right_and_one_commit_wins(run):
     admin = _admin()
     # a delegated admin (Control Room only) cannot import employees (pay data) or price lists

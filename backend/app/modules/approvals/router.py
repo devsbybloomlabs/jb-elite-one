@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.core import approvals, jobs
+from app.core import approvals, jobs, quota
 from app.core.db import db
 from app.core.ids import new_id
-from app.core.rbac import can, in_scope, scope_filter
+from app.core.rbac import can, in_scope, require, scope_filter
 from app.core.auth import current_user
 from app.rules.authority import chain
 from app.modules.common import out
@@ -42,10 +42,22 @@ class RequestIn(BaseModel):
     doc_id: str | None = None
 
 
+async def _company_for(user: dict, body) -> str | None:
+    """P28 (SEC4-11): a free-standing request never has company None (decide skips the scope check for those), so a
+    requester who covers every company gets the default one unless they name another."""
+    if body.company_id or body.doc_id:
+        return body.company_id
+    return None if [c for c in user.get("company_ids") or [] if c != "*"] else "JBE-PH"
+
+
 @router.post("")
 async def create(body: RequestIn, user: dict = Depends(current_user)):
     # Documents with a decision handler (POs, payments, journals, payroll, claims...) ask for their own approval from
     # their module; binding a free-standing request to one of them would let a smaller chain approve it.
+    if not body.doc_id:
+        # P28 (SEC4-11): a request with no document behind it is the social-engineering channel ("pay X, the CEO agreed"),
+        # so it is capped per person, says so in the approver's notification, and is stored as free_standing at insert
+        await quota.hit(user, "free_approval", 20)
     if body.company_id and not in_scope(user, {"company_id": body.company_id}):
         raise HTTPException(403, "That company is outside your access")
     if body.doc_id and body.doc_type in approvals.ON_DECIDED:
@@ -54,12 +66,10 @@ async def create(body: RequestIn, user: dict = Depends(current_user)):
     try:
         doc = await approvals.request(doc_type=body.doc_type, doc_id=body.doc_id or new_id("doc"), title=body.title,
                                       requester=user, amount_minor=body.amount_minor, currency=body.currency,
-                                      pct=body.pct, company_id=body.company_id, reason=body.reason)
+                                      pct=body.pct, company_id=await _company_for(user, body), reason=body.reason,
+                                      free_standing=not body.doc_id)
     except (ValueError, LookupError) as e:
         raise HTTPException(400, str(e))
-    if not body.doc_id:  # P25 (SEC-B2-20): a free-standing request never runs a document's decision handler
-        await db.approvals.update_one({"_id": doc["_id"]}, {"$set": {"free_standing": True}})
-        doc["free_standing"] = True
     return out(doc)
 
 
