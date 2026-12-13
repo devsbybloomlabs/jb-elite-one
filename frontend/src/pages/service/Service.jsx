@@ -20,7 +20,7 @@ const MachineDetail = lazy(() => import("./MachineDetail"));
 export default function Service() {
   const manager = useIsManager();
   const tabs = manager ? [
-    { to: "/service", label: "Tickets", end: true },
+    { to: "/service", label: "Tickets", end: true, also: ["/service/tickets"] },
     { to: "/service/map", label: "Dispatch and map" },
     { to: "/service/work-orders", label: "Work orders" },
     { to: "/service/pm", label: "PM and contracts" },
