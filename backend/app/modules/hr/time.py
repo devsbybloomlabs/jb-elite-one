@@ -19,7 +19,7 @@ from app.core.ids import new_id, now
 from app.core.auth import current_user
 from app.core.rbac import can, require, scope_filter
 from app.modules.common import ensure_company, out
-from app.core.dates import day_label, local_now, local_today, TZ
+from app.core.dates import day_label, local_now, local_today, plural, TZ
 from app.modules.hr.common import attendance_policy, get_employee, leave_types, month_bounds, parse_day, working_days
 
 router = APIRouter()
@@ -352,7 +352,7 @@ async def file_leave(emp: dict, user: dict, body: LeaveIn) -> dict:
         raise HTTPException(409, f"You already have leave filed for {clash['start']} to {clash['end']}")
     bal = next(b for b in await leave_balances(emp, s.year) if b["type"] == body.type)
     if bal["balance"] is not None and days > bal["balance"]:
-        raise HTTPException(400, f"Not enough {bal['label'].lower()}: {bal['balance']} day(s) left, {days} requested")
+        raise HTTPException(400, f"Not enough {bal['label'].lower()}: {plural(bal['balance'], 'day')} left, {days} requested")
     doc = {"_id": new_id("lv"), "number": await seq.next_number("LV", emp["company_id"]), "employee_id": emp["_id"],
            "user_id": emp.get("user_id"), "employee_name": emp["name"], "company_id": emp["company_id"],
            "department": emp.get("department"), "type": body.type, "type_label": types[body.type]["label"],

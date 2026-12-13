@@ -4,7 +4,7 @@ own definitions (`REPORT_OPEN`, `OPEN_STAGES`, `ACTIVE`, `is_overdue`, the KPI s
 
 from datetime import date, timedelta, timezone
 
-from app.core.dates import TZ, local_today
+from app.core.dates import TZ, local_today, plural
 from app.core.db import db
 from app.core.ids import now
 from app.modules.today.registry import register_screen, resolver, section, shortcut
@@ -70,7 +70,7 @@ async def next_steps(user: dict, limit: int = 6) -> list[dict]:
             step, badge = "Record the customer's PO", "PO received"
             detail = f"Customer PO {qt['portal_po'].get('number')} sent from the portal"
         elif await _follow_up_due(qt, schedule, today):
-            step, badge, detail = "Follow up with the customer", "Follow up", f"Sent {(today - qt['sent_at'].date()).days} days ago"
+            step, badge, detail = "Follow up with the customer", "Follow up", f"Sent {plural((today - qt['sent_at'].date()).days, 'day')} ago"
         if step:
             out.append({"key": f"quote:{qt['_id']}", "title": f"{qt['number']}: {qt.get('customer_name') or ''}".strip(),
                         "detail": f"{detail}. Next: {step.lower()}.", "badge": badge, "tone": "amber",
