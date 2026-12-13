@@ -20,10 +20,18 @@ register(Dataset("audit_log", "Audit trail", "audit_log", "admin",
 register(Dataset("fx_rates", "BSP reference rates", "fx_rates", "finance",
                  [("date", "Date"), ("currency", "Currency"), ("php_per_unit", "PHP per unit"), ("source", "Source")],
                  sort=[("date", -1), ("currency", 1)]))
+async def _approvals_involved(user: dict) -> dict:
+    """P25 (SEC-B2-11): the same audience as GET /approvals/{id}: the requester, the roles on the chain, and leads."""
+    roles = user.get("role_ids") or []
+    if set(roles) & {"ceo", "super_admin"} or await can(user, "approvals", "approve"):
+        return {}
+    return {"$or": [{"requester.id": user["_id"]}, {"steps.role": {"$in": roles}}]}
+
+
 register(Dataset("approvals", "Approvals", "approvals", "approvals",
                  [("created_at", "Requested", "date"), ("doc_type", "Type"), ("title", "Title"), ("amount_minor", "Amount", "money"),
                   ("currency", "Currency"), ("pct", "Discount %"), ("requester.name", "Requested by"), ("status", "Status")],
-                 scoped=True, sort=[("created_at", -1)]))
+                 scoped=True, sort=[("created_at", -1)], user_filter=lambda u: _approvals_involved(u)))
 
 router = APIRouter(prefix="/export", tags=["export"])
 MAX_ROWS = 100_000
