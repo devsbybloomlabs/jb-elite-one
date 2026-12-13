@@ -385,18 +385,29 @@ async def _leave_decided(apr: dict):
 
 
 async def cancel_request(coll: str, rid: str, emp_id: str | None, user: dict) -> dict:
-    """Withdraw a pending leave/overtime/admin request (the employee's own, or HR)."""
+    """Withdraw a pending leave/overtime/admin request (the employee's own, or HR). P25 (FLOW2-5): approved leave can
+    be cancelled too, by the employee before it starts and by HR at any time; its days stop counting as leave."""
     f = {"_id": rid, **({"employee_id": emp_id} if emp_id else scope_filter(user))}
     req = await db[coll].find_one(f)
     if not req:
         raise HTTPException(404, "Request not found")
-    if req["status"] != "pending":
+    approved_leave = coll == "leave_requests" and req["status"] == "approved"
+    if approved_leave and emp_id and req["start"] <= local_today().isoformat():
+        raise HTTPException(409, "This leave has started. Ask HR to change it.")
+    if req["status"] != "pending" and not approved_leave:
         raise HTTPException(409, f"Only pending requests can be cancelled (this one is {req['status']})")
-    await db[coll].update_one({"_id": rid}, {"$set": {"status": "cancelled", "updated_at": now()}})
+    res = await db[coll].update_one({"_id": rid, "status": req["status"]},
+                                    {"$set": {"status": "cancelled", "updated_at": now(),
+                                              "cancelled_by": {"id": user["_id"], "name": user.get("name")}}})
+    if not res.modified_count:
+        raise HTTPException(409, "This request just changed. Reload and try again.")
+    if approved_leave:  # the days go back to normal working days (no clock times are touched)
+        await db.attendance.delete_many({"employee_id": req["employee_id"], "date": {"$gte": req["start"], "$lte": req["end"]},
+                                         "source": "leave", "time_in": None})
     if req.get("approval_id"):
         await db.approvals.update_one({"_id": req["approval_id"], "status": "pending"},
                                       {"$set": {"status": "cancelled"}})
-    await audit.log(user, f"{coll}.cancelled", coll, rid, before={"status": "pending"}, after={"status": "cancelled"},
+    await audit.log(user, f"{coll}.cancelled", coll, rid, before={"status": req["status"]}, after={"status": "cancelled"},
                     company_id=req.get("company_id"))
     return out(await db[coll].find_one({"_id": rid}))
 
@@ -498,6 +509,12 @@ async def list_leave(user: dict = Depends(require("hr")), company_id: str | None
                      employee_id: str | None = None):
     f = _req_filter(user, company_id, status, employee_id)
     return {"items": await _with_waiting([out(r) async for r in db.leave_requests.find(f).sort("start", -1).limit(1000)])}
+
+
+@router.post("/leave/{rid}/cancel")
+async def hr_cancel_leave(rid: str, user: dict = Depends(require("hr", "edit"))):
+    """P25 (FLOW2-5): HR cancels a pending or approved leave request (a trip called off, a mistake)."""
+    return await cancel_request("leave_requests", rid, None, user)
 
 
 @router.get("/leave/balances/{eid}")

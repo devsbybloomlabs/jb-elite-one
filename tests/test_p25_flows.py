@@ -53,3 +53,23 @@ def test_flow2_4_rejected_claim_reopens_as_a_draft():
     assert requests.get(f"{BASE}/expenses/claims/{c['id']}", headers=qa).json()["status"] == "rejected"
     re = requests.post(f"{BASE}/expenses/claims/{c['id']}/withdraw", headers=qa)
     assert re.status_code == 200 and re.json()["status"] == "draft", re.text
+
+
+def test_flow2_5_approved_leave_can_be_cancelled_before_it_starts_and_by_hr():
+    from datetime import timedelta
+    from test_hr import MONGO, TODAY, approve_all, new_person, next_weekday, ok
+    emp, me = new_person()
+    start = next_weekday(TODAY + timedelta(days=25))
+    req = ok(requests.post(f"{BASE}/hr/me/leave", headers=me, json={"type": "vacation", "start": start.isoformat(),
+                                                                    "end": start.isoformat(), "reason": "Trip"}))
+    approve_all(req["id"], ["salesmgr", "hr"])
+    assert MONGO.attendance.find_one({"employee_id": emp["id"], "date": start.isoformat()})["status"] == "leave"
+    done = ok(requests.post(f"{BASE}/hr/me/leave/{req['id']}/cancel", headers=me))
+    assert done["status"] == "cancelled"
+    assert not MONGO.attendance.find_one({"employee_id": emp["id"], "date": start.isoformat(), "status": "leave"})
+    # HR cancels another approved one
+    start2 = next_weekday(start + timedelta(days=3))
+    req2 = ok(requests.post(f"{BASE}/hr/me/leave", headers=me, json={"type": "vacation", "start": start2.isoformat(),
+                                                                     "end": start2.isoformat(), "reason": "Trip 2"}))
+    approve_all(req2["id"], ["salesmgr", "hr"])
+    assert ok(requests.post(f"{BASE}/hr/leave/{req2['id']}/cancel", headers=headers_for("hr@jbelite.demo")))["status"] == "cancelled"

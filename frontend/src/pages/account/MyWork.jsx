@@ -15,7 +15,7 @@ import { PayslipDialog } from "@/pages/hr/Payroll";
 import { ClockFlags, ClockProof, ST } from "@/pages/hr/Attendance";
 import { ClaimList, Figure as ExpFigure, money as expMoney } from "@/pages/expenses/common";
 import { fmtMinutes, useClock } from "@/lib/clock";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, localToday } from "@/lib/format";
 import { offlineNote } from "@/lib/offline";
 import { fmtDay, fmtRange } from "@/pages/dayText";
 
@@ -233,8 +233,10 @@ function ApprovalLink({ id }) {
   return id ? <Link className="inline-flex items-center text-xs text-jb-soft hover:underline max-sm:min-h-11" to={`/approvals/${id}`}>Approval trail</Link> : null;
 }
 
-function CancelButton({ r, busy, onAsk }) {
-  if (r.status !== "pending") return null;
+function CancelButton({ r, busy, onAsk, approvedUntil }) {
+  // P25 (FLOW2-5): approved leave can be cancelled until it starts (`approvedUntil` is its first day)
+  const open = r.status === "pending" || (r.status === "approved" && approvedUntil && approvedUntil > localToday());
+  if (!open) return null;
   return <Button variant="ghost" className="px-3 py-2 text-xs max-sm:min-h-11" busy={busy === r.id} onClick={() => onAsk(r)}>Cancel</Button>;
 }
 
@@ -262,7 +264,9 @@ function MyLeave() {
     if (await run("f", () => api.post("/hr/me/leave", { ...f, reason: f.reason.trim() || null }), "Leave filed. Your department head will be asked to approve it.")) { setF(null); reload(); }
   };
   const cancel = async (r) => { if (await run(r.id, () => api.post(`/hr/me/leave/${r.id}/cancel`), "Leave request cancelled")) reload(); };
-  const askCancel = (r) => ask({ title: "Cancel this leave request?", text: `${r.type_label}, ${fmtRange(r.start, r.end)}. Your approver will no longer see it and the days go back to your balance.`, action: "Cancel the request" }, () => cancel(r));
+  const askCancel = (r) => ask({ title: r.status === "approved" ? "Cancel this approved leave?" : "Cancel this leave request?",
+    text: `${r.type_label}, ${fmtRange(r.start, r.end)}. ${r.status === "approved" ? "The days go back to your balance and count as working days again." : "Your approver will no longer see it and the days go back to your balance."}`,
+    action: r.status === "approved" ? "Cancel the leave" : "Cancel the request" }, () => cancel(r));
   return (
     <>
       {confirmUi}
@@ -279,7 +283,7 @@ function MyLeave() {
           { key: "days", label: "Days", className: "whitespace-nowrap text-right tabular-nums" }, { key: "status", label: "Status", render: (r) => <Status value={r.status} /> },
           { key: "waiting", label: "Waiting on", render: (r) => <WaitingOn r={r} /> },
           { key: "act", label: "", className: "whitespace-nowrap text-right tabular-nums", render: (r) => (
-            <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} /><CancelButton r={r} busy={busy} onAsk={askCancel} /></span>) },
+            <span className="inline-flex gap-2"><ApprovalLink id={r.approval_id} /><CancelButton r={r} busy={busy} onAsk={askCancel} approvedUntil={r.start} /></span>) },
         ]} />
       {f && (
         <FormDialog open onOpenChange={() => setF(null)} title="File leave" busy={busy === "f"} onSubmit={file} submitDisabled={!days}
