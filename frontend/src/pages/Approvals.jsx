@@ -159,6 +159,9 @@ function Detail({ id, onDecide }) {
       {a.basis?.rate_date && a.currency !== "PHP" && (
         <p className="text-xs text-white/40">Checked against limits as {fmtMoney(a.basis.php_amount_minor, "PHP")} at the BSP rate of {a.basis.rate_date}</p>
       )}
+      {a.free_standing && (
+        <Alert kind="warning">Free-standing request: no document attached, nothing runs when you decide.</Alert>
+      )}
       <Steps a={a} />
       {a.document && !a.document.facts && (
         <div className="rounded-xl bg-ink-900 p-3 text-sm" data-testid="approval-document">
