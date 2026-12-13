@@ -73,3 +73,26 @@ def test_flow2_5_approved_leave_can_be_cancelled_before_it_starts_and_by_hr():
                                                                      "end": start2.isoformat(), "reason": "Trip 2"}))
     approve_all(req2["id"], ["salesmgr", "hr"])
     assert ok(requests.post(f"{BASE}/hr/leave/{req2['id']}/cancel", headers=headers_for("hr@jbelite.demo")))["status"] == "cancelled"
+
+
+def test_flow2_8_itinerary_visit_and_field_visit_stay_in_step():
+    from test_hr import MONGO, new_person
+    from test_p23_itinerary import add, cust_code
+    from p1_helpers import ok
+    emp, hd = new_person(roles=("sales_rep",))
+    d = ok(requests.get(f"{BASE}/itinerary", headers=hd))["today"]
+    visit = ok(add(hd, date=d, kind="visit", customer_code=cust_code(), start="16:00"))
+    vid = visit["visit_id"]
+    # skipping the row cancels the visit (no more reminders); putting it back restores it
+    ok(requests.post(f"{BASE}/itinerary/{visit['id']}/status", headers=hd, json={"status": "skipped"}))
+    assert MONGO.visits.find_one({"_id": vid})["status"] == "cancelled"
+    ok(requests.post(f"{BASE}/itinerary/{visit['id']}/status", headers=hd, json={"status": "planned"}))
+    assert MONGO.visits.find_one({"_id": vid})["status"] == "planned"
+    # moving it re-arms the reminder
+    MONGO.visits.update_one({"_id": vid}, {"$set": {"reminded_at": MONGO.visits.find_one({"_id": vid})["planned_at"]}})
+    ok(requests.patch(f"{BASE}/itinerary/{visit['id']}", headers=hd, json={"start": "17:00"}))
+    assert MONGO.visits.find_one({"_id": vid}).get("reminded_at") is None
+    # cancelling the visit in Fieldwork cancels the row
+    r = requests.post(f"{BASE}/field/visits/{vid}/cancel", headers=hd, json={"reason": "Customer closed"})
+    assert r.status_code == 200, r.text
+    assert MONGO.itinerary.find_one({"_id": visit["id"]})["status"] == "cancelled"

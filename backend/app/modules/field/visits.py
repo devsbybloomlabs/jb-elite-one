@@ -566,5 +566,8 @@ async def cancel(vid: str, body: CancelIn, user: dict = Depends(require("field",
         raise HTTPException(409, "Only a planned visit can be cancelled")
     await db.visits.update_one({"_id": vid}, {"$set": {"status": "cancelled", "cancel_reason": body.reason,
                                                        "updated_at": now()}})
+    # P25 (FLOW2-8): its itinerary row is cancelled with it, so the end-of-day check doesn't count it as open
+    await db.itinerary.update_one({"visit_id": vid, "status": "planned"},
+                                  {"$set": {"status": "cancelled", "status_note": body.reason, "updated_at": now()}})
     await audit.log(user, "visit.cancelled", "visit", vid, reason=body.reason, company_id=v["company_id"])
     return await _detail(await db.visits.find_one({"_id": vid}))

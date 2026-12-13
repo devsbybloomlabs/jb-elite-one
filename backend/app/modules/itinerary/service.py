@@ -24,6 +24,8 @@ def entry_out(e: dict, visit: dict | None = None) -> dict:
     """An itinerary row for the page: `done` is ticked, or the linked visit was checked in."""
     v_done = bool(visit and visit.get("status") in DONE_VISIT)
     status = "done" if v_done and e.get("status") == "planned" else e.get("status", "planned")
+    if status == "planned" and (visit or {}).get("status") == "cancelled":
+        status = "cancelled"  # P25 (FLOW2-8): the visit was cancelled in Fieldwork, so the plan row is too
     return {"id": e["_id"], "source": "entry", "kind": e.get("kind"), "kind_label": KIND_LABELS.get(e.get("kind"), "Activity"),
             "title": e.get("title"), "customer_code": e.get("customer_code"), "customer_name": e.get("customer_name"),
             "location": e.get("location"), "lat": e.get("lat"), "lng": e.get("lng"), "start": e.get("start"),

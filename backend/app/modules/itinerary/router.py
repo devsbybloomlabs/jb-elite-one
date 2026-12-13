@@ -194,10 +194,20 @@ async def edit_entry(eid: str, body: EntryPatch, user: dict = Depends(current_us
     changed = ", ".join(k.replace("_", " ") for k in sets if k not in ("updated_at", "customer_name"))
     upd = {"$set": sets, **await _after_submit({**e, **sets}, user, f"Changed {changed}", occ.at)}
     await db.itinerary.update_one({"_id": eid}, upd)
-    if e.get("visit_id") and ({"date", "start"} & set(sets)):  # the planned visit moves with it
-        new_day = date.fromisoformat(sets.get("date", e["date"]))
-        await db.visits.update_one({"_id": e["visit_id"], "status": "planned"},
-                                   {"$set": {"planned_at": _planned_at(new_day, sets.get("start", e.get("start"))), "updated_at": now()}})
+    if e.get("visit_id"):  # P25 (FLOW2-8): the planned visit follows the plan row
+        vset: dict = {}
+        vupd: dict = {}
+        if {"date", "start"} & set(sets):
+            new_day = date.fromisoformat(sets.get("date", e["date"]))
+            vset["planned_at"] = _planned_at(new_day, sets.get("start", e.get("start")))
+            vupd["$unset"] = {"reminded_at": ""}  # remind again at the new time
+        if "customer_code" in sets:
+            vset.update(customer_code=sets["customer_code"], customer_name=sets.get("customer_name"))
+        if sets.get("kind") and sets["kind"] != "visit":
+            vset.update(status="cancelled", cancel_reason="No longer a visit on the itinerary", cancelled_at=now(),
+                        cancelled_by=actor(user))
+        if vset:
+            await db.visits.update_one({"_id": e["visit_id"], "status": "planned"}, {"$set": {**vset, "updated_at": now()}, **vupd})
     await audit.log(user, "itinerary.changed", "itinerary", eid, company_id=e.get("company_id"), after={"fields": changed})
     return svc.entry_out(await db.itinerary.find_one({"_id": eid}))
 
@@ -212,10 +222,14 @@ async def set_status(eid: str, body: StatusIn, user: dict = Depends(current_user
     words = {"done": "Ticked", "skipped": "Skipped", "cancelled": "Cancelled", "planned": "Put back"}[body.status]
     upd = {"$set": {**sets, **occ.sets("status_")}, **await _after_submit(e, user, f"{words} {e['title']}", occ.at)}
     await db.itinerary.update_one({"_id": eid}, upd)
-    if body.status == "cancelled" and e.get("visit_id"):  # a cancelled plan cancels the visit nobody checked in to
+    if body.status in ("cancelled", "skipped") and e.get("visit_id"):  # a dropped plan cancels the visit nobody checked in to
         await db.visits.update_one({"_id": e["visit_id"], "status": "planned"},
                                    {"$set": {"status": "cancelled", "cancel_reason": body.note or "Taken off the itinerary",
                                              "cancelled_at": now(), "cancelled_by": actor(user), "updated_at": now()}})
+    if body.status == "planned" and e.get("visit_id"):  # put back: the visit we cancelled for it comes back too
+        await db.visits.update_one({"_id": e["visit_id"], "status": "cancelled", "cancel_reason": {"$in": [
+            "Taken off the itinerary", e.get("status_note")]}}, {"$set": {"status": "planned", "updated_at": now()},
+                                                                   "$unset": {"cancelled_at": "", "cancelled_by": ""}})
     await audit.log(user, f"itinerary.{body.status}", "itinerary", eid, company_id=e.get("company_id"))
     return svc.entry_out(await db.itinerary.find_one({"_id": eid}))
 
@@ -311,7 +325,9 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
     q: dict = {"kind": {"$ne": "customer"}, "active": {"$ne": False}, **scope}
     if department and "department" not in scope:
         q["department"] = department
-    people = await db.users.find(q, {"name": 1, "department": 1, "role_ids": 1}).sort("name", 1).to_list(500)
+    # the SOP is for people who clock in: start from employee records, so other logins never crowd people out of the cap
+    q["_id"] = {"$in": [u for u in await db.employees.distinct("user_id", {"status": {"$ne": "inactive"}}) if u]}
+    people = await db.users.find(q, {"name": 1, "department": 1, "role_ids": 1}).sort("name", 1).to_list(2000)
     ids = [p["_id"] for p in people]
     emps = {e["user_id"]: e["_id"] async for e in db.employees.find({"user_id": {"$in": ids}}, {"user_id": 1})}
     people = [p for p in people if p["_id"] in emps]  # the SOP is for people who clock in
