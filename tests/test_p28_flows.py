@@ -382,3 +382,12 @@ def test_flow4_15_stale_lead_claims_return_to_the_queue_and_flow4_16_first_order
     add_stock("SPR-SUCTION", 1)
     accepted_order("SPR-SUCTION", 1)
     assert MONGO.customers.find_one({"code": "CUS-0003"})["prospect"] is False
+
+
+def test_flow4_18_management_department_leave_goes_to_the_ceo_then_hr():
+    from test_hr import _chain, _file_leave, new_person
+    assert MONGO.rules.find_one({"_id": "department_heads"})["value"].get("Management") == "ceo"
+    emp, me = new_person()
+    MONGO.employees.update_one({"_id": emp["id"]}, {"$set": {"department": "Management"}})
+    MONGO.users.update_one({"_id": emp["user_id"]}, {"$set": {"department": "Management"}})
+    assert _chain(_file_leave(me, 31)["id"]) == ["ceo", "hr_officer"]

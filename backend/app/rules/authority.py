@@ -75,6 +75,7 @@ DEFAULT_MATRIX = {
 DEFAULT_DEPT_HEADS = {
     "Sales": "sales_manager", "Service": "service_manager", "Purchasing": "purchasing_manager",
     "Logistics": "logistics_manager", "Finance": "finance_manager", "HR": "hr_officer",
+    "Management": "ceo",  # P28 (FLOW4-18): the CEO office's leave and claims go to the CEO, not the finance manager
 }
 
 
@@ -123,6 +124,8 @@ async def chain(doc_type: str, *, amount_minor: int | None = None, currency: str
     for t in tiers:
         role = t["approver_role"]
         if role == DEPT_MANAGER:
+            if department and department not in heads:  # P28: say so on the approval instead of silently using Finance
+                basis["no_department_head"] = department
             role = heads.get(department or "", "finance_manager")
         if role not in [s["role"] for s in steps]:
             steps.append({"role": role})
