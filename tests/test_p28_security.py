@@ -373,3 +373,24 @@ def test_sec4_12_payment_typed_by_logistics_is_flagged_for_finance():
     r2 = requests.post(f"{BASE}/logistics/orders/{so['id']}/payments", headers=headers_for("finance@jbelite.demo"), files=pdf,
                        data={"amount": "1.00", "currency": "PHP", "bank_reference": ref + "f", "invoice_no": "p28"})
     assert r2.status_code == 200 and not r2.json().get("unverified")
+
+
+def test_sec4_13_a_backdated_offline_clock_always_goes_to_hr():
+    import pytest
+    from datetime import datetime, timedelta, timezone
+    from conftest import reauth
+    from p1_helpers import h, ok
+    from test_hr import new_person
+    local = datetime.now(timezone(timedelta(hours=8)))
+    if local.hour == 0 and local.minute < 45:
+        pytest.skip("too close to midnight for a same-day capture 30 minutes ago")
+    _, me = new_person()
+    when = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    r = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me), json={"action": "in", "captured_at": when, "reason": "t"}))
+    assert "offline_backdated" in r["clock_in_flags"] and r.get("review") and not r.get("conflict")
+    assert r["clock_in_offline"]["received_at"]  # the server's own receive time is kept next to the phone's
+    assert r["id"] in str(ok(requests.get(f"{BASE}/ai/reviews", headers=h("hr"), params={"limit": 300})))
+    # a clock a minute old (a slow network, not offline use) is untouched
+    _, me2 = new_person()
+    r2 = ok(requests.post(f"{BASE}/hr/me/clock", headers=reauth(me2), json={"action": "in", "reason": "t"}))
+    assert "offline_backdated" not in (r2.get("clock_in_flags") or [])

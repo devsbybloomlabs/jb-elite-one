@@ -201,6 +201,9 @@ async def _clock_conflict(emp: dict, action: str, t: datetime) -> dict | None:
     return None
 
 
+BACKDATE_REVIEW_S = 600
+
+
 async def _keep_conflict(emp: dict, user: dict, body: ClockIn, occ, reason: str, photo, hr: str | None = None) -> dict:
     """The clock event does not fit the day: keep it flagged on the row (when there is one) and for HR, answer 200."""
     t = occ.at
@@ -306,6 +309,12 @@ async def _my_clock(request: Request, user: dict):
         day_txt = t.astimezone(TZ).strftime("%-d %b")
         check = ("past_day", f"This clock-out closes {day_txt}, an earlier day. HR will check it.",
                  f"A clock-out at {_hhmm(t)} sent offline that closes {day_txt}, an earlier day.")
+    if occ.offline and not check and occ.age_s > BACKDATE_REVIEW_S:
+        # P28 (SEC4-13): the phone's own clock is trusted for an offline time, so any clock older than a few minutes
+        # goes to HR with the server's receive time next to it, even when it changes nothing about pay
+        mins = occ.age_s // 60
+        check = ("offline_backdated", f"Sent {mins} minutes after it happened, so the phone's time was used. HR will check it.",
+                 f"Clock-{body.action} stamped {_hhmm(t)} by the phone but received at {_hhmm(occ.received_at)} ({mins} minutes later).")
     att = await tm.clock(emp, body.action, at=at)
     geo = activity.geo_of(body.lat, body.lng, body.accuracy_m)
     sets: dict = {}
