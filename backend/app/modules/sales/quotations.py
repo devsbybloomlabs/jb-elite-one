@@ -359,6 +359,8 @@ async def close_quote(qt: dict, status: str, user: dict | None, **extra) -> bool
     if not res.modified_count:
         return False
     await stock.release(qt["_id"], by=actor(user) if user else None, reason=status)
+    if qt["status"] == "pending_approval":  # a discount waiting for sign-off no longer needs one
+        await approvals.withdraw(qt["_id"], user, f"quotation {status}")
     return True
 
 

@@ -209,3 +209,15 @@ def test_sec_b24_admin_urls_must_be_public():
     assert not asyncio.run(public_url("http://localhost:8001/api/health"))
     assert not asyncio.run(public_url("http://169.254.169.254/latest/meta-data"))
     assert not asyncio.run(public_url("file:///etc/passwd"))
+
+
+# --- flows (P24 phase E) ---
+def test_flow2_lost_quote_withdraws_its_pending_discount_approval():
+    rep, mgr = headers_for("rep.ph@jbelite.demo"), headers_for("salesmgr@jbelite.demo")
+    q = requests.post(f"{BASE}/quotations", headers=rep, json={"customer_code": "CUS-0003",
+                                                               "lines": [{"sku": "SPR-BELT-TH", "qty": 1, "discount_pct": 4}]}).json()
+    q = requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=rep).json()
+    assert q["status"] == "pending_approval"
+    assert [a for a in requests.get(f"{BASE}/approvals/inbox", headers=mgr).json()["items"] if a["doc_id"] == q["id"]]
+    assert requests.post(f"{BASE}/quotations/{q['id']}/lost", headers=rep, json={"reason": "Customer went elsewhere"}).status_code == 200
+    assert not [a for a in requests.get(f"{BASE}/approvals/inbox", headers=mgr).json()["items"] if a["doc_id"] == q["id"]]

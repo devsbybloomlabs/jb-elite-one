@@ -104,6 +104,19 @@ async def waiting_on(user: dict, scope: dict) -> list[dict]:
     return out
 
 
+async def withdraw(doc_id: str, user: dict | None = None, reason: str = "withdrawn") -> int:
+    """P24 (FLOW-2): the document behind a pending approval was closed another way (quote lost, PO cancelled), so the
+    approval leaves every approver's queue instead of waiting there for a decision that would do nothing."""
+    ids = [d["_id"] async for d in db.approvals.find({"doc_id": doc_id, "status": "pending"}, {"_id": 1})]
+    if not ids:
+        return 0
+    res = await db.approvals.update_many({"_id": {"$in": ids}, "status": "pending"},
+                                         {"$set": {"status": "cancelled", "cancelled_reason": reason, "decided_at": now()}})
+    for aid in ids:
+        await audit.log(user, "approval.withdrawn", "approval", aid, reason=reason)
+    return res.modified_count
+
+
 async def decide(approval_id: str, user: dict, approve: bool, comment: str | None = None) -> dict:
     doc = await db.approvals.find_one({"_id": approval_id})
     # an approval outside the approver's companies does not exist for them (same rule as reading one)

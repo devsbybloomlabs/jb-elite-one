@@ -495,6 +495,11 @@ async def cancel_po(pid: str, body: DecisionIn, user: dict = Depends(require("pu
         raise HTTPException(409, f"PO is {po['status']}")
     if not body.comment:
         raise HTTPException(400, "Give a reason")
-    await db.purchase_orders.update_one({"_id": pid}, {"$set": {"status": "cancelled", "cancel_reason": body.comment}})
+    res = await db.purchase_orders.update_one({"_id": pid, "status": po["status"]},
+                                              {"$set": {"status": "cancelled", "cancel_reason": body.comment}})
+    if not res.modified_count:
+        raise HTTPException(409, "The purchase order changed meanwhile; reload it")
+    if po["status"] == "pending_approval":
+        await approvals.withdraw(pid, user, "purchase order cancelled")
     await audit.log(user, "purchase_order.cancelled", "purchase_order", pid, reason=body.comment, company_id=po["company_id"])
     return out(await db.purchase_orders.find_one({"_id": pid}))
