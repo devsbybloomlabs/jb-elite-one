@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from app.core import audit, jobs, files
 from app.core.db import db
 from app.core.ids import new_id, now
-from app.core.rbac import require
+from app.core.rbac import can, require
 from app.importers.engine import read_rows, template, validate
 from app.importers.schemas import ENTITIES
 from app.integrations.existing_data import SOURCES
@@ -12,6 +12,11 @@ from app.modules.common import out
 
 router = APIRouter(prefix="/import", tags=["import"])
 MAX_BYTES = 15 * 1024 * 1024
+# P28 (SEC4-10): an import needs the owning module's own right as well as Control Room, so a delegated admin cannot
+# write pay data or prices; the sensitive ones are audited row by row.
+ENTITY_MODULE = {"customers": "sales", "contacts": "sales", "equipment": "service", "suppliers": "purchasing",
+                 "inventory": "inventory", "price_lists": "sales", "employees": "hr"}
+AUDITED_ROWS = {"employees", "price_lists"}
 
 
 async def sync_job():
@@ -30,6 +35,12 @@ async def sync_job():
 
 jobs.register("existing_data_sync", sync_job, description="Sync data from JB Elite's current systems (INT-03)",
               hour=2, minute=0)
+
+
+async def _needs_module(user: dict, entity_name: str, action: str):
+    module = ENTITY_MODULE.get(entity_name, "admin")
+    if not await can(user, module, action):
+        raise HTTPException(403, f"Importing {entity_name} also needs {action} access to {module}")
 
 
 def _entity(name: str):
@@ -66,6 +77,7 @@ async def _store_batch(entity, report, filename, user, source="upload") -> str:
 @router.post("/{name}/validate")
 async def validate_file(name: str, file: UploadFile = File(...), user: dict = Depends(require("admin", "create"))):
     e = _entity(name)
+    await _needs_module(user, name, "create")
     content = await files.read_capped(file)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "File is larger than 15 MB")
@@ -88,24 +100,45 @@ async def _commit(bid: str, mode: str, user: dict | None) -> dict:
     batch = await db.import_batches.find_one({"_id": bid})
     if not batch:
         raise HTTPException(404, "Batch not found")
-    if batch["status"] != "validated":
+    if user is not None:
+        if "super_admin" not in (user.get("role_ids") or []) and batch.get("created_by") != user["_id"]:
+            raise HTTPException(403, "Only the person who uploaded a batch can commit it")
+        await _needs_module(user, batch["entity"], "edit" if mode == "upsert" else "create")
+        companies = user.get("company_ids") or []
+        if "*" not in companies and any(r.get("company_id") and r["company_id"] not in companies for r in batch.get("rows") or []):
+            raise HTTPException(403, "The file has rows for companies you do not have access to")
+    # claim the batch with one conditional update, so two parallel commits cannot both insert the rows
+    claimed = await db.import_batches.find_one_and_update({"_id": bid, "status": "validated"},
+                                                          {"$set": {"status": "committing", "committing_at": now()}})
+    if not claimed:
         raise HTTPException(409, f"Batch is {batch['status']}")
+    batch = claimed
     entity = ENTITIES[batch["entity"]]
     inserted = updated = skipped = 0
     t = now()
-    for r in batch["rows"]:
-        doc = {k: v for k, v in r.items() if not k.startswith("_")}
-        key = {k: doc[k] for k in entity.key}
-        if r.get("_exists"):
-            if mode == "insert_only":
-                skipped += 1
-                continue
-            await db[entity.collection].update_one(key, {"$set": {**doc, "updated_at": t, "last_import_batch": bid}})
-            updated += 1
-        else:
-            await db[entity.collection].insert_one({"_id": new_id(entity.name[:3]), **doc, "created_at": t,
-                                                    "import_batch_id": bid})
-            inserted += 1
+    try:
+        for r in batch["rows"]:
+            doc = {k: v for k, v in r.items() if not k.startswith("_")}
+            key = {k: doc[k] for k in entity.key}
+            if r.get("_exists"):
+                if mode == "insert_only":
+                    skipped += 1
+                    continue
+                before = await db[entity.collection].find_one(key) if entity.name in AUDITED_ROWS else None
+                await db[entity.collection].update_one(key, {"$set": {**doc, "updated_at": t, "last_import_batch": bid}})
+                updated += 1
+                if before is not None:
+                    changed = {k: v for k, v in doc.items() if before.get(k) != v}
+                    await audit.log(user, "import.row_updated", entity.name, str(before["_id"]),
+                                    before={k: before.get(k) for k in changed}, after=changed,
+                                    meta={"batch": bid, "key": key})
+            else:
+                await db[entity.collection].insert_one({"_id": new_id(entity.name[:3]), **doc, "created_at": t,
+                                                        "import_batch_id": bid})
+                inserted += 1
+    except Exception:
+        await db.import_batches.update_one({"_id": bid, "status": "committing"}, {"$set": {"status": "failed_partway"}})
+        raise
     result = {"inserted": inserted, "updated": updated, "skipped": skipped}
     await db.import_batches.update_one({"_id": bid}, {"$set": {"status": "committed", "committed_at": t, "mode": mode,
                                                                "result": result}, "$unset": {"rows": ""}})

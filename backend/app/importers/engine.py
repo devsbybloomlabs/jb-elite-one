@@ -17,10 +17,18 @@ TRUE = {"yes", "y", "true", "1", "x"}
 FALSE = {"no", "n", "false", "0", ""}
 
 
+MAX_ROWS = 20000  # P28 (SEC4-10): a spreadsheet bomb must not exhaust memory
+
+
 def read_rows(filename: str, content: bytes) -> list[dict]:
     if filename.lower().endswith(".csv"):
         text = content.decode("utf-8-sig")
-        return list(csv.DictReader(io.StringIO(text)))
+        rows = []
+        for r in csv.DictReader(io.StringIO(text)):
+            rows.append(r)
+            if len(rows) > MAX_ROWS:
+                raise ValueError(f"The file has more than {MAX_ROWS} rows. Split it into smaller files.")
+        return rows
     wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     ws = wb.worksheets[0]
     it = ws.iter_rows(values_only=True)
@@ -30,6 +38,8 @@ def read_rows(filename: str, content: bytes) -> list[dict]:
         if all(v in (None, "") for v in values):
             continue
         rows.append({h: v for h, v in zip(headers, values) if h})
+        if len(rows) > MAX_ROWS:
+            raise ValueError(f"The file has more than {MAX_ROWS} rows. Split it into smaller files.")
     return rows
 
 

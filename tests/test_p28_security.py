@@ -295,3 +295,32 @@ def test_sec4_9_presence_event_only_reaches_the_same_company(run):
     chk = events.company_check(["JBE-PH"])
     assert run(chk({"company_ids": ["JBE-PH"]})) and run(chk({"company_ids": ["*"]}))
     assert not run(chk({"company_ids": ["JBE-SG"]}))
+
+
+def test_sec4_10_import_needs_the_modules_own_right_and_one_commit_wins(run):
+    admin = _admin()
+    # a delegated admin (Control Room only) cannot import employees (pay data) or price lists
+    deleg, _, _ = _delegated({"admin": ["view", "create", "edit"]})
+    for ent in ("employees", "price_lists"):
+        r = requests.post(f"{BASE}/import/{ent}/validate", headers=deleg, files={"file": ("x.csv", b"a\n1\n", "text/csv")})
+        assert r.status_code == 403, (ent, r.text)
+    # two parallel commits of one validated batch: exactly one inserts
+    code = f"P28-{uuid.uuid4().hex[:6]}"
+    csv_text = ("Customer code,Customer name,Company,Country,Currency\n" f"{code},Race Fab,JBE-PH,PH,PHP\n")
+    v = requests.post(f"{BASE}/import/customers/validate", headers=admin, files={"file": ("c.csv", csv_text.encode(), "text/csv")}).json()
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(2) as ex:
+        res = list(ex.map(lambda _: requests.post(f"{BASE}/import/batches/{v['batch_id']}/commit", headers=admin,
+                                                  json={"mode": "insert_only"}), range(2)))
+    assert sorted(r.status_code for r in res) == [200, 409], [r.text for r in res]
+    from app.core.db import db
+    assert run(db.customers.count_documents({"code": code})) == 1
+    requests.post(f"{BASE}/import/batches/{v['batch_id']}/rollback", headers=admin)
+
+
+def test_sec4_10_row_cap():
+    from app.importers.engine import MAX_ROWS, read_rows
+    import pytest
+    big = "a,b\n" + "1,2\n" * (MAX_ROWS + 1)
+    with pytest.raises(ValueError):
+        read_rows("x.csv", big.encode())
