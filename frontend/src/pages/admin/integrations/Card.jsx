@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import SpotlightCard from "@/components/ui/motion/SpotlightCard";
 import Fields from "./Fields";
 import Monitoring from "./Monitoring";
+import McpTools from "./McpTools";
 import { Chip, NOTE_TONE, statusOf } from "./status";
 
 function Steps({ it }) {
@@ -33,7 +34,7 @@ function Steps({ it }) {
 
 /** One integration: a summary row that opens into the setup steps, the fields and the monitoring. A Spotlight Card (P21
  *  H2: at Full a soft light follows the mouse); its health chip draws a Status Mark. */
-export default function Card({ it, open, onToggle, onStatus, monitoring, testBusy, onTest, result, setResult, refreshKey }) {
+export default function Card({ it, open, onToggle, onStatus, monitoring, testBusy, onTest, result, setResult, refreshKey, onChanged }) {
   const st = statusOf(it);
   const note = st.key === "fail" && it.last_check?.detail ? null : st.note;
   const panel = `integration-panel-${it.key}`;
@@ -68,6 +69,7 @@ export default function Card({ it, open, onToggle, onStatus, monitoring, testBus
             <Steps it={it} />
             <Fields it={it} onStatus={onStatus} testBusy={testBusy} onTest={onTest} result={result} setResult={setResult} />
           </div>
+          {it.category === "MCP" && <div className="mt-7"><McpTools it={it} refreshKey={refreshKey} onRemoved={onChanged} /></div>}
           <div className="mt-7"><Monitoring it={it} monitoring={monitoring} refreshKey={refreshKey} /></div>
         </div>
       )}

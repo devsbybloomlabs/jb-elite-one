@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Alert, Button } from "@/components/ui";
 import InfoTip from "@/components/ui/InfoTip";
 import Card from "./integrations/Card";
+import AddMcpServer from "./integrations/AddMcpServer";
 import { tabClass } from "@/lib/tabs";
 import { CATEGORY_ALL, summarize } from "./integrations/status";
 
@@ -113,12 +114,14 @@ export default function Integrations() {
         </label>
       </div>
 
+      {cat === "MCP" && <AddMcpServer onAdded={async (card) => { await refresh(); setParams((p) => { const n = new URLSearchParams(p); n.set("open", card); return n; }, { replace: true }); }} />}
+
       {loading && !data ? <Skeleton /> : (
         <div className="space-y-3">
           {shown.map((it) => (
             <Card key={it.key} it={it} open={open === it.key} onToggle={() => toggle(it.key)} onStatus={setStatus} monitoring={mon}
                   testBusy={busy === it.key} onTest={test} result={results[it.key]} setResult={(r) => setResults((x) => ({ ...x, [it.key]: r }))}
-                  refreshKey={tests[it.key]} />
+                  refreshKey={tests[it.key]} onChanged={refresh} />
           ))}
           {shown.length === 0 && <p className="rounded-2xl bg-ink-800 p-6 text-center text-sm text-white/50">No integrations match. Try another word or pick All.</p>}
         </div>
