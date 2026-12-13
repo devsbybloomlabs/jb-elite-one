@@ -45,3 +45,33 @@ Checked headless in light and dark at 1440 and 390 px where the screen is reacha
 | UI3-12 | Fixed | Connected apps no longer sits in a closed row inside a section; MCP explained in the intro and glossary; the outline in `AddMcpServer` is gone. |
 | UI3-13 | Fixed | Teams JS self-hosted at `public/vendor/MicrosoftTeams-2.31.1.min.js` with SRI (the security work added the same pin; duplicate lines removed); a load failure now says "Could not load Teams" with Try again. Not done: the logo and title still use the plain image (no shared logo component exists). |
 | UI3-14 | Fixed | Tag bookmarks are saved to `users.prefs.tag_bookmarks` (`PATCH /auth/me/prefs`, max 20; the old browser list moves over on first read); `OverlaySelect` is the one invisible-select style (PhoneComposer, Board); `MonthInput` (month list and year list) replaces every `type="month"`; ExportMenu is gone. Deviation: the three stacked filter fields on phones were left as they are. |
+
+## P27 flows (FLOW3-1 to FLOW3-19 and R1 to R5, `docs/qa/p27-flow-audit.md`)
+
+Tests: `tests/test_p27_flows.py` (API, mock-only backend); neighbours rerun: `test_p26f_team`, `test_p26_connect`, `test_p26_hr_manager`, `test_expenses`, `test_sales`, `test_portal`, `test_integrations`, `test_p26_m365`, `test_p26_mcp`.
+
+| ID | Outcome | Notes |
+|----|---------|-------|
+| FLOW3-1 | Fixed | `pipeline.loss_fields` stores `lost_reason` plus a structured `lost_reason_code` on every path (PATCH, `set_stage`, quote lost, deal lost closing quotes). Free text from an API caller is filed as `Other: <text>`. QuoteDetail and the DealSheet update form use the shared `LostReason` picker. The loss report groups on the code; rows without one read "Not recorded" (nothing backfilled). |
+| FLOW3-2, R5 | Fixed (PLACEHOLDER) | `expenses/common.visibility`: HR (`hr:view`) also sees claims from approved on (approved, in payroll, reimbursed) in their companies, so People Hub's tab and Expenses are the same list; submitted claims stay with the approval chain. Logged in `docs/CLIENT-BLOCKERS.md`. |
+| FLOW3-3 | Fixed | Item dialog sends `active`; `ItemPatch` takes `match`; new `GET /hr/manager/line-codes` feeds a "Matches payslip lines" picker; the false "prefills" hint became "For reference only"; statutory rows say they cannot be deleted. Items stay a report mapping (payroll does not read default amounts). |
+| FLOW3-4 | Fixed | `service_engineer` has a Today screen (my jobs, jobs waiting for the report, jobs today) and lands on `/today`; `my_open_jobs` counts through `dispatch.open_jobs`; `itinerary.day_items` adds the day's work orders as `source: work_order`. |
+| FLOW3-5 | Fixed | A check may return `skipped`; `run_check` keeps it, health reads Off when the newest row is skipped, never alerts. SSO, calendar and Teams app return skipped when switched off. |
+| FLOW3-6 | Fixed | Connect fallback says "not set up yet" when no key is saved and offers a customer search that opens the customer's Chats tab. |
+| FLOW3-7 | Fixed | The webhook publishes `connect_message` (Sales viewers in the company); CustomerChats refreshes on it, on `resync`, and polls every 45 s while visible; an amber dot marks unread contacts. |
+| FLOW3-8 | Fixed | Portal shows "Closed" for staff-closed quotes (customers cannot decline in the portal). |
+| FLOW3-9 | Fixed | The loss report filters on `stage_changed_at`. |
+| FLOW3-10 | Fixed | Monitoring lists weekdays up to today with "No record" (not on approved leave; `include_empty=false` opts out), newest first, and the date picker says "Up to 31 days". |
+| FLOW3-11 | Fixed | Ranking and monitoring count `visit_checkin` only; the minutes post no longer doubles a visit. |
+| FLOW3-12 | Fixed | Register webhook refuses non-public URLs when Connect is live, and in mock mode says nothing was registered (`mode`, `note`; the hub toast follows). |
+| FLOW3-13 | Fixed | A reopened deal forgets its reason (and a stage move to Lost always needs a new one); new `POST /quotations/{id}/reopen` re-prices, re-reserves and moves a lost deal back to Quoted; QuoteDetail has a Reopen button. |
+| FLOW3-14 | Fixed | One rule: a person may drag a deal back, but not before Quoted while a quotation on it is open (409); automatic paths still never go backwards. |
+| FLOW3-15 | Fixed | One stable SharePoint path per document, the earlier link row replaced, quotation save needs `sales:edit`, no module-level enabled cache. |
+| FLOW3-16 | Fixed | `connect.sync.schedule_mirror` runs the mirror as a background task; a failure sets `connect_sync` on the deal and a `deal mirror` row in the Connect card's history (never an alert). |
+| FLOW3-17 | Fixed | A payslip's reference is run number plus employee number. |
+| FLOW3-18 | Fixed | Report Grid keeps 0 and says "Showing the newest 500" when capped (`capped`, `limit`). |
+| FLOW3-19 | Fixed (partly) | Revoked or expired for over 30 days drop out of both token lists; a daily job warns the owner 7 days before expiry; the cap of 10 active tokens was already in place. |
+| FLOW3-R1 | Fixed | One embed page (Deal Room > Connect) plus the customer Chats tab; Spotlight Inbound links to it; the pipeline button went with UI3-5; "Open in Connect" on a deal lands on Chats. |
+| FLOW3-R2 | Fixed | Connect's Deals and Tasks tabs and search entries are gone (old links land on Chats). |
+| FLOW3-R3 | Fixed (partly) | One "Bloom Connect" hub card (holds the page address; the "page" card is gone); Microsoft SSO, calendar, SharePoint, Teams app and Teams show only their own fields, the tenant, client ID and secret live on the mail card (same setting names). The Microsoft 365 and Bloom Connect MCP cards were left as they are. |
+| FLOW3-R4 | Fixed | Matrix has its own export (`/activity/matrix/export`); Day check is `/team/day-check` (old `/day-check` redirects), sidebar and search point there. The People Hub nav entry still links `/day-check` and follows the redirect (UI work owns that nav). |
