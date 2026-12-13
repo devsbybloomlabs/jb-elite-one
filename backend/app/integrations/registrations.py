@@ -13,7 +13,7 @@ import httpx
 from app.core.db import db
 from app.core.ids import now
 from app.core.integrations import field, register
-from app.core.settings_store import get_setting
+from app.core.settings_store import define, get_setting
 
 TILE_FALLBACK = "https://tile.openstreetmap.org/0/0/0.png"
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -148,7 +148,7 @@ def _bloom_fields(embed_name: str, embed_label: str, embed_default: str) -> list
 
 
 for _k, _n, _blurb, _embed in (
-        ("bloom_connect", "Bloom Connect", "Inbound capture and WhatsApp, embedded in the app.",
+        ("bloom_connect", "Bloom Connect (page)", "The Connect page inside Sales: its embed address. The messaging API is the next card.",
          ("CONNECT_EMBED_URL", "Connect embed address", "https://app.connect.bybloomlabs.com")),
         ("bloom_engage", "Bloom Engage", "Outbound campaigns and LinkedIn messaging, embedded in the app.",
          ("ENGAGE_EMBED_URL", "Engage embed address", "https://app.engage.bybloomlabs.com"))):
@@ -166,6 +166,52 @@ for _k, _n, _blurb, _embed in (
              ],
              links=[_link("Bloom Connect", "https://app.connect.bybloomlabs.com"),
                     _link("Bloom Engage", "https://app.engage.bybloomlabs.com")])
+
+
+# ---- Bloom Connect messaging API (P26B) ----
+
+async def _check_connect_api():
+    from app.integrations import bloom_connect
+    cl = bloom_connect.client()
+    res = await cl.ping()
+    hooks = await cl.list_webhooks()
+    mine = [w for w in hooks if w.get("name") == "JB Elite One"]
+    hook = "webhook registered" if mine and get_setting("BLOOM_CONNECT_WEBHOOK_SECRET") else "webhook NOT registered (press Register webhook)"
+    return {"ok": True, "detail": f"Connected ({'Connect API' if bloom_connect.mode() == 'live' else 'mock'}), balance {res.get('balance')} credits, {hook}"}
+
+
+def _connect_mode() -> str:
+    return "live" if get_setting("BLOOM_CONNECT_MODE", "mock") == "live" else "mock"
+
+
+define("BLOOM_CONNECT_WEBHOOK_ID")  # kept by Register webhook, not edited by hand
+define("BLOOM_CONNECT_WEBHOOK_URL", kind="url")
+
+register("bloom_connect_api", "Bloom Connect messaging API", "Messaging", mode_fn=_connect_mode, check=_check_connect_api,
+         icon="message",
+         blurb="Chats, contacts, deals and tasks: JB Elite reads and replies to customer threads and logs visit notes in Connect.",
+         fields=[
+             field("BLOOM_CONNECT_MODE", "Mode", choices=["mock", "live"], default="mock", optional=True,
+                   help="Mock keeps realistic demo chats inside the app. Live calls the Connect API."),
+             field("BLOOM_CONNECT_API_KEY", "Connect API key", secret=True,
+                   help="From Connect, Settings, Integrations, API Access. API access must be on for your plan."),
+             field("BLOOM_CONNECT_BASE_URL", "API address", kind="url", optional=True,
+                   placeholder="https://api.connect.bybloomlabs.com/v1", help="Leave empty to use the standard address."),
+             field("BLOOM_CONNECT_WEBHOOK_SECRET", "Webhook signing secret", secret=True, optional=True,
+                   help="Filled in by Register webhook. Paste it only if you made the webhook in Connect yourself."),
+         ],
+         inbound=lambda: _inbound("connect_events", "received_at", "Connect webhook"),
+         docs="Mock mode never touches the network. Live needs the API key, then Register webhook so Connect can send events "
+              "(new messages, human alerts, tasks, bookings, credits) to https://your-api-address/api/connect/webhook.",
+         steps=[
+             "In Bloom Connect open Settings, Integrations, API Access and create an API key. API access is a paid feature; a 403 means the plan does not include it.",
+             "Paste the key here and press Save. It is stored encrypted and only a masked preview is shown afterwards.",
+             "Set Mode to live, press Save, then Test. It should report the credit balance.",
+             "Press Register webhook. JB Elite creates the subscription in Connect (its URL must be a public https address) and keeps the signing secret for you.",
+             "Press Test again: it should say the webhook is registered. Send yourself a WhatsApp message to see it arrive in Sales, Marketing and the customer's Chats tab.",
+         ],
+         links=[_link("Connect API docs", "https://docs.connect.bybloomlabs.com/api/getting-started"),
+                _link("Connect webhooks", "https://docs.connect.bybloomlabs.com/integrations/webhooks")])
 
 
 # ---- AI providers ----

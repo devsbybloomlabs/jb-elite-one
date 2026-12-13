@@ -460,6 +460,8 @@ async def confirm(vid: str, body: ConfirmIn, user: dict = Depends(require("field
         "minutes": {**minutes, "confirmed_at": t, "confirmed_by": actor(user)}, "minutes_status": "confirmed",
         "created_items": made, "status": "completed", "checkout_at": v.get("checkout_at") or t, "updated_at": t}})
     await audit.log(user, "visit.minutes_confirmed", "visit", vid, after=made, company_id=v["company_id"])
+    from app.modules.connect.sync import log_visit_note  # P26B: the minutes also land as a note in the customer's Connect thread
+    await log_visit_note(v, minutes, user)
     fields = [{"key": "discussed", "label": "Discussed", "value": minutes["discussed"]},
               {"key": "decisions", "label": "Decisions", "value": minutes["decisions"]},
               {"key": "actions", "label": "Action items", "value": [a["text"] for a in minutes["action_items"]]}]
