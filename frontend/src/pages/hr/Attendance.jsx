@@ -5,6 +5,7 @@ import PlaceButton from "@/components/PlaceButton";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, SectionTabs, useAction } from "@/components/biz";
 import { Link, Route, Routes, useSearchParams } from "react-router-dom";
@@ -166,7 +167,7 @@ function Summary() {
     <>
       <PageHeader title="Monthly summary" sub={data ? `${data.working_days_to_date} working days so far in ${data.month}.` : ""} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Input label="Month" type="month" className="w-44" value={month} onChange={(e) => setMonth(e.target.value)} />
+        <MonthInput label="Month" className="w-44" value={month} onChange={(e) => setMonth(e.target.value)} />
         <CompanySelect all value={company} onChange={setCompany} />
       </div>
       <DataTable rows={data?.items} rowKey="employee_id" loading={loading} error={error}

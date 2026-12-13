@@ -73,7 +73,7 @@ export function StateTick({ size = 18 }) {
 /** Fixed-width fields (w-64) fill the row on a phone, so filter bars stop looking ragged. `shrink-0` opts out. */
 const phoneFull = (c) => (c && !/\bshrink-0\b/.test(c) ? c.replace(/(^|\s)(w-\d+)(?=\s|$)/g, "$1max-sm:w-full $2") : c);
 
-function Field({ id, label, hint, className, children }) {
+export function Field({ id, label, hint, className, children }) {
   return (
     <div className={cn("block", phoneFull(className))}>
       {label && (

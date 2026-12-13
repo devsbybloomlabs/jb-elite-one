@@ -8,6 +8,7 @@ import ExportButtons from "@/components/ui/ExportButtons";
 import { fmtMoney, localMonth } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Input, PageHeader, Select } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { Figure } from "@/components/biz";
 import { useCompanyName } from "./common";
@@ -42,7 +43,7 @@ export default function Statutory() {
           fileName={() => `${report}-${company}-${r.kind === "month" ? period : year}.csv`} />} />
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <Select label="Report" className="w-80" value={report} onChange={(e) => setReport(e.target.value)} options={REPORTS} />
-        {r.kind === "month" ? <Input label="Month" type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
+        {r.kind === "month" ? <MonthInput label="Month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
           : <Input label="Year" type="number" className="w-32" value={year} onChange={(e) => setYear(e.target.value)} />}
         <Select label="Company" className="w-56" value={company} onChange={(e) => setCompany(e.target.value)} options={[{ value: "JBE-PH", label: coName("JBE-PH") }]} />
       </div>

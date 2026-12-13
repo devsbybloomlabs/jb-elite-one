@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useApi, usePagedApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, KeyVals, Status, useAction, LoadError, fromMinor, toMinor } from "@/components/biz";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
@@ -49,7 +50,7 @@ export function Payslips() {
         actions={<Link to="/hr/payroll"><Button><Plus size={15} /> Go to payroll runs</Button></Link>} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
-        <Input label="Period" type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
+        <MonthInput label="Period" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
         <Input label="Search" className="w-56" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Employee or reference" />
       </div>
       {error && <Alert>{error}</Alert>}
@@ -263,8 +264,8 @@ export function PayrollReports() {
       </TabRow>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
-        <Input label="From period" type="month" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
-        <Input label="To period" type="month" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} max={thisMonth()} />
+        <MonthInput label="From period" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <MonthInput label="To period" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} max={thisMonth()} />
       </div>
       {error && <Alert>{error}</Alert>}
       <DataTable rows={data?.rows} loading={loading} empty="No payslips in this range." rowKey={kind === "items" ? "id" : "key"} columns={kind === "items" ? byKey.items : byKey.summary}

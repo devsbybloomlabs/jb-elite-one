@@ -3,7 +3,8 @@ import { RefreshCw, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
+import { Alert, Badge, Button, PageHeader } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { useAction } from "@/components/biz";
 import { CompanySelect, Figure, Figures, lastMonth, money, whole } from "./common";
@@ -41,7 +42,7 @@ export default function Parallel() {
         )} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect value={company} onChange={setCompany} />
-        <Input label="Period" type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
+        <MonthInput label="Period" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
       </div>
       {error && <Alert>{error}</Alert>}
       {data && !data.legacy && <div className="mb-4"><Alert kind="info">No register from the current payroll tool for {period} yet. Import its CSV export (employee_no, name, gross, deductions, net) or pull it.</Alert></div>}

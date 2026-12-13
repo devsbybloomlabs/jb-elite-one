@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { apiAs, loginAs, uid, nameOf, employeeOf, rx } = require("../support/helpers");
+const { apiAs, loginAs, uid, nameOf, employeeOf, rx, pick } = require("../support/helpers");
 
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };  // local parts: toISOString shifts a month in UTC+8
 
@@ -137,7 +137,9 @@ test.describe("HR and payroll", () => {
 
   test("INT-06 parallel run pulls the current tool's register and flags differences", async ({ page, request }) => {
     await loginAs(page, request, "usr_fin", "/hr/parallel");
-    await page.getByLabel("Period", { exact: true }).fill(lastMonth());
+    const last = lastMonth();  // P27: the month field is a month list and a year list
+    await pick(page, "Period, month", last.slice(5));
+    await pick(page, "Period, year", last.slice(0, 4));
     await page.getByRole("button", { name: "Pull from current tool" }).click();
     await expect(page.getByText(/rows pulled/)).toBeVisible();
     await expect(page.getByText("Employees flagged")).toBeVisible();

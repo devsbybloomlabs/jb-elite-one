@@ -1,6 +1,7 @@
 /** The pipeline board: five stage columns that scroll on their own, cards you lift and drop with the mouse, a finger
  *  (press and hold) or the keyboard (Space, arrows, Space). The slot a card will land in is worked out from where the
  *  lifted card is on screen, so it works the same for all three inputs and while the board or a column scrolls. */
+import OverlaySelect from "@/components/ui/OverlaySelect";
 import LostReason from "@/pages/sales/lostReason";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
@@ -105,11 +106,10 @@ const Card = memo(function Card({ o, staleDays, canDrag, gapBefore, lifted, sett
             {ctx.canEdit && o.stage !== "won" && (
               <span data-no-drag className="relative grid h-7 w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white focus-within:ring-2 focus-within:ring-jb">
                 <MoreHorizontal size={15} aria-hidden />
-                <select data-compact aria-label={`Move ${o.title} to another stage`} value="" onChange={(e) => e.target.value && ctx.moveTo(o, e.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent opacity-0 [&>option]:text-black">
+                <OverlaySelect data-compact aria-label={`Move ${o.title} to another stage`} value="" onChange={(e) => e.target.value && ctx.moveTo(o, e.target.value)}>
                   <option value="">Move to</option>
                   {Object.keys(LABEL).filter((k) => k !== "won" && k !== o.stage).map((k) => <option key={k} value={k}>{ctx.labels[k]}</option>)}
-                </select>
+                </OverlaySelect>
               </span>
             )}
             {movable && (

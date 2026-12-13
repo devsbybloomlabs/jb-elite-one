@@ -4,6 +4,7 @@
  * report's fields with ziptag pickers (company, person) and checkbox groups that become #ziptags. Posting goes through
  * the offline outbox (`sendOrQueue`), photos and the device location included, exactly like the desktop composer.
  */
+import OverlaySelect from "@/components/ui/OverlaySelect";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ImagePlus, Lock, MapPin, Pencil, Settings, UserRound, WifiOff, X } from "lucide-react";
@@ -32,9 +33,7 @@ function Drop({ icon: Icon, value, onChange, children, label }) {
       <Icon size={15} aria-hidden className="shrink-0 text-white/70" />
       <span className="truncate">{label}</span>
       <ChevronDown size={14} aria-hidden className="shrink-0 text-white/55" />
-      <select value={value} onChange={onChange} aria-label={label} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&>option]:bg-ink-800 [&>option]:text-white">
-        {children}
-      </select>
+      <OverlaySelect value={value} onChange={onChange} aria-label={label}>{children}</OverlaySelect>
     </label>
   );
 }

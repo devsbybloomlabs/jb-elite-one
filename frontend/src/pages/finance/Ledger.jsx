@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, Status, toMinor, useAction } from "@/components/biz";
 import { cn } from "@/lib/utils";
@@ -217,7 +218,7 @@ function Periods({ company }) {
       <p className="mb-4 text-sm text-white/55">A closed month accepts no manual postings. Automatic postings dated in it move to the next open month.</p>
       {can("finance", "approve") && can("finance", "edit") && (
         <div className="mb-5 flex flex-wrap items-end gap-3">
-          <Input label="Month" type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
+          <MonthInput label="Month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
           <Input label="Reason (needed to reopen)" className="w-72" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button busy={busy === "close"} onClick={() => call("close")}>Close month</Button>
           <Button variant="ghost" busy={busy === "reopen"} onClick={() => call("reopen")}>Reopen</Button>

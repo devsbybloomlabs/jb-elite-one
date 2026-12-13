@@ -11,6 +11,7 @@ import { fmtMoney, fmtWhole, localMonth, localToday } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, Input, PageHeader } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { Figure, FormDialog, toMinor, useAction } from "@/components/biz";
 import { fmtDay } from "../dayText";
@@ -90,7 +91,7 @@ export function FixedAssets() {
       </FormDialog>
       <FormDialog open={!!dep} onOpenChange={(o) => !o && setDep(null)} title="Run depreciation" submitLabel="Post depreciation" busy={busy === "dep"} onSubmit={runDep}
         description="Posts one entry for all assets in use: depreciation expense against accumulated depreciation. Each month runs once.">
-        <Input label="Month" type="month" value={dep || ""} onChange={(e) => setDep(e.target.value)} />
+        <MonthInput label="Month" value={dep || ""} onChange={(e) => setDep(e.target.value)} />
       </FormDialog>
       <FormDialog open={!!disp} onOpenChange={(o) => !o && setDisp(null)} title={disp ? `Dispose of ${disp.name}` : ""} submitLabel="Dispose" busy={busy === "disp"} onSubmit={dispose}>
         {disp && <>

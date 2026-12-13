@@ -5,6 +5,7 @@ import { api, errorText } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Input, PageHeader, Select } from "@/components/ui";
+import MonthInput from "@/components/ui/MonthInput";
 import DataTable from "@/components/ui/DataTable";
 import { Card, FormDialog, KeyVals, Status, useAction, LoadError } from "@/components/biz";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
@@ -262,7 +263,7 @@ export default function Payroll() {
             : "Covers every active employee of the company who is not already in a run for this cycle."}>
           <CompanySelect value={f.company_id} onChange={(v) => setF({ ...f, company_id: v, employee_ids: [] })} className="" />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Period" type="month" required value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} />
+            <MonthInput label="Period" required value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} />
             {semi && <Select label="Cycle" value={f.cycle} onChange={(e) => setF({ ...f, cycle: e.target.value })}
               options={[{ value: "1", label: "1st to 15th" }, { value: "2", label: "16th to end of month" }]} />}
           </div>
