@@ -68,6 +68,7 @@ export function RfqDetail() {
   const { can } = useAuth();
   const { data: rfq, error, reload } = useApi(`/purchasing/rfqs/${id}`);
   const [quoting, setQuoting] = useState(null);
+  const [cancelling, setCancelling] = useState(null);  // P25 (FLOW2-3): the reason, while the cancel dialog is open
   const [run, busy] = useAction();
   if (error) return <LoadError error={error} to="/purchasing/rfqs" back="Supplier RFQs" />;
   if (!rfq) return null;
@@ -78,8 +79,14 @@ export function RfqDetail() {
   };
   return (
     <>
-      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request {rfq.purchase_request_number || ""}</Link>{rfq.sales_order && can("logistics") && <> (order <Link className="hover:underline" to={`/logistics/orders/${rfq.sales_order.id}`}>{rfq.sales_order.number}</Link>)</>} · replies due {fmtDay(rfq.due_date)}</>} />
+      <PageHeader title={<>Supplier <span className="whitespace-nowrap">{rfq.number}</span></>} sub={<>For <Link className="hover:underline" to={`/purchasing/requests/${rfq.purchase_request_id}`}>purchase request {rfq.purchase_request_number || ""}</Link>{rfq.sales_order && can("logistics") && <> (order <Link className="hover:underline" to={`/logistics/orders/${rfq.sales_order.id}`}>{rfq.sales_order.number}</Link>)</>} · replies due {fmtDay(rfq.due_date)}</>}
+        actions={rfq.status === "open" && can("purchasing", "create") && <Button variant="ghost" onClick={() => setCancelling("")}>Cancel RFQ</Button>} />
       <div className="mb-4"><Status value={rfq.status} /></div>
+      <FormDialog open={cancelling !== null} onOpenChange={(o) => !o && setCancelling(null)} title="Cancel this RFQ?" submitLabel="Cancel RFQ"
+        busy={busy === "cancel"} description="The suppliers' replies are kept. The purchase request goes back to approved, so you can ask other suppliers or order directly."
+        onSubmit={async () => { if (await run("cancel", () => api.post(`/purchasing/rfqs/${id}/cancel`, { comment: cancelling }), "RFQ cancelled")) { setCancelling(null); reload(); } }}>
+        <Input label="Reason" required value={cancelling || ""} onChange={(e) => setCancelling(e.target.value)} placeholder="e.g. Every supplier declined" />
+      </FormDialog>
       <Card title="Suppliers" className="mb-4">
         <ul className="divide-y divide-white/[0.06]">
           {rfq.suppliers.map((s) => (

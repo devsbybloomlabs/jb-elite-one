@@ -105,3 +105,21 @@ def test_flow2_9_tasks_only_for_people_who_can_open_them():
     assert r.status_code == 422, r.text  # the seeded HR officer role has no The Desk access
     eod = requests.get(f"{BASE}/itinerary/eod", headers=headers_for("hr@jbelite.demo")).json()
     assert "tasks" not in {i["key"] for i in eod["items"]}
+
+
+def test_flow2_3_cancelled_rfq_and_po_put_the_request_back_to_approved():
+    from p1_helpers import h, ok, uniq
+    from test_purchasing import _approved_pr
+    sku = uniq("P25")
+    pr = _approved_pr(sku)
+    rfq = ok(requests.post(f"{BASE}/purchasing/rfqs", headers=h("buyer"),
+                           json={"purchase_request_id": pr["id"], "supplier_codes": ["SUP-0003"]}))
+    assert requests.post(f"{BASE}/purchasing/rfqs/{rfq['id']}/cancel", headers=h("buyer"), json={"comment": ""}).status_code == 400
+    ok(requests.post(f"{BASE}/purchasing/rfqs/{rfq['id']}/cancel", headers=h("buyer"), json={"comment": "All declined"}))
+    assert ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("buyer")))["status"] == "approved"
+    po = ok(requests.post(f"{BASE}/purchasing/orders", headers=h("buyer"),
+                          json={"supplier_code": "SUP-0006", "company_id": "JBE-PH", "currency": "PHP",
+                                "purchase_request_id": pr["id"], "lines": [{"sku": sku, "qty": 4, "unit_price_minor": 1000}]}))
+    assert ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("buyer")))["status"] == "ordered"
+    ok(requests.post(f"{BASE}/purchasing/orders/{po['id']}/cancel", headers=h("purchasing"), json={"approve": False, "comment": "Wrong supplier"}))
+    assert ok(requests.get(f"{BASE}/purchasing/requests/{pr['id']}", headers=h("buyer")))["status"] == "approved"

@@ -15,7 +15,7 @@ from app.core.money import CURRENCIES, from_minor
 from app.core.rbac import can, require, scope_filter
 from app.integrations.messaging import send_email
 from app.modules.common import actor, ensure_company, get_scoped, narrow_company, out, search
-from app.modules.purchasing.service import SupplierUpdateIn, apply_supplier_update, raise_request, steps
+from app.modules.purchasing.service import PO_OPEN as PO_OPEN_STATUSES, SupplierUpdateIn, apply_supplier_update, raise_request, steps
 
 register(Dataset("purchase_requests", "Purchase requests", "purchase_requests", "purchasing",
                  [("number", "No."), ("company_id", "Company"), ("source", "Source"), ("status", "Status"),
@@ -32,7 +32,7 @@ register(Dataset("suppliers", "Suppliers", "suppliers", "purchasing",
                  sort=[("name", 1)]))
 
 router = APIRouter(prefix="/purchasing", tags=["purchasing"])
-PO_OPEN = ["draft", "pending_approval", "approved", "sent", "partially_received"]
+PO_OPEN = list(PO_OPEN_STATUSES)  # the one definition lives in purchasing/service.PO_OPEN
 
 
 async def _supplier(code: str) -> dict:
@@ -137,6 +137,10 @@ async def get_request(rid: str, user: dict = Depends(require("purchasing"))):
     decide_ok = approvals.can_decide(apr, user) if apr else (pr["status"] == "submitted" and await can(user, "purchasing", "approve"))
     return {**out(pr), "rfq": out(rfq), "purchase_orders": pos, "sales_order": out(so), "approval": out(apr),
             "can_decide": pr["status"] == "submitted" and decide_ok}
+
+
+class ReasonIn(BaseModel):
+    comment: str = Field("", max_length=500)
 
 
 class DecisionIn(BaseModel):
@@ -279,6 +283,22 @@ class AwardIn(BaseModel):
     supplier_code: str
     location: str | None = None
     reason: str | None = None
+
+
+@router.post("/rfqs/{rid}/cancel")
+async def cancel_rfq(rid: str, body: ReasonIn, user: dict = Depends(require("purchasing", "create"))):
+    """P25 (FLOW2-3): close an open RFQ (every supplier declined, the need changed); its request goes back to approved."""
+    rfq = await get_scoped("supplier_rfqs", rid, user, "RFQ")
+    if not (body.comment or "").strip():
+        raise HTTPException(400, "Give a reason")
+    res = await db.supplier_rfqs.update_one({"_id": rid, "status": "open"},
+                                            {"$set": {"status": "cancelled", "cancel_reason": body.comment.strip(), "updated_at": now()}})
+    if not res.modified_count:
+        raise HTTPException(409, f"RFQ is {rfq['status']}")
+    await db.purchase_requests.update_one({"_id": rfq["purchase_request_id"], "status": "rfq"},
+                                          {"$set": {"status": "approved", "updated_at": now()}, "$unset": {"rfq_id": ""}})
+    await audit.log(user, "rfq.cancelled", "supplier_rfq", rid, reason=body.comment, company_id=rfq["company_id"])
+    return out(await db.supplier_rfqs.find_one({"_id": rid}))
 
 
 @router.post("/rfqs/{rid}/award")
@@ -504,5 +524,10 @@ async def cancel_po(pid: str, body: DecisionIn, user: dict = Depends(require("pu
         raise HTTPException(409, "The purchase order changed meanwhile; reload it")
     if po["status"] == "pending_approval":
         await approvals.withdraw(pid, user, "purchase order cancelled")
+    # P25 (FLOW2-3): the request it came from can be ordered again when no other PO of it is still open
+    if po.get("purchase_request_id") and not await db.purchase_orders.find_one(
+            {"purchase_request_id": po["purchase_request_id"], "_id": {"$ne": pid}, "status": {"$in": list(PO_OPEN)}}, {"_id": 1}):
+        await db.purchase_requests.update_one({"_id": po["purchase_request_id"], "status": "ordered"},
+                                              {"$set": {"status": "approved", "updated_at": now()}, "$unset": {"rfq_id": ""}})
     await audit.log(user, "purchase_order.cancelled", "purchase_order", pid, reason=body.comment, company_id=po["company_id"])
     return out(await db.purchase_orders.find_one({"_id": pid}))
