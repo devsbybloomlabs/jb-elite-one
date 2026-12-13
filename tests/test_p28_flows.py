@@ -191,3 +191,45 @@ def test_flow4_11_open_po_past_its_committed_date_shows_days_late():
         assert row["days_late"] >= 5
     finally:
         MONGO.purchase_orders.delete_one({"_id": pid})
+
+
+def _discount_quote(sku: str | None = None) -> dict:
+    from p1_helpers import add_stock
+    sku = sku or uniq("Q28")
+    add_stock(sku, 1)
+    return ok(requests.post(f"{BASE}/quotations", headers=h("rep.ph"), json={
+        "customer_code": "CUS-0003", "lines": [{"sku": sku, "qty": 1, "unit_price_minor": 100000}]}))
+
+
+def test_flow4_8_editing_a_rejected_quote_returns_it_to_draft_and_it_can_be_resubmitted():
+    q = _discount_quote()
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+    apr = next(a for a in ok(requests.get(f"{BASE}/approvals/inbox", headers=h("salesmgr")))["items"] if a["doc_id"] == q["id"])
+    ok(requests.post(f"{BASE}/approvals/{apr['id']}/decide", headers=h("salesmgr"), json={"approve": False, "comment": "add delivery terms"}))
+    assert ok(requests.get(f"{BASE}/quotations/{q['id']}", headers=h("rep.ph")))["status"] == "rejected"
+    r = ok(requests.put(f"{BASE}/quotations/{q['id']}", headers=h("rep.ph"), json={"notes": "Delivery in 5 days"}))
+    assert r["status"] == "draft" and r["approval_id"] is None and "approval_note" not in r
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+
+
+def test_flow4_7_a_portal_po_keeps_the_quote_alive_and_expired_quotes_reopen(run):
+    from app.modules.sales.quotations import follow_ups
+    q = _discount_quote()
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/request-approval", headers=h("rep.ph")))
+    from p1_helpers import approve_all
+    approve_all(q["id"], ["salesmgr", "ceo"])
+    ok(requests.post(f"{BASE}/quotations/{q['id']}/send", headers=h("rep.ph")))
+    yesterday = (__import__("datetime").date.today() - __import__("datetime").timedelta(days=1)).isoformat()
+    MONGO.quotations.update_one({"_id": q["id"]}, {"$set": {"valid_until": yesterday, "portal_po": {"number": "PO-77", "by": {}}}})
+    run(follow_ups())
+    assert MONGO.quotations.find_one({"_id": q["id"]})["status"] == "sent"  # not expired while a customer PO waits
+    mine = ok(requests.get(f"{BASE}/quotations?po_received=true&limit=1000", headers=h("rep.ph")))["items"]
+    assert [x["id"] for x in mine if x["id"] == q["id"]]
+    steps = ok(requests.get(f"{BASE}/today/sections/quotes_need_you", headers=h("rep.ph")))
+    assert any(q["id"] in str(it.get("link")) for it in (steps.get("items") or steps.get("data") or []))
+    # without the PO it expires, and then it can be reopened
+    MONGO.quotations.update_one({"_id": q["id"]}, {"$unset": {"portal_po": ""}})
+    run(follow_ups())
+    assert MONGO.quotations.find_one({"_id": q["id"]})["status"] == "expired"
+    back = ok(requests.post(f"{BASE}/quotations/{q['id']}/reopen", headers=h("rep.ph")))
+    assert back["status"] == "draft"

@@ -66,6 +66,9 @@ async def next_steps(user: dict, limit: int = 6) -> list[dict]:
             detail = "Draft not sent yet"
         elif qt["status"] == "approved":
             step, badge, detail = "Send it to the customer", "To send", "Approved, not sent yet"
+        elif qt["status"] == "sent" and qt.get("portal_po"):  # P28 (FLOW4-7)
+            step, badge = "Record the customer's PO", "PO received"
+            detail = f"Customer PO {qt['portal_po'].get('number')} sent from the portal"
         elif await _follow_up_due(qt, schedule, today):
             step, badge, detail = "Follow up with the customer", "Follow up", f"Sent {(today - qt['sent_at'].date()).days} days ago"
         if step:

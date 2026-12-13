@@ -147,9 +147,11 @@ async def catalog(user: dict = Depends(require("sales")), q: str | None = None, 
 @router.get("/quotations")
 async def list_quotes(user: dict = Depends(require("sales")), q: str | None = None, status: str | None = None,
                       customer_code: str | None = None, mine: bool = False, open: bool | None = None,
-                      company_id: str | None = None, limit: int = Query(200, le=1000)):
+                      company_id: str | None = None, po_received: bool = False, limit: int = Query(200, le=1000)):
     f = narrow_company(user, {**scope_filter(user), **search(q, "number", "customer_name")}, company_id)
-    if status:
+    if po_received:  # P28 (FLOW4-7): the customer sent a PO from the portal and the rep has not recorded it yet
+        f["status"], f["portal_po"] = "sent", {"$ne": None}
+    elif status:
         f["status"] = {"$in": status.split(",")}
     elif open is not None:
         f["status"] = {"$in" if open else "$nin": list(REPORT_OPEN)}
@@ -238,6 +240,10 @@ async def update_quote(qid: str, body: QuoteUpdate, user: dict = Depends(require
     if body.lines is not None:  # new lines reprice and re-reserve; the quotation goes back to draft
         await _build(qt, body.lines, actor(user))
         qt["status"], qt["approval_id"] = "draft", None
+    elif qt["status"] == "rejected":  # P28 (FLOW4-8): any edit answers the approver's note; back to draft, resubmittable
+        qt["status"], qt["approval_id"] = "draft", None
+    if qt["status"] == "draft":
+        qt.pop("approval_note", None)
     if body.contact_id:
         qt["contact"] = await _contact(qt["customer_code"], body.contact_id)
     if body.notes is not None:
@@ -357,8 +363,8 @@ async def reopen_quote(qid: str, user: dict = Depends(require("sales", "edit")))
     and reserved again (what stock cannot cover shows as a shortfall, as on any new quotation), the loss reason is
     cleared, and a deal that was closed with it moves back to Quoted. A deal that already has the customer's PO stays won."""
     qt = await get_scoped("quotations", qid, user, "Quotation")
-    if qt["status"] != "lost":
-        raise HTTPException(409, f"Only a lost quotation can be reopened (this one is {qt['status'].replace('_', ' ')})")
+    if qt["status"] not in ("lost", "expired"):  # P28 (FLOW4-7, FLOW4-19): an expired quote can come back too
+        raise HTTPException(409, f"Only a lost or expired quotation can be reopened (this one is {qt['status'].replace('_', ' ')})")
     opp = await db.opportunities.find_one({"_id": qt["opportunity_id"]}) if qt.get("opportunity_id") else None
     if opp and opp["stage"] == "won":
         raise HTTPException(409, "This deal already has the customer's PO; open a new quotation instead")
@@ -427,6 +433,8 @@ async def follow_ups() -> dict:
     today = local_today()
     sent = queued = expired = 0
     async for qt in db.quotations.find({"status": "sent"}):
+        if qt.get("portal_po"):  # P28 (FLOW4-7): the customer answered with a PO; it waits for the rep, not the clock
+            continue
         if qt.get("valid_until") and qt["valid_until"] < today.isoformat():
             expired += await close_quote(qt, "expired", None)
             continue
