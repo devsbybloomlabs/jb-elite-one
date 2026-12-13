@@ -113,8 +113,16 @@ def _mint(hd, scope="read", **extra):
     return r.json()
 
 
+def _clear_tokens(hd):
+    for t in requests.get(f"{BASE}/mcp-tokens", headers=hd, timeout=15).json().get("items", []):
+        if t["status"] == "active":
+            requests.delete(f"{BASE}/mcp-tokens/{t['id']}", headers=hd, timeout=15)
+
+
 @pytest.fixture(autouse=True)
 def _tidy():
+    for who in ("rep.ph", "salesmgr"):
+        _clear_tokens(h(who))
     yield
     while _MADE:
         hd, tid = _MADE.pop()
@@ -437,3 +445,32 @@ def test_sec3_11_teams_endpoint_gives_one_message_for_unlinked_and_unknown():
         assert a.status_code == b.status_code == 401 and a.json()["detail"] == b.json()["detail"]
     finally:
         _sso_off()
+
+
+# ---------- SEC3-13: team exports ----------
+
+def test_sec3_13_exports_are_audited_and_need_export_permission():
+    day = time.strftime("%Y-%m-%d")
+    r = requests.get(f"{BASE}/activity/ranking/export?days=7&fmt=csv", headers=h("hr"), timeout=30)
+    assert r.status_code == 200
+    rows = ok(requests.get(f"{BASE}/admin/audit", headers=h("admin"), params={"action": "data.exported", "limit": 10}, timeout=15))
+    items = rows.get("items", rows)
+    assert any(x.get("entity_id", "").startswith("ranking-") and x["meta"].get("via") == "activity" and x["meta"].get("rows") is not None for x in items), items[:2]
+    # a signed-in person with no export right on any module is refused
+    r2 = requests.get(f"{BASE}/activity/report-grid/export?template=daily_activity&days=7&fmt=csv", headers=h("qa"), timeout=30)
+    assert r2.status_code == 403, r2.status_code
+
+
+def test_sec3_13_header_labels_are_formula_safe(run):
+    from app.modules.activity import team
+    from app.core import rbac
+
+    async def yes(*a, **k):
+        return True
+    orig = rbac.can
+    team.can = yes
+    try:
+        res = run(team._file({"_id": "u"}, [{"x": 1}], [("x", "=HYPERLINK(1)")], "T", "csv", "t"))
+    finally:
+        team.can = orig
+    assert b"'=HYPERLINK" in res.body

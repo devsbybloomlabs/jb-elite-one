@@ -9,10 +9,11 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app import rules
+from app.core import audit
 from app.core.auth import current_user
 from app.core.dates import local_today
 from app.core.db import db
-from app.core.export import to_csv, to_xlsx
+from app.core.export import safe_text, to_csv, to_xlsx
 from app.core.rbac import can
 from app.modules.activity import service as svc
 from app.modules.itinerary.service import day_bounds
@@ -51,7 +52,16 @@ async def seed_rules(db_):
                            "activity, and the target achievement (percent) that counts as high.", placeholder=True)
 
 
-def _file(rows, cols, title, fmt, name):
+EXPORT_MODULES = ("hr", "sales", "service", "logistics", "finance", "purchasing", "kpi")
+
+
+async def _file(user, rows, cols, title, fmt, name):
+    """P27 (SEC3-13): like every other export, it needs the export permission on a module, is written to the audit trail with
+    its row count, and neutralises formulas in the headers too (report template labels are admin-editable)."""
+    if not any([await can(user, m, "export") for m in EXPORT_MODULES]):
+        raise HTTPException(403, "You don't have export access")
+    cols = [(c[0], safe_text(str(c[1])), *c[2:]) if isinstance(c, tuple) else {**c, "label": safe_text(str(c["label"]))} for c in cols]
+    await audit.log(user, "data.exported", "export", name, meta={"format": fmt, "rows": len(rows), "via": "activity"})
     if fmt == "csv":
         return Response(to_csv(rows, cols), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
     return Response(to_xlsx(rows, cols, title), media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
@@ -130,7 +140,7 @@ async def ranking_export(user: dict = Depends(current_user), days: int = Query(3
             ("breakdown.quote", "Quotes"), ("breakdown.po", "POs"), ("po_php_minor", "PO value (PHP)", "money"),
             ("attainment_pct", "Target achieved %"), ("group", "Matrix group")]
     rows = [{**r, "currency": "PHP"} for r in data["rows"]]
-    return _file(rows, cols, "Ranking", fmt, f"ranking-{data['end']}")
+    return await _file(user, rows, cols, "Ranking", fmt, f"ranking-{data['end']}")
 
 
 # ---------- Monitoring sheet: planned itinerary against actual activity ----------
@@ -202,7 +212,7 @@ async def monitoring(user: dict = Depends(current_user), start: date | None = No
 async def monitoring_export(user: dict = Depends(current_user), start: date | None = None, end: date | None = None,
                             department: str | None = None, fmt: str = Query("xlsx", pattern="^(csv|xlsx)$")):
     s, e = _range(start, end)
-    return _file(await _monitoring(user, s, e, department), MON_COLS, "Monitoring sheet", fmt, f"monitoring-{s}-{e}")
+    return await _file(user, await _monitoring(user, s, e, department), MON_COLS, "Monitoring sheet", fmt, f"monitoring-{s}-{e}")
 
 
 # ---------- Report Grid: one template's posts as a table ----------
@@ -245,4 +255,4 @@ async def report_grid_export(template: str, user: dict = Depends(current_user), 
     tpl, rows = await _grid(user, template, days, customer, limit=5000)
     cols = [("at", "Date"), ("who", "By"), ("customer", "Company"), ("place", "Place"),
             *[(c["key"], c["label"]) for c in _grid_cols(tpl)], ("photos", "Photos")]
-    return _file(rows, cols, tpl["label"], fmt, f"report-grid-{tpl['key']}")
+    return await _file(user, rows, cols, tpl["label"], fmt, f"report-grid-{tpl['key']}")
