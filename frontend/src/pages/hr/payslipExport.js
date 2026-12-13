@@ -1,5 +1,6 @@
 /** Payslip to paper or file: a print sheet (the browser's Save as PDF works from it) and a CSV download. Plain
  *  light styling so it prints the same in either theme. */
+import { saveBlob } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -46,10 +47,5 @@ export function downloadPayslipCsv(slip) {
   GROUPS.forEach(([type, title]) => (slip.lines || []).filter((l) => l.type === type)
     .forEach((l) => lines.push([title, l.label, (l.amount_minor / 100).toFixed(2)].map(q).join(","))));
   lines.push(["Net pay", cur, (slip.net_minor / 100).toFixed(2)].map(q).join(","));
-  const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `${payslipName(slip)}.csv` });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  saveBlob(lines.join("\r\n"), `${payslipName(slip)}.csv`);
 }

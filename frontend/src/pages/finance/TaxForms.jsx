@@ -6,9 +6,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
 import { ArrowLeft, Download, FileSpreadsheet, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
-import { API, api, getToken } from "@/lib/api";
+import { api, downloadBlob } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -29,17 +28,7 @@ const BASE = "/accounting/bir";
 const STATUS = { not_started: ["Not started", "neutral"], draft: ["Draft", "amber"], filed: ["Filed", "green"] };
 const tipText = (f) => `${f.what} Who files: ${f.who} Deadline: ${f.deadline}`;
 
-async function download(path, params, filename) {
-  try {
-    const res = await fetch(`${API}${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "The download failed");
-    const url = URL.createObjectURL(await res.blob());
-    Object.assign(document.createElement("a"), { href: url, download: filename }).click();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    toast.error(e.message);
-  }
-}
+const download = (path, params, filename) => downloadBlob(path, params, filename, { error: "The download failed. Try again." });
 
 const dueText = fmtDay;
 

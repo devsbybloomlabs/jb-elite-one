@@ -5,8 +5,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, FileDown, Printer } from "lucide-react";
-import { toast } from "sonner";
-import { api, errorText } from "@/lib/api";
+import { downloadBlob } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { PaperSheet } from "../finance/kit";
@@ -23,18 +22,8 @@ export function useQuotePdf(id) {
   const [busy, setBusy] = useState(false);
   const download = async () => {
     setBusy(true);
-    try {
-      const r = await api.get(`/quotations/${id}/pdf`, { responseType: "blob" });
-      const name = /filename="([^"]+)"/.exec(r.headers?.["content-disposition"] || "")?.[1] || "quotation.pdf";
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement("a");
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch (e) {
-      toast.error(errorText(e, "The PDF couldn't be made. Try again."));
-    } finally {
-      setBusy(false);
-    }
+    await downloadBlob(`/quotations/${id}/pdf`, undefined, "quotation.pdf", { error: "The PDF couldn't be made. Try again." });
+    setBusy(false);
   };
   return [download, busy];
 }

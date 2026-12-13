@@ -1,9 +1,9 @@
-import { Download, Printer } from "lucide-react";
-import { api } from "@/lib/api";
+import { Printer } from "lucide-react";
+import ExportButtons from "@/components/ui/ExportButtons";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
 import { Button, PageHeader } from "@/components/ui";
-import { Status, useAction } from "@/components/biz";
+import { Status } from "@/components/biz";
 import { Figure, Filters, Loading, money, pct, periodText, useFilters } from "./common";
 import { fmtDay } from "../dayText";
 
@@ -14,23 +14,13 @@ export default function Incentives() {
   const { can } = useAuth();
   const { params } = useFilters();
   const { data, error } = useApi("/kpi/incentives", { period: params.period, company_id: params.company_id });
-  const [run, busy] = useAction();
-  const download = () => run("csv", async () => {
-    const r = await api.get("/kpi/incentives/export", { params: { period: params.period, company_id: params.company_id }, responseType: "blob" });
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `incentives-${params.period}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
   const t = data?.totals;
   return (
     <>
       <PageHeader title="Incentive report" sub="Commission earned per rep from the approved runs of the period; drafts and submitted runs show as awaiting approval. PHP at today's BSP rate."
         actions={(
           <div className="flex gap-2 print:hidden">
-            {can("kpi", "export") && <Button variant="ghost" busy={busy === "csv"} onClick={download}><Download size={15} /> CSV</Button>}
+            {can("kpi", "export") && <ExportButtons path="/kpi/incentives/export" params={{ period: params.period, company_id: params.company_id }} formats={["csv"]} fileName={() => `incentives-${params.period}.csv`} />}
             <Button variant="ghost" onClick={() => window.print()}><Printer size={15} /> Print</Button>
           </div>
         )} />

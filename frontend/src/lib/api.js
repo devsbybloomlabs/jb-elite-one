@@ -111,43 +111,43 @@ export const errorText = (err, fallback = "Something went wrong. Try again.") =>
   return fallback;
 };
 
-/** Downloads an export with the signed-in header (P25, SEC-B2-5: bulk exports never take a token in the URL). */
-export async function downloadExport(dataset, format = "csv") {
-  const { toast } = await import("sonner");
-  try {
-    const r = await api.get(`/export/${dataset}`, { params: { format }, responseType: "blob" });
-    const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers["content-disposition"] || "")?.[1];
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name ? decodeURIComponent(name) : `${dataset}.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (e) {
-    toast.error(e?.response?.status === 403 ? "You can't export this list." : "The export didn't download. Try again.");
-  }
+/** Saves a blob (or text) as a file: the one anchor click behind every download. */
+export function saveBlob(data, name, type = "text/csv;charset=utf-8") {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Download a report file from any endpoint with the header token (P26F: ranking, monitoring sheet, Report Grid). */
-export async function downloadFile(path, params, fallback = "report.xlsx") {
+/**
+ * The one file download (P27, UI3-2): GETs `path` with the signed-in header (P25: no token in a URL), names the file
+ * from Content-Disposition (else `fallbackName`), toasts a plain failure and returns the name, or null on failure.
+ * `opts.error` replaces the failure text, `opts.forbidden` the 403 text, `opts.success` toasts "Downloaded <name>".
+ */
+export async function downloadBlob(path, params, fallbackName = "report.xlsx", opts = {}) {
   const { toast } = await import("sonner");
   try {
     const r = await api.get(path, { params, responseType: "blob" });
-    const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers["content-disposition"] || "")?.[1];
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name ? decodeURIComponent(name) : fallback;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const raw = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers?.["content-disposition"] || "")?.[1];
+    let name = fallbackName;
+    try { if (raw) name = decodeURIComponent(raw); } catch { name = raw; }
+    saveBlob(r.data, name);
+    if (opts.success) toast.success(`Downloaded ${name}`);
+    return name;
   } catch (e) {
-    toast.error(e?.response?.status === 403 ? "You can't export this." : "The export didn't download. Try again.");
+    toast.error(e?.response?.status === 403 ? (opts.forbidden || "You can't export this.") : (opts.error || "The export didn't download. Try again."));
+    return null;
   }
 }
+
+/** A list export (`/export/<dataset>`), as CSV or Excel. */
+export const downloadExport = (dataset, format = "csv") =>
+  downloadBlob(`/export/${dataset}`, { format }, `${dataset}.${format}`, { forbidden: "You can't export this list." });
 
 /** A stored file (photo, attachment) the browser opens directly, so the token rides in the query string. */
 export const fileUrl = (id) => `${API}/files/${id}?token=${q()}`;

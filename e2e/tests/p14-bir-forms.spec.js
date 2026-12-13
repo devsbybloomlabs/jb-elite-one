@@ -128,7 +128,7 @@ test("P14C BIR forms: 1604-C alphalist from payroll and who may open the screen"
   await expect(page.locator("main .bir-page").first()).toBeVisible(); // the form on its paper
   await expect(page.getByText("Schedule 7.x  Alphalist of employees (attachment)")).toBeVisible();
   await expect(page.getByText("Total taxes withheld (per payslips)")).toBeVisible(); // working figures beside the paper form
-  const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download CSV" }).first().click()]);
+  const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "CSV" }).first().click()]);
   expect(csv.suggestedFilename()).toMatch(/alphalist\.csv$/);
 
   // HR statutory still works and links across

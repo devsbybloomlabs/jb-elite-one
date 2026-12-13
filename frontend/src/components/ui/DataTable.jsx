@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
 import Pager, { PAGE_SIZES } from "@/components/ui/Pager";
-import { downloadExport } from "@/lib/api";
+import ExportButtons from "@/components/ui/ExportButtons";
 import SwipeRow from "@/components/ui/SwipeRow";
 import { reloadAllApis } from "@/lib/useApi";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
@@ -90,12 +89,7 @@ export default function DataTable({ columns: allColumns, rows, loading, error, e
       {(exportDataset || toolbar) && (
         <div className="flex items-center justify-end gap-2 border-b border-white/[0.06] px-4 py-2.5">
           {toolbar && <div className="mr-auto flex flex-wrap items-center gap-2">{toolbar}</div>}
-          {exportDataset && ["csv", "xlsx"].map((f) => (
-            <button key={f} type="button" onClick={() => downloadExport(exportDataset, f)}
-               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 [@media(pointer:coarse)]:min-h-11 text-xs font-semibold text-white/60 transition hover:bg-white/5 hover:text-white">
-              <Download size={13} /> {f === "csv" ? "CSV" : "Excel"}
-            </button>
-          ))}
+          {exportDataset && <ExportButtons dataset={exportDataset} />}
         </div>
       )}
       {/* focusable so keyboard users can scroll wide tables (axe scrollable-region-focusable) */}

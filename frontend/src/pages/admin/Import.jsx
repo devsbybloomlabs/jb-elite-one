@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { api, errorText } from "@/lib/api";
+import { api, downloadBlob, errorText } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Alert, Badge, Button, Select } from "@/components/ui";
@@ -22,14 +22,7 @@ export default function Import() {
   const [done, setDone] = useState("");
   const [steps, track] = useSteps();
 
-  const download = async () => {
-    const r = await api.get(`/import/${entity}/template`, { responseType: "blob" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(r.data);
-    a.download = `jbelite-import-${entity}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const download = () => downloadBlob(`/import/${entity}/template`, undefined, `jbelite-import-${entity}.xlsx`);
   const upload = async (file) => {
     if (!file) return;
     setBusy(true); setErr(""); setReport(null); setDone("");

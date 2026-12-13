@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { Alert, Empty, PageHeader, Select } from "@/components/ui";
-import ExportMenu from "@/components/ui/ExportMenu";
+import ExportButtons from "@/components/ui/ExportButtons";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { fmtDateTime } from "@/lib/format";
 
@@ -23,7 +23,7 @@ export default function ReportGrid() {
   return (
     <div className="mx-auto max-w-[1180px] pb-16">
       <PageHeader title="Report grid" info="report grid" sub="The posts of one report as a table, one column for each field on the form."
-        actions={data && <ExportMenu path="/activity/report-grid/export" params={params} disabled={!data.rows.length} />} />
+        actions={data && <ExportButtons path="/activity/report-grid/export" params={params} disabled={!data.rows.length} />} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select aria-label="Report" value={key} onChange={(e) => setSp({ template: e.target.value })} className="w-64"
           options={items.map((t) => ({ value: t.key, label: t.label }))} />

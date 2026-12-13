@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorText } from "@/lib/api";
+import { api, downloadBlob, errorText } from "@/lib/api";
 import { localToday } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
@@ -104,18 +104,8 @@ function Summary({ mine, refresh }) {
   const [busy, setBusy] = useState(false);
   const download = async () => {
     setBusy(true);
-    try {
-      const r = await api.get("/opportunities/export", { params: { mine, start, format: "xlsx" }, responseType: "blob" });
-      const name = /filename="([^"]+)"/.exec(r.headers?.["content-disposition"] || "")?.[1] || "jbelite-pipeline.xlsx";
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement("a");
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch (e) {
-      toast.error(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    await downloadBlob("/opportunities/export", { mine, start, format: "xlsx" }, "jbelite-pipeline.xlsx");
+    setBusy(false);
   };
   const fig = (n, label, tone = "text-white", short) => (
     <div>

@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { Download, MapPin } from "lucide-react";
-import { attendancePhotoUrl } from "@/lib/api";
+import { attendancePhotoUrl, saveBlob } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { Alert, Button, Input, PageHeader } from "@/components/ui";
 import AdaptiveSheet from "@/components/ui/AdaptiveSheet";
@@ -23,12 +23,7 @@ function csv(rows, date) {
   const esc = (v) => { const s = String(v ?? ""); const t = /^[=+\-@]/.test(s) ? `'${s}` : s; return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const lines = rows.map((r) => [r.name, r.department, time(r.itinerary.submitted_at), r.itinerary.items, time(r.clock_in?.at), r.clock_in?.place,
     time(r.clock_out?.at), r.clock_out?.place, r.stories, r.reports, r.tasks_updated, r.deals_updated, r.on_leave ? "On leave" : r.gaps.join("; ")].map(esc).join(","));
-  const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `day-check-${date}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  saveBlob([head.join(","), ...lines].join("\n"), `day-check-${date}.csv`);
 }
 
 function Timeline({ who, date, onClose }) {

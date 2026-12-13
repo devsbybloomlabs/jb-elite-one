@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApi } from "@/lib/useApi";
 import { Alert, Empty, Input, PageHeader, Select } from "@/components/ui";
-import ExportMenu from "@/components/ui/ExportMenu";
+import ExportButtons from "@/components/ui/ExportButtons";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { fmtTime } from "@/lib/format";
 import { tabClass } from "@/lib/tabs";
@@ -124,7 +124,7 @@ export default function Team() {
     <div className="mx-auto max-w-[1000px] pb-16">
       <PageHeader title={TABS.find(([k]) => k === tab)[1]} info={tab === "monitoring" ? "monitoring sheet" : tab === "matrix" ? "sales x activity matrix" : "ranking"}
         sub="Your team's activity at a glance, from the posts, itineraries and sales records people already make."
-        actions={data && <ExportMenu path={monitoring ? "/activity/monitoring/export" : "/activity/ranking/export"} params={params} />} />
+        actions={data && <ExportButtons path={monitoring ? "/activity/monitoring/export" : "/activity/ranking/export"} params={params} />} />
       <TeamTabs active={tab} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         {monitoring ? (

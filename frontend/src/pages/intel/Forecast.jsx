@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Download } from "lucide-react";
-import { api } from "@/lib/api";
+import { ChevronDown } from "lucide-react";
+import ExportButtons from "@/components/ui/ExportButtons";
 import { fmtDate, fmtDateTime, fmtMonth, fmtWhole, localToday, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { useAuth } from "@/lib/auth";
-import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
-import { Card, Tile, useAction } from "@/components/biz";
+import { Alert, Badge, Input, PageHeader, Select } from "@/components/ui";
+import { Card, Tile } from "@/components/biz";
 import DataTable from "@/components/ui/DataTable";
 import { STAGES } from "@/pages/sales/deals";
 import { useMedia } from "@/lib/useMedia";
@@ -40,16 +40,6 @@ export function companyOptions(user) {
 }
 
 
-export async function download(path, params, filename) {
-  const r = await api.get(path, { params, responseType: "blob" });
-  const url = URL.createObjectURL(r.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 /** True on a phone-width screen (under the sm breakpoint), where the filters fold away. */
 const useNarrow = () => useMedia("(max-width: 639.98px)");
 
@@ -77,18 +67,13 @@ export default function Forecast() {
   const params = { period, start, dimension, company_id: companyId || undefined, country: country || undefined };
   const { data, error, loading } = useApi("/intel/forecast", params);
   const method = useApi("/intel/forecast/method");
-  const [run, busy] = useAction();
   const t = data?.totals;
-  const exp = (format) => run(format, () => download("/intel/forecast/export", { ...params, format },
-    `forecast-${period}-${data?.start || start}-${dimension}.${format}`));
   const m = method.data;
   return (
     <>
       <PageHeader title="Sales forecast" sub="Actual POs plus open deals and visit signals expected in the period, in PHP."
-        actions={<>
-          <Button variant="ghost" busy={busy === "csv"} onClick={() => exp("csv")}><Download size={14} /> CSV</Button>
-          <Button variant="ghost" busy={busy === "xlsx"} onClick={() => exp("xlsx")}><Download size={14} /> Excel</Button>
-        </>} />
+        actions={<ExportButtons path="/intel/forecast/export" params={params} formatKey="format"
+          fileName={(f) => `forecast-${period}-${data?.start || start}-${dimension}.${f}`} />} />
       {/* phone: the figures come first and the five filters fold into one row that says what is chosen */}
       <details open={!phone} className="group mb-4">
         <summary className="mb-3 flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl bg-white/[0.04] px-3 text-sm text-white/70 sm:hidden [&::-webkit-details-marker]:hidden">
