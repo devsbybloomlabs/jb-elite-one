@@ -455,7 +455,7 @@ def _own_view(d: dict, user: dict) -> dict:
 @router.get("/claims")
 async def list_claims(user: dict = Depends(require("expenses")), scope: str = Query("all", pattern="^(mine|team|all)$"),
                       status: str | None = None, company_id: str | None = None, q: str | None = None,
-                      review: bool = False, limit: int = Query(200, le=1000)):
+                      review: bool = False, skip: int = Query(0, ge=0), limit: int = Query(200, le=1000)):
     parts = [await visibility(user, scope), {"status": {"$ne": "cancelled"}}]
     if status:
         parts.append({"status": {"$in": status.split(",")}})
@@ -470,7 +470,7 @@ async def list_claims(user: dict = Depends(require("expenses")), scope: str = Qu
                       "ai.verified_by": {"$exists": False}})
     q_ = {"$and": parts}
     total = await db.expense_claims.count_documents(q_)
-    items = [_own_view(out(c), user) async for c in db.expense_claims.find(q_, {"history": 0}).sort("created_at", -1).limit(limit)]
+    items = [_own_view(out(c), user) async for c in db.expense_claims.find(q_, {"history": 0}).sort("created_at", -1).skip(skip).limit(limit)]
     # who a submitted claim is waiting on (the current approval step's role)
     ids = [c["approval_id"] for c in items if c.get("status") == "submitted" and c.get("approval_id")]
     if ids:

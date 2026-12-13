@@ -11,6 +11,9 @@ import { Alert, Badge, Button, Input, PageHeader } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import { FormDialog, KeyVals, Status, useAction, LoadError, fromMinor, toMinor } from "@/components/biz";
 import { Checkbox } from "@/components/ui/shadcn/checkbox";
+import TabRow from "@/components/ui/motion/TabRow";
+import { SkeletonRows } from "@/components/ui/Skeleton";
+import { tabClass } from "@/lib/tabs";
 import { cn } from "@/lib/utils";
 import { fmtDay } from "../dayText";
 import { amt, Panel } from "../finance/kit";
@@ -25,7 +28,7 @@ const KIND_SUB = {
 };
 
 /** The five Manager columns for a payslip row. */
-const payCols = (cur) => [
+const payCols = () => [
   { key: "gross_minor", label: "Gross pay", className: R, render: (s) => amt(s.gross_minor) },
   { key: "deduction_minor", label: "Deduction", className: R, render: (s) => amt(s.deduction_minor, { dash: true }) },
   { key: "net_minor", label: "Net pay", className: R, render: (s) => <span className="text-white">{amt(s.net_minor)}</span> },
@@ -69,7 +72,7 @@ export function PayslipForm() {
   const { id } = useParams();
   const { data: s, error } = useApi(`/hr/manager/payslips/${id}`);
   if (error) return <LoadError error={error} to="/hr/payslips" back="Payslips" />;
-  if (!s) return null;
+  if (!s) return <SkeletonRows rows={6} />;
   const cur = s.currency;
   const totals = { earnings: s.gross_minor, deduction: s.deduction_minor, contribution: s.contribution_minor };
   return (
@@ -165,22 +168,21 @@ export function ExpenseClaims() {
   const coName = useCompanyName();
   const [company, setCompany] = useState("");
   const [status, setStatus] = useState("");
-  const { data, loading, error } = useApi("/expenses/claims", { company_id: company || undefined, status: status || undefined, limit: 200 });
+  const { data, loading, error, pager } = usePagedApi("/expenses/claims", { company_id: company || undefined, status: status || undefined });
   return (
     <>
       <PageHeader title="Expense claims" sub="Claims employees paid for out of pocket. A claim is approved in Expenses, then reimbursed through payroll as a non-taxable line on the payslip."
         actions={<Link to="/expenses"><Button variant="ghost">Open Expenses</Button></Link>} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+        <TabRow as="div" plain role="group" aria-label="Status" className="min-w-0">
           {[["", "All"], ["submitted", "Submitted"], ["approved", "Approved"], ["in_payroll", "In payroll"], ["reimbursed", "Reimbursed"]].map(([v, l]) => (
-            <button key={v} type="button" aria-pressed={status === v} onClick={() => setStatus(v)}
-              className={cn("min-h-9 rounded-full px-3 text-sm transition", status === v ? "bg-white/[0.1] font-semibold text-white" : "text-white/60 hover:bg-white/[0.04]")}>{l}</button>
+            <button key={v} type="button" aria-pressed={status === v} onClick={() => setStatus(v)} className={tabClass(status === v)}>{l}</button>
           ))}
-        </div>
+        </TabRow>
       </div>
       {error && <Alert>{error}</Alert>}
-      <DataTable rows={data?.items} loading={loading} onRowClick={(c) => nav(`/expenses/claims/${c.id}`)} empty="No expense claims you can see. Expenses decides who sees which claim (your own, your team's, or all for Finance)."
+      <DataTable rows={data?.items} loading={loading} pager={pager} onRowClick={(c) => nav(`/expenses/claims/${c.id}`)} empty="No expense claims you can see. Expenses decides who sees which claim (your own, your team's, or all for Finance)."
         columns={[
           { key: "date", label: "Date", className: "whitespace-nowrap", render: (c) => fmtDay(c.date || c.created_at?.slice(0, 10)) },
           { key: "number", label: "Reference", className: "whitespace-nowrap" },
@@ -228,11 +230,11 @@ export function PayrollReports() {
   return (
     <>
       <PageHeader title={title} sub={sub} />
-      <nav aria-label="Payroll reports" className="mb-4 flex flex-wrap gap-2">
+      <TabRow aria-label="Payroll reports">
         {REPORTS.map(([k, l]) => (
-          <NavLink key={k} to={`/hr/payroll-reports/${k}`} className={({ isActive }) => cn("rounded-full px-3 py-1.5 text-sm transition", isActive ? "bg-white/[0.1] font-semibold text-white" : "text-white/60 hover:bg-white/[0.04]")}>{l}</NavLink>
+          <NavLink key={k} to={`/hr/payroll-reports/${k}`} className={({ isActive }) => tabClass(isActive)}>{l}</NavLink>
         ))}
-      </nav>
+      </TabRow>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <CompanySelect all value={company} onChange={setCompany} />
         <Input label="From period" type="month" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
