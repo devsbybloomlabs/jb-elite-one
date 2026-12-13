@@ -36,6 +36,13 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/forgot"): "P24 forgot password; same answer for any address, 3 links an hour per account",
     ("POST", "/api/auth/reset"): "P24 needs a single-use, one-hour reset token",
     ("POST", "/api/portal/forgot"): "P24 portal forgot password; same answer for any address, 3 links an hour",
+    ("GET", "/api/auth/microsoft/config"): "P26D whether the login page shows Sign in with Microsoft; a boolean only",
+    ("GET", "/api/auth/microsoft/start"): "P26D redirects to Microsoft with a single-use state, nonce and PKCE challenge; 404 unless switched on",
+    ("GET", "/api/auth/microsoft/mock-authorize"): "P26D stand-in Microsoft page; 404 unless mock mode on a DEMO_LOGIN server",
+    ("GET", "/api/auth/microsoft/callback"): "P26D Microsoft's redirect; needs a live single-use state, id token checked against the tenant keys",
+    ("POST", "/api/auth/microsoft/exchange"): "P26D trades a single-use two-minute code for the normal sign-in (MFA, lockout apply)",
+    ("POST", "/api/auth/microsoft/teams"): "P26D Teams SSO token checked against the tenant keys; the person must be linked",
+    ("POST", "/api/m365/teams/bot/messages"): "P26D Bot Framework; signed JWT verified in graph mode, unsigned only on a DEMO_LOGIN mock server",
 }
 
 
