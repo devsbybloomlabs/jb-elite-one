@@ -220,11 +220,12 @@ const ROLE_CHECKS = {
   seesAll: (c) => c.roles.some((r) => ["finance_manager", "accountant", "super_admin", "ceo"].includes(r)),
   manager: (c) => c.can("service", "approve"),
   engineer: (c) => !c.can("service", "approve"),
-  // P24 (FLOW-4): same rule as the server's Day check scope (HR, or a sales, field or service approver)
-  dayCheck: (c) => canDayCheck(c.can),
+  // P25: the server says who may open the Day check (/auth/me `day_check`: HR and department heads)
+  dayCheck: (c) => canDayCheck(c.can, c.user),
 };
 
-export const canDayCheck = (can) => can("hr") || ["field", "service", "sales"].some((m) => can(m, "approve"));
+export const canDayCheck = (can, user) => (typeof user?.day_check === "boolean" ? user.day_check
+  : can("hr") || ["field", "service", "sales"].some((m) => can(m, "approve")));
 
 const words = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9&]+/g, " ").trim();
 
@@ -242,9 +243,9 @@ export function makeEntry({ to, title, module, group, keys = "", extra = "", dyn
 }
 
 /** The static entries this person may open. */
-export function staticEntries({ modules, can, roles }) {
+export function staticEntries({ modules, can, roles, user }) {
   const open = new Set((modules || []).map((m) => m.key));
-  const ctx = { can, roles: roles || [] };
+  const ctx = { can, roles: roles || [], user };
   const out = [];
   Object.entries(M).forEach(([module, items]) => {
     if (module !== "admin" && !open.has(module)) return;

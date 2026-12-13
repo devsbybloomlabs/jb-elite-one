@@ -135,9 +135,9 @@ export default function CommandPalette({ lastPaths = {} }) {
 
   const roles = user?.role_ids;
   const entries = useMemo(() => [
-    ...staticEntries({ modules, can, roles }),
+    ...staticEntries({ modules, can, roles, user }),
     ...(dynamic.rules || []), ...(dynamic.tax || []), ...(dynamic.guides || []), ...(dynamic.accounts || []),
-  ], [modules, can, roles, dynamic]);
+  ], [modules, can, roles, user, dynamic]);
 
   // remember pages as they are visited, so the empty search can offer them first
   useEffect(() => {

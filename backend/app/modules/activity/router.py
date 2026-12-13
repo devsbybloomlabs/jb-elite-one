@@ -515,6 +515,9 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
     """Who is online and who is clocked in today. Everyone sees the state; HR and managers also see clock-in times,
     location accuracy and the photo (the same audience as the clock-in itself)."""
     q: dict = {"kind": {"$ne": "customer"}, "active": {"$ne": False}}
+    companies = [c for c in user.get("company_ids") or [] if c != "*"]
+    if companies and "*" not in (user.get("company_ids") or []):
+        q["company_ids"] = {"$in": companies}  # P25 (SEC-B2-7): ids= stays inside the caller's companies too
     if ids:
         q["_id"] = {"$in": [i for i in ids.split(",") if i][:200]}
     else:
@@ -525,9 +528,6 @@ async def presence(user: dict = Depends(current_user), ids: str | None = None, d
             dept = None
         if dept:
             q["department"] = dept
-        companies = [c for c in user.get("company_ids") or [] if c != "*"]
-        if companies and "*" not in (user.get("company_ids") or []):
-            q["company_ids"] = {"$in": companies}
     proj = {"name": 1, "department": 1, "last_seen_at": 1, "last_seen_via": 1, "role_ids": 1}
     people = await db.users.find(q, proj).sort("last_seen_at", -1).to_list(300)  # most recently active first
     if not ids and not any(p["_id"] == user["_id"] for p in people):
@@ -568,6 +568,10 @@ async def presence_photo(uid: str, user: dict = Depends(current_user)):
     """Today's clock-in photo, for the person, HR and managers (the "Who's in" card)."""
     if uid != user["_id"] and not await _sees_details(user):
         raise HTTPException(404, "Photo not found")
+    if uid != user["_id"] and "*" not in (user.get("company_ids") or []):
+        other = await db.users.find_one({"_id": uid}, {"company_ids": 1}) or {}
+        if not set(other.get("company_ids") or []) & set(user.get("company_ids") or []):
+            raise HTTPException(404, "Photo not found")  # P25 (SEC-B2-7): only people in the caller's companies
     emp = await db.employees.find_one({"user_id": uid}, {"_id": 1})
     a = await db.attendance.find_one({"employee_id": (emp or {}).get("_id"), "date": local_today().isoformat()}) if emp else None
     ref = (a or {}).get("clock_in_photo")

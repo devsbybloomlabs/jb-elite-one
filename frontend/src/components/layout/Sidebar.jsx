@@ -275,7 +275,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
             <PersonalLink to="/home" label={brandName("home")} plain={plainOf("home")} icon={House} rail={rail} onNavigate={onNavigate} />
             <PersonalLink to="/itinerary" label="Itinerary" plain="Plan your day" icon={CalendarDays} rail={rail} onNavigate={onNavigate} />
             {/* P24 (FLOW-4): team managers without People Hub reach their Day check here; HR has it as a People Hub tab */}
-            {!can("hr") && canDayCheck(can) && <PersonalLink to="/day-check" label="Day check" plain="Your team's day" icon={ClipboardCheck} rail={rail} onNavigate={onNavigate} />}
+            {!can("hr") && canDayCheck(can, user) && <PersonalLink to="/day-check" label="Day check" plain="Your team's day" icon={ClipboardCheck} rail={rail} onNavigate={onNavigate} />}
           </div>
           {compact ? <BranchedNav sections={sections} state={state} onNavigate={onNavigate} /> : (
           <nav aria-label="Modules" className={`flex flex-col ${rail ? "items-center gap-2" : "gap-1"}`}>

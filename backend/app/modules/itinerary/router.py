@@ -271,13 +271,30 @@ async def ensure_indexes():
 
 # ---------- P23 managers' Day check (did each person's day follow the SOP?) ----------
 
-async def _day_check_scope(user: dict) -> dict | None:
-    """HR sees everyone in their companies; a sales, field or service manager sees their own department. Others: no."""
+def _company_filter(user: dict) -> dict:
+    companies = [c for c in user.get("company_ids") or [] if c != "*"]
+    return {"company_ids": {"$in": companies}} if companies and "*" not in (user.get("company_ids") or []) else {}
+
+
+async def day_check_departments(user: dict) -> list[str] | None:
+    """None: HR, every department. Else the departments this person heads: the `department_heads` rule (P25, FLOW2-12:
+    purchasing, logistics and finance heads too), plus their own department for a sales, field or service approver."""
     if await can(user, "hr", "view"):
-        return {}
-    if any([await can(user, m, "approve") for m in ("field", "service", "sales")]):
-        return {"department": user.get("department") or "__none__"}
-    return None
+        return None
+    from app.modules.today.team import managed_departments
+    deps = set(await managed_departments(user))
+    if any([await can(user, m, "approve") for m in ("field", "service", "sales")]) and user.get("department"):
+        deps.add(user["department"])
+    return sorted(deps)
+
+
+async def _day_check_scope(user: dict) -> dict | None:
+    """Filter on users for the Day check: always the caller's companies (P25, SEC-B2-7), and for heads their
+    departments. None: no Day check for this person."""
+    deps = await day_check_departments(user)
+    if deps is not None and not deps:
+        return None
+    return {**_company_filter(user), **({"department": {"$in": deps}} if deps is not None else {})}
 
 
 @router.get("/day-check")
@@ -292,11 +309,8 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
     d = day or local_today()
     start, end = svc.day_bounds(d)
     q: dict = {"kind": {"$ne": "customer"}, "active": {"$ne": False}, **scope}
-    if department and not scope:
+    if department and "department" not in scope:
         q["department"] = department
-    companies = [c for c in user.get("company_ids") or [] if c != "*"]
-    if companies and "*" not in (user.get("company_ids") or []):
-        q["company_ids"] = {"$in": companies}
     people = await db.users.find(q, {"name": 1, "department": 1, "role_ids": 1}).sort("name", 1).to_list(500)
     ids = [p["_id"] for p in people]
     emps = {e["user_id"]: e["_id"] async for e in db.employees.find({"user_id": {"$in": ids}}, {"user_id": 1})}
@@ -358,7 +372,7 @@ async def day_check(user: dict = Depends(current_user), day: date | None = Query
                      "stories": stories, "reports": reports, "tasks_updated": tasks.get(p["_id"], 0),
                      "deals_updated": deals.get(p["_id"], 0), "gaps": gaps})
     rows.sort(key=lambda r: (-len(r["gaps"]), (r["name"] or "").lower()))
-    return {"date": d.isoformat(), "scope": "department" if scope else "company", "rows": rows,
+    return {"date": d.isoformat(), "scope": "department" if "department" in scope else "company", "rows": rows,
             "work_day": work_day,
             "counts": {"people": len(rows), "followed": sum(1 for r in rows if not r["gaps"] and not r["on_leave"] and not r["day_off"]),
                        "with_gaps": sum(1 for r in rows if r["gaps"])}}
@@ -370,7 +384,8 @@ async def day_timeline(uid: str, user: dict = Depends(current_user), day: date |
     scope = await _day_check_scope(user)
     if scope is None and uid != user["_id"]:
         raise HTTPException(403, "Only HR and team managers can open someone's day")
-    person = await db.users.find_one({"_id": uid, **(scope or {})}, {"name": 1, "department": 1})
+    person = await db.users.find_one({"_id": uid, **(scope if scope is not None else _company_filter(user))},
+                                     {"name": 1, "department": 1})
     if not person:
         raise HTTPException(404, "Person not found")
     d = day or local_today()
