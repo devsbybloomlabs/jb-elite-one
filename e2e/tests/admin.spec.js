@@ -35,7 +35,7 @@ test.describe("PLT-03 super admin", () => {
     await page.getByRole("cell", { name: new RegExp(email) }).click();
     await page.getByRole("button", { name: "Deactivate" }).click();
     await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Deactivate" }).click(); // confirm
-    await expect(page.getByRole("row", { name: new RegExp(email) })).toContainText(/inactive/i);
+    await expect(page.getByRole("button", { name: new RegExp(email) })).toContainText(/inactive/i); // a clickable table row is role=button since UX2-3
     const me = await request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
     expect(me.status()).toBe(401);
   });
