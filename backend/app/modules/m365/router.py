@@ -15,6 +15,9 @@ router = APIRouter(prefix="/m365", tags=["m365"])
 from app.modules.m365.sharepoint import router as _sharepoint_router  # noqa: E402
 
 router.include_router(_sharepoint_router)
+from app.modules.m365.teams import router as _teams_router  # noqa: E402
+
+router.include_router(_teams_router)
 
 
 class OptionsIn(BaseModel):

@@ -96,7 +96,7 @@ class RuleIn(BaseModel):
 SUPER_ONLY_RULES = {"authority_matrix", "automation_matrix", "department_heads", "feature_flags", "ai_routing", "ai_redaction",
                     "ai_confidence_threshold", "clock_reauth", "attendance_capture", "privacy_notice", "clockin_face_check",
                     "portal_access", "portal_visibility", "website_inquiry", "finance_lock_date", "appearance_backgrounds",
-                    "location_tracking", "support_matrix"}
+                    "location_tracking", "support_matrix", "teams_notifications"}
 
 
 @router.put("/rules/{key}")

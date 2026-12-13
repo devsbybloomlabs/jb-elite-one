@@ -66,9 +66,10 @@ def test_sso_unlinked_person_is_told_to_link_first(sso_on):
 
 
 def test_sso_unknown_email_never_creates_a_user(sso_on):
-    q = round_trip(f"{BASE}/auth/microsoft/start", "stranger@jbelite.demo")
+    who = f"stranger{int(time.time())}@jbelite.demo"
+    q = round_trip(f"{BASE}/auth/microsoft/start", who)
     assert "ms" not in q and "No JB Elite One account" in q["ms_error"]
-    assert requests.post(f"{BASE}/auth/login", json={"email": "stranger@jbelite.demo", "password": PASSWORD}).status_code == 401
+    assert requests.post(f"{BASE}/auth/login", json={"email": who, "password": PASSWORD}).status_code == 401
 
 
 def test_sso_link_then_sign_in_with_one_time_code(sso_on):
@@ -312,3 +313,172 @@ def test_files_backend_sharepoint_keeps_routes_and_headers(run):
     tid, fid = new_task_file("rep.ph", "back.png", PNG, "image/png")
     row = run(db["files.files"].find_one({"filename": "back.png", "metadata.entity_id": tid}))
     assert row["length"] == len(PNG) and "sp" not in row["metadata"]
+
+
+# ---------- Teams bot ----------
+
+from p1_helpers import run_job  # noqa: E402
+
+
+def say_to_bot(email: str | None, text: str = "", value: dict | None = None, conv: str = "conv-1", oid: str | None = None) -> dict:
+    act = {"type": "message", "text": text, "serviceUrl": "https://smba.trafficmanager.net/test/",
+           "from": {"id": "29:x", "name": email or "nobody", **({"email": email} if email else {}), **({"aadObjectId": oid} if oid else {})},
+           "conversation": {"id": conv, "conversationType": "personal"}, "recipient": {"id": "28:bot"},
+           "channelData": {"tenant": {"id": "mock-tenant"}}}
+    if value is not None:
+        act["value"] = value
+    return ok(requests.post(f"{BASE}/m365/teams/bot/messages", json=act))["replies"]
+
+
+def card_text(reply: dict) -> str:
+    return str(reply["attachments"][0]["content"])
+
+
+def my_cards(who: str) -> list[dict]:
+    return [c["card"] for c in ok(requests.get(f"{BASE}/m365/teams/mock/cards", headers=h(who)))["items"]]
+
+
+def new_payment_approval(who: str = "rep.ph") -> str:
+    return ok(requests.post(f"{BASE}/approvals", headers=h(who), json={
+        "doc_type": "payment", "title": f"Teams card test {time.time()}", "amount_minor": 120000}))["id"]
+
+
+def status_of(aid: str) -> str:
+    return ok(requests.get(f"{BASE}/approvals/{aid}", headers=h("admin")))["status"]
+
+
+def test_bot_cards_and_decisions_follow_sign_off_rules():
+    people = ("finance", "salesmgr", "rep.ph")
+    for p in people:
+        unlink(p)
+        link_mock(p)
+    try:
+        # an unknown person is told to link, and nothing is decided for them
+        assert "link your Microsoft account" in card_text(say_to_bot("stranger@jbelite.demo", "approvals")[0])
+        # linked people say hi once so the bot knows their chat
+        for p in people:
+            assert say_to_bot(f"{p}@jbelite.demo", "hi", conv=f"conv-{p}")
+        assert ok(requests.get(f"{BASE}/m365/teams/status", headers=h("finance")))["chat_ready"]
+
+        aid = new_payment_approval("rep.ph")
+        run_job("m365_teams_outbound")
+        fin = [c for c in my_cards("finance") if aid in str(c)]
+        assert len(fin) == 1, "the person who can decide gets the card, once"
+        assert "Approve" in str(fin[0]) and "Reject" in str(fin[0])
+        run_job("m365_teams_outbound")
+        assert len([c for c in my_cards("finance") if aid in str(c)]) == 1
+        assert not [c for c in my_cards("salesmgr") if aid in str(c)]       # wrong role
+        assert not [c for c in my_cards("rep.ph") if aid in str(c)]         # the requester
+
+        # a person without the step cannot decide it from Teams either
+        r = say_to_bot("salesmgr@jbelite.demo", value={"verb": "approve", "approval_id": aid}, conv="conv-salesmgr")
+        assert "can't decide" in card_text(r[0]) and status_of(aid) == "pending"
+        # reject needs a reason
+        r = say_to_bot("finance@jbelite.demo", value={"verb": "reject", "approval_id": aid}, conv="conv-finance")
+        assert "Reason" in card_text(r[0]) and status_of(aid) == "pending"
+        r = say_to_bot("finance@jbelite.demo", value={"verb": "reject", "approval_id": aid, "comment": "Over budget"}, conv="conv-finance")
+        assert "Rejected by" in card_text(r[0]) and status_of(aid) == "rejected"
+        # already settled: pressing again changes nothing
+        r = say_to_bot("finance@jbelite.demo", value={"verb": "approve", "approval_id": aid}, conv="conv-finance")
+        assert "Already rejected" in card_text(r[0])
+
+        # approve works and is audited like the Sign-off Desk
+        aid2 = new_payment_approval("rep.ph")
+        r = say_to_bot("finance@jbelite.demo", value={"verb": "approve", "approval_id": aid2}, conv="conv-finance")
+        assert "Approved by" in card_text(r[0]) and status_of(aid2) == "approved"
+
+        # nobody decides their own request, in Teams or anywhere
+        own = new_payment_approval("finance")
+        r = say_to_bot("finance@jbelite.demo", value={"verb": "approve", "approval_id": own}, conv="conv-finance")
+        assert "can't decide" in card_text(r[0]) and status_of(own) == "pending"
+        # "approvals" lists only what the person can decide
+        r = say_to_bot("finance@jbelite.demo", "approvals", conv="conv-finance")
+        assert own not in "".join(card_text(x) for x in r)
+    finally:
+        for p in people:
+            unlink(p)
+        clear("m365_sso", "M365_SSO_ENABLED")
+
+
+def test_bot_morning_brief_is_opt_in():
+    unlink("finance")
+    link_mock("finance")
+    try:
+        say_to_bot("finance@jbelite.demo", "hi", conv="conv-finance2")
+        newest = lambda: ok(requests.get(f"{BASE}/m365/teams/mock/cards", headers=h("finance")))["items"][0]["id"]
+        before = newest()
+        run_job("m365_teams_brief")
+        assert newest() == before                                          # not opted in: nothing
+        ok(requests.patch(f"{BASE}/m365/me", headers=h("finance"), json={"teams_brief": True}))
+        ok(requests.post(f"{BASE}/m365/teams/brief-now", headers=h("finance")))
+        assert newest() != before and "Open in JB Elite One" in str(my_cards("finance")[0])
+    finally:
+        unlink("finance")
+        clear("m365_sso", "M365_SSO_ENABLED")
+
+
+# ---------- graph mode: the bot refuses what Microsoft did not sign ----------
+
+def test_bot_signature_refused_in_graph_mode(run, monkeypatch):
+    import json
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from app.integrations.m365 import bot
+    monkeypatch.setenv("M365_MODE", "graph")
+    monkeypatch.setenv("TEAMS_BOT_ID", "bot-app-id")
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key())) | {"kid": "bk1", "alg": "RS256", "use": "sig"}
+    bot._keys.update(keys={"bk1": jwt.PyJWK(jwk)}, at=time.time())
+    t = int(time.time())
+    good = {"iss": "https://api.botframework.com", "aud": "bot-app-id", "exp": t + 600, "iat": t, "serviceurl": "https://smba.test/x/"}
+    tok = lambda c, k=key, alg="RS256", kid="bk1": jwt.encode(c, k, algorithm=alg, headers={"kid": kid})
+
+    assert run(bot.verify_inbound("Bearer " + tok(good), "https://smba.test/x"))["aud"] == "bot-app-id"
+
+    def refused(header, url="https://smba.test/x/"):
+        with pytest.raises(bot.BotAuthError):
+            run(bot.verify_inbound(header, url))
+
+    refused(None)                                                              # no token
+    refused("Bearer not-a-token")                                              # garbage
+    refused("Bearer " + tok({**good, "aud": "someone-else"}))                  # another bot's token
+    refused("Bearer " + tok({**good, "iss": "https://evil.example"}))          # wrong issuer
+    refused("Bearer " + tok({**good, "exp": t - 3600, "iat": t - 7200}))       # expired
+    refused("Bearer " + tok(good, rsa.generate_private_key(public_exponent=65537, key_size=2048)))  # wrong key
+    refused("Bearer " + tok(good, "secret", "HS256"))                          # not RS256
+    refused("Bearer " + tok(good), "https://other-service.example/")           # service url mismatch
+    refused("Bearer " + tok(good, kid="unknown"))                              # unknown key id (fetch is not reached: no network)
+
+
+def test_bot_endpoint_in_mock_mode_needs_a_demo_server_and_a_body():
+    r = requests.post(f"{BASE}/m365/teams/bot/messages", data="not json", headers={"Content-Type": "application/json"})
+    assert r.status_code in (400, 422)
+
+
+# ---------- Teams app package ----------
+
+def test_teams_package_builds_with_host_and_bot_id(tmp_path):
+    import json
+    import subprocess
+    import sys
+    import zipfile
+    root = __import__("pathlib").Path(__file__).resolve().parents[1] / "teams-app"
+    out = tmp_path / "pkg.zip"
+    bot, cid = "11111111-2222-3333-4444-555555555555", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    r = subprocess.run([sys.executable, str(root / "build_package.py"), "--host", "https://one.example.com/", "--bot-id", bot,
+                        "--client-id", cid, "--out", str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    z = zipfile.ZipFile(out)
+    assert sorted(z.namelist()) == ["color.png", "manifest.json", "outline.png"]
+    m = json.loads(z.read("manifest.json"))
+    assert m["bots"][0]["botId"] == bot and m["webApplicationInfo"] == {"id": cid, "resource": f"api://one.example.com/{cid}"}
+    assert m["staticTabs"][0]["contentUrl"] == "https://one.example.com/teams-tab" and m["validDomains"] == ["one.example.com"]
+    assert "{{" not in z.read("manifest.json").decode()
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(z.read("color.png"))).size == (192, 192)
+    assert Image.open(io.BytesIO(z.read("outline.png"))).size == (32, 32)
+    # a bad host or id stops the build instead of writing a broken package
+    bad = subprocess.run([sys.executable, str(root / "build_package.py"), "--host", "a/b", "--bot-id", bot, "--out", str(tmp_path / "x.zip")],
+                         capture_output=True, text=True)
+    assert bad.returncode != 0 and not (tmp_path / "x.zip").exists()

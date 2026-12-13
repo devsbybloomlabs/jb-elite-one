@@ -1,0 +1,52 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.22/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.22",
+  "version": "{{VERSION}}",
+  "id": "{{APP_ID}}",
+  "developer": {
+    "name": "JB Elite",
+    "websiteUrl": "https://{{HOST}}",
+    "privacyUrl": "https://{{HOST}}/privacy",
+    "termsOfUseUrl": "https://{{HOST}}/terms"
+  },
+  "name": { "short": "JB Elite One", "full": "JB Elite One connected system" },
+  "description": {
+    "short": "Your JB Elite One home, approvals and alerts inside Teams.",
+    "full": "Open JB Elite One as a tab with single sign-on. The bot sends approvals and alerts as cards you can Approve or Reject on the spot, and your morning brief if you ask for it."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#1F99DD",
+  "staticTabs": [
+    {
+      "entityId": "jb-home",
+      "name": "JB Elite One",
+      "contentUrl": "https://{{HOST}}/teams-tab",
+      "websiteUrl": "https://{{HOST}}/",
+      "scopes": ["personal"]
+    }
+  ],
+  "bots": [
+    {
+      "botId": "{{BOT_ID}}",
+      "scopes": ["personal"],
+      "isNotificationOnly": false,
+      "supportsFiles": false,
+      "commandLists": [
+        {
+          "scopes": ["personal"],
+          "commands": [
+            { "title": "approvals", "description": "Show what is waiting on you" },
+            { "title": "brief", "description": "Your morning brief" },
+            { "title": "help", "description": "What I can do" }
+          ]
+        }
+      ]
+    }
+  ],
+  "permissions": ["identity", "messageTeamMembers"],
+  "validDomains": ["{{HOST}}"],
+  "webApplicationInfo": {
+    "id": "{{CLIENT_ID}}",
+    "resource": "api://{{HOST}}/{{CLIENT_ID}}"
+  }
+}

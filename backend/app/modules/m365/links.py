@@ -17,7 +17,8 @@ def public(link: dict | None) -> dict:
         return {"linked": False, "calendar_sync": False, "send_as_me": False, "teams_brief": False, "teams_chat": False}
     return {"linked": True, "upn": link.get("upn"), "linked_at": link.get("linked_at"),
             "calendar_sync": bool(link.get("calendar_sync")), "send_as_me": bool(link.get("send_as_me")),
-            "teams_brief": bool(link.get("teams_brief")), "teams_chat": bool((link.get("bot") or {}).get("conversation_id"))}
+            "teams_brief": bool(link.get("teams_brief")), "teams_chat": bool((link.get("bot") or {}).get("conversation_id")),
+            "sync_error": link.get("sync_error")}
 
 
 async def for_user(user_id: str) -> dict | None:

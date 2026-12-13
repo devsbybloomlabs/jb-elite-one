@@ -1,0 +1,77 @@
+/**
+ * The JB Elite One personal tab inside Microsoft Teams (P26D). Teams loads /teams-tab; we ask the Teams client for the
+ * person's single sign-on token (Teams JS getAuthToken), trade it at /auth/microsoft/teams for a normal session, and
+ * open the app. If the person is not linked yet, or has a second step on, they are told where to finish that once.
+ * Outside Teams the page just points to the normal sign-in. `?mock_email=` plays Teams on a mock-mode demo server.
+ */
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import { api, errorText } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { queueWelcome } from "@/lib/arrival";
+import AuroraBackdrop from "@/components/ui/motion/AuroraBackdrop";
+
+const TEAMS_JS = "https://res.cdn.office.net/teams-js/2.31.1/js/MicrosoftTeams.min.js";
+
+const loadTeamsJs = () => new Promise((resolve, reject) => {
+  if (window.microsoftTeams) return resolve(window.microsoftTeams);
+  const s = document.createElement("script");
+  s.src = TEAMS_JS;
+  s.onload = () => resolve(window.microsoftTeams);
+  s.onerror = () => reject(new Error("Could not load Teams"));
+  document.head.appendChild(s);
+});
+
+export default function TeamsTab() {
+  const { status, startSession } = useAuth();
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const [state, setState] = useState({ kind: "working" });
+  const ran = useRef(false);
+
+  useEffect(() => {
+    if (ran.current || status === "ready") return;
+    ran.current = true;
+    (async () => {
+      try {
+        let token = params.get("mock_email") ? `mock:${params.get("mock_email")}` : null;
+        if (!token) {
+          const teams = await loadTeamsJs();
+          await teams.app.initialize();
+          token = await teams.authentication.getAuthToken();
+        }
+        const { data } = await api.post("/auth/microsoft/teams", { token });
+        if (data.mfa_required) return setState({ kind: "mfa" });
+        queueWelcome(data.user, data.timezone, "/");
+        await startSession(data.access_token);
+        nav("/", { replace: true });
+      } catch (err) {
+        const code = err?.response?.status;
+        setState({ kind: code === 401 ? "unlinked" : "outside", message: code === 401 ? errorText(err) : "" });
+      }
+    })();
+  }, [status, params, startSession, nav]);
+
+  if (status === "ready") return <Navigate to="/" replace />;
+  const msg = {
+    working: "Signing you in with Microsoft...",
+    mfa: "Your account asks for a code. Open JB Elite One in your browser once to sign in, then come back to Teams.",
+    unlinked: state.message || "Your Microsoft account is not linked to JB Elite One yet.",
+    outside: "This page is meant to open inside Microsoft Teams.",
+  }[state.kind];
+  return (
+    <div className="board-glow relative grid min-h-screen place-items-center px-4" data-testid="teams-tab">
+      <AuroraBackdrop />
+      <div className="glass relative w-full max-w-sm space-y-4 rounded-[28px] p-8 text-center">
+        <img src="/jb-logo.png" alt="" className="mx-auto h-14 w-14 rounded-full" />
+        <p className="text-[17px] font-extrabold tracking-[0.18em]">JB ELITE ONE</p>
+        <p className="flex items-center justify-center gap-2 text-[14px] text-white/70" role="status">
+          {state.kind === "working" && <Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />}
+          {msg}
+        </p>
+        {state.kind !== "working" && <Link to="/login" target="_top" className="inline-block text-sm font-semibold text-jb-soft hover:underline">Open the normal sign-in</Link>}
+      </div>
+    </div>
+  );
+}

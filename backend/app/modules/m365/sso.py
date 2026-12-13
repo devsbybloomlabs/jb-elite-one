@@ -155,7 +155,10 @@ async def _link_flow(st: dict, ident: dict) -> dict:
 
 async def _login_flow(request: Request, ident: dict) -> dict:
     ip = client_ip(request)
-    await check_login_lock(ident["email"], ip)
+    try:
+        await check_login_lock(ident["email"], ip)
+    except HTTPException as e:  # a browser navigation: say it on the login page, not as a raw error
+        raise oidc.SsoError(str(e.detail))
     existing = await links.for_identity(ident["tid"], ident["oid"])
     user = await db.users.find_one({"_id": existing["_id"]}) if existing else None
     if not user:

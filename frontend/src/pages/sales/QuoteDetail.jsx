@@ -1,4 +1,5 @@
 import { useState } from "react";
+import SaveToSharePoint from "@/components/SaveToSharePoint";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileDown, Printer } from "lucide-react";
 import { api } from "@/lib/api";
@@ -57,6 +58,7 @@ export default function QuoteDetail() {
           {edit && q.status === "sent" && <Button onClick={() => { if (q.portal_po) setPo({ customer_po: q.portal_po.number, po_date: (q.portal_po.at || "").slice(0, 10) }); setDlg("accept"); }}>Record customer PO</Button>}
           {edit && ["draft", "pending_approval", "approved", "sent", "rejected"].includes(q.status) && <Button variant="danger" onClick={() => setDlg("lost")}>Mark lost</Button>}
           <Button variant="ghost" busy={pdfBusy} onClick={pdf} title="Download the quotation as a PDF for the customer"><FileDown size={14} /> PDF</Button>
+          <SaveToSharePoint kind="quotation" id={id} links={q.sharepoint} onSaved={reload} />{/* P26D */}
           <Button variant="ghost" onClick={() => nav(`/sales/quotations/${id}/print`)} title="Open the printable page"><Printer size={14} /> Print</Button>
         </>} />
       <div className="mb-4 flex flex-wrap gap-2">

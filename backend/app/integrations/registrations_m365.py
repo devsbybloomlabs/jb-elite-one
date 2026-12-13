@@ -131,3 +131,53 @@ register("m365_sharepoint", "SharePoint files", "Microsoft", mode_fn=_sp_mode, c
              "Optional: set \"Store uploaded files in\" to sharepoint to move new uploads there. Existing files stay in the app database.",
          ],
          links=[ENTRA, CONSENT, _link("Sites.Selected", "https://learn.microsoft.com/en-us/graph/permissions-selected-overview")])
+
+
+# ---- Teams app and bot ----
+
+async def _check_teams_app():
+    from app.integrations import m365
+    from app.integrations.m365 import teams_app
+    if not teams_app.bot_id():
+        return {"ok": False, "detail": "Add the bot's application ID (TEAMS_BOT_ID) first."}
+    if m365.mode() == "mock":
+        return {"ok": True, "detail": "Mock bot ready: cards land in the app's pretend Teams"}
+    from app.integrations.m365 import bot
+    await bot._bot_token()
+    return {"ok": True, "detail": f"Bot Framework sign-in ok. Messaging endpoint: https://{teams_app.host()}/api/m365/teams/bot/messages"}
+
+
+async def _teams_inbound():
+    from app.core.db import db
+    from app.core.ids import now
+    from datetime import timedelta
+    last = await db.m365_teams_sent.find_one({}, {"at": 1}, sort=[("at", -1)])
+    n = await db.m365_teams_sent.count_documents({"at": {"$gte": now() - timedelta(days=1)}})
+    return {"label": "Cards sent to Teams", "last_received": (last or {}).get("at"), "count_24h": n}
+
+
+register("m365_teams_app", "Teams app and bot", "Microsoft", mode_fn=_m365_mode, check=_check_teams_app, icon="message",
+         optional=True, inbound=_teams_inbound,
+         fields=_graph_fields([
+             field("TEAMS_APP_HOST", "App host (no https://)", optional=True, placeholder="one.yourcompany.com",
+                   help="The public address of JB Elite One. Used in the Teams package and for tab sign-in. Empty uses the saved base URL."),
+             field("TEAMS_BOT_ID", "Bot application (client) ID", optional=True,
+                   help="From the bot's Azure Bot / Entra registration. Empty reuses the Application ID above."),
+             field("TEAMS_BOT_SECRET", "Bot client secret", secret=True, optional=True,
+                   help="The bot registration's secret Value. Needed to send cards to people."),
+         ]),
+         blurb="A Teams app: JB Elite One as a personal tab with single sign-on, and a bot that sends approvals and alerts as cards.",
+         docs="Build the package with teams-app/build_package.py, upload it in Teams admin, and message the bot once so it "
+              "knows your chat. Approve and Reject on a card follow the Sign-off Desk rules. Which alerts go to which "
+              "channel is the rule \"Teams notifications\" (Control Room > Rules).",
+         steps=[
+             "In the Azure portal create an Azure Bot (single tenant) or reuse the \"JB Elite One\" app registration as the bot's identity, and copy its application ID and a client secret into the fields on the right.",
+             "On the bot's Configuration page set the messaging endpoint to https://YOUR-HOST/api/m365/teams/bot/messages and add the Microsoft Teams channel.",
+             "On the app registration open Expose an API: set the Application ID URI to api://YOUR-HOST/APPLICATION-ID, add the scope access_as_user, and pre-authorize the Teams client ids 1fec8e78-bce4-4aaf-ab1b-5451cc387264 (desktop and mobile) and 5e3ce6c0-2b1f-4285-8d4b-75ee78787346 (web).",
+             "Type the app host, save, then run: python teams-app/build_package.py --host YOUR-HOST --bot-id APPLICATION-ID --client-id APPLICATION-ID. It writes teams-app/dist/jb-elite-one-teams.zip.",
+             "In Teams admin center, Teams apps, Manage apps, Upload new app, upload the zip, and allow it for the people who should use it.",
+             "Each person opens the app, signs in once through the tab (single sign-on), then types \"hi\" to the bot so it learns their chat. Approval cards then arrive by themselves.",
+             "Optional: for channel notifications create a Workflows webhook in the channel (\"Post to a channel when a webhook request is received\") and paste its URL into the rule \"Teams notifications\".",
+         ],
+         links=[ENTRA, CONSENT, _link("Teams app manifest", "https://learn.microsoft.com/en-us/microsoftteams/platform/resources/schema/manifest-schema"),
+                _link("Teams tab single sign-on", "https://learn.microsoft.com/en-us/microsoftteams/platform/tabs/how-to/authentication/tab-sso-overview")])
