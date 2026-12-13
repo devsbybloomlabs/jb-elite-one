@@ -13,10 +13,10 @@ import time
 import httpx
 import jwt
 
-from app.core import config
 from app.core.db import db
 from app.core.ids import new_id, now
 from app.core.settings_store import get_setting
+from app.core.startup_checks import mock_allowed
 from app.integrations import m365
 from app.integrations.m365 import teams_app
 
@@ -44,7 +44,7 @@ async def _signing_key(kid: str):
 async def verify_inbound(auth_header: str | None, service_url: str | None) -> dict:
     """Raises BotAuthError unless the call is genuine (graph) or a local demo call (mock)."""
     if m365.mode() == "mock":
-        if not config.DEMO_LOGIN:
+        if not mock_allowed():
             raise BotAuthError("the mock bot only runs on a demo server")
         return {"mock": True}
     if not (auth_header or "").lower().startswith("bearer "):
