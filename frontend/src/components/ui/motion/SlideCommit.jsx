@@ -116,7 +116,7 @@ const SlideCommit = forwardRef(function SlideCommit({ onCommit, disabled, icon, 
           {phase === "busy" ? <Loader2 size={20} className="animate-spin" /> : phase === "done" ? <Check size={20} /> : <ChevronsRight size={20} />}
         </span>
       )}
-      <span ref={label} className={cn("inline-flex items-center gap-2.5", showKnob && "pl-8", phase === "done" && "opacity-0")}>{icon}{children}</span>
+      <span ref={label} className={cn("inline-flex items-center gap-2.5", showKnob && "pl-12", phase === "done" && "opacity-0")}>{icon}{children}</span>
       {phase === "done" && (
         <span aria-hidden className="jb-done-pill absolute inset-0 z-[5] flex items-center justify-center gap-1.5 font-semibold">
           <Check size={16} strokeWidth={3} /> {doneLabel}

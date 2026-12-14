@@ -54,15 +54,19 @@ export default function ClockFeedCard({ className = "" }) {
     );
   }
   return (
-    <section ref={seen} aria-label="Clock in" data-testid="feed-clock-card" className={`rounded-[20px] bg-ink-800 p-4 ${className}`}>
-      <p className="text-[17px] font-bold leading-tight tracking-tight text-white">{office ? `You're at ${office.name}` : "You have not clocked in today"}</p>
-      <p className="mt-1 text-[14px] leading-snug text-white/65">
-        {office ? "You have not clocked in yet. " : ""}{state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}
-      </p>
+    <section ref={seen} aria-label="Clock in" data-testid="feed-clock-card"
+      className={`flex flex-col gap-3 rounded-[20px] bg-ink-800 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:py-3.5 sm:pl-5 sm:pr-3.5 ${className}`}>
+      {/* phone: the words, then a full-width button; wider: the words on the left, the button on the right */}
+      <div className="min-w-0">
+        <p className="text-[17px] font-bold leading-tight tracking-tight text-white">{office ? `You're at ${office.name}` : "You have not clocked in today"}</p>
+        <p className="mt-1 text-[14px] leading-snug text-white/65">
+          {office ? "You have not clocked in yet. " : ""}{state.photo_required ? "Start your day with a photo and your location." : "One tap starts your day."}
+        </p>
+      </div>
       {/* a tap clocks in; on a phone the knob can also be slid across (SlideCommit) */}
-      <SlideCommit disabled={busy} onCommit={() => begin("in")} data-testid="feed-clock-in"
+      <SlideCommit disabled={busy} onCommit={() => begin("in")} data-testid="feed-clock-in" knobClassName="bg-black/10"
         icon={busy ? <Loader2 size={20} aria-hidden className="animate-spin" /> : <Clock3 size={20} aria-hidden />}
-        className="mt-3 flex h-[52px] w-full items-center justify-center rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:max-w-xs">
+        className="flex h-[52px] w-full shrink-0 items-center justify-center rounded-full bg-jb text-[16px] font-bold text-black transition active:scale-[0.98] disabled:opacity-50 sm:w-60">
         {busy ? "Working" : "Clock in"}
       </SlideCommit>
     </section>
