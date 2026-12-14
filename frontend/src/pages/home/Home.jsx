@@ -194,10 +194,12 @@ export default function Home() {
       {data && <Tiles tiles={data.tiles} can={can} />}
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
-        <aside className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:self-start">
+        {/* the side column stays in view while the feed scrolls; taller than the screen, it scrolls on its own so nothing
+            below Who's in is out of reach. Today's list comes before Who's in (the longer, lower-priority card). */}
+        <aside className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6 lg:order-2 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-width:thin]">
           {data && <ClockCard lastTimeOut={data.clock.last_time_out} />}
-          {data && <WhosIn refreshKey={`${data.clock.time_in}|${data.clock.time_out}`} />}
           {data && <Itinerary items={data.itinerary} done={data.itinerary_done} onDone={reload} canDone={can("comms", "edit")} plan={data.plan} />}
+          {data && <WhosIn refreshKey={`${data.clock.time_in}|${data.clock.time_out}`} />}
         </aside>
         <div className="grid min-w-0 content-start gap-4 lg:order-1">
           <DayCards hasReason={!!data && (data.tiles.approvals > 0 || data.tiles.open_tasks > 0)} />

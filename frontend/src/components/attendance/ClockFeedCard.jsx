@@ -21,7 +21,7 @@ export default function ClockFeedCard({ className = "" }) {
   if (!state?.has_employee || state.status === "leave") return null;
   if (state.time_out) {  // done for the day: say so, so the card never just vanishes and leaves people looking for it
     return (
-      <section aria-label="Clocked out" data-testid="feed-clock-done"
+      <section aria-label="Clocked out" data-testid="feed-clock-done" data-tour="feed-clock"
         className={`flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 py-2 pl-4 pr-2 ${className}`}>
         {done === "out" ? <span aria-hidden className="shrink-0 text-emerald-400"><StateTick size={18} /></span>
           : <CheckCircle2 size={18} aria-hidden className="shrink-0 text-emerald-400" />}
@@ -36,7 +36,7 @@ export default function ClockFeedCard({ className = "" }) {
   }
   if (state.time_in) {
     return (
-      <section aria-label="Clocked in" data-testid="feed-clock-row"
+      <section aria-label="Clocked in" data-testid="feed-clock-row" data-tour="feed-clock"
         className={`flex min-h-14 items-center gap-3 rounded-2xl bg-ink-800 py-2 pl-4 pr-2 ${className}`}>
         {/* the success tick for a moment after clocking in, then the live dot */}
         {done === "in" ? <span aria-hidden className="shrink-0 text-emerald-400"><StateTick size={18} /></span>
@@ -54,7 +54,7 @@ export default function ClockFeedCard({ className = "" }) {
     );
   }
   return (
-    <section ref={seen} aria-label="Clock in" data-testid="feed-clock-card"
+    <section ref={seen} aria-label="Clock in" data-testid="feed-clock-card" data-tour="feed-clock"
       className={`flex flex-col gap-3 rounded-[20px] bg-ink-800 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:py-3.5 sm:pl-5 sm:pr-3.5 ${className}`}>
       {/* phone: the words, then a full-width button; wider: the words on the left, the button on the right */}
       <div className="min-w-0">

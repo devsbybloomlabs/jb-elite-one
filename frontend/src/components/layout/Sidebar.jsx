@@ -321,7 +321,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
         </div>
 
         <div key={rail ? "rail-b" : "full-b"} className={`nav-in mt-3 flex flex-col gap-1 pt-1 ${rail ? "items-center" : ""}`}>
-          <PersonalLink to="/help" label={brandName("help")} plain={plainOf("help")} icon={LifeBuoy} rail={rail} onNavigate={onNavigate} />
+          <PersonalLink to="/help" label={brandName("help")} plain={plainOf("help")} icon={LifeBuoy} rail={rail} onNavigate={onNavigate} tour="nav-help" />
           <ProfileRow rail={rail} onNavigate={onNavigate} />
           {!rail && (
             <button type="button" data-testid="nav-mode-toggle" onClick={() => setNav(compact ? "normal" : "compact")} aria-pressed={compact}
@@ -342,11 +342,11 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
   );
 }
 
-function PersonalLink({ to, label, plain, icon, rail, onNavigate }) {
+function PersonalLink({ to, label, plain, icon, rail, onNavigate, tour }) {
   const { pathname } = useLocation();
   const active = pathname === to || pathname.startsWith(`${to}/`);
   return (
-    <Link to={to} onClick={onNavigate} aria-current={active ? "page" : undefined} aria-label={rail ? label : undefined} title={rail ? (plain ? `${label} (${plain})` : label) : plain || undefined}
+    <Link to={to} onClick={onNavigate} data-tour={tour} aria-current={active ? "page" : undefined} aria-label={rail ? label : undefined} title={rail ? (plain ? `${label} (${plain})` : label) : plain || undefined}
           className={rail ? "group rounded-2xl p-1 transition-colors active:scale-95" : TILE_ROW}>
       <Tile icon={icon} active={active} />
       {!rail && <span className="flex-1 truncate">{label}</span>}
