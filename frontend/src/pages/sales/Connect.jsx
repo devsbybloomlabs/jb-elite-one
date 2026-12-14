@@ -57,7 +57,7 @@ export default function Connect() {
   // just the embed: a contact's chat (/connect/chats/<id>, from a deal or a customer) opens straight in it
   return (
     <div className="flex flex-col" data-testid="connect-page">
-      <PageHeader info={{ label: "Bloom Connect" }} sub="Customer chats and contacts from WhatsApp and web forms."
+      <PageHeader info={{ label: "Bloom Connect" }} sub="Customer chats and contacts from your social media pages and web forms."
         title={<span className="inline-flex items-center gap-2.5"><BloomMark size={26} className="text-jb" />BloomConnect</span>} />
       <div ref={fillRef} style={fillStyle} className="[&>section]:h-full">
         <BloomEmbed product="connect" path={connectAppPath(section, id)} fill fallback={<ChatsFallback />} />
