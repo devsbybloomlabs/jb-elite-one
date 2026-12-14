@@ -110,9 +110,6 @@ Use **Correct the category** on the message page and click **Apply**. It is rout
 ### Why was a message given to someone else and not me?
 The AI gives each task to the person with the fewest open tasks in the right role, and sales items to the customer's account owner first. If it belongs to another category, correct the category; otherwise ask your manager.
 
-### Where is the "Simulate inbound" button?
-It only exists in the demo setup, to drop in a test message. In the live system, messages come straight from Outlook and the messaging apps.
-
 ### Does the AI ever send emails by itself?
 No. It sorts, routes and drafts. A person always sends replies, and sensitive replies need a manager first.
 

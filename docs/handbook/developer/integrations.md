@@ -40,7 +40,7 @@ Control Room > Integrations (`modules/admin/integrations.py`, `/api/admin/integr
 ## Microsoft 365 (COM-01, TMS-02, INT-01)
 
 - `m365.mail()` and `m365.teams()` return the Graph or mock class by `M365_MODE`. Graph uses app-only client credentials: `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_MAILBOX`, `GRAPH_SUPPORT_USER`.
-- The mock keeps mail and Teams in Mongo collections; "Simulate inbound" and "Simulate Teams message" exist only in mock mode.
+- The mock keeps mail and Teams in Mongo collections; `POST /api/comms/mock/inbound` and `/api/support/mock/inbound` exist only in mock mode (no UI buttons).
 - Teams webhook: `POST /api/support/teams/webhook`, verified with `TEAMS_CLIENT_STATE`.
 
 > **Warning** The Graph path is unproven. Run it on the Bloom M365 developer tenant first, then on JB Elite's tenant after admin consent.

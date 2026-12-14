@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/useApi";
 import { timeAgo } from "@/lib/format";
@@ -63,7 +62,6 @@ export default function Leads() {
   const [run, busy] = useAction();
   const dq = useDebounced(q);
   const { data, loading, error, reload } = useApi("/marketing/leads", { status, q: dq || undefined });
-  const mode = useApi("/marketing/status");
   const counts = data?.counts || {};
   const canWork = can("marketing", "create");
 
@@ -74,17 +72,9 @@ export default function Leads() {
     if (res) reload();
   };
 
-  const simulate = async () => {
-    const r = await run("sim", () => api.post("/marketing/mock/event", { type: "lead.created" }),
-      (res) => (res.data.matched ? `Lead matched ${res.data.matched}` : "New lead added to the queue"));
-    if (r) { setStatus(r.data.matched ? "matched" : "pending"); reload(); }
-  };
-
   return (
     <>
-      <PageHeader title="Leads" sub="Leads and replies from Bloom Engage, Bloom Connect and the website that matched no customer. Convert them into Sales or discard them."
-        actions={mode.data?.mode === "mock" && canWork && (
-          <Button onClick={simulate} busy={busy === "sim"}><Sparkles className="h-4 w-4" aria-hidden="true" /> Simulate lead</Button>)} />
+      <PageHeader title="Leads" sub="Leads and replies from Bloom Engage, Bloom Connect and the website that matched no customer. Convert them into Sales or discard them." />
       <FilterChips aria-label="Lead status" value={status} onChange={setStatus}
         options={FILTERS.map(([value, label]) => ({ value, label, count: value !== "all" && counts[value] ? counts[value] : null }))} />
       <div className="mb-4">

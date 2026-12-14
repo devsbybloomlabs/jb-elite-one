@@ -15,7 +15,7 @@ How-to for users: [Inbox & Tasks guide](../help-center/inbox-and-tasks.md).
 - **Workflow:** open a message, correct the category if the AI got it wrong (reassigns it), draft a reply, send, close. An RFQ email can become a draft quotation ([sales.md](sales.md)). A supplier update email can be recorded against a purchase order ([purchasing.md](purchasing.md)).
 - **Automations:** `email_poll` every 5 minutes (lock held up to 240 s) reads new mail. Carrier emails go through `comms/inbox.automate` into tracking ([logistics.md](logistics.md)). Messages due times: high priority 4 h, normal 24 h (`DUE_HOURS` in `comms/routing.py`).
 - **Approvals:** the AI never sends. Replies that mention prices, discounts, refunds, penalties, guarantees or commitments, and replies to complaints, are marked **needs review**; a manager clears them in the AI review queue (action `draft_reply`). `M365_MODE=mock` is the default; `graph.py` is unproven against a live tenant.
-> "Simulate inbound" (`POST /api/comms/mock/inbound`) only exists with `M365_MODE=mock`. It is a demo tool.
+> Test messages (`POST /api/comms/mock/inbound`, no UI button) only exist with `M365_MODE=mock`.
 
 ## Tasks
 - **Route:** `/comms/tasks`.

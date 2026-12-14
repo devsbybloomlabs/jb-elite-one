@@ -95,9 +95,6 @@ No. Cancelling is always refused and handed to a person, and the agent never mak
 ### How do I stop the AI replying in a chat?
 Click **Take over** on the conversation. It stays paused until you click **Resume AI**.
 
-### Where is "Simulate Teams message"?
-It is a demo-only button for testing. Real messages arrive from Microsoft Teams.
-
 ## Who to ask
 - Verifying senders, approving articles and client requests: your Sales, Logistics or Service Manager.
 - Service tickets and engineer visits: your Service Manager.

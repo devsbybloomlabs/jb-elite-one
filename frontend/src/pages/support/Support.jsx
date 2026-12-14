@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Bot, Hand, MessageSquare, Play, ShieldCheck, User } from "lucide-react";
+import { AlertTriangle, Bot, Hand, Play, ShieldCheck, User } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -37,42 +37,15 @@ function Metrics({ data, loading }) {
   );
 }
 
-function SimulateDialog({ onOpenChange, onDone }) {
-  const [f, setF] = useState({ sender_id: "aad-demo-0001", sender_name: "Client", text: "", chat_id: "" });
-  const [run, busy] = useAction();
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const submit = async () => {
-    const body = { ...f, chat_id: f.chat_id || undefined };
-    const r = await run("s", () => api.post("/support/mock/inbound", body), "Message delivered to the agent");
-    if (r) { onOpenChange(false); onDone(r.data); }
-  };
-  return (
-    <FormDialog open onOpenChange={onOpenChange} title="Simulate a Teams message" busy={busy === "s"} onSubmit={submit} submitLabel="Send"
-      description="Demo only: a client message arrives as if from Microsoft Teams. Use the Teams id of a verified sender (a fresh demo database seeds aad-demo-0001 and aad-demo-0003); any other id arrives unverified.">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Input label="Teams user id" required value={f.sender_id} onChange={set("sender_id")} />
-        <Input label="Display name" value={f.sender_name} onChange={set("sender_name")} />
-      </div>
-      <Input label="Existing chat id (optional)" hint="Leave empty to start a new conversation" value={f.chat_id} onChange={set("chat_id")} />
-      <TextArea label="Message" required rows={4} value={f.text} onChange={set("text")} placeholder="e.g. Where is my order?" />
-    </FormDialog>
-  );
-}
-
 function Conversations() {
   const nav = useNavigate();
-  const { can } = useAuth();
   const [status, setStatus] = useState("");
   const [mine, setMine] = useState(false);
-  const [sim, setSim] = useState(false);
-  const { data, loading, error, reload } = useApi("/support/conversations", { status: status || undefined, mine: mine || undefined });
+  const { data, loading, error } = useApi("/support/conversations", { status: status || undefined, mine: mine || undefined });
   const { data: metrics, loading: metricsLoading } = useApi("/support/metrics");
-  // the simulator only exists with the mock Teams connection (M365_MODE=mock), as Inbox does for mail
-  const mock = metrics?.mode === "mock";
   return (
     <>
-      <PageHeader title="Teams support" sub="Client conversations the AI answers in Microsoft Teams, with owner, status and response times."
-        actions={mock && can("support", "create") && <Button onClick={() => setSim(true)}><MessageSquare className="h-4 w-4" /> Simulate Teams message</Button>} />
+      <PageHeader title="Teams support" sub="Client conversations the AI answers in Microsoft Teams, with owner, status and response times." />
       <Metrics data={metrics} loading={metricsLoading} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select aria-label="Conversation status" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}
@@ -94,7 +67,6 @@ function Conversations() {
           { key: "sla", label: "Waiting", className: "min-w-[96px]", render: (c) => (c.waiting_seconds != null ? <Badge tone={c.sla_breached ? "red" : "amber"}>{secs(c.waiting_seconds)}</Badge> : "") },
           { key: "last_message_at", label: "Updated", className: "min-w-[96px]", render: (c) => <span className="whitespace-nowrap text-xs text-white/50">{timeAgo(c.last_message_at)}</span> },
         ]} />
-      {sim && <SimulateDialog onOpenChange={setSim} onDone={(r) => { reload(); if (r.conversation_id) nav(`/support/${r.conversation_id}`); }} />}
     </>
   );
 }

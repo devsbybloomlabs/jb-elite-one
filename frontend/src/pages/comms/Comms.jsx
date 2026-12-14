@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NotFound } from "@/components/layout/RouteNotice";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Bot, Inbox as InboxIcon, Send } from "lucide-react";
+import { AlertTriangle, Bot, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDateTime, fmtMoney, plural, timeAgo } from "@/lib/format";
 import { fmtDay } from "../service/common";
@@ -10,7 +10,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Badge, Button, Input, PageHeader, Select } from "@/components/ui";
 import DataTable from "@/components/ui/DataTable";
 import Tasks from "./Tasks";
-import { Card, CustomerPicker, FormDialog, KeyVals, SectionTabs, Status, TextArea, label, useAction, useConfirm } from "@/components/biz";
+import { Card, CustomerPicker, KeyVals, SectionTabs, Status, TextArea, label, useAction, useConfirm } from "@/components/biz";
 import FilterChips from "@/components/ui/FilterChips";
 
 const CATEGORIES = ["rfq", "order_status", "supplier_update", "complaint", "invoice", "general", "spam"];
@@ -18,8 +18,6 @@ const CAT_LABEL = { rfq: "RFQ", order_status: "Order status", supplier_update: "
   invoice: "Invoice", general: "General", spam: "Spam" };
 /** "sales" -> "Sales" (stored keys shown as words). */
 const words = (s) => { const t = label(s); return t ? t[0].toUpperCase() + t.slice(1) : null; };
-const CHANNELS = [{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "viber", label: "Viber" },
-  { value: "wechat", label: "WeChat" }];
 
 // OPS-15: the grey second line only shows when it adds something to the subject ("RFQ: RFQ: x" repeats it)
 const norm = (t) => String(t || "").toLowerCase().replace(/^(?:(?:re|fw|fwd)\s*:\s*)+/, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -30,30 +28,6 @@ function extraLine(m) {
   return m.summary;
 }
 const pct = (c) => (c == null ? "" : `${Math.round(c * 100)}%`);
-
-function SimulateDialog({ onOpenChange, onDone }) {
-  const [f, setF] = useState({ channel: "email", from_email: "", from_name: "", subject: "", body: "" });
-  const [run, busy] = useAction();
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const submit = async () => {
-    const r = await run("s", () => api.post("/comms/mock/inbound", f), (res) => `Sorted as ${CAT_LABEL[res.data.category] || res.data.category}`);
-    if (r) { onOpenChange(false); onDone(r.data); }
-  };
-  return (
-    <FormDialog open onOpenChange={onOpenChange} title="Simulate an inbound message" wide busy={busy === "s"} onSubmit={submit} submitLabel="Send to inbox"
-      description="Demo only: drops a message into the mock mailbox and runs the AI on it, as if it arrived in Outlook or a messaging app.">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Select label="Channel" value={f.channel} onChange={set("channel")} options={CHANNELS} />
-        <Input label={f.channel === "email" ? "From (email)" : "From (phone or email)"} required type={f.channel === "email" ? "email" : "text"}
-          value={f.from_email} onChange={set("from_email")} />
-        <Input label="Sender name" value={f.from_name} onChange={set("from_name")} />
-      </div>
-      <Input label="Subject" value={f.subject} onChange={set("subject")} />
-      <TextArea label="Message" required rows={6} value={f.body} onChange={set("body")}
-        placeholder="e.g. Please quote 10 pcs SKT-QFN-55 and 4 pcs CON-KLV-0457" />
-    </FormDialog>
-  );
-}
 
 function Inbox() {
   const nav = useNavigate();
@@ -67,17 +41,15 @@ function Inbox() {
     return saved != null ? saved === "1" : !can("comms", "approve");
   });
   const setMine = (v) => { setMineRaw(v); try { localStorage.setItem("jb_desk_mine", v ? "1" : "0"); } catch { /* private mode */ } };
-  const [sim, setSim] = useState(false);
   const dq = useDebounced(q);
-  const { data, loading, error, reload } = useApi("/comms/messages", { q: dq || undefined, category: category || undefined,
+  const { data, loading, error } = useApi("/comms/messages", { q: dq || undefined, category: category || undefined,
     status: status || undefined, mine: mine || undefined });
   // SALES-18: chip counts use the list's own filters (Assigned to me, status, search), so a count is what the chip opens
   const stats = useApi("/comms/stats", { listed: true, q: dq || undefined, status: status || undefined, mine: mine || undefined });
   const counts = stats.data?.by_category || {};
   return (
     <>
-      <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person."
-        actions={stats.data?.mode === "mock" && can("comms", "create") && <Button variant="ghost" onClick={() => setSim(true)}><InboxIcon className="h-4 w-4" /> Simulate inbound</Button>} />
+      <PageHeader title="Inbox" sub="Every email and message, read and sorted by the AI, routed to the right person." />
       <FilterChips aria-label="Category" value={category} onChange={setCategory}
         options={[{ value: "", label: "All" }, ...CATEGORIES.map((c) => ({ value: c, label: CAT_LABEL[c], count: stats.data ? counts[c] || 0 : null }))]} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -104,7 +76,6 @@ function Inbox() {
           { key: "status", label: "Status", className: "min-w-[112px]", render: (m) => <Status value={m.status} /> },
           { key: "assigned", label: "Owner", render: (m) => <span className="whitespace-nowrap text-xs">{m.assigned_to?.name || "-"}</span> },
         ]} />
-      {sim && <SimulateDialog onOpenChange={setSim} onDone={(m) => { reload(); stats.reload(); nav(`/comms/${m.id}`); }} />}
     </>
   );
 }

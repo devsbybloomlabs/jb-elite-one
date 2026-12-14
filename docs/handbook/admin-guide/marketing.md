@@ -38,7 +38,7 @@ How-to for users: [Marketing guide](../help-center/marketing.md).
 - **What:** usage credits and the run-out date. Placeholder `bloom_credits`: 60,000 starting credits (about 6 months at 10,000 a month), reload packs of 10,000 credits at PHP 25,000.00, warn at 80%, lifetime licence.
 
 ## Modes
-`BLOOM_MODE=mock` (default) enables "Simulate lead / reply" for demos; `live` needs the Bloom workspace. Adapter code: `backend/app/integrations/bloom/`.
+`BLOOM_MODE=mock` (default) enables test leads and replies through `POST /api/marketing/mock/event` (no UI button); `live` needs the Bloom workspace. Adapter code: `backend/app/integrations/bloom/`.
 
 ## Related
 - Customers created from leads live in [Sales](sales.md). Website source form: `website/` (static export, ignored by Emergent).

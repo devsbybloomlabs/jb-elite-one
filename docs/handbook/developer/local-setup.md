@@ -93,9 +93,9 @@ Env: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL` (co
 - Seeded portal users are `portal.purchasing@`, `portal.management@`, `portal.engineer@` and `portal.admin@` on `cus-0003.example`, same password. `POST /api/portal/demo-login` works with `DEMO_LOGIN=true`.
 - Tests sign in as `admin@`, `qa@`, `finance@`, `salesmgr@`, plus `rep.ph@`, `purchasing@`, `buyer@`, `logistics@`, `shipping@`, `ceo@`.
 
-## Demo simulators
+## Demo inbound (mock endpoints)
 
-"Simulate inbound" (Inbox) and "Simulate Teams message" (Client Support) exist only with `M365_MODE=mock`. "Simulate lead / reply" on Marketing exists only with `BLOOM_MODE=mock`. Seeded verified Teams senders are `aad-demo-0001` and `aad-demo-0003`. Portal invite links come from the mock outbox (`GET /api/portal/admin/mock/invite-mail?email=`).
+The UI has no simulate buttons (removed 2026-12-14). With `M365_MODE=mock`, `POST /api/comms/mock/inbound` drops a message into the inbox and `POST /api/support/mock/inbound` a Teams message; with `BLOOM_MODE=mock`, `POST /api/marketing/mock/event` makes a lead or reply. Tests call them through the API. Seeded verified Teams senders are `aad-demo-0001` and `aad-demo-0003`. Portal invite links come from the mock outbox (`GET /api/portal/admin/mock/invite-mail?email=`).
 
 ## Resetting data
 

@@ -16,7 +16,7 @@ How-to for users: [Client Support guide](../help-center/client-support.md).
 - **Automations:** `support_retry` runs every minute and re-sends queued Teams messages. The Teams webhook is `POST /api/support/teams/webhook`, proved by `TEAMS_CLIENT_STATE`.
 - **Approvals:** the agent only acts within `support_matrix` (placeholder): order and quote status `auto`; technical questions `auto`; open a ticket `confirm` (client confirms); reschedule `staff_approval`; cancel order `refuse`. Staff approval items arrive in the AI review queue ([inbox-and-tasks.md](inbox-and-tasks.md)) as `support_action`, routed to the Service Manager.
 - **Rules:** `support_matrix` (placeholder), `support_sla_seconds` (180, not a placeholder). Only verified senders get answers. Seeded demo senders are `aad-demo-0001` and `aad-demo-0003`.
-> "Simulate Teams message" only exists with `M365_MODE=mock`. Live Teams needs `M365_MODE=graph` plus `GRAPH_*` values and admin consent from JB Elite's tenant (open input, see `docs/CLIENT-BLOCKERS.md`).
+> Test Teams messages (`POST /api/support/mock/inbound`, no UI button) only exist with `M365_MODE=mock`. Live Teams needs `M365_MODE=graph` plus `GRAPH_*` values and admin consent from JB Elite's tenant (open input, see `docs/CLIENT-BLOCKERS.md`).
 
 ## Tickets
 - **Route:** `/support/tickets`.

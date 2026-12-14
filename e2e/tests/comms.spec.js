@@ -17,17 +17,13 @@ test.describe("AI comms inbox", () => {
   test("COM-02 COM-03 COM-04 an RFQ email becomes a draft quotation and a reply someone sends", async ({ page, request }) => {
     const con = await contactOf(request);
     const subject = `RFQ E2E ${uid()}`;
-    await loginAs(page, request, "usr_salesmgr", "/comms");
-    await page.getByRole("button", { name: "Simulate inbound" }).click();
-    const dlg = page.getByRole("dialog");
-    await dlg.getByLabel("From (email)").fill(con.email);
-    await dlg.getByLabel("Sender name").fill(con.name);
-    await dlg.getByLabel("Subject").fill(subject);
-    await dlg.getByLabel("Message").fill("Hello, please quote 6 pcs SPR-BELT-TH and PIN-POGO-38 qty 2. Thanks");
-    await dlg.getByRole("button", { name: "Send to inbox" }).click();
+    // the message arrives through the mock mailbox (the UI has no simulate button)
+    const m = await inbound(request, { channel: "email", from_email: con.email, from_name: con.name, subject,
+      body: "Hello, please quote 6 pcs SPR-BELT-TH and PIN-POGO-38 qty 2. Thanks" });
+    expect(m.category).toBe("rfq");
+    await loginAs(page, request, "usr_salesmgr", `/comms/${m.id}`);
 
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
-    await expect(page.getByText("Sorted as RFQ")).toBeVisible();
     const quoteLink = page.getByRole("link", { name: /^QT-/ });
     await expect(quoteLink).toBeVisible();
     const number = (await quoteLink.textContent()).trim();

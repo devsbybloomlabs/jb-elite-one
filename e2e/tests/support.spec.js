@@ -68,14 +68,9 @@ test.describe("Teams support agent", () => {
 
   test("TMS-05 TMS-06 TMS-07 TMS-08 the agent confirms, opens a ticket and only then says it is done", async ({ page, request }) => {
     const { sender, chat, cid } = await verifiedSender(request);
-    await loginAs(page, request, "usr_svcmgr", "/support");
-    await page.getByRole("button", { name: "Simulate Teams message" }).click();
-    let dlg = page.getByRole("dialog");
-    await dlg.getByLabel("Teams user id").fill(sender);
-    await dlg.getByLabel("Existing chat id (optional)").fill(chat);
-    await dlg.getByLabel("Message").fill("Our handler is not working, jam alarm on lane 2");
-    await dlg.getByRole("button", { name: "Send" }).click();
-    await expect(page).toHaveURL(new RegExp(`/support/${cid}`));
+    // the client's Teams message arrives through the mock connection (the UI has no simulate button)
+    await say(request, { sender_id: sender, chat_id: chat, text: "Our handler is not working, jam alarm on lane 2" });
+    await loginAs(page, request, "usr_svcmgr", `/support/${cid}`);
     await expect(page.getByText(/Shall I open a service ticket/)).toBeVisible();
 
     await say(request, { sender_id: sender, chat_id: chat, text: "yes" });

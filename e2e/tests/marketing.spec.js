@@ -1,5 +1,5 @@
 // P8a marketing through the UI: Bloom Engage campaigns (MKT-01) open inside JB Elite and Inbound (MKT-02) links to the Bloom Connect page
-// (MKT-03) with "Powered by Bloom DevLabs" (PLT-11); a simulated lead is converted into Sales (MKT-04); credits and the
+// (MKT-03) with "Powered by Bloom DevLabs" (PLT-11); a new lead is converted into Sales (MKT-04); credits and the
 // lifetime licence (MKT-05, MKT-06). Each run makes its own demo lead (unique name and email domain).
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
@@ -31,18 +31,14 @@ test.describe("P8a marketing (Bloom Engage, Bloom Connect)", () => {
     await expect(page.getByRole("heading", { name: "Recent inbound" })).toBeVisible();
   });
 
-  test("MKT-04 simulate a lead, convert it, and the customer exists in Sales", async ({ page, request }) => {
+  test("MKT-04 a new lead is converted and the customer exists in Sales", async ({ page, request }) => {
     const api = await apiAs(request, MGR);
-    await loginAs(page, request, MGR, "/marketing/leads");
-    await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
-    const [resp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes("/marketing/mock/event") && r.request().method() === "POST"),
-      page.getByRole("button", { name: "Simulate lead" }).click(),
-    ]);
-    const sim = await resp.json();
+    // the lead arrives through the mock Bloom webhook (the UI has no simulate button)
+    const sim = (await api.post("/marketing/mock/event", { type: "lead.created" })).body;
     expect(sim.queued, JSON.stringify(sim)).toBe(true);
     const lead = (await api.get(`/marketing/leads/${sim.lead_id}`)).body;
-    await expect(page.getByText("New lead added to the queue")).toBeVisible();
+    await loginAs(page, request, MGR, "/marketing/leads");
+    await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
     await page.getByLabel("Search leads").fill(lead.name);
     await expect(page.getByText(lead.name, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: `Convert ${lead.name}` }).click();
@@ -77,7 +73,8 @@ test.describe("P8a marketing (Bloom Engage, Bloom Connect)", () => {
     await loginAs(page, request, "usr_ceo", "/marketing/leads");
     await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
     await settle(page);
-    await expect(page.getByRole("button", { name: "Simulate lead" })).toBeVisible();
+    await expect(page.getByLabel("Search leads")).toBeVisible();
+    expect((await (await apiAs(request, "usr_ceo")).post("/marketing/mock/event", { type: "lead.created" })).status).toBe(200);
   });
 
   test("MKT-03 marketing pages pass axe (serious/critical)", async ({ page, request }) => {

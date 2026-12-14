@@ -11,20 +11,19 @@ test("P2 exit: COM-02 COM-03 COM-04 TMS-02 TMS-05 TMS-07 TMS-09 email to draft q
 
   // 1. RFQ email arrives and is sorted, drafted and answered
   const subject = `P2 flow RFQ ${uid()}`;
-  await loginAs(page, request, "usr_salesmgr", "/comms");
-  await page.getByRole("button", { name: "Simulate inbound" }).click();
-  const dlg = page.getByRole("dialog");
-  await dlg.getByLabel("From (email)").fill(con.email);
-  await dlg.getByLabel("Subject").fill(subject);
-  await dlg.getByLabel("Message").fill("Please quote 4 pcs CON-KLV-0650 and 2 x SKT-BGA-14 for Line 2.");
-  await dlg.getByRole("button", { name: "Send to inbox" }).click();
+  // the email arrives through the mock mailbox (the UI has no simulate button)
+  const mgr = await apiAs(request, "usr_salesmgr");
+  const sent = await mgr.post("/comms/mock/inbound", { channel: "email", from_email: con.email, subject,
+    body: "Please quote 4 pcs CON-KLV-0650 and 2 x SKT-BGA-14 for Line 2." });
+  expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+  await loginAs(page, request, "usr_salesmgr", `/comms/${sent.body.id}`);
   await expect(page.getByRole("heading", { name: subject })).toBeVisible();
   await expect(page.getByText(/^draft quotation$/i)).toBeVisible();
   const number = (await page.getByRole("link", { name: /^QT-/ }).textContent()).trim();
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Reply sent", { exact: true }).first()).toBeVisible();
   await page.goto("/comms");
-  await expect(page.getByRole("row", { name: new RegExp(subject) }).getByText("replied")).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(subject) }).getByText("replied")).toBeVisible();  // clickable rows are buttons
   await page.goto("/sales/quotations");
   await expect(page.getByRole("cell", { name: number })).toBeVisible();
 
