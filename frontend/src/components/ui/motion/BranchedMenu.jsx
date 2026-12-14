@@ -60,17 +60,19 @@ export default function BranchedMenu({ sections = [], open, onOpenChange, active
         return (
           <div key={s.key} data-branch={s.key} className="relative">
             <button type="button" data-branch-row="head" aria-expanded={isOpen} onClick={() => onOpenChange?.(isOpen ? null : s.key)}
-                    className={cn("group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb",
-                      hasActive ? "text-white" : "text-white/70 hover:bg-white/[0.04] hover:text-white")}>
-              <span className={cn("relative z-[1] grid h-7 w-7 shrink-0 place-items-center rounded-lg", hasActive ? "bg-jb/20 text-jb-soft" : "bg-white/[0.05]")}>
-                {Icon && <Icon size={15} aria-hidden />}
+                    className={cn("group flex w-full items-center gap-3 rounded-2xl p-1 pr-3 text-left text-sm font-semibold text-white/85 transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jb",
+                      hasActive && "text-white")}>
+              {/* same 40 px tile as the sidebar's other rows (Home Base, Itinerary, Help Desk; Sidebar.jsx Tile) */}
+              <span className={cn("relative z-[1] grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors",
+                hasActive ? "bg-white text-ink-950" : "bg-white/[0.05] text-white/75 group-hover:bg-white/10")}>
+                {Icon && <Icon size={18} aria-hidden />}
               </span>
               <span className="min-w-0 flex-1 truncate">{s.label}</span>
               {s.count > 0 && !isOpen && <span aria-hidden className="h-2 w-2 rounded-full bg-jb" />}
-              <ChevronRight size={14} aria-hidden className={cn("shrink-0 text-white/35", !reduced && "transition-transform duration-200", isOpen && "rotate-90")} />
+              <ChevronRight size={16} aria-hidden className={cn("shrink-0 text-white/35", !reduced && "transition-transform duration-200", isOpen && "rotate-90")} />
             </button>
             {isOpen && (
-              <ul className={cn("relative ml-[22px] flex flex-col py-0.5", !reduced && "jb-branch-grow")} data-branch-open="">
+              <ul className={cn("relative ml-[24px] flex flex-col py-0.5", !reduced && "jb-branch-grow")} data-branch-open="">
                 {/* the trunk of the open section */}
                 <span aria-hidden className={cn("absolute bottom-3 left-0 top-0 w-px bg-white/[0.12]", !reduced && "jb-branch-trunk")} />
                 {s.items.map((it, i) => {
