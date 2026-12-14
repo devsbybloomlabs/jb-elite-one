@@ -67,7 +67,7 @@ test.describe("P11 Home feed", () => {
     await page.getByRole("button", { name: /^(Save|Add|Create)/ }).last().click();
     await expect(page.getByText("Task added")).toBeVisible();
     await page.getByLabel("Search tasks").fill(title);
-    const row = page.getByRole("row", { name: new RegExp(title) });
+    const row = page.getByRole("button", { name: new RegExp(title) });  // clickable rows are buttons
     await expect(row).toBeVisible();
     await row.getByRole("combobox", { name: `Status of ${title}` }).click();
     await page.getByRole("option", { name: "In progress" }).click();
@@ -178,7 +178,8 @@ test.describe("P11 Home feed", () => {
     expect((await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("quoted");
     await lift(2);  // Quoted -> PO received -> Lost
     const dlg = page.getByRole("dialog");
-    await dlg.getByLabel("Why was it lost?").fill("Budget cut");
+    await dlg.getByRole("radio").first().check();  // the reason picker (P27); the first listed reason will do
+    await dlg.getByLabel("Anything to add? (optional)").fill("Budget cut");
     await dlg.getByRole("button", { name: "Mark lost" }).click();
     await expect.poll(async () => (await rep.get(`/opportunities/${opp.id}`)).body.stage).toBe("lost");
   });

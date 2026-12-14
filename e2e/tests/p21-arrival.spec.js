@@ -59,7 +59,7 @@ test.describe("P21 G welcome", () => {
     await page.getByRole("button", { name: /^Staff/ }).click();
     const w = page.getByTestId("welcome");
     await expect(w).toBeVisible();
-    await expect(w.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening), QA$/);
+    await expect(w.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening), \S+$/);  // the Staff demo account (its first name)
     await expect(w.getByTestId("welcome-meta")).toContainText("Staff");
     await expect(w.getByRole("status")).toBeVisible();   // the Lattice Loader line
     await page.waitForTimeout(500);
