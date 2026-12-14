@@ -17,6 +17,10 @@ const OPEN_KEY = "jb_nav_open";
 const COLLAPSED_KEY = "jb_nav_collapsed";
 const PINNED_KEY = "jb_nav_pinned";
 const LAST_KEY = "jb_nav_last";
+// Remembered sub-tabs that no longer belong to their module (the old Deal Room Connect tab now forwards to /connect):
+// a saved one is dropped so the module opens on its own first page.
+const RETIRED = ["/sales/connect"];
+const stillValid = (paths) => Object.fromEntries(Object.entries(paths || {}).filter(([, p]) => !RETIRED.some((r) => p === r || p.startsWith(`${r}/`))));
 
 const readJson = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -75,7 +79,8 @@ export function useSidebarState(sections, pathname, modules) {
   const [collapsed, setCollapsedFlag] = useStored(COLLAPSED_KEY, false);
   const [open, setOpen] = useStored(OPEN_KEY, ["overview"]);
   const [pinned, setPinned] = useStored(PINNED_KEY, []);
-  const [lastPaths, setLastPaths] = useStored(LAST_KEY, {});
+  const [savedPaths, setLastPaths] = useStored(LAST_KEY, {});
+  const lastPaths = useMemo(() => stillValid(savedPaths), [savedPaths]);
   const badges = useNavBadges(modules, pathname);
 
   // The rail swaps in at once (like bloom-one): no staged fade/re-render while the width animates.
