@@ -1,14 +1,15 @@
 /**
  * Bloom Connect and Bloom Engage, opened from the Sales module (P17A; they used to sit at the bottom of the sidebar).
- * The Deal Room header has one button, Bloom Engage, which opens the BloomEmbed in a modal. BloomConnect is its own
- * page (/connect, in the sidebar's Sales group; AppShell forwards the old `#connect=` links, and old `?bloom=connect`
- * links go to the page). `?bloom=engage` opens the Engage modal and tidies the address.
+ * The Deal Room header has two buttons: Bloom Connect goes to its own page (/connect; no sidebar entry, AppShell
+ * forwards the old `#connect=` links, and old `?bloom=connect` links go to the page), and Bloom Engage opens the
+ * BloomEmbed in a modal. `?bloom=engage` opens the Engage modal and tidies the address.
  */
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Megaphone, X } from "lucide-react";
 import BloomEmbed from "@/components/bloom/BloomEmbed";
+import BloomMark from "@/components/bloom/BloomMark";
 import { connectRoute } from "@/components/bloom/connectPaths";
 import { api } from "@/lib/api";
 import { ScrollLock } from "@/lib/scrollLock";
@@ -39,9 +40,10 @@ export default function BloomLaunchers() {
     api.get("/meta/branding").then((r) => r.data?.powered_by && setPoweredBy(r.data.powered_by)).catch(() => {});
   }, [engage, poweredBy]);
 
-  if (!showEngage) return null;
+  if (!showEngage && !showConnect) return null;
   return (
     <>
+      {showConnect && <Button variant="ghost" data-testid="bloom-connect-open" title="Bloom Connect: customer chats and contacts" onClick={() => nav(connectRoute("chats"))}><BloomMark size={15} /> Bloom Connect</Button>}
       {showEngage && <Button variant="ghost" data-testid="bloom-engage-open" title="Bloom Engage: outbound campaigns" onClick={() => setEngage(true)}><Megaphone size={15} /> Bloom Engage</Button>}
       <Dialog.Root open={engage} onOpenChange={setEngage}>
         <Dialog.Portal>
