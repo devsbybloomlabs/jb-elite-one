@@ -13,7 +13,7 @@ export default function Inbound() {
     <>
       <PageHeader title="Inbound" sub="Bloom Connect captures leads and messages (WhatsApp, web forms). Known customers sync to Deal Room; messages also reach The Desk." />
       {/* FLOW3-R1: one Connect embed (Deal Room > Connect); Spotlight links to it instead of a second embed with its own fallback */}
-      <Link to="/sales/connect/chats" className="mb-5 flex items-center justify-between rounded-2xl bg-white/[0.04] p-4 text-sm hover:bg-white/[0.07]" data-testid="inbound-open-connect">
+      <Link to="/connect/chats" className="mb-5 flex items-center justify-between rounded-2xl bg-white/[0.04] p-4 text-sm hover:bg-white/[0.07]" data-testid="inbound-open-connect">
         <span><b className="text-white">Open the Connect inbox</b><span className="block text-white/55">Chats and contacts live in the Deal Room.</span></span>
         <span className="text-jb-soft">Open</span>
       </Link>

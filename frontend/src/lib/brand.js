@@ -15,6 +15,7 @@ export const BRAND = {
   sales: { name: "Deal Room", plain: "Sales & CRM", blurb: "Customers, pipeline, pricing and quotations." },
   field: { name: "Fieldwork", plain: "Field Sales", blurb: "Visits, check-ins, minutes and the territory map." },
   marketing: { name: "Spotlight", plain: "Marketing", blurb: "Leads, campaigns and Bloom credits." },
+  connect: { name: "BloomConnect", plain: "Chats & Contacts", blurb: "Customer chats and contacts from BloomConnect, inside JB Elite." },
   comms: { name: "The Desk", plain: "Inbox & Tasks", blurb: "Every email and message, sorted, plus your tasks." },
   support: { name: "Care Line", plain: "Client Support", blurb: "Client chats on Teams and the tickets they open." },
   service: { name: "Service Bay", plain: "Service", blurb: "Tickets, dispatch, work orders and preventive maintenance." },

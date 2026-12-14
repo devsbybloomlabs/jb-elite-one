@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
-import { MODULE_META, isModuleActive, modulePath } from "@/components/layout/nav";
+import { MODULE_META, isModuleActive, modulePath, withVirtual } from "@/components/layout/nav";
 import { pageTitle } from "@/components/layout/routeIndex";
 import { useAuth } from "@/lib/auth";
 import { brandName, plainOf } from "@/lib/brand";
@@ -26,7 +26,7 @@ export default function Breadcrumb() {
   const segs = pathname.split("/").filter(Boolean);
   const crumbs = [];
 
-  const mod = (modules || []).find((m) => isModuleActive(m.key, pathname));
+  const mod = withVirtual(modules).find((m) => isModuleActive(m.key, pathname));
   // a module path the person cannot open (the no-access page) still reads by its brand name, never "Hr"
   const lockedKey = !mod && Object.keys(MODULE_META).find((k) => MODULE_META[k].path === `/${segs[0]}`);
   if (mod) {

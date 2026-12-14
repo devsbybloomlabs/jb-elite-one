@@ -1,5 +1,5 @@
-// P26A: Bloom Connect as a page of the Deal Room. Chats and Contacts are sub-paths of /sales/connect; the
-// Connect app fills the rest of the screen. The embed keeps its own skeleton, refused-frame message and "Open in new tab".
+// BloomConnect's own page (/connect, the sidebar's Sales group; P26A first put it in the Deal Room tabs). Chats and
+// Contacts are sub-paths; the Connect app fills the rest of the screen. The embed keeps its own skeleton, refused-frame message and "Open in new tab".
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { Search } from "lucide-react";
@@ -7,7 +7,8 @@ import { useApi } from "@/lib/useApi";
 import BloomEmbed from "@/components/bloom/BloomEmbed";
 import { CONNECT_SECTIONS, connectAppPath, connectRoute } from "@/components/bloom/connectPaths";
 import TabRow from "@/components/ui/motion/TabRow";
-import InfoTip from "@/components/ui/InfoTip";
+import { PageHeader } from "@/components/ui";
+import BloomMark from "@/components/bloom/BloomMark";
 import { NoAccess } from "@/components/layout/RouteNotice";
 import { useAuth } from "@/lib/auth";
 import { tabClass } from "@/lib/tabs";
@@ -54,27 +55,24 @@ export default function Connect() {
   const { can } = useAuth();
   const { section, id } = useParams();
   const [fillRef, fillStyle] = useFillHeight();
-  const { data: status } = useApi("/connect/status");
   if (!can("sales") && !can("marketing")) return <NoAccess />;
   if (!section) return <Navigate to={connectRoute("chats")} replace />;
   if (!CONNECT_SECTIONS.some((s) => s.key === section)) return <Navigate to={connectRoute("chats")} replace />;
   return (
     <div className="flex flex-col" data-testid="connect-page">
-      {/* one header only: the Deal Room tabs above, these section tabs, then the embed's own bar (title and "Powered by") */}
-      <h1 className="sr-only">Bloom Connect</h1>
+      <PageHeader info={{ label: "Bloom Connect" }} sub="Customer chats and contacts from WhatsApp and web forms."
+        title={<span className="inline-flex items-center gap-2.5"><BloomMark size={26} className="text-jb" />BloomConnect</span>} />
       <div className="flex items-start gap-2">
-        <TabRow aria-label="Connect sections" className="m-0 mb-3 min-w-0 p-0">
+        <TabRow aria-label="BloomConnect sections" className="m-0 mb-3 min-w-0 p-0">
           {CONNECT_SECTIONS.map((s) => (
             <NavLink key={s.key} to={connectRoute(s.key)} aria-current={s.key === section ? "page" : undefined}
                      className={() => tabClass(s.key === section)}>{s.label}</NavLink>
           ))}
         </TabRow>
-        <InfoTip label="Bloom Connect" size={14} className="mt-2.5" />
       </div>
-      <p className="-mt-1 mb-2 text-xs text-white/50">Deals live in the Pipeline and tasks in The Desk; Connect here is for chats and contacts.</p>
+      <p className="-mt-1 mb-2 text-xs text-white/50">Deals live in the Pipeline and tasks in The Desk; BloomConnect here is for chats and contacts.</p>
       <div ref={fillRef} style={fillStyle} className="[&>section]:h-full">
-        <BloomEmbed product="connect" path={connectAppPath(section, id)} label={CONNECT_SECTIONS.find((s) => s.key === section).label.toLowerCase()} fill
-          setup={status ? !!status.key_set : undefined} fallback={<ChatsFallback />} />
+        <BloomEmbed product="connect" path={connectAppPath(section, id)} label={CONNECT_SECTIONS.find((s) => s.key === section).label.toLowerCase()} fill fallback={<ChatsFallback />} />
       </div>
     </div>
   );

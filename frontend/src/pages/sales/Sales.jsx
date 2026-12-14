@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useParams } from "react-router-dom";
 import { Moved, NotFound } from "@/components/layout/RouteNotice";
 import { SectionTabs } from "@/components/biz";
 import Pipeline from "./Pipeline";
@@ -9,7 +9,12 @@ import QuoteBuilder from "./QuoteBuilder";
 import QuoteDetail from "./QuoteDetail";
 import QuotePrint from "./QuotePrint";
 import EquipmentDue from "./EquipmentDue";
-import Connect from "./Connect";
+
+/** BloomConnect moved out of the Deal Room tabs to its own page; saved /sales/connect/... links keep their section and contact. */
+function ConnectMoved() {
+  const rest = useParams()["*"] || "";
+  return <Moved to={`/connect${rest ? `/${rest}` : ""}`} />;
+}
 
 export default function Sales() {
   return (
@@ -19,7 +24,6 @@ export default function Sales() {
         { to: "/sales/quotations", label: "Quotations" },
         { to: "/sales/customers", label: "Customers" },
         { to: "/sales/equipment", label: "Equipment due" },
-        { to: "/sales/connect", label: "Connect" },
       ]} />
       <Routes>
         <Route index element={<Pipeline />} />
@@ -31,11 +35,9 @@ export default function Sales() {
         <Route path="quotations/:id/print" element={<QuotePrint />} />
         <Route path="quotations/:id" element={<QuoteDetail />} />
         <Route path="equipment" element={<EquipmentDue />} />
-        <Route path="connect" element={<Connect />} />
-        <Route path="connect/:section" element={<Connect />} />
-        <Route path="connect/:section/:id" element={<Connect />} />
         {/* old addresses with saved links */}
         <Route path="pipeline" element={<Moved to="/sales" />} />
+        <Route path="connect/*" element={<ConnectMoved />} />
         <Route path="*" element={<NotFound />} />{/* PLAT-6: an unknown address says so */}
       </Routes>
     </>

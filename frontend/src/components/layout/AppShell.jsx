@@ -17,7 +17,7 @@ import NotificationBell from "@/components/layout/NotificationBell";
 import BottomBar from "@/components/layout/BottomBar";
 import InstallCard from "@/components/layout/InstallCard";
 import Sidebar, { useSidebarState } from "@/components/layout/Sidebar";
-import { buildSections, isModuleActive } from "@/components/layout/nav";
+import { buildSections, isModuleActive, withVirtual } from "@/components/layout/nav";
 import { brandName } from "@/lib/brand";
 import { useAuth } from "@/lib/auth";
 import { loadRuntimeConfig } from "@/lib/runtimeConfig";
@@ -61,7 +61,7 @@ function Shell() {
   // Content enters when the module changes (first path segment), never on sub-tab switches.
   const contentRef = useRouteEnter(pathname.split("/")[1] || "");
 
-  // P26A: Bloom Connect is the page /sales/connect now. Old links (#connect=/contacts) are forwarded to it.
+  // BloomConnect is its own page, /connect. Old links (#connect=/contacts) are forwarded to it.
   useEffect(() => {
     const m = hash.match(/^#connect=(\/[a-z]*)/);
     if (m) { window.history.replaceState(null, "", window.location.pathname + window.location.search); navigate(fromLegacy(m[1]), { replace: true }); }
@@ -73,7 +73,7 @@ function Shell() {
   // The signed-in user is passed so the widget never asks for a name.
   // the browser tab names the part of the app (brand name first)
   useEffect(() => {
-    const key = (modules || []).find((m) => isModuleActive(m.key, pathname))?.key || { account: "me", help: "help", home: "home" }[pathname.split("/")[1]];
+    const key = withVirtual(modules).find((m) => isModuleActive(m.key, pathname))?.key || { account: "me", help: "help", home: "home" }[pathname.split("/")[1]];
     document.title = key ? `${brandName(key)} | JB Elite One` : "JB Elite One";
   }, [modules, pathname]);
   useEffect(() => { adopt(user?.prefs?.theme); }, [adopt, user?.prefs?.theme]);  // a saved choice from another device

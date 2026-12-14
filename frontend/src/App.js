@@ -40,6 +40,7 @@ const Kpi = lazy(() => import("@/pages/kpi/Kpi"));
 const Service = lazy(() => import("@/pages/service/Service"));
 const Intel = lazy(() => import("@/pages/intel/Intel"));
 const Marketing = lazy(() => import("@/pages/marketing/Marketing"));
+const Connect = lazy(() => import("@/pages/sales/Connect"));
 const Portal = lazy(() => import("@/pages/portal/Portal"));
 const Help = lazy(() => import("@/pages/help/Help"));
 const HomeFeed = lazy(() => import("@/pages/home/Home"));
@@ -154,6 +155,8 @@ export default function App() {
               <Route path="service/*" element={<Guard module="service"><Service /></Guard>} />
               <Route path="intel/*" element={<Guard module="intel"><Intel /></Guard>} />
               <Route path="marketing/*" element={<Guard module="marketing"><Marketing /></Guard>} />
+              {/* BloomConnect: its own page in the Sales group (Deal Room or Spotlight access) */}
+              <Route path="connect/:section?/:id?" element={<Connect />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
               <Route path="assistant" element={<Guard module="ai"><Ace /></Guard>} />

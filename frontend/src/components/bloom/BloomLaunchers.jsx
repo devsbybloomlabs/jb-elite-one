@@ -1,8 +1,8 @@
 /**
  * Bloom Connect and Bloom Engage, opened from the Sales module (P17A; they used to sit at the bottom of the sidebar).
- * The Deal Room header has one button, Bloom Engage, which opens the BloomEmbed in a modal. Connect is the Deal Room's
- * "Connect" tab (/sales/connect; P27 removed its second door here; AppShell forwards the old `#connect=` links, and old
- * `?bloom=connect` links go to the tab). `?bloom=engage` opens the Engage modal and tidies the address.
+ * The Deal Room header has one button, Bloom Engage, which opens the BloomEmbed in a modal. BloomConnect is its own
+ * page (/connect, in the sidebar's Sales group; AppShell forwards the old `#connect=` links, and old `?bloom=connect`
+ * links go to the page). `?bloom=engage` opens the Engage modal and tidies the address.
  */
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";

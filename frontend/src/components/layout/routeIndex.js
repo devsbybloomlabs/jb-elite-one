@@ -21,8 +21,8 @@ const M = {
     ["/sales", "Why deals were lost (loss report)", "loss report lost reasons price competitor timing no budget win rate lost deals"],
     ["/sales/customers", "Customers", "clients accounts companies contacts crm"],
     ["/sales/equipment", "Equipment due", "installed machines replacement renewal upsell due"],
-    ["/sales/connect/chats", "Bloom Connect chats", "bloom connect chats inbox messages whatsapp conversations reply customers"],
-    ["/sales/connect/contacts", "Bloom Connect contacts", "bloom connect contacts people leads whatsapp numbers"],
+    ["/connect/chats", "BloomConnect chats", "bloomconnect bloom connect chats inbox messages whatsapp conversations reply customers"],
+    ["/connect/contacts", "BloomConnect contacts", "bloomconnect bloom connect contacts people leads whatsapp numbers"],
     ["/sales?bloom=engage", "Bloom Engage", "campaigns outbound outreach linkedin messaging"],
   ],
   field: [

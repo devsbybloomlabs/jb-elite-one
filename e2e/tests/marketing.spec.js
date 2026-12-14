@@ -27,7 +27,7 @@ test.describe("P8a marketing (Bloom Engage, Bloom Connect)", () => {
     await page.getByRole("navigation", { name: "Section" }).getByRole("link", { name: "Inbound" }).click();
     await expect(page.getByRole("heading", { name: "Inbound", exact: true })).toBeVisible();
     // P27 UI3-5 / FLOW3-R1: the embed lives on one page (Deal Room > Connect); Inbound links there
-    await expect(page.getByTestId("inbound-open-connect")).toHaveAttribute("href", "/sales/connect/chats");
+    await expect(page.getByTestId("inbound-open-connect")).toHaveAttribute("href", "/connect/chats");
     await expect(page.getByRole("heading", { name: "Recent inbound" })).toBeVisible();
   });
 
