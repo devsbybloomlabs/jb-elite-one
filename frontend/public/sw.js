@@ -2,7 +2,7 @@
    Same-origin GETs go to the network first and fall back to the last copy; pages fall back to the cached app shell.
    API calls are never cached here, even when the API shares the app's origin (/api/), and neither is any URL that carries
    a token: the app keeps per-person copies itself (lib/offline.js). Signing out empties the cache. */
-const CACHE = "jb-shell-v10";  // P24: never cache /api/ or token URLs, cleared on sign-out
+const CACHE = "jb-shell-v11";  // v11: BloomConnect nav entry. P24: never cache /api/ or token URLs, cleared on sign-out
 const SHELL = ["/", "/index.html", "/jb-logo.png", "/manifest.json", "/icon-192.png"];
 
 self.addEventListener("install", (e) => {
