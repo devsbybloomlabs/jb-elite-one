@@ -160,6 +160,25 @@ function Tile({ icon: Icon, active, count }) {
   );
 }
 
+/** The one sidebar button: an icon tile and a bold label. Section headers, a module that is its own group (People Hub,
+ *  Control Room) and the personal links above the modules (Home Base, Itinerary) all look like this. */
+const TILE_ROW = "group flex w-full items-center gap-3 rounded-2xl p-1 pr-3 text-left text-sm font-semibold text-white/85 transition-colors hover:bg-white/[0.03] active:scale-[0.98]";
+
+/** A module alone in its group: a tile row that links straight to it (no chevron, nothing to open). */
+function SoloRow({ item, onNavigate }) {
+  const { pathname } = useLocation();
+  const { lastPaths, badges } = useContext(NavCtx);
+  const active = isModuleActive(item.key, pathname);
+  const name = brandName(item.key, item.label);
+  return (
+    <Link to={lastPaths[item.key] || modulePath(item.key)} onClick={onNavigate} aria-current={active ? "page" : undefined}
+          data-tour={`nav-${item.key}`} title={plainOf(item.key) || undefined} className={TILE_ROW}>
+      <Tile icon={MODULE_META[item.key]?.icon || Star} active={active} count={badges[item.key] || 0} />
+      <span className="flex-1 truncate">{name}</span>
+    </Link>
+  );
+}
+
 const sectionCount = (section, badges) => section.items.reduce((n, m) => n + (badges[m.key] || 0), 0);
 
 function Section({ section, isOpen, isActive, onToggle, onNavigate }) {
@@ -178,8 +197,7 @@ function Section({ section, isOpen, isActive, onToggle, onNavigate }) {
   }, [isOpen]);
   return (
     <div data-nav-section={section.key}>
-      <button type="button" onClick={onToggle} aria-expanded={isOpen}
-              className="group flex w-full items-center gap-3 rounded-2xl p-1 pr-3 text-left text-sm font-semibold text-white/85 transition-colors hover:bg-white/[0.03] active:scale-[0.98]">
+      <button type="button" onClick={onToggle} aria-expanded={isOpen} className={TILE_ROW}>
         <Tile icon={section.icon} active={isActive} count={isOpen ? 0 : sectionCount(section, badges)} />
         <span className="flex-1">{section.label}</span>
         <ChevronDown size={16} className={`text-white/40 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
@@ -283,7 +301,7 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
               ? <RailTile key={s.key} section={s} isActive={s.key === activeKey} isFlyOpen={fly?.key === s.key}
                           onOpenFly={(key, top) => setFly((f) => (f?.key === key ? null : { key, top }))} />
               : s.items.length === 1 && s.key !== "pinned"
-                ? <ModuleRow key={s.key} item={s.items[0]} onNavigate={onNavigate} />  /* a group of one is just a link */
+                ? <SoloRow key={s.key} item={s.items[0]} onNavigate={onNavigate} />  /* a group of one is just a link, drawn like a group */
                 : <Section key={s.key} section={s} isOpen={open.includes(s.key)} isActive={s.key === activeKey}
                          onToggle={() => toggle(s.key)} onNavigate={onNavigate} />))}
           </nav>
@@ -312,14 +330,14 @@ export default function Sidebar({ modules, state, mobile, onNavigate }) {
   );
 }
 
-function PersonalLink({ to, label, plain, icon: Icon, rail, onNavigate }) {
+function PersonalLink({ to, label, plain, icon, rail, onNavigate }) {
   const { pathname } = useLocation();
   const active = pathname === to || pathname.startsWith(`${to}/`);
   return (
     <Link to={to} onClick={onNavigate} aria-current={active ? "page" : undefined} aria-label={rail ? label : undefined} title={rail ? (plain ? `${label} (${plain})` : label) : plain || undefined}
-          className={rowClass(active).replace("flex-1", "")}>
-      <Icon size={17} className="shrink-0" />
-      {!rail && label}
+          className={rail ? "group rounded-2xl p-1 transition-colors active:scale-95" : TILE_ROW}>
+      <Tile icon={icon} active={active} />
+      {!rail && <span className="flex-1 truncate">{label}</span>}
     </Link>
   );
 }
