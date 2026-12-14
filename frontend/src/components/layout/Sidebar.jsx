@@ -20,7 +20,10 @@ const LAST_KEY = "jb_nav_last";
 // Remembered sub-tabs that no longer belong to their module (the old Deal Room Connect tab now forwards to /connect):
 // a saved one is dropped so the module opens on its own first page.
 const RETIRED = ["/sales/connect"];
-const stillValid = (paths) => Object.fromEntries(Object.entries(paths || {}).filter(([, p]) => !RETIRED.some((r) => p === r || p.startsWith(`${r}/`))));
+// Module addresses with no pages below them: a saved "/assistant/<x>" (from the old slicing bug) is dropped.
+const NO_SUBPAGES = ["/assistant"];
+const stillValid = (paths) => Object.fromEntries(Object.entries(paths || {}).filter(([, p]) =>
+  typeof p === "string" && !RETIRED.some((r) => p === r || p.startsWith(`${r}/`)) && !NO_SUBPAGES.some((b) => p.startsWith(`${b}/`))));
 
 const readJson = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -100,8 +103,12 @@ export function useSidebarState(sections, pathname, modules) {
     const key = Object.keys(MODULE_META).find((k) => isModuleActive(k, pathname));
     if (!key) return;
     const base = modulePath(key);
-    const sub = pathname.slice(base.length).split("/").filter(Boolean)[0];
-    const target = sub ? `${base}/${sub}` : base;
+    // a module page outside the module's own address (JB AI's review queue is /ai/reviews, the assistant /assistant)
+    // is remembered as its own first two segments, never sliced by the base's length (that made "/assistant/s")
+    const inBase = pathname === base || pathname.startsWith(`${base}/`);
+    const segs = pathname.split("/").filter(Boolean);
+    const sub = inBase ? pathname.slice(base.length).split("/").filter(Boolean)[0] : null;
+    const target = inBase ? (sub && !NO_SUBPAGES.includes(base) ? `${base}/${sub}` : base) : `/${segs.slice(0, 2).join("/")}`;
     setLastPaths((l) => (l[key] === target ? l : { ...l, [key]: target }));
   }, [pathname, setLastPaths]);
 

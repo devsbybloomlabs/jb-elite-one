@@ -1,4 +1,4 @@
-import { NoAccess, NotFound } from "@/components/layout/RouteNotice";
+import { Moved, NoAccess, NotFound } from "@/components/layout/RouteNotice";
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import TransitionRouter from "@/lib/routeTransition";
@@ -160,6 +160,8 @@ export default function App() {
               <Route path="notifications" element={<Notifications />} />
               <Route path="approvals/:id?" element={<Approvals />} />
               <Route path="assistant" element={<Guard module="ai"><Ace /></Guard>} />
+              {/* nothing lives below /assistant: a stale saved "/assistant/s" (old sidebar bug) opens JB AI */}
+              <Route path="assistant/*" element={<Moved to="/assistant" />} />
               <Route path="ai/reviews/:id?" element={<Guard module="ai"><AiReviews /></Guard>} />
               <Route path="account/*" element={<Account />} />
               <Route path="help/*" element={<Help />} />
