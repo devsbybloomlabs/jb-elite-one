@@ -8,9 +8,13 @@ test("BloomConnect sidebar entry opens its own page; /sales/connect forwards", a
   await expect(link).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Section" }).getByRole("link", { name: "Connect", exact: true })).toHaveCount(0);
   await link.click();
-  await expect(page).toHaveURL(/\/connect\/chats$/);
+  await expect(page).toHaveURL(/\/connect$/);
+  // the title, then the embed: no section tabs or notes
   await expect(page.getByRole("heading", { level: 1, name: "BloomConnect" })).toBeVisible();
-  await page.goto("/sales/connect/contacts");
-  await expect(page).toHaveURL(/\/connect\/contacts$/);
-  await expect(page.getByRole("region", { name: "BloomConnect contacts" })).toBeVisible();
+  await expect(page.getByText("Deals live in the Pipeline")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "BloomConnect", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Chats", exact: true })).toHaveCount(0);
+  await page.goto("/sales/connect/chats/ct_1");
+  await expect(page).toHaveURL(/\/connect\/chats\/ct_1$/);
+  await expect(page.getByRole("region", { name: "BloomConnect", exact: true })).toBeVisible();
 });

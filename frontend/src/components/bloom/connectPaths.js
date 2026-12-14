@@ -9,7 +9,7 @@ export const CONNECT_SECTIONS = [
 
 /** The address of a Connect section inside JB Elite, optionally a contact's own chat. */
 export const connectRoute = (section = "chats", id) =>
-  `/connect/${CONNECT_SECTIONS.some((s) => s.key === section) ? section : "chats"}${id ? `/${encodeURIComponent(id)}` : ""}`;
+  id ? `/connect/${CONNECT_SECTIONS.some((s) => s.key === section) ? section : "chats"}/${encodeURIComponent(id)}` : "/connect";
 
 /** The path inside Connect's own app for that section. */
 export const connectAppPath = (section = "chats", id) =>
